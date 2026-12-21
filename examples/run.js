@@ -1,0 +1,30 @@
+import { TerminalSession, Disconnected } from '@lowtolerance/taf/session';
+import { runApp } from '@lowtolerance/taf/runtime';
+import { stdioTransport } from '@lowtolerance/taf/transport/stdio';
+import { MemoryTransport } from '@lowtolerance/taf/transport/memory';
+import { atlas } from './signal-atlas.js';
+
+if (process.argv.includes('--check')) {
+  const { default: assert } = await import('node:assert/strict');
+  const transport = new MemoryTransport({ cells: true });
+  const session = new TerminalSession(transport);
+  try {
+    const result = runApp(session, atlas);
+    for (const key of ['down', 'enter', 'enter', 'q']) {
+      transport.send(key === 'q' ? { name: 'char', ch: key } : { name: key });
+    }
+    assert.deepEqual(await result, [1]);
+    console.log('Signal Atlas saved the second station and returned successfully.');
+  } finally {
+    session.close();
+  }
+} else {
+  const terminal = stdioTransport();
+  try {
+    await runApp(new TerminalSession(terminal), atlas);
+  } catch (err) {
+    if (!(err instanceof Disconnected)) throw err;
+  } finally {
+    terminal.close();
+  }
+}

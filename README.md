@@ -1,0 +1,130 @@
+# Textmode Application Framework
+
+Build keyboard-driven terminal applications in JavaScript. TAF handles ANSI and CP437 rendering, input, resizing, sessions and nested applications. The same app can run on a local terminal, in memory or over a host-provided WebSocket, SSH or Telnet connection.
+
+## Try Signal Atlas
+
+Use Node.js 22.5 or later. The demo uses only built-in modules.
+
+```sh
+git clone https://github.com/lowtolerance/TAF.git
+cd TAF
+npm test
+npm run demo
+```
+
+The test drives the example entirely in memory. To use the framework from a neighboring project, install your checkout with `npm install ../TAF`. The local package name is `@lowtolerance/taf`. npm registry publishing is disabled.
+
+## Draw a screen
+
+```js
+import { Screen } from '@lowtolerance/taf/term/screen';
+import { makeCaps } from '@lowtolerance/taf/term/caps';
+
+const caps = makeCaps('ansi');
+const screen = new Screen(80, 25);
+screen.box(0, 0, 79, 25, { fg: 11 }, { kind: 'double' });
+screen.center(12, 'Hello there', { fg: 14 });
+const frame = caps.encode(screen.render(caps));
+```
+
+Every surface has its own front buffer. Encode the string returned by render once with the same capability profile. A second render with no change yields an empty string. Invalidate after interrupting display or changing profile. An app should read live dimensions on every redraw.
+
+- `term/screen`, `term/painter`, `term/caps`, `term/cp437` and `term/width` make up the standalone rendering core.
+- `term/ansi` reads trusted ANSI artwork and SAUCE metadata. Hosts must bound sizes and vet art before rendering. For caller text use literal cells or `term/mci` with colors mode, no ANSI interpretation and no template callbacks. Only trusted system text gets full markup and injected token values.
+- `term/input` exposes the original parseKeys for complete strings. For a stream create one `createKeyDecoder(emit, {encoding})` from `term/decoder` per connection. Feed a consistent stream of either text or bytes to write. A lone Escape waits up to 50 ms by default. Incomplete or oversized terminal sequences become unknown events. Reset on teardown and before raw or binary input to discard incomplete text and cancel the timer.
+
+## Running an application
+
+Run `npm run demo` in an interactive terminal to start **Signal Atlas**. Up and Down tune a station. Enter opens its receiver, a second Enter toggles its bookmark, Escape returns and Q quits. A new session starts with no bookmarks. The sample has no network or disk access.
+
+To drive the same app without a TTY, run from this package in an ES module.
+
+```js
+import { TerminalSession } from '@lowtolerance/taf/session';
+import { runApp } from '@lowtolerance/taf/runtime';
+import { MemoryTransport } from '@lowtolerance/taf/transport/memory';
+import { atlas } from './examples/signal-atlas.js';
+
+const transport = new MemoryTransport({ cells: true });
+const session = new TerminalSession(transport);
+try {
+  const result = runApp(session, atlas);
+  transport.send({ name: 'enter' });
+  transport.send({ name: 'enter' });
+  transport.send({ name: 'char', ch: 'q' });
+  console.log(await result); // [0]
+} finally {
+  session.close();
+}
+```
+
+An app is an async function taking a view with live `screen`, `cols`, `rows`, `key(ms?)`, `flush()`, `signal`, `services` and `push(child, services?)`. Await each read and each child. A timeout yields null. Close rejects pending input with `Disconnected`. Pass the cancellation signal to other asynchronous work and release resources in finally. The parent controls redraw on return. The runtime restores a saved grid and cursor only if the size still matches. An application may be run again on a connected session. The connection owner closes it. Use only trusted applications.
+
+### Local transport conventions
+
+The host supplies an event emitter with dimensions, `write`, `close`, and resize, close and drain notifications. Byte transports use `caps` and emit data. Virtual transports set `cells` to true, emit normalized key events and receive complete, detached snapshots. This interface is local and requires the host to validate input and authorize users. Do not expose a raw transport to a peer.
+
+A false write means the frame was accepted and the transport needs time. The session coalesces updates until drain, then closes after five seconds without progress. Call `take()` on the memory transport to consume pending frames and notify the writer. Use one connection per session. Default input capacity is 1024 events. Terminal dimensions are limited to 300 columns and 120 rows.
+
+Use `session.control(bytes)` for trusted, already encoded control output such as a bell or browser overlay. It shares the frame writer's deadline. Up to 256 waiting controls totaling at most 64 KiB drain in order before the next redraw or transfer. Overflow closes that caller. Virtual cell sessions and active transfers ignore control output. Application views have no access to this method.
+
+### Host-supplied network transports
+
+Use a fresh TerminalSession for each accepted transport. Install its listeners synchronously. The host owns all listeners, credentials, capacity, origin policy, TLS and access decisions. It can pass an async function as the connection callback. Catch and report host errors there, then close the session in finally. A rejected callback closes only that connection.
+
+```js
+import { TerminalSession } from '@lowtolerance/taf/session';
+import { runApp } from '@lowtolerance/taf/runtime';
+import { atlas } from './examples/signal-atlas.js';
+
+async function connected(transport) {
+  const session = new TerminalSession(transport);
+  try { await runApp(session, atlas); }
+  finally { session.close(); }
+}
+```
+
+| Subpath below `@lowtolerance/taf/transport/` | Hook for the host |
+| --- | --- |
+| `web` | Call `attachWebTransport({WebSocketServer, server, path, verifyClient}, connected)` once with the ws constructor, HTTP(S) server and upgrade policy. Returns the WebSocket server. The path defaults to `/ws`. Supply a dedicated server or coordinate upgrades in the host. |
+| `telnet` | Call `telnetTransport(socket, {}, connected)` for each accepted TLS socket. An unencrypted socket requires `allowPlaintext:true`. Use only on a trusted link. The module also exports TelnetParser and escapeIAC. |
+| `ssh` | Call `sshTransport(socket, {Server, hostKeys, authenticate}, connected)` on each accepted TCP socket with the ssh2 Server constructor and its hostKeys option. The adapter uses injectSocket. No host key is generated or stored. |
+
+Use HTTPS for browser clients outside loopback. Supply a host check for origin and authorization. Web input uses JSON hello and r messages with cols and rows, and d messages with a text d value. Output uses binary UTF-8 frames. Set allowEvents to true only for hosts that validate untrusted x payloads. The socket peer is the default remote address. An optional resolvePeer(request) must validate the proxy before returning any forwarded address.
+
+SSH authenticate receives method, username, password, remote and an AbortSignal. Deny access by default. Only true or an object with allow set to true grants a shell. Pass an optional opaque principal in the object for the second argument to connected. A keyboard-interactive request carries no password. Never treat it as proof of identity. Handle guest access explicitly in the host. The adapter allows one shell and no command execution. Only LANG, LC_ALL and COLORTERM affect display hints.
+
+Network connections allow 4 KiB of early input, 64 KiB per input message and 2 MiB per outgoing terminal write. A false write requires waiting for drain. Web hello and Telnet negotiation wait at most two seconds. SSH uses a separate 15-second setup deadline including authentication. Bind no public services with test credentials.
+
+### Exclusive byte modes
+
+The session owner can grant a specific operation to a trusted app. Views do not expose raw sockets or transfer methods. Await the operation before resuming the app. A running read, child request or second transfer cannot take input from an active transfer.
+
+```js
+await session.raw(async io => {
+  const off = io.onData(bytes => door.input(bytes));
+  try {
+    for await (const chunk of door.output(io.signal)) {
+      if (!io.write(chunk)) await io.drain();
+    }
+  } finally { off(); }
+}, {backspace:'bs'});
+
+await session.binary(io => receiveFiles(io));
+```
+
+- Raw input uses CP437. Enter accepts CR, CR NUL or CR LF across packet boundaries. DEL maps to BS unless backspace is set to del. Raw output accepts CP437 bytes. Only an explicit host-supplied observe(text) option can mirror decoded output. Keep monitoring permissions in the host.
+- Binary mode preserves payload bytes. Use a byte-transparent transport such as SSH or Telnet with binary negotiation. A cell session, the browser text protocol and interactive stdio reject binary mode. No observer receives binary data.
+- The callback owns its input subscriptions and must handle cancellation through io.signal. Register input synchronously. Unsubscribe when done. A write accepts a Uint8Array up to 256 KiB. Await io.drain() after a false return. A bounded backlog of at most 256 chunks and 256 KiB holds short bursts. Overflow or a five-second stall disconnects that caller.
+- Finalize the protocol before returning. Text decoding resumes with no queued keys or partial sequences. A resize survives. The screen is invalidated so the caller can redraw its current view on the next flush.
+
+### Existing event-driven hosts
+
+For an event-driven door, call `session.openRaw(onInput, options)` and keep the returned handle. It exposes write, signal and close. Always close it on exit. Closing a writable connection restores text synchronously. Await the returned promise if output is still draining. The host may use `session.post(event)` for validated local notifications and inspect `session.queue` for typeahead. Posting during a transfer has no effect. Only the host has these capabilities. Applications receive their normal views.
+
+A host with a legacy input policy may pass a createDecoder factory to the constructor. It accepts an emit callback and options containing encoding and clock. Return write and reset methods. The default incremental decoder handles split UTF-8, escape sequences and line endings.
+
+## License
+
+[MIT](LICENSE) © 2026 lowtolerance.

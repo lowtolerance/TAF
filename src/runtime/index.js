@@ -1,0 +1,61 @@
+import { Disconnected } from '../session/index.js';
+
+const running = new WeakSet();
+
+// Apps are trusted functions, not a sandbox. A child is awaited like a dialog.
+// Only explicitly granted services cross the app boundary.
+export async function runApp(session, app, services = {}) {
+  if (session.closed) throw new Disconnected();
+  if (running.has(session) || session.reading || session.transferring) throw new Error('Session already in use');
+  running.add(session);
+
+  async function enter(fn, grants, parentSignal) {
+    const scope = new AbortController();
+    const signal = AbortSignal.any([parentSignal, scope.signal]);
+    let suspended = false;
+    function active() {
+      signal.throwIfAborted();
+      if (suspended) throw new Error('Application suspended');
+    }
+    const view = Object.freeze({
+      signal, services:Object.freeze({...grants}),
+      get screen() { active(); return session.screen; },
+      get cols() { return session.cols; },
+      get rows() { return session.rows; },
+      flush() { active(); session.flush(); },
+      key(ms) { active(); return session.key(ms, signal); },
+      async push(child, childServices = {}) {
+        active();
+        if (session.reading || session.transferring) throw new Error('Finish input or transfer before opening a child');
+        const s = session.screen;
+        const saved = s.snapshot(), cursor = {...s.cursor};
+        suspended = true;
+        try {
+          return await enter(child, childServices, signal);
+        } finally {
+          suspended = false;
+          if (!signal.aborted) {
+            if (s.cols === saved.cols && s.rows === saved.rows) {
+              s.restore(saved);
+              s.cursor = cursor;
+            } else {
+              s.clear();
+              s.hideCursor();
+            }
+            s.invalidate();
+          }
+        }
+      },
+    });
+    try {
+      const result = await fn(view);
+      active();
+      return result;
+    } finally {
+      scope.abort();
+    }
+  }
+
+  try { return await enter(app, services, session.signal); }
+  finally { running.delete(session); }
+}

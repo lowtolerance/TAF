@@ -1,0 +1,278 @@
+import { byteMode } from '../modes/bytes.js';
+import { Screen } from '../term/screen.js';
+import { createKeyDecoder } from '../term/decoder.js';
+
+export class Disconnected extends Error {
+  constructor(cause) { super('disconnected', {cause}); }
+}
+
+function validSize(cols, rows) {
+  return Number.isInteger(cols) && Number.isInteger(rows) &&
+    cols > 0 && rows > 0 && cols <= 300 && rows <= 120;
+}
+
+// One session per connection. Byte transports own the physical display.
+// A virtual host supplies validated key events and consumes detached cell grids.
+export class TerminalSession {
+  #transport;
+  #clock;
+  #decoder;
+  #mode;
+  #listeners = [];
+  #queue = [];
+  #pending;
+  #abort = new AbortController();
+  #beforeClose;
+  #blocked;
+  #controls = [];
+  #controlBytes = 0;
+  #dirty = false;
+  #closed = false;
+  #maxKeys;
+
+  constructor(transport, {clock = globalThis, maxKeys = 1024, beforeClose, createDecoder = createKeyDecoder} = {}) {
+    const {cols, rows} = transport;
+    if (!validSize(cols, rows)) throw new RangeError('Invalid terminal dimensions');
+    if (!Number.isSafeInteger(maxKeys) || maxKeys < 1) throw new RangeError('Invalid input capacity');
+    if (transport.closed) throw new Disconnected();
+    this.#transport = transport;
+    this.#clock = clock;
+    this.#maxKeys = maxKeys;
+    this.#beforeClose = beforeClose;
+    this.screen = new Screen(cols, rows);
+
+    if (transport.cells) {
+      this.#listen('key', key => {
+        // Virtual input is normalized by the host. Reject malformed events
+        // without retaining unbounded data or arbitrary host object references.
+        if (typeof key?.name !== 'string' || !/^[a-z][a-z0-9]{0,31}$/.test(key.name)) return this.close();
+        if (key.name === 'char') {
+          if (typeof key.ch !== 'string' || !/^.$/u.test(key.ch)) return this.close();
+          this.#push({name:'char',ch:key.ch});
+        } else {
+          this.#push(key.ctrl === true ? {name:key.name,ctrl:true} : {name:key.name});
+        }
+      });
+    } else {
+      this.#decoder = createDecoder(key => this.#push(key), {encoding:transport.caps.encoding, clock});
+      this.#listen('data', data => {
+        if ((typeof data !== 'string' && !(data instanceof Uint8Array)) || data.length > 65536) return this.close();
+        if (this.#mode) return this.#mode.input(data);
+        this.#decoder.write(data);
+        if (this.closed) this.#decoder.reset(); // overflow in the middle of a paste
+      });
+    }
+    this.#listen('resize', ({cols, rows}) => {
+      if (!validSize(cols, rows)) return this.close();
+      this.screen.resize(cols, rows);
+      this.#push({name:'resize'});
+    });
+    this.#listen('drain', () => {
+      if (this.#blocked === undefined) return;
+      this.#clock.clearTimeout(this.#blocked);
+      this.#blocked = undefined;
+      if (this.#controlBytes) {
+        const controls = Buffer.concat(this.#controls, this.#controlBytes);
+        this.#controls.length = this.#controlBytes = 0;
+        this.#send(controls);
+        if (this.closed || this.#blocked !== undefined) return;
+      }
+      if (this.#mode) this.#mode.resume();
+      else if (this.#dirty) this.flush();
+    });
+    this.#listen('close', () => this.#finish());
+  }
+
+  get cols() { return this.screen.cols; }
+  get rows() { return this.screen.rows; }
+  get closed() { return this.#closed; }
+  get signal() { return this.#abort.signal; }
+  get reading() { return !!this.#pending; }
+  get transferring() { return !!this.#mode; }
+
+  // Trusted host events never arrive through the virtual-key wire decoder.
+  // Keep the legacy queue available for synchronous inspection and typeahead.
+  get queue() { return this.#queue; }
+  post(event) {
+    if (!this.transferring) this.#push(event);
+  }
+
+  // Host-only output outside the grid (bell, status notice, browser action).
+  // Drain earlier controls before a new frame or the first transfer bytes.
+  control(bytes) {
+    if (this.closed || this.transferring || this.#transport.cells) return;
+    if (!(bytes instanceof Uint8Array)) throw new TypeError('Expected control bytes');
+    if (!bytes.length) return;
+    if (this.#controls.length >= 256 || this.#controlBytes + bytes.length > 65536) {
+      return this.close(new Error('Control output limit exceeded'));
+    }
+    if (this.#blocked === undefined) return this.#send(bytes);
+    this.#controls.push(Buffer.from(bytes));
+    this.#controlBytes += bytes.length;
+  }
+
+  #listen(name, fn) {
+    this.#transport.on(name, fn);
+    this.#listeners.push([name, fn]);
+  }
+
+  #push(key) {
+    if (this.closed) return;
+    if (this.#pending) return this.#pending.resolve(key);
+    if (key.name === 'resize' && this.#queue.at(-1)?.name === 'resize') return;
+    if (this.#queue.length >= this.#maxKeys) return this.close();
+    this.#queue.push(key);
+  }
+
+  // One active reader. Timeout, cancellation, data and close settle the same
+  // waiter and synchronously release it before another input can arrive.
+  key(ms, signal) {
+    if (this.closed) return Promise.reject(new Disconnected());
+    if (signal?.aborted) return Promise.reject(signal.reason);
+    if (this.reading || this.transferring) return Promise.reject(new Error('Input already in use'));
+    if (ms !== undefined && (!Number.isInteger(ms) || ms < 0 || ms > 0x7fffffff)) {
+      return Promise.reject(new RangeError('Invalid input timeout'));
+    }
+    if (this.#queue.length) return Promise.resolve(this.#queue.shift());
+    return new Promise((resolve,reject) => {
+      let timer;
+      const cancel = () => finish(reject, signal.reason);
+      const finish = (settle, value) => {
+        this.#pending = undefined;
+        if (timer !== undefined) this.#clock.clearTimeout(timer);
+        signal?.removeEventListener('abort',cancel);
+        settle(value);
+      };
+      this.#pending = {resolve: key => finish(resolve,key), reject: err => finish(reject,err)};
+      if (ms !== undefined) timer = this.#clock.setTimeout(() => finish(resolve,null), ms);
+      signal?.addEventListener('abort',cancel,{once:true});
+    });
+  }
+
+  // Hosts grant these capabilities explicitly. Application views have no
+  // access to the underlying transport, transfer IO or any mirror.
+  binary(run) { return this.#transfer(false,run); }
+  raw(run, {backspace,observe} = {}) { return this.#transfer(true,run,backspace,observe); }
+
+  #acquire(raw,backspace,observe) {
+    if (this.closed) throw new Disconnected();
+    if (this.reading || this.transferring) throw new Error('Input already in use');
+    const t = this.#transport;
+    if (t.cells || (!raw && t.binary === false)) throw new Error('Unsupported transfer mode');
+    this.#mode = byteMode({
+      raw, backspace, observe, encoding:t.caps.encoding, signal:this.signal,
+      blocked:() => this.#blocked !== undefined, send:buf => this.#send(buf), close:err => this.close(err),
+    });
+    this.#decoder.reset();
+    const resize = this.#queue.some(k => k.name === 'resize');
+    this.#queue.length = 0;
+    if (resize) this.#queue.push({name:'resize'});
+    this.#dirty = false;
+    return this.#mode;
+  }
+
+  #release() {
+    this.#mode = undefined;
+    this.#decoder.reset();
+    this.screen.invalidate();
+  }
+
+  async #transfer(raw,run,backspace,observe) {
+    if (typeof run !== 'function') throw new TypeError('Invalid transfer handler');
+    const mode = this.#acquire(raw,backspace,observe);
+    try { return await mode.run(run); }
+    finally { this.#release(); }
+  }
+
+  // For callback-driven byte sources. Close synchronously when writable.
+  // After backpressure, await close() before starting another operation.
+  openRaw(onInput, {backspace,observe} = {}) {
+    if (typeof onInput !== 'function') throw new TypeError('Invalid raw input handler');
+    const mode = this.#acquire(true,backspace,observe);
+    const release = () => {
+      this.signal.removeEventListener('abort',release);
+      if (this.#mode === mode) this.#release();
+    };
+    this.signal.addEventListener('abort',release,{once:true});
+    let io;
+    try {
+      io = mode.open();
+      io.onData(onInput);
+    } catch (error) {
+      release();
+      throw error;
+    }
+    let ending, finishing = false;
+    return Object.freeze({
+      write:io.write, signal:io.signal,
+      close:() => {
+        if (finishing || this.#mode !== mode || this.closed) return ending;
+        finishing = true;
+        try {
+          const remaining = mode.finish();
+          if (remaining) ending = remaining.finally(release);
+          else release();
+        } catch (error) {
+          release();
+          throw error;
+        }
+        return ending;
+      },
+    });
+  }
+
+  flush() {
+    if (this.closed || this.transferring) return;
+    // Do not advance the front buffer while blocked. Re-diff just the latest
+    // state on drain instead of queuing an unbounded sequence of deltas.
+    if (this.#blocked !== undefined) { this.#dirty = true; return; }
+    this.#dirty = false;
+    const t = this.#transport;
+    const s = this.screen;
+    let output;
+    if (t.cells) {
+      output = {...s.snapshot(), cursor:{...s.cursor}};
+    } else {
+      const text = s.render(t.caps);
+      if (!text) return;
+      output = t.caps.encode(text);
+    }
+    this.#send(output);
+  }
+
+  #send(output) {
+    try {
+      if (this.#transport.write(output) === false && !this.closed) {
+        this.#blocked = this.#clock.setTimeout(() => this.close(), 5000);
+      }
+    } catch (error) {
+      // This may be a drain callback outside the app's call stack. Report the
+      // failure through the same cancellation and read path as a line drop.
+      this.close(error);
+    }
+  }
+
+  #finish(cause) {
+    if (this.closed) return;
+    this.#closed = true;
+    for (const [name,fn] of this.#listeners) this.#transport.off(name,fn);
+    this.#listeners.length = 0;
+    this.#decoder?.reset();
+    if (this.#blocked !== undefined) this.#clock.clearTimeout(this.#blocked);
+    this.#controls.length = this.#controlBytes = 0;
+    this.#queue.length = 0;
+    try {
+      this.#beforeClose?.(); // capture the return location before app unwinding
+    } finally {
+      const error = new Disconnected(cause);
+      this.#pending?.reject(error);
+      this.#abort.abort(error);
+    }
+  }
+
+  close(cause) {
+    if (this.closed) return;
+    try { this.#finish(cause); }
+    finally { this.#transport.close(); }
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "name": "@lowtolerance/taf",
+  "version": "0.1.0-dev.0",
+  "description": "Textmode Application Framework",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22.5"
+  },
+  "files": [
+    "src",
+    "examples"
+  ],
+  "exports": {
+    "./term/*": "./src/term/*.js",
+    "./session": "./src/session/index.js",
+    "./runtime": "./src/runtime/index.js",
+    "./transport/*": "./src/transport/*.js",
+    "./ui/*": "./src/ui/*.js"
+  },
+  "scripts": {
+    "test": "node examples/run.js --check",
+    "demo": "node examples/run.js"
+  },
+  "author": "lowtolerance",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lowtolerance/TAF.git"
+  }
+}
