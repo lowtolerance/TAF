@@ -1,0 +1,75 @@
+// Check package exports from outside the checkout, with no runtime dependencies.
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import ts from 'typescript';
+
+const root = fileURLToPath(new URL('../', import.meta.url));
+const dir = mkdtempSync(join(tmpdir(), 'taf-consumer-'));
+const npm = (cwd, ...args) => execFileSync(process.execPath, [
+  process.env.npm_execpath, ...args, '--offline', '--ignore-scripts', '--no-audit',
+  '--no-fund', '--cache', join(dir, 'cache'),
+], { cwd, encoding:'utf8' });
+
+try {
+  const [pkg] = JSON.parse(npm(root, 'pack', '--json', '--pack-destination', dir));
+  const files = new Set(pkg.files.map(entry => entry.path));
+  for (const name of ['LICENSE','src/jsx-runtime.d.ts','src/jsx-dev-runtime.d.ts','docs/views.md'])
+    assert.ok(files.has(name), name);
+  for (const path of files)
+    assert.match(path, /^(src\/|examples\/|docs\/views\.md$|LICENSE$|README\.md$|package\.json$)/);
+
+  writeFileSync(join(dir,'package.json'), '{"private":true,"type":"module"}');
+  npm(dir, 'install', '--no-save', join(dir,pkg.filename));
+  const installed = join(dir,'node_modules','@lowtolerance','taf');
+  const manifest = JSON.parse(readFileSync(join(installed,'package.json'),'utf8'));
+  assert.equal(manifest.private, true);
+  assert.deepEqual(Object.keys(manifest.dependencies ?? {}), []);
+
+  // Compile here, execute in the standalone consumer. Exercise all three
+  // import paths including the key-after-spread fallback from TypeScript.
+  const fixture = readFileSync(join(root,'test/jsx/example.tsx'),'utf8');
+  for (const mode of ['ReactJSX','ReactJSXDev']) {
+    const { outputText } = ts.transpileModule(fixture, {
+      fileName:'example.tsx',
+      compilerOptions:{target:ts.ScriptTarget.ES2022, module:ts.ModuleKind.ESNext,
+        jsx:ts.JsxEmit[mode], jsxImportSource:'@lowtolerance/taf'},
+    });
+    writeFileSync(join(dir,mode+'.mjs'),outputText);
+  }
+  writeFileSync(join(dir,'check.mjs'), `
+    import assert from 'node:assert/strict';
+    import { draw } from '@lowtolerance/taf/ui/draw';
+    import { Screen } from '@lowtolerance/taf/term/screen';
+    import { runApp } from '@lowtolerance/taf/runtime';
+    import { TerminalSession } from '@lowtolerance/taf/session';
+    import { MemoryTransport } from '@lowtolerance/taf/transport/memory';
+    import { gallery } from './node_modules/@lowtolerance/taf/examples/tinycode/gallery.js';
+    for (const mode of ['ReactJSX','ReactJSXDev']) {
+      const {tile, spread} = await import('./'+mode+'.mjs');
+      const s = new Screen(6,3);
+      draw(s,tile());
+      assert.equal(s.ch.join(''),'┌────┐│Hi  │└────┘');
+      assert.equal(spread({key:'a'}).key,'b');
+    }
+    const t = new MemoryTransport({cells:true});
+    const session = new TerminalSession(t);
+    try {
+      const result = runApp(session, gallery);
+      for (const ch of ['enter','s','escape','escape','q'])
+        t.send(ch.length === 1 ? {name:'char',ch} : {name:ch});
+      assert.equal(await result, 0);
+      assert.ok(t.take().some(frame => frame.ch.join('').includes('SOURCE')));
+    } finally { session.close(); }
+  `);
+  const run = (...args) => execFileSync(process.execPath, args, { cwd:dir, stdio:'inherit', timeout:20000 });
+  run('check.mjs');
+  run(join(installed,'examples','run.js'), '--check');
+  run(join(installed,'examples','run.js'), '--jsx', '--check');
+  console.log(`Verified ${files.size} files in ${pkg.filename} with an offline install.`);
+} finally {
+  rmSync(dir, { recursive:true, force:true });
+}

@@ -1,0 +1,32 @@
+// Commit the runnable examples so a terminal host doesn't need a compiler.
+import { readFileSync, writeFileSync } from 'node:fs';
+import ts from 'typescript';
+
+const check = process.argv.includes('--check');
+const sources = ['atlas-jsx/pilot.jsx', 'tinycode/gallery.jsx'];
+for (const name of sources) {
+  const input = new URL('../examples/' + name, import.meta.url);
+  const output = new URL(input.href.replace(/\.jsx$/, '.js'));
+  const { outputText, diagnostics } = ts.transpileModule(readFileSync(input, 'utf8'), {
+    fileName: name,
+    reportDiagnostics: true,
+    compilerOptions: {
+      target: ts.ScriptTarget.ES2022,
+      module: ts.ModuleKind.ESNext,
+      jsx: ts.JsxEmit.ReactJSX,
+      jsxImportSource: '@lowtolerance/taf',
+      newLine: ts.NewLineKind.LineFeed,
+    },
+  });
+  if (diagnostics.length) {
+    throw new Error(name + '\n' + diagnostics.map(d => ts.flattenDiagnosticMessageText(d.messageText, '\n')).join('\n'));
+  }
+  const js = '// Generated from ' + name + ' with npm run build:jsx.\n' + outputText;
+  if (check) {
+    if (readFileSync(output, 'utf8').replaceAll('\r\n', '\n') !== js) {
+      throw new Error('Stale output for ' + name + '. Run npm run build:jsx.');
+    }
+  } else {
+    writeFileSync(output, js);
+  }
+}

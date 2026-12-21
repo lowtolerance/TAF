@@ -13,7 +13,15 @@ npm test
 npm run demo
 ```
 
-The test drives the example entirely in memory. To use the framework from a neighboring project, install your checkout with `npm install ../TAF`. The local package name is `@lowtolerance/taf`. npm registry publishing is disabled.
+The tests drive the examples in memory. For the full suite including compiler tests, run `npm ci` first. To use the framework from a neighboring project, install your checkout with `npm install ../TAF`. The local package name is `@lowtolerance/taf`. npm registry publishing is disabled.
+
+## Try JSX and TinyCode
+
+Run `npm run tinycode` on a 66×22 or larger terminal. Use the arrows to choose a textmode sketch, Enter to play it, Space to pause and **S** to inspect its source. The two bundled sketches fit in 140 UTF-8 bytes each. They run as trusted local JavaScript.
+
+Run `npm run demo:jsx` to try Signal Atlas with a JSX receiver. Both examples include compiled JavaScript and run without installing dependencies. TAF supports function components, fragments, boxes, literal text and single-cell surfaces through the automatic JSX transform or a plain JS factory.
+
+[Write a view, add a sketch and run the development checks](docs/views.md).
 
 ## Draw a screen
 
