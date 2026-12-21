@@ -1,6 +1,6 @@
 {
   "name": "@lowtolerance/taf",
-  "version": "0.1.0-dev.0",
+  "version": "0.2.0",
   "description": "Textmode Application Framework",
   "private": true,
   "license": "MIT",
@@ -11,10 +11,11 @@
   "files": [
     "src",
     "examples",
-    "docs/views.md"
+    "docs/views.md",
+    "docs/widgets.md"
   ],
   "exports": {
-    ".": "./src/ui/node.js",
+    ".": "./src/index.js",
     "./jsx-runtime": "./src/jsx-runtime.js",
     "./jsx-dev-runtime": "./src/jsx-dev-runtime.js",
     "./term/*": "./src/term/*.js",
@@ -27,6 +28,7 @@
     "test": "node examples/run.js --check && node --test",
     "demo": "node examples/run.js",
     "demo:jsx": "node examples/run.js --jsx",
+    "checklist": "node examples/checklist/run.js",
     "tinycode": "node examples/tinycode/run.js",
     "build:jsx": "node scripts/build-jsx.js",
     "check:jsx": "node scripts/build-jsx.js --check",

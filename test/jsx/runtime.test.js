@@ -40,7 +40,7 @@ test('components run on each draw with raw children and no key prop', () => {
 });
 
 test('normalization rejects unsupported tags, invalid values and asynchronous views', () => {
-  assert.throws(() => normalize(h('button')), /Unsupported TAF element: button/);
+  assert.throws(() => normalize(h('div')), /Unsupported TAF element: div/);
   assert.throws(() => normalize(h(async () => null)), /synchronous/);
   assert.throws(() => normalize(h(async () => { throw new Error('async failure'); })), /synchronous/);
   assert.throws(() => normalize([{}]), /Expected a TAF element/);

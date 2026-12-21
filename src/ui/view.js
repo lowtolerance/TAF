@@ -1,0 +1,216 @@
+import { createElement as h } from './node.js';
+import { charWidth, strWidth } from '../term/width.js';
+import { layout } from './layout.js';
+import { paint } from './draw.js';
+import { initWidget, widgetKey, literal } from './widgets.js';
+
+// Event paths are fixed for the lifetime of one key, even across an awaited
+// handler. A child application can own the session while the parent is idle.
+async function route(target, key) {
+  const path = [];
+  for (let node = target; node; node = node.parent) path.push(node);
+  let stopped = false, prevented = false;
+  const event = {
+    type:'key', key, target:target?.id,
+    get defaultPrevented() { return prevented; },
+    preventDefault() { prevented = true; },
+    stopPropagation() { stopped = true; },
+  };
+  for (const [phase, nodes] of [['onKeyCapture',path.toReversed()], ['onKey',path]]) {
+    for (const node of nodes) {
+      if (stopped) break;
+      const handler = node.props[phase];
+      if (handler) {
+        event.currentTarget = node.id;
+        await handler(event);
+      }
+    }
+  }
+  return {event, stopped};
+}
+
+function notify(node, type, related) {
+  if (!node) return;
+  const handler = type === 'focus' ? node.props.onFocus : node.props.onBlur;
+  const result = handler?.({type, target:node.id, relatedTarget:related?.id});
+  if (typeof result?.then === 'function') {
+    Promise.resolve(result).catch(() => {});
+    throw new TypeError('Focus notifications must be synchronous');
+  }
+}
+
+/** One controller per mounted tree. No global focus, event listeners or readers. */
+export function createView({initialFocus, onKey, onResize} = {}) {
+  let mounted = new Map(), order = [], active, root;
+  let changing = false, dispatching = false;
+  let preferred = initialFocus;
+
+  function change(next) {
+    if (changing) throw new Error('Recursive focus change');
+    const previous = active;
+    active = next;
+    if (next) preferred = next.id;
+    if (previous?.id === next?.id && previous?.type === next?.type) return;
+    changing = true;
+    try {
+      notify(previous, 'blur', next);
+      notify(next, 'focus', previous);
+    } finally { changing = false; }
+  }
+
+  function focus(id) {
+    const next = mounted.get(id);
+    if (!next || !order.includes(next)) return false;
+    change(next);
+    return true;
+  }
+
+  function move(step) {
+    if (!order.length) return false;
+    change(order[(order.indexOf(active) + step + order.length) % order.length]);
+    return true;
+  }
+
+  function draw(screen, tree, bounds = {}) {
+    if (dispatching || changing) throw new Error('Finish the current event before drawing');
+    const frame = layout(screen, tree, bounds);
+    const next = new Map(), stops = [];
+    for (const node of frame.nodes) {
+      const {props, area} = node;
+      const id = props.id ?? node.path;
+      if (typeof id !== 'string' || !id || (props.id != null && id.startsWith('@')))
+        throw new TypeError('Expected a nonempty id without a leading @');
+      if (next.has(id)) throw new Error('Duplicate view id: ' + id);
+      next.set(id, node);
+      node.id = id;
+      const old = mounted.get(id);
+      if (node.widget) initWidget(node, old?.type === node.type ? old.state : undefined);
+      if (!node.visible || node.disabled) continue;
+      if (node.widget && node.type !== 'menu' && node.type !== 'list' && area.y < area.top) continue;
+      if (node.interactive ?? props.focusable) stops.push(node);
+    }
+    mounted = next;
+    order = stops;
+    root = frame.nodes.find(node => !node.parent && node.visible && !node.disabled);
+    change(order.find(node => node.id === preferred) ?? order[0]);
+    const cursor = paint(screen, frame, active);
+    if (cursor) screen.showCursor(cursor.x, cursor.y);
+    else screen.hideCursor();
+  }
+
+  async function dispatch(key) {
+    if (dispatching || changing) throw new Error('An event is already in progress');
+    dispatching = true;
+    try {
+      if (key.name === 'resize') {
+        await onResize?.(key);
+        return true;
+      }
+      const target = active;
+      const {event, stopped} = await route(target ?? root, key);
+      if (event.defaultPrevented || active !== target) return true;
+      if (key.name === 'tab' || key.name === 'backtab') {
+        if (move(key.shift || key.name === 'backtab' ? -1 : 1)) return true;
+      }
+      const result = target && widgetKey(target, key);
+      if (result) {
+        if (result !== true) {
+          const {type, value, action} = result;
+          const detail = {type, value, key, target:target.id};
+          const handler = type === 'change' ? target.props.onChange : target.props.onActivate;
+          await handler?.(detail);
+          await action?.(detail);
+        }
+        return true;
+      }
+      if (!stopped && onKey) {
+        event.currentTarget = undefined;
+        await onKey(event);
+      }
+      return event.defaultPrevented;
+    } finally { dispatching = false; }
+  }
+
+  return {
+    draw, dispatch, focus, next:() => move(1), previous:() => move(-1),
+    get focused() { return active?.id; },
+  };
+}
+
+/** Drive a complete screen on an existing runApp view. */
+export async function runView(ui, render, options = {}) {
+  let done = false, result;
+  const view = createView({
+    initialFocus:options.initialFocus,
+    onKey:event => options.onKey?.(event, context),
+    onResize:() => options.onResize?.(context),
+  });
+  const context = {
+    get cols() { return ui.cols; },
+    get rows() { return ui.rows; },
+    get focused() { return view.focused; },
+    focus:view.focus,
+    confirm:(message, options) => confirm(ui, message, options),
+    exit(value) {
+      if (!done) result = value;
+      done = true;
+    },
+  };
+  while (!done) {
+    if (options.clear !== false) ui.screen.clear();
+    view.draw(ui.screen, render(context));
+    ui.flush();
+    if (done) break;
+    const key = await ui.key();
+    if (key) await view.dispatch(key);
+  }
+  return result;
+}
+
+/** Convenience entry point for an interactive local terminal. */
+export async function run(render, options) {
+  const { TerminalSession, Disconnected } = await import('../session/index.js');
+  const { runApp } = await import('../runtime/index.js');
+  const { stdioTransport } = await import('../transport/stdio.js');
+  const terminal = stdioTransport();
+  try {
+    return await runApp(new TerminalSession(terminal), ui => runView(ui, render, options));
+  } catch (error) {
+    if (!(error instanceof Disconnected)) throw error;
+  } finally {
+    terminal.close();
+  }
+}
+
+// A nested app supplies an independent focus order, input ownership and
+// cancellation. The runtime restores the caller's screen and cursor on return.
+export function confirm(ui, message, {title = 'Confirm'} = {}) {
+  const text = literal(message);
+  const width = Math.max(24, strWidth(text)+4, strWidth(title)+6);
+  return ui.push(child => runView(child, ({cols, rows, exit}) => {
+    // Never offer OK with a partially visible question.
+    const compact = h('text', null, 'Resize or Esc');
+    if (cols < 22 || rows < 5) return compact;
+    const lines = [''];
+    let used = 0;
+    for (const glyph of text) {
+      const cells = charWidth(glyph);
+      if (used + cells > cols-4) {
+        if (lines.length >= rows-4) return compact;
+        lines.push('');
+        used = 0;
+      }
+      lines[lines.length-1] += glyph;
+      used += cells;
+    }
+    return h('box', {center:true, w:width, h:lines.length+4, title, kind:'double'},
+      h('column', {gap:1},
+        h('text', {align:'center'}, lines.join('\n')),
+        h('row', {justify:'center', gap:2},
+          h('button', {id:'no', onActivate:() => exit(false)}, 'Cancel'),
+          h('button', {id:'yes', onActivate:() => exit(true)}, 'OK'))));
+  }, {
+    clear:false,
+    onKey({key}, {exit}) { if (key.name === 'escape') exit(false); },
+  }));
+}

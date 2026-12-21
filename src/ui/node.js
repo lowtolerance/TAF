@@ -9,6 +9,11 @@ export function createElement(type, props, ...children) {
   return { type, props: rest, key };
 }
 
+const tags = new Set([
+  'box', 'text', 'surface', 'row', 'column',
+  'button', 'checkbox', 'input', 'menu', 'list', 'tabs', 'progress', 'status',
+]);
+
 function append(value, output) {
   if (value == null || typeof value === 'boolean') return;
   if (typeof value === 'string' || typeof value === 'number') {
@@ -32,7 +37,7 @@ function append(value, output) {
   const { type, props, key, source } = value;
   try {
     if (typeof type === 'function') return append(type(props), output);
-    if (type !== 'box' && type !== 'text' && type !== 'surface') {
+    if (!tags.has(type)) {
       throw new TypeError(`Unsupported TAF element: ${String(type)}`);
     }
     output.push({ type, props: { ...props, children: normalize(props.children) }, key });

@@ -1,22 +1,8 @@
 // Views paint the current back buffer. Only the application owns flush and input.
 import { DEFAULT, Screen } from '../term/screen.js';
 import { charWidth, strWidth } from '../term/width.js';
-import { normalize } from './node.js';
-
-// Retain the logical origin even when part of a view is clipped. A child of a
-// partially visible box must not move, re-center or grow to fit the visible part.
-function region(parent, { x = 0, y = 0, w = Math.max(0, parent.w - x), h = Math.max(0, parent.h - y) }) {
-  if (![x,y,w,h].every(Number.isSafeInteger) || w < 0 || h < 0)
-    throw new RangeError('Expected integer x, y and non-negative integer w, h');
-  x += parent.x;
-  y += parent.y;
-  if (![x,y,x+w,y+h].every(Number.isSafeInteger)) throw new RangeError('Bounds overflow');
-  return {
-    x, y, w, h,
-    left: Math.max(parent.left, x), right: Math.min(parent.right, x+w),
-    top: Math.max(parent.top, y), bottom: Math.min(parent.bottom, y+h),
-  };
-}
+import { layout, region } from './layout.js';
+import { paintWidget, initWidget, widgetStyle, literal } from './widgets.js';
 
 function validColor(c) {
   return Number.isInteger(c) && ((c >= DEFAULT && c <= 255) || (c >= 0x1000000 && c <= 0x1ffffff));
@@ -49,7 +35,7 @@ function writer(screen, bounds) {
 
 function line(put, area, y, value, {fg,bg,at}, align = 'start') {
   if (area.left >= area.right || y < area.top || y >= area.bottom) return;
-  value = value.replace(/[\x00-\x1f\x7f-\x9f\ud800-\udfff]/gu, '?');
+  value = literal(value);
   let x = area.x;
   if (align === 'center') x += Math.floor((area.w - strWidth(value)) / 2);
   else if (align === 'end') x += area.w - strWidth(value);
@@ -102,13 +88,8 @@ function box(put, area, props, style, kind) {
   }
 }
 
-function surface(screen, put, area, {frame, children}) {
-  if (children.length) throw new TypeError('A surface cannot have children');
-  const {cols, rows, ch, fg, bg, at} = frame ?? {};
-  if (![cols,rows].every(n => Number.isSafeInteger(n) && n > 0)
-      || !Array.isArray(ch) || ![ch,fg,bg,at].every(a =>
-        (Array.isArray(a) || ArrayBuffer.isView(a)) && a.length === cols * rows))
-    throw new TypeError('Invalid surface frame dimensions or arrays');
+function surface(screen, put, area, {frame}) {
+  const {cols, rows, ch, fg, bg, at} = frame;
   if (ch === screen.ch || fg === screen.fg || bg === screen.bg || at === screen.at)
     throw new TypeError('Use a separate surface or a snapshot of the destination');
   const right = Math.min(area.right, area.x + cols);
@@ -125,38 +106,45 @@ function surface(screen, put, area, {frame, children}) {
   }
 }
 
-/** Paint in sibling order with cell offsets relative to the enclosing content area. */
-export function draw(screen, tree, bounds = {}) {
-  const {cols:w, rows:h} = screen;
-  const root = region({x:0, y:0, w, h, left:0, top:0, right:w, bottom:h}, bounds);
+// Both APIs use the same bounded writer, including widget backgrounds and
+// selection highlights. Paint never flushes or advances the front buffer.
+export function paint(screen, {root,nodes}, focused) {
   const put = writer(screen, root);
-
-  function paint(nodes, parent, inherited) {
-    for (let i = 0; i < nodes.length; i++) {
-      if (typeof nodes[i] === 'string') {
-        let value = nodes[i];
-        while (typeof nodes[i+1] === 'string') value += nodes[++i];
-        text(put, parent, value, inherited);
-        continue;
-      }
-      const {type, props} = nodes[i];
-      const area = region(parent, props);
-      const style = inherit(inherited, props);
-      if (type === 'surface') {
-        surface(screen, put, area, props);
-      } else if (type === 'text') {
-        if (props.children.some(child => typeof child !== 'string'))
-          throw new TypeError('A text node must contain only text');
-        text(put, area, props.children.join(''), style, props.align);
-      } else if (type === 'box') {
-        if (area.left >= area.right || area.top >= area.bottom) continue;
-        box(put, area, props, style, props.kind ?? screen.boxKindOf?.() ?? 'round');
-        if (area.w > 2 && area.h > 2) {
-          const inner = region(area, {x:1, y:1, w:area.w-2, h:area.h-2});
-          paint(props.children, inner, style);
-        }
-      } else throw new TypeError('Unknown view type');
+  const defaults = {fg:DEFAULT, bg:DEFAULT, at:0};
+  let cursor;
+  for (const node of nodes) {
+    const {type, props, area, parent} = node;
+    node.style = inherit(parent?.style ?? defaults, props);
+    if (node.widget || node === focused)
+      node.style = inherit(node.style, widgetStyle(node, node === focused));
+    const style = node.style;
+    if (type === 'surface') {
+      surface(screen, put, area, props);
+    } else if (!node.visible) {
+      continue;
+    } else if (type === 'text') {
+      text(put, area, node.text, style, props.align);
+    } else if (type === 'box') {
+      box(put, area, props, style, props.kind ?? screen.boxKindOf?.() ?? 'round');
+    } else if (node.widget) {
+      const write = (value, {x=0, y=0, w=area.w, align, style:patch, fill=' '} = {}) => {
+        const span = region(area, {x, y, w, h:1});
+        if (span.top >= span.bottom || span.left >= span.right) return;
+        const ink = inherit(style, patch ?? {});
+        for (let col = span.left; col < span.right; col++)
+          put(col, span.y, fill, ink.fg, ink.bg, ink.at);
+        line(put, span, span.y, value, ink, align);
+      };
+      const caret = paintWidget(node, node === focused, write);
+      if (caret) cursor = caret;
     }
   }
-  paint(normalize(tree), root, {fg:DEFAULT, bg:DEFAULT, at:0});
+  return cursor;
+}
+
+/** Paint a stateless frame without taking ownership of input or the cursor. */
+export function draw(screen, tree, bounds = {}) {
+  const frame = layout(screen, tree, bounds);
+  for (const node of frame.nodes) if (node.widget) initWidget(node);
+  paint(screen, frame);
 }

@@ -49,6 +49,8 @@ export class TerminalSession {
         if (key.name === 'char') {
           if (typeof key.ch !== 'string' || !/^.$/u.test(key.ch)) return this.close();
           this.#push({name:'char',ch:key.ch});
+        } else if (key.name === 'tab' && key.shift === true) {
+          this.#push({name:'backtab'});
         } else {
           this.#push(key.ctrl === true ? {name:key.name,ctrl:true} : {name:key.name});
         }

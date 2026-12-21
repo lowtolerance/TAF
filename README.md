@@ -2,7 +2,7 @@
 
 Build keyboard-driven terminal applications in JavaScript. TAF handles ANSI and CP437 rendering, input, resizing, sessions and nested applications. The same app can run on a local terminal, in memory or over a host-provided WebSocket, SSH or Telnet connection.
 
-## Try Signal Atlas
+## Try TAF 0.2
 
 Use Node.js 22.5 or later. The demo uses only built-in modules.
 
@@ -10,10 +10,32 @@ Use Node.js 22.5 or later. The demo uses only built-in modules.
 git clone https://github.com/lowtolerance/TAF.git
 cd TAF
 npm test
+npm run checklist
 npm run demo
 ```
 
 The tests drive the examples in memory. For the full suite including compiler tests, run `npm ci` first. To use the framework from a neighboring project, install your checkout with `npm install ../TAF`. The local package name is `@lowtolerance/taf`. npm registry publishing is disabled.
+
+**Checklist** uses rows, columns, tabs, a scrolling list, a menu, an input, a button, a checkbox, a progress bar, a status line and a confirmation dialog. Use a terminal of at least 52×16. Press Tab or Shift+Tab to move focus, arrows to navigate, Enter to act and Escape to quit. Tasks last for one visit. [Read the JSX source](examples/checklist/app.jsx).
+
+## Build a keyboard-driven app
+
+Save this as `menu.mjs` in the checkout or in a project with TAF installed. Run `node menu.mjs` and use the arrows and Enter.
+
+```js
+import { run, createElement as h, Panel, Menu } from '@lowtolerance/taf'
+
+let count = 0
+await run(({ exit }) =>
+  h(Panel, { title:'Counter', center:true, w:26 },
+    h(Menu, { items:[
+      { label:'Increment (' + count + ')', action:() => { count++ } },
+      { label:'Quit', action:() => exit() }
+    ] }))
+)
+```
+
+Use `runView(ui, render)` inside an existing TAF application. For manual loops, `createView()` provides focus and event dispatch while `draw()` remains stateless. [Read the layout, focus and widget guide](docs/widgets.md).
 
 ## Try JSX and TinyCode
 

@@ -1,10 +1,10 @@
 # JSX views and TinyCode
 
-TAF draws a view into a `Screen`. Your application still owns state, input, resizing and when to flush. A view can describe a whole page or just the dialog above an existing app.
+TAF draws a view into a `Screen`. With `draw()`, your application owns state, input, resizing and when to flush. For layout, focus, controls and an automatic input loop, see [Interactive views](widgets.md).
 
 ## Try a view
 
-The checkout includes runnable JavaScript for both examples. With Node 22.5 or newer, run `npm run demo:jsx` for the Signal Atlas receiver or `npm run tinycode` for the textmode gallery. Neither requires a compiler at runtime.
+The checkout includes runnable JavaScript for all three examples. With Node 22.5 or newer, run `npm run demo:jsx` for the Signal Atlas receiver or `npm run tinycode` for the textmode gallery. Neither requires a compiler at runtime.
 
 For new JSX or TSX files, configure the automatic JSX transform with this TypeScript compiler configuration in an ESM project.
 

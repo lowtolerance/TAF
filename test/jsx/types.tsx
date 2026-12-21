@@ -30,3 +30,34 @@ const tag = <div />;
 // @ts-expect-error No implicit async rendering.
 const asyncView = <AsyncView />;
 async function AsyncView() { return text; }
+
+import { Column, Row, Panel, Input, List, Menu, Button, Tabs, Checkbox, Progress, Status,
+  createView, createElement, runView, confirm, type ViewHost } from '@lowtolerance/taf';
+
+const controller = createView({initialFocus:'edit'});
+const widgetTree = <Panel center title="Test">
+  <Column padding={1} gap={1} onKeyCapture={e => e.stopPropagation()}>
+    <Tabs items={['A', 'B']} />
+    <Row align="center" justify="end">
+      <Input id="edit" grow={1} maxLength={32} onChange={e => { e.value.toUpperCase(); }} />
+      <Checkbox onChange={e => { const checked: boolean = e.value; }}>Open</Checkbox>
+    </Row>
+    <List items={['abc']} grow={1} onActivate={e => { e.value.toFixed(); }} />
+    <Menu items={[{label:'start', action:async e => { e.value.toFixed(); }}]} />
+    <Button onActivate={async () => {}}>Go</Button>
+    <Progress value={0.5} />
+    <Status align="end">Ready</Status>
+  </Column>
+</Panel>;
+controller.draw(screen, widgetTree);
+controller.draw(screen, createElement(Input, {onActivate:e => { e.value.toLowerCase(); }}));
+const keyResult: Promise<boolean> = controller.dispatch({name:'tab'});
+declare const host: ViewHost;
+const answer: Promise<boolean> = runView<boolean>(host, ({exit}) =>
+  <button onActivate={async () => exit(await confirm(host, 'Accept?'))}>OK</button>);
+// @ts-expect-error Input is a leaf.
+const nestedInput = <input>Invalid</input>;
+// @ts-expect-error A list needs items.
+const noItems = <list />;
+// @ts-expect-error Checkbox values are boolean.
+const wrongChange = <checkbox onChange={e => { e.value.toUpperCase(); }} />;

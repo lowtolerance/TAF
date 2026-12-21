@@ -1,0 +1,83 @@
+import type { Screen } from '../term/screen.js';
+import type { Bounds } from './draw.js';
+import type { Tree } from './node.js';
+
+export interface KeyInput {
+  name: string;
+  ch?: string;
+  ctrl?: boolean;
+  shift?: boolean;
+  seq?: string;
+}
+
+export interface KeyEvent {
+  readonly type: 'key';
+  readonly key: KeyInput;
+  readonly target?: string;
+  readonly currentTarget?: string;
+  readonly defaultPrevented: boolean;
+  preventDefault(): void;
+  stopPropagation(): void;
+}
+
+export interface FocusEvent {
+  readonly type: 'focus' | 'blur';
+  readonly target: string;
+  readonly relatedTarget?: string;
+}
+
+export interface WidgetEvent<T, K extends 'activate' | 'change'> {
+  readonly type: K;
+  readonly target: string;
+  readonly key: KeyInput;
+  readonly value: T;
+}
+
+export type Handler<E> = (event: E) => void | Promise<void>;
+export type Change<T> = Handler<WidgetEvent<T, 'change'>>;
+export type Activate<T> = Handler<WidgetEvent<T, 'activate'>>;
+
+export interface ViewOptions {
+  initialFocus?: string;
+  onKey?: Handler<KeyEvent>;
+  onResize?: Handler<KeyInput>;
+}
+
+export interface ViewController {
+  readonly focused: string | undefined;
+  focus(id: string): boolean;
+  next(): boolean;
+  previous(): boolean;
+  draw(screen: Screen, tree: Tree, bounds?: Bounds): void;
+  dispatch(key: KeyInput): Promise<boolean>;
+}
+
+export function createView(options?: ViewOptions): ViewController;
+
+export interface ViewHost {
+  readonly screen: Screen;
+  readonly cols: number;
+  readonly rows: number;
+  key(): Promise<KeyInput | null>;
+  flush(): void;
+  push<R>(child: (ui: ViewHost) => Promise<R>): Promise<R>;
+}
+
+export interface ViewContext<T> {
+  readonly cols: number;
+  readonly rows: number;
+  readonly focused: string | undefined;
+  focus(id: string): boolean;
+  exit(value: T): void;
+  confirm(message: string, options?: {title?: string}): Promise<boolean>;
+}
+export interface RunOptions<T> {
+  initialFocus?: string;
+  clear?: boolean;
+  onKey?(event: KeyEvent, context: ViewContext<T>): void | Promise<void>;
+  onResize?(context: ViewContext<T>): void | Promise<void>;
+}
+export type Render<T> = (context: ViewContext<T>) => Tree;
+export function runView<T = void>(ui: ViewHost, render: Render<T>, options?: RunOptions<T>): Promise<T>;
+export function run<T = void>(render: Render<T>, options?: RunOptions<T>): Promise<T | undefined>;
+export function confirm(ui: ViewHost, message: string, options?: {title?: string}): Promise<boolean>;

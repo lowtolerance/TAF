@@ -17,10 +17,11 @@ const npm = (cwd, ...args) => execFileSync(process.execPath, [
 try {
   const [pkg] = JSON.parse(npm(root, 'pack', '--json', '--pack-destination', dir));
   const files = new Set(pkg.files.map(entry => entry.path));
-  for (const name of ['LICENSE','src/jsx-runtime.d.ts','src/jsx-dev-runtime.d.ts','docs/views.md'])
+  for (const name of ['LICENSE','src/jsx-runtime.d.ts','src/jsx-dev-runtime.d.ts','src/index.d.ts',
+      'src/ui/view.d.ts','examples/checklist/app.js','docs/views.md','docs/widgets.md'])
     assert.ok(files.has(name), name);
   for (const path of files)
-    assert.match(path, /^(src\/|examples\/|docs\/views\.md$|LICENSE$|README\.md$|package\.json$)/);
+    assert.match(path, /^(src\/|examples\/|docs\/(views|widgets)\.md$|LICENSE$|README\.md$|package\.json$)/);
 
   writeFileSync(join(dir,'package.json'), '{"private":true,"type":"module"}');
   npm(dir, 'install', '--no-save', join(dir,pkg.filename));
@@ -47,6 +48,8 @@ try {
     import { runApp } from '@lowtolerance/taf/runtime';
     import { TerminalSession } from '@lowtolerance/taf/session';
     import { MemoryTransport } from '@lowtolerance/taf/transport/memory';
+    import { createView, run, Menu, Panel, createElement as h } from '@lowtolerance/taf';
+    import { checklist } from './node_modules/@lowtolerance/taf/examples/checklist/app.js';
     import { gallery } from './node_modules/@lowtolerance/taf/examples/tinycode/gallery.js';
     for (const mode of ['ReactJSX','ReactJSXDev']) {
       const {tile, spread} = await import('./'+mode+'.mjs');
@@ -55,6 +58,14 @@ try {
       assert.equal(s.ch.join(''),'┌────┐│Hi  │└────┘');
       assert.equal(spread({key:'a'}).key,'b');
     }
+    assert.equal(typeof run,'function');
+    const view = createView();
+    const screen = new Screen(20,6);
+    let choice;
+    view.draw(screen,h(Panel,{center:true},h(Menu,{items:['A','B'],onActivate:e => { choice = e.value; }})));
+    await view.dispatch({name:'down'});
+    await view.dispatch({name:'enter'});
+    assert.equal(choice,1);
     const t = new MemoryTransport({cells:true});
     const session = new TerminalSession(t);
     try {
@@ -63,6 +74,10 @@ try {
         t.send(ch.length === 1 ? {name:'char',ch} : {name:ch});
       assert.equal(await result, 0);
       assert.ok(t.take().some(frame => frame.ch.join('').includes('SOURCE')));
+      const tasks = runApp(session, checklist);
+      for (const name of ['down','enter','escape']) t.send({name});
+      assert.equal((await tasks)[1].done,true);
+      assert.ok(t.take().some(frame => frame.ch.join('').includes('2 / 4 complete')));
     } finally { session.close(); }
   `);
   const run = (...args) => execFileSync(process.execPath, args, { cwd:dir, stdio:'inherit', timeout:20000 });

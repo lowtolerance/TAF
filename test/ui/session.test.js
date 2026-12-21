@@ -1,0 +1,143 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createElement as h, runView, confirm } from '@lowtolerance/taf';
+import { runApp } from '@lowtolerance/taf/runtime';
+import { TerminalSession, Disconnected } from '@lowtolerance/taf/session';
+import { MemoryTransport } from '@lowtolerance/taf/transport/memory';
+import { makeCaps } from '@lowtolerance/taf/term/caps';
+import { checklist } from '../../examples/checklist/app.js';
+
+function host(t, options) {
+  const transport = new MemoryTransport({cells:true,capacity:64,...options});
+  const session = new TerminalSession(transport);
+  t.after(() => session.close());
+  return {session, transport};
+}
+const send = (transport,...keys) => {
+  for (const key of keys) transport.send(typeof key === 'object' ? key :
+    [...key].length === 1 ? {name:'char',ch:key} : {name:key});
+};
+const tick = () => new Promise(resolve => setImmediate(resolve));
+const last = t => t.take().at(-1);
+
+test('checklist: create, toggle, cancel and confirm a deletion through nested sessions', async t => {
+  const {session,transport} = host(t);
+  const done = runApp(session,checklist);
+  assert.match(last(transport).ch.join(''), /1 \/ 4 complete/);
+  send(transport,'down','enter','tab','down','enter');
+  await tick();
+  const dialog = last(transport).ch.join('');
+  assert.match(dialog,/Delete the selected task/);
+  assert.match(dialog,/2 \/ 4 complete/);
+  assert.match(dialog,/Cancel/);
+  send(transport,'escape','enter',{name:'tab',shift:true},'enter');
+  await tick();
+  const after = last(transport).ch.join('');
+  assert.match(after,/1 \/ 3 complete/);
+  assert.doesNotMatch(after,/Tune the receiver/);
+  // The menu retained its selection and focus while each child had input.
+  send(transport,'down','enter','N','e','w','enter','escape');
+  const tasks = await done;
+  assert.equal(tasks.length,4);
+  assert.deepEqual(tasks.at(-1),{title:'New',done:false});
+  assert.equal(session.reading,false);
+  assert.equal(session.closed,false);
+});
+
+test('independent callers, live resize, backpressure and disconnect inside a modal', async t => {
+  const a = host(t,{capacity:1}), b = host(t);
+  const first = runApp(a.session,checklist), second = runApp(b.session,checklist);
+  send(a.transport,'tab','tab','A','B');
+  await tick();
+  a.transport.resize(52,16);
+  await tick();
+  assert.equal(last(a.transport).cols,80); // drain accepts the latest pending frame
+  const frame = last(a.transport);
+  assert.equal(frame.cols,52);
+  assert.equal(frame.cursor.visible,true);
+  assert.match(frame.ch.join(''),/AB/);
+  b.transport.resize(20,8);
+  await tick();
+  assert.match(last(b.transport).ch.join(''),/Resize/);
+  b.transport.resize(80,24);
+  await tick();
+  assert.match(last(b.transport).ch.join(''),/Type a new task/);
+  send(b.transport,'tab','down','enter');
+  await tick();
+  assert.match(last(b.transport).ch.join(''),/Cancel/);
+  b.transport.close();
+  await assert.rejects(second,Disconnected);
+  assert.equal(b.session.reading,false);
+  send(a.transport,'enter','escape');
+  assert.equal((await first).at(-1).title,'AB');
+});
+
+test('a resize while a child has focus redraws the parent in the new dimensions', async t => {
+  const {session,transport} = host(t);
+  const sizes = [];
+  const done = runApp(session,ui => runView(ui,({exit,cols}) =>
+    h('input',{id:'prompt',placeholder:String(cols),onActivate:async ({value}) => {
+      if (await confirm(ui,'Save?')) exit(value);
+    }}), {onResize:ctx => { sizes.push(ctx.cols); }}));
+  transport.resize(70,20);
+  send(transport,'a','enter');
+  await tick();
+  transport.resize(40,12);
+  await tick();
+  assert.match(last(transport).ch.join(''),/Save\?/);
+  send(transport,'enter'); // default Cancel
+  await tick();
+  const parent = last(transport);
+  assert.equal(parent.cols,40);
+  assert.deepEqual(parent.cursor,{visible:true,x:1,y:0});
+  assert.equal(parent.ch[0],'a');
+  send(transport,'b','enter','tab','enter');
+  assert.equal(await done,'ab');
+  assert.deepEqual(sizes,[70]);
+});
+
+test('byte transports run the same app with incremental Shift+Tab and CP437/UTF-8 output', async t => {
+  for (const name of ['ansi','modern']) {
+    const caps = makeCaps(name);
+    const {session,transport} = host(t,{cells:false,caps});
+    const done = runApp(session,ui => runView(ui,({exit}) => h('column',null,
+      h('input',{id:'name'}),
+      h('button',{id:'ok',onActivate:() => exit('ok')},'Accept'))));
+    transport.send(caps.encode('é\x1b['));
+    transport.send(caps.encode('Z\r'));
+    assert.equal(await done,'ok');
+    const bytes = Buffer.concat(transport.take());
+    assert.ok(bytes.includes(caps.encode('é')));
+    assert.ok(bytes.includes('Accept'));
+  }
+});
+
+test('handler failures do not leave a reader or prevent the host from reusing the session', async t => {
+  const {session,transport} = host(t);
+  const first = runApp(session,ui => runView(ui,() => h('button',{
+    onActivate:async () => { throw new Error('failed'); },
+  },'Fail')));
+  send(transport,'enter');
+  await assert.rejects(first,/failed/);
+  assert.equal(session.reading,false);
+  const second = runApp(session,ui => runView(ui,({exit}) => h('button',{onActivate:() => exit(2)},'OK')));
+  send(transport,' ');
+  assert.equal(await second,2);
+});
+
+test('the context dialog withholds approval while its question is clipped', async t => {
+  const {session, transport} = host(t,{cols:22,rows:5});
+  const result = runApp(session, ui => runView(ui, ({confirm,exit}) =>
+    h('button',{onActivate:async () => exit(await confirm('Delete all 17 selected tasks?'))},'Remove')));
+  send(transport,'enter','tab','enter');
+  await tick();
+  assert.match(last(transport).ch.join(''),/Resize or Esc/);
+  assert.equal(session.reading,true);
+  transport.resize(22,7);
+  await tick();
+  const resized = last(transport).ch.join('');
+  assert.match(resized,/tasks\?/);
+  assert.match(resized,/Cancel/);
+  send(transport,'tab','enter');
+  assert.equal(await result,true);
+});

@@ -1,0 +1,103 @@
+# Interactive views in TAF 0.2
+
+Run `npm run checklist` in a 52×16 or larger terminal. [Checklist](../examples/checklist/app.jsx) builds the whole screen from one tree. Try selecting a task, pressing Tab to reach Actions and choosing Delete. Tab now cycles between Cancel and OK. Escape closes the dialog and returns focus to Actions.
+
+## Start a view
+
+Use `run` for a local terminal, or call `runView` inside an existing `runApp` application. Both take a synchronous render function. A render creates a new tree. The controller keeps focus, selections and edits across draws. Store your application data outside the render function, once per session.
+
+```jsx
+import { runView, Panel, Column, Input, Button, Status } from '@lowtolerance/taf'
+
+export function greet(ui) {
+  let name = ''
+  return runView(ui, ({ exit, confirm }) =>
+    <Panel title="Guest book" center w={34} padding={1}>
+      <Column gap={1}>
+        <Input id="name" placeholder="Name" maxLength={24}
+               onChange={e => { name = e.value }} />
+        <Button disabled={!name.trim()} onActivate={async () => {
+          if (await confirm('Sign the book?')) exit(name.trim())
+        }}>Sign</Button>
+        <Status align="center">Tab to move   Esc to cancel</Status>
+      </Column>
+    </Panel>,
+    { onKey({ key }, { exit }) { if (key.name === 'escape') exit(null) } }
+  )
+}
+```
+
+See [JSX setup](views.md) for the automatic transform. The named exports are aliases for intrinsic tag names. `<Button>OK</Button>`, `<button>OK</button>` and `createElement('button', null, 'OK')` produce the same node. The package also exports the TypeScript types for the tree, widget props and handlers.
+
+| API | What it owns |
+| --- | --- |
+| `await run(render, options?)` | A local TTY, one session and the view loop. Restores the terminal on exit and returns undefined on disconnect. |
+| `await runView(ui, render, options?)` | One loop on a host-supplied app view. Clears, renders, flushes once, reads one key and awaits handlers before repeating. Returns the first value passed to `exit`. Disconnects and handler failures propagate to the host. |
+| `createView(options?)` | An independent controller for a manual loop. It never reads from a session or flushes the screen. |
+| `draw(screen, tree, bounds?)` | A stateless picture using current props or defaults. Preserves the cursor and ignores events. |
+
+The render context has live `cols`, `rows`, `focused`, `focus(id)`, `confirm(message, options?)` and `exit(value?)`. During render, focus describes the last mounted tree. Use `focusStyle` to highlight the active widget on the first frame. Call `focus` and `exit` in handlers. Options include `initialFocus`, `onKey(event, context)`, `onResize(context)` and `clear` (true by default). Set `clear:false` for overlays that repaint their entire region. Resize always triggers a fresh layout.
+
+## Layout in terminal cells
+
+```jsx
+<column padding={1} gap={1}>
+  <text>Inbox</text>
+  <row grow={1} gap={2}>
+    <list w={20} items={folders} />
+    <box grow={1} title="Preview"><text>{message}</text></box>
+  </row>
+  <status bg={1}>F1 Help</status>
+</column>
+```
+
+- `row` lays children out left to right. `column` lays them out top to bottom. Fragments and function components expand before measurement. Adjacent literals form a single text run. Sizes are whole cells, including borders and padding.
+- `w` and `h` specify dimensions. Along the layout axis, children normally take their intrinsic size, such as the display width of a label or one row per list item. Positive integer `grow` weights divide the remaining cells. A flexible child starts at zero, or at its explicit size if supplied. For a scrolling list between two fixed lines, use `grow={1}` on the list.
+- `gap` reserves cells between siblings. `padding` insets all four sides of a row, column or box. `justify` positions unused space along the layout axis. `align` positions children across it. Both accept `start`, `center` and `end`. Justification defaults to start. Alignment defaults to `stretch` for children without a cross-axis size.
+- At the root and inside a `box`, children retain absolute placement and sibling paint order. A `Panel` is a `box`. Put a row or column inside it to arrange multiple controls. `center` in absolute placement centers an explicit or measured rectangle and clamps it to its parent. Within a row or column, `x` and `y` offset content inside the assigned slot.
+- Surplus content clips to its slot and enclosing bounds. Fixed sizes do not shrink. Give long text a flexible slot or choose a compact tree based on `cols` and `rows`. Literal labels use the existing terminal cell width rules and never parse ANSI or markup.
+
+## Focus and events
+
+Give each stateful control a unique, stable string `id` if the tree can change. Otherwise TAF uses its structural position, prefixed with the reserved character `@`. JSX keys remain metadata. A control keeps its state while its id and element type stay mounted. Removing a control discards its local state. Controlled values can outlive a control.
+
+1. The first enabled, visible control receives focus unless `initialFocus` names another eligible control. Tab and Shift+Tab wrap in tree order. Disabled subtrees, fully clipped controls, empty lists and lists with no enabled options are skipped. A custom text, box, surface, row or column can opt in with `focusable`.
+2. Keys travel from the root to the focused element through `onKeyCapture`, then back up through `onKey`. The event exposes `key`, `target` and `currentTarget` ids for routing. Inspect `key.name`, `key.ch` and `key.ctrl`. Shift+Tab decodes as `backtab`. A virtual host can also send `{ name:'tab', shift:true }`.
+3. `event.stopPropagation()` skips further routing. `event.preventDefault()` cancels automatic traversal and widget behavior. Changing focus in a handler also prevents the key from activating a control. The options-level `onKey` gets unhandled keys, making it suitable for Escape and application shortcuts.
+4. Widgets notify their own `onChange` or `onActivate` callbacks with `{ type, target, key, value }`. For menu items, the item's `action` follows `onActivate`. Key, action and change handlers can be async. Await every modal or child app before returning.
+5. `onBlur` and `onFocus` are synchronous notifications with `{ type, target, relatedTarget }`. They run in that order on a focus transition. Avoid changing focus inside a focus notification.
+
+`await confirm(ui, message, {title})` and the render context's `await confirm(message, {title})` open a child via `ui.push`. The child owns input until it returns. Cancel is selected initially. Escape returns false. The message wraps to fit. If it cannot fit, only resize and Escape are available. A custom dialog can use its own `runView` in a child app.
+
+## Widgets
+
+| Element | Keyboard and value |
+| --- | --- |
+| `button` | Enter or Space activates. Supply literal children or `label`. |
+| `checkbox` | Enter or Space toggles a boolean and fires `onChange`. Use `checked` or `defaultChecked`. |
+| `input` | Single-line `value` or `defaultValue`. Left, Right, Home, End, Backspace and Delete edit by code point. Enter activates with the current string. Supports `placeholder`, `maxLength` in code points, horizontal scrolling and `password` masking. |
+| `list`, `menu` | Up, Down, Home, End, Page Up and Page Down move selection. Enter activates. Both events give a zero-based item index. |
+| `tabs` | Left, Right, Home and End select a tab. Enter activates. Render the corresponding content in your tree. |
+| `progress` | A passive bar with finite `value` clamped to the range 0–1. |
+| `status` | One filled row of literal text. Supports `align` just like text. |
+
+Lists, menus and tabs accept `items` containing strings or `{label, disabled?, action?}`. Use `selected` or `defaultSelected` for their index. With a controlled prop such as `value`, `checked` or `selected`, update app state in `onChange` to retain the edit on the next render. A default is used only on first mount.
+
+Use `fg`, `bg` and `at` on any element. `focusStyle` overrides the default reverse-video highlight. `selectedStyle` styles the selected list, menu or tab item while unfocused. Password masking affects display only. The application and its handlers still receive the original input.
+
+## Manual loops and tests
+
+```js
+import { createView, createElement as h } from '@lowtolerance/taf'
+import { Screen } from '@lowtolerance/taf/term/screen'
+
+const screen = new Screen(20, 3)
+const view = createView()
+const menu = h('menu', { id:'files', items:['Read', 'Write'] })
+view.draw(screen, menu)
+await view.dispatch({ name:'down' })
+view.draw(screen, menu)
+console.log(view.focused, screen.ch.slice(20, 40).join('').trim()) // files > Write
+```
+
+Use one controller per app instance. `view.draw(screen, tree, bounds?)` updates the back buffer and cursor. Clear any old content you own first. Call `view.focus(id)`, `view.next()` or `view.previous()` to move focus. Await `view.dispatch(key)` before drawing again. It resolves to true for consumed keys. The controller's `onKey(event)` and `onResize(key)` options receive no render context. See the session tests in `test/ui/session.test.js` in the checkout for examples using memory transports.

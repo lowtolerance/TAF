@@ -1,7 +1,7 @@
 // Turn raw terminal input into key events: {name, ch?, ctrl?}
 
 const CSI = {
-  A: 'up', B: 'down', C: 'right', D: 'left', H: 'home', F: 'end',
+  Z: 'backtab', A: 'up', B: 'down', C: 'right', D: 'left', H: 'home', F: 'end',
   '1~': 'home', '2~': 'insert', '3~': 'delete', '4~': 'end', '5~': 'pageup', '6~': 'pagedown',
   '7~': 'home', '8~': 'end',
   // function keys: ESC O P..S (xterm, VT100) and ESC [ 11~..21~ (linux console, PuTTY, SyncTERM)
