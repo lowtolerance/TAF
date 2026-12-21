@@ -2,7 +2,10 @@ import { TerminalSession, Disconnected } from '@lowtolerance/taf/session';
 import { runApp } from '@lowtolerance/taf/runtime';
 import { stdioTransport } from '@lowtolerance/taf/transport/stdio';
 import { MemoryTransport } from '@lowtolerance/taf/transport/memory';
-import { atlas } from './signal-atlas.js';
+
+const { atlas } = process.argv.includes('--jsx')
+  ? await import('./atlas-jsx/pilot.js')
+  : await import('./signal-atlas.js');
 
 if (process.argv.includes('--check')) {
   const { default: assert } = await import('node:assert/strict');

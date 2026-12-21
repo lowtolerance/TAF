@@ -1,0 +1,116 @@
+# JSX views and TinyCode
+
+TAF draws a view into a `Screen`. Your application still owns state, input, resizing and when to flush. A view can describe a whole page or just the dialog above an existing app.
+
+## Try a view
+
+The checkout includes runnable JavaScript for both examples. With Node 22.5 or newer, run `npm run demo:jsx` for the Signal Atlas receiver or `npm run tinycode` for the textmode gallery. Neither requires a compiler at runtime.
+
+For new JSX or TSX files, configure the automatic JSX transform with this TypeScript compiler configuration in an ESM project.
+
+```json
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "NodeNext",
+    "jsx": "react-jsx",
+    "jsxImportSource": "@lowtolerance/taf",
+    "allowJs": true,
+    "outDir": "dist"
+  }
+}
+```
+
+Use `react-jsxdev` to include source locations when resolving components. The transform uses TAF's `jsx-runtime` or `jsx-dev-runtime` entry point. With a key after a spread, TypeScript can also import `createElement` from the package root. The resulting app has no React dependency.
+
+```jsx
+import { draw } from '@lowtolerance/taf/ui/draw'
+
+function Greeting({ name }) {
+  return <box kind="double" w={32} h={3} fg={14}>
+    <text align="center" fg={11}>Hello, {name}</text>
+  </box>
+}
+
+export async function greet(ui) {
+  for (;;) {
+    ui.screen.clear()
+    draw(ui.screen, <Greeting name="Ada" />)
+    ui.flush()
+    const key = await ui.key()
+    if (key.name !== 'resize') return
+  }
+}
+```
+
+Plain JS uses the same tree. This version draws only in the specified region and leaves flushing to the caller.
+
+```js
+import { createElement as h } from '@lowtolerance/taf'
+import { draw } from '@lowtolerance/taf/ui/draw'
+
+export function drawGreeting(screen, name) {
+  const message = h('text', { align:'center', fg:11 }, 'Hello, ', name)
+  draw(screen, h('box', { kind:'double', fg:14 }, message), { x:2, y:1, w:32, h:3 })
+}
+```
+
+## Drawing contract
+
+- Components are trusted synchronous functions. They receive props with the original children. Their return values can include elements, fragments, arrays, text and numbers. TAF ignores null, undefined and boolean children, preserves zero, and flattens arrays in order. Keys are metadata. Each draw resolves the tree anew.
+- `draw(screen, view, bounds?)` reads the current dimensions, clips to the screen and paints siblings in order. It leaves the cursor and front buffer alone. It never reads keys, renders bytes or flushes. A later sibling can cover an earlier one.
+- Positions are zero-based cell offsets from the parent content origin. Coordinates `x` and `y` default to zero. Nonnegative `w` and `h` default to the remaining extent. Negative offsets clip without moving the origin. A box consumes one cell per edge. All bounds are integers.
+- Styles `fg`, `bg` and `at` inherit individually. Use TAF palette indices, packed RGB or `-1` for default colors. Attributes use the existing bit flags. A literal zero overrides an inherited setting.
+- A draw does not erase the page. Clear a full page explicitly, use a filled box, or repaint the region you own when text shrinks. A one-frame view should call `ui.flush()` once after composition. A byte session diffs the screen and encodes once. A virtual session delivers a complete detached snapshot on each accepted flush.
+
+| Element | Behavior |
+| --- | --- |
+| `box` | Border kinds are single, double, round, heavy and block. Supply a literal `title`, optional `titleStyle`, and `fillInside={false}` for a transparent interior. The default fills the interior with spaces using the background color. |
+| `text` | Concatenates text and numeric children. Set `align` to start, center or end. LF and CRLF start a new row. A clipped half of a wide glyph becomes a space. The renderer skips zero-width characters and replaces remaining C0/C1 controls, DEL and unpaired surrogates with question marks. Text never invokes ANSI or MCI parsing. |
+| `surface` | Copies an independent `Screen` or snapshot via `frame`. Each source cell supplies its own glyph and style, including blanks. Use `screen.snapshot()` for a copy of the destination. No children, scaling or alignment. |
+
+A surface expects positive `cols` and `rows` with equally sized row-major arrays `ch`, `fg`, `bg` and `at` of length `cols * rows`. Each visible glyph must be one printable code point of width one. Draw wide text with a text element. The source is borrowed during the call. For an example, see [the TinyCode player](../examples/tinycode/gallery.jsx).
+
+## TinyCode
+
+Run `npm run tinycode` in a terminal at least 66 columns by 22 rows. The gallery shows a still from each sketch. The player draws one 64×18 surface inside a JSX frame.
+
+| Key | Action |
+| --- | --- |
+| Arrows, Enter | Select and play a sketch in the gallery |
+| Space, Left, Right | Pause or resume, step backward or forward one logical frame |
+| S | Inspect the literal source from the gallery or player. Escape returns to the same view. |
+| N, R | Play the next sketch or restart this one |
+| L | Switch between 20 and 5 frames per second |
+| Escape or Q | Return one level, or quit from the gallery |
+
+### Add a trusted local sketch
+
+Add an entry to the array in [demos.js](../examples/tinycode/demos.js). For example, this dot traces an ellipse once per loop.
+
+```js
+defineDemo({
+  name: 'Orbit',
+  credit: 'Example',
+  draw({p, S, C, a}) {p(31+25*C(a),8+7*S(a),'*',14)},
+})
+```
+
+Restart the example to see it. Keep this file as plain JavaScript. The gallery reads the exact method body with `Function.prototype.toString` for display and scoring. Every space, comment and line break inside the braces counts toward the 140 UTF-8 bytes, after normalizing line endings to LF. The wrapper, name and credit are excluded.
+
+| Input | Meaning |
+| --- | --- |
+| `w`, `h` | Stage dimensions of 64 and 18 |
+| `f`, `t`, `a` | Frame 0–159, seconds `f/20` and angle `2πf/160` |
+| `S`, `C` | Sine and cosine in radians |
+| `p(x,y,glyph,fg,bg=0)` | Plot a printable CP437 glyph at rounded coordinates. Foreground is 0–15, background 0–7, in ANSI palette order. The last write to a cell wins. |
+
+Every frame starts blank. Coordinate overflow clips to the stage. All calls including clipped plots count toward the 2,048-plot limit. Use only frame inputs for motion. The player skips late ticks, waits for input when paused or too small, and samples every fourth frame at 5 fps. Both rates preserve the eight-second loop. Source inspection suspends the player through `ui.push`.
+
+**Only run reviewed sketches.** These functions execute as ordinary JavaScript with the privileges of the process. Byte and plot limits do not provide isolation or bound execution time. The app never evaluates text from a user or a file as a program.
+
+## Development checks
+
+Run `npm ci` once to install the pinned TypeScript development dependency. Edit the JSX sources and run `npm run build:jsx` to regenerate the JavaScript siblings. Commit both together. `npm run check:jsx` detects stale output. The generated examples use ESM and the automatic production transform.
+
+`npm test` covers the original example, recorded screens and bytes, layout, JSX, frame rendering, player timing and gallery navigation. Without development dependencies, only compiler checks are skipped. `npm run check:package` packs the current tree, installs the tarball offline into a temporary consumer and exercises both transforms and the compiled examples. It never publishes.
