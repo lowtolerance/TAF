@@ -13,6 +13,9 @@
     "examples"
   ],
   "exports": {
+    ".": "./src/ui/node.js",
+    "./jsx-runtime": "./src/jsx-runtime.js",
+    "./jsx-dev-runtime": "./src/jsx-dev-runtime.js",
     "./term/*": "./src/term/*.js",
     "./session": "./src/session/index.js",
     "./runtime": "./src/runtime/index.js",
@@ -20,12 +23,15 @@
     "./ui/*": "./src/ui/*.js"
   },
   "scripts": {
-    "test": "node examples/run.js --check",
+    "test": "node examples/run.js --check && node --test",
     "demo": "node examples/run.js"
   },
   "author": "lowtolerance",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/lowtolerance/TAF.git"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3"
   }
 }
