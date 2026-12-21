@@ -20,18 +20,21 @@ function small(ui) {
   return true;
 }
 
-async function listen(ui) {
+function paintReceiver(s, [rate, title, note], saved, x, y, w) {
+  s.box(x,y,w,10,cyan,{kind:'double',title:' RECEIVER '});
+  s.center(y+2,rate+'  /  '+title,gold);
+  s.center(y+4,note,{fg:15});
+  s.center(y+6,'[Enter] '+(saved?'Forget':'Save')+' signal',cyan);
+  s.center(y+8,'[Esc] Back',dim);
+}
+
+async function listen(ui, paint) {
   const {band, saved} = ui.services;
-  const [rate, title, note] = band;
   for (;;) {
     const s = ui.screen;
     if (!small(ui)) {
       const w = Math.min(54,ui.cols-2), x = Math.floor((ui.cols-w)/2), y = Math.floor((ui.rows-10)/2);
-      s.box(x,y,w,10,cyan,{kind:'double',title:' RECEIVER '});
-      s.center(y+2,rate+'  /  '+title,gold);
-      s.center(y+4,note,{fg:15});
-      s.center(y+6,'[Enter] '+(saved?'Forget':'Save')+' signal',cyan);
-      s.center(y+8,'[Esc] Back',dim);
+      paint(s, band, saved, x, y, w);
     }
     ui.flush();
     const key = await ui.key();
@@ -40,7 +43,8 @@ async function listen(ui) {
   }
 }
 
-export async function atlas(ui) {
+// The JSX example swaps only the receiver's drawing, keeping the same app loop.
+export async function atlas(ui, paint = paintReceiver) {
   const list = new ListState(), saved = new Set();
   ui.screen.hideCursor();
   for (;;) {
@@ -75,7 +79,7 @@ export async function atlas(ui) {
     if (key.name === 'escape' || key.ch?.toLowerCase() === 'q') return [...saved];
     if (key.name === 'enter' && ui.cols >= 40 && ui.rows >= 12) {
       const index = list.sel;
-      const keep = await ui.push(listen, {band:bands[index], saved:saved.has(index)});
+      const keep = await ui.push(child => listen(child, paint), {band:bands[index], saved:saved.has(index)});
       if (keep) saved.add(index);
       else saved.delete(index);
     } else list.key(key,bands.length,h);
