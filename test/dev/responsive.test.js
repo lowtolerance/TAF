@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {setImmediate as turn} from 'node:timers/promises';
-import {inputQueue,frameScheduler} from '../../src/dev/web/responsive.js';
+import {inputQueue,frameScheduler,changedRows} from '../../src/dev/web/responsive.js';
 
 test('first key sends immediately; rapid keys batch without loss or crossing resize', async () => {
   const session = {}, sent = [], release = [];
@@ -47,4 +47,19 @@ test('animation bursts paint only the newest snapshot, once per display frame', 
   assert.deepEqual(painted,[100]);
   latest=101; schedule(); callbacks.shift()();
   assert.deepEqual(painted,[100,101]);
+});
+
+test('wide preview skips static rows and invalidates inherited styles, blink and both cursors', () => {
+  const a = {cols:160,rows:50,ch:Array(8000).fill(' '),styles:[[0,1,0,0]],cursor:{visible:false}};
+  const rows = (b, blink=false) => [...changedRows(a,b,blink)].flatMap((v,i)=>v?[i]:[]);
+  assert.equal(rows({...a,cols:80}).length,50);
+  assert.deepEqual(rows(a),[]);
+  const b = structuredClone(a);
+  b.ch.splice(321,2,'界','');
+  assert.deepEqual(rows(b),[2]);
+  b.styles.push([159,2,0,0],[321,1,0,0]);
+  assert.deepEqual(rows(b),[0,1,2]);
+  a.styles.push([640,1,0,16],[800,1,0,0]);
+  a.cursor = {visible:true,x:0,y:6};
+  assert.deepEqual(rows({...a,cursor:{visible:true,x:1,y:7}},true),[4,6,7]);
 });

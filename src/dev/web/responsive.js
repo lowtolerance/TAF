@@ -36,3 +36,23 @@ export function frameScheduler(requestFrame, paint) {
     requestFrame(() => { scheduled = false; paint(); });
   };
 }
+
+// Compare against the last painted snapshot, even if several frames were
+// coalesced. Style runs can start on a previous row and span many rows.
+export function changedRows(before, after, blinkChanged) {
+  const {cols,rows,ch,styles} = after;
+  const dirty = new Uint8Array(rows);
+  if (!before || before.cols !== cols || before.rows !== rows) return dirty.fill(1);
+  let oldRun = 0, run = 0;
+  for (let i=0; i<ch.length; i++) {
+    if (before.styles[oldRun+1]?.[0] === i) oldRun++;
+    if (styles[run+1]?.[0] === i) run++;
+    const prev = before.styles[oldRun], next = styles[run];
+    if (ch[i] !== before.ch[i] || prev[1] !== next[1] || prev[2] !== next[2] ||
+        prev[3] !== next[3] || (blinkChanged && (next[3]&16))) dirty[Math.floor(i/cols)] = 1;
+  }
+  // Repaint the old underline even when it moves to another row or hides.
+  if (before.cursor.visible) dirty[before.cursor.y] = 1;
+  if (after.cursor.visible) dirty[after.cursor.y] = 1;
+  return dirty;
+}

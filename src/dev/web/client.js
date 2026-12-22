@@ -1,4 +1,4 @@
-import { inputQueue, frameScheduler } from './responsive.js';
+import { inputQueue, frameScheduler, changedRows } from './responsive.js';
 const $ = id => document.getElementById(id);
 const icons = {
   database:'M4 6a8 3 0 1 0 16 0a8 3 0 1 0-16 0M4 6v12c0 4 16 4 16 0V6M4 12c0 4 16 4 16 0',
@@ -38,7 +38,8 @@ for (let i=16; i<256; i++) {
   palette.push('rgb('+(i<232 ? [channel[Math.floor(j/36)],channel[Math.floor(j/6)%6],channel[j%6]] : [v,v,v])+')');
 }
 const color = (n,base) => n < 0 ? base : n < 256 ? palette[n] : '#'+(n&0xffffff).toString(16).padStart(6,'0');
-let frame, blink = true;
+let frame, blink = true, painted, paintedBlink, paintedDpr;
+canvas.addEventListener('contextrestored', () => { painted = undefined; schedulePaint(); });
 
 // A font's line glyphs can leave gaps when its aspect ratio differs from
 // the grid. Draw TAF's border sets all the way to the adjoining cell.
@@ -80,7 +81,8 @@ function paint() {
   const dpr = window.devicePixelRatio || 1;
   const width = Math.round(canvas.clientWidth*dpr), height = Math.round(canvas.clientHeight*dpr);
   if (!width || !height) return;
-  if (width !== canvas.width || height !== canvas.height) { canvas.width=width; canvas.height=height; }
+  if (width !== canvas.width || height !== canvas.height) { canvas.width=width; canvas.height=height; painted=undefined; }
+  const dirty = changedRows(paintedDpr === dpr ? painted : undefined, frame, blink !== paintedBlink);
   const cw = width/cols, rh = height/rows;
   const size = Math.max(1,Math.min(cw*1.63,rh*0.86));
   const fonts = Array.from({length:8},(_,i) => (i&1 ? 'bold ' : '')+(i&4 ? 'italic ' : '')+
@@ -95,6 +97,7 @@ function paint() {
       fg = color(f,'#e4e4f1'); bg = color(b,'#0e0f1a');
       if (attr&32) [fg,bg] = [bg,fg];
     }
+    if (!dirty[Math.floor(i/cols)]) continue;
     const glyph = ch[i];
     if (!glyph) continue;
     const col = i%cols, row = Math.floor(i/cols), x = Math.round(col*cw), y = Math.round(row*rh);
@@ -120,6 +123,9 @@ function paint() {
     if (attr&8) ctx.fillRect(x,y+h-2,w,Math.max(1,dpr));
     ctx.globalAlpha=1;
   }
+  painted = frame;
+  paintedDpr = dpr;
+  paintedBlink = blink;
   if (cursor.visible && blink) {
     ctx.fillStyle = '#fff';
     ctx.fillRect(Math.round(cursor.x*cw),Math.round((cursor.y+1)*rh)-3*dpr,Math.ceil(cw),3*dpr);
@@ -217,7 +223,7 @@ function size() {
 
 function start() {
   connection?.close();
-  session = frame = undefined;
+  session = frame = painted = undefined;
   const app = config.apps[current];
   document.body.classList.toggle('database',database());
   $('dbActions').hidden=!database();
