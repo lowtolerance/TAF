@@ -39,11 +39,14 @@ try {
   assert.deepEqual(Object.keys(manifest.dependencies ?? {}), []);
   assert.equal(manifest.bin.taf,'src/dev/cli.js');
 
-  // Resolve TAF exclusively from the packed install. Only the compiler
-  // and Node's ambient types are borrowed from the checkout.
-  const consumer = join(dir,'consumer.ts');
-  copyFileSync(join(root,'scripts/fixtures/consumer.ts'), consumer);
-  const program = ts.createProgram([consumer], {
+  // Resolve TAF exclusively from the packed install. Borrow the compiler
+  // and ambient Node and provider declarations from the checkout.
+  const fixtures = ['consumer.ts','providers.ts'].map(name => {
+    const file = join(dir,name);
+    copyFileSync(join(root,'scripts/fixtures',name), file);
+    return file;
+  });
+  const program = ts.createProgram(fixtures, {
     target:ts.ScriptTarget.ES2022, module:ts.ModuleKind.NodeNext, verbatimModuleSyntax:true,
     lib:['lib.es2022.d.ts'], types:['node'], typeRoots:[join(root,'node_modules/@types')],
     strict:true, noEmitOnError:true,

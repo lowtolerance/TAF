@@ -12,7 +12,10 @@ export interface MemoryOptions<Cells extends boolean> {
 }
 
 export class MemoryTransport<Cells extends boolean = false> extends EventEmitter {
-  constructor(options?: MemoryOptions<Cells>);
+  // Omitting cells always constructs a byte transport, even when the caller
+  // writes an explicit type argument.
+  constructor(...args: [options: MemoryOptions<Cells> & {cells: Cells}] |
+    (false extends Cells ? [options?: MemoryOptions<Cells>] : never));
   readonly cells: Cells;
   readonly kind: 'memory';
   readonly caps: Capabilities;

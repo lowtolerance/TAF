@@ -18,6 +18,15 @@ export interface WebOptions<C extends Provider> {
   pingMs?: number;
 }
 
+// ws accepts a one-argument predicate or a two-argument completion callback.
+// Contextual typing of that union loses both parameters for inline handlers.
+// Supply the longer parameter list first and keep the provider's full union
+// for options objects and providers that support only a predicate.
+type Callback<C extends Provider> = Exclude<Option<C, 'verifyClient'>, (info: never) => boolean>;
+export function attachWebTransport<C extends Provider>(
+  options: Omit<WebOptions<C>, 'verifyClient'> & {verifyClient: Callback<C>},
+  onConnect: (transport: ByteTransport) => void | Promise<void>
+): InstanceType<C>;
 export function attachWebTransport<C extends Provider>(
   options: WebOptions<C>, onConnect: (transport: ByteTransport) => void | Promise<void>
 ): InstanceType<C>;

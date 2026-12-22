@@ -55,6 +55,11 @@ try {
 // Compile-only assertions, including negative checks against accidental any.
 export async function checkTypes() {
   const bytes = new MemoryTransport();
+  new MemoryTransport({cols:40}).send('hello');
+  // @ts-expect-error the runtime requires cells:true for a cell transport
+  new MemoryTransport<true>();
+  // @ts-expect-error dimensions alone do not select cell mode
+  new MemoryTransport<true>({cols:40});
   const terminal = new TerminalSession(bytes);
   bytes.send(Buffer.from('a'));
   await runApp(terminal, sqlite, {database:'albums.db'});
