@@ -161,7 +161,8 @@ test('onFocus can invalidate the hint during initial draw and a later remount', 
     assert.deepEqual(hints(), ['Waiting', 'Enter Name']);
     field = 'City';
     context.invalidate();
-    await tick();
+    await tick(); // Remount the input.
+    await tick(); // Repaint the hint requested by onFocus.
     assert.deepEqual(hints(), ['Enter Name', 'Enter City']);
     assert.equal(session.reading, true);
     send(transport, 'L', 'A', 'enter');
@@ -170,6 +171,31 @@ test('onFocus can invalidate the hint during initial draw and a later remount', 
     context.exit();
     await done;
   }
+});
+
+test('a view invalidating every draw yields to input and redraws in another session', async t => {
+  const busy = host(t), other = host(t);
+  let frames = 0;
+  const loop = runApp(busy.session, ui => runView(ui, ctx => {
+    // Bound the loop so a regression fails instead of hanging the test runner.
+    if (++frames === 8) ctx.exit('starved');
+    ctx.invalidate();
+    return 'Busy';
+  }, {onKey:({key}, ctx) => ctx.exit(key.ch)}));
+  const input = runApp(other.session, ui => runView(ui, ctx =>
+    h('input', {onActivate:({value}) => ctx.exit(value)})));
+
+  await tick();
+  send(other.transport, 'A');
+  await tick();
+  const frame = last(other.transport);
+  send(other.transport, 'enter');
+  send(busy.transport, 'q');
+  assert.equal(await input, 'A');
+  assert.match(frame.ch.join(''), /^A/);
+  assert.equal(await loop, 'q');
+  assert.ok(frames > 1);
+  assert.equal(busy.session.reading, false);
 });
 
 test('external invalidations coalesce without consuming input or waking a second reader', async t => {

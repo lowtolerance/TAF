@@ -155,7 +155,8 @@ export async function runView(ui, render, options = {}) {
   if (tickMs !== undefined && (!Number.isInteger(tickMs) || tickMs < 1 || tickMs > 0x7fffffff))
     throw new RangeError('tickMs must be an integer between 1 and 2147483647');
   let done = false, result, wake;
-  const invalidate = () => wake?.();
+  let dirty = false;
+  const invalidate = () => { dirty = true; wake?.(); };
   const view = createView({
     initialFocus:options.initialFocus,
     theme:options.theme,
@@ -186,6 +187,7 @@ export async function runView(ui, render, options = {}) {
       // finish flushing this frame before drawing the next one.
       const update = Promise.withResolvers();
       wake = update.resolve;
+      dirty = false;
       if (options.clear !== false) ui.screen.clear(options.theme?.base);
       view.draw(ui.screen, render(context));
       ui.flush();
@@ -194,6 +196,8 @@ export async function runView(ui, render, options = {}) {
         read = Promise.resolve(ui.key(tickMs, lifetime.signal));
         read.then(settled, settled);
       }
+      // A draw that always invalidates would otherwise starve timers and I/O.
+      if (dirty) await new Promise(resolve => setImmediate(resolve));
       await update.promise;
       wake = undefined;
       if (!ready) continue;
