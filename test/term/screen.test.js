@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Screen } from '@lowtolerance/taf/term/screen';
 import { makeCaps } from '@lowtolerance/taf/term/caps';
-import { truncate, pad } from '@lowtolerance/taf/term/width';
+import { charWidth, truncate, pad } from '@lowtolerance/taf/term/width';
 
 test('a saved frame survives repeated restores, edits and a resize', () => {
   const screen = new Screen(4, 1);
@@ -56,3 +56,30 @@ for (const profile of ['modern','ansi']) {
     assert.equal(render(), '');
   });
 }
+
+test('a continuation cannot itself start another wide pair', () => {
+  assert.equal(charWidth(''), 0);
+  const screen = new Screen(4, 1), caps = makeCaps('modern');
+  screen.put(0, 0, 'abc!');
+  screen.render(caps);
+  screen.set(0, 0, '漢');
+  screen.set(1, 0, '');
+  screen.set(2, 0, '');
+  assert.deepEqual(screen.ch, ['漢', '', ' ', '!']);
+  assert.match(screen.render(caps), /漢 /);
+  assert.equal(screen.render(caps), '');
+});
+
+test('an old snapshot with orphans clears stale cells, including at the start of a row', () => {
+  const screen = new Screen(3, 2), caps = makeCaps('modern');
+  screen.fill(0, 0, 3, 2, 'X');
+  const old = screen.snapshot();
+  old.ch = ['漢', '', '', '', 'Y', 'Z'];
+  screen.render(caps);
+  screen.restore(old);
+  const diff = screen.render(caps);
+  assert.match(diff, /漢 /);
+  assert.match(diff, / YZ/);
+  assert.deepEqual(screen.pch, ['漢', '', ' ', ' ', 'Y', 'Z']);
+  assert.equal(screen.render(caps), '');
+});

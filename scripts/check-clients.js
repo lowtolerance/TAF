@@ -76,6 +76,12 @@ function terminal(t) {
     await expect('Key down');
     send('\x1b[24~');
     await expect('Key f12');
+    if (classic) {
+      for (const [final, name] of [['V','pageup'], ['U','pagedown'], ['K','end'], ['@','insert']]) {
+        send('\x1b[' + final);
+        await expect('Key ' + name);
+      }
+    }
     send('\r\n');
     await expect('Continue?');
     send('\t\r');

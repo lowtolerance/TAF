@@ -15,6 +15,7 @@ export interface Capabilities extends Profile {
 
 export const PROFILES: Record<ProfileName, Profile>;
 export const PALETTE16: [number, number, number][];
+/** Defaults to ansi. Throws RangeError for an unknown profile name. */
 export function makeCaps(base?: ProfileName, overrides?: Partial<Profile>): Capabilities;
 export function capsForTerm(term?: string, env?: Record<string, string | undefined>): Capabilities;
 export function nearest16(color: number): number;

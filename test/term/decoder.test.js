@@ -46,3 +46,19 @@ test('a partial escape has a fixed deadline, reset cancels it and oversized sequ
   assert.equal(keys[1].ch, 'z');
   assert.equal(timers.size, 0);
 });
+
+test('SyncTERM ANSI navigation aliases work in complete and fragmented input', () => {
+  // Synchronet src/conio/cterm.c, ANSI mapping for PPAGE, NPAGE, END and IC.
+  const sequence = '\x1b[V\x1b[U\x1b[K\x1b[@';
+  const expected = ['pageup','pagedown','end','insert'].map(name => ({name}));
+  assert.deepEqual(parseKeys(sequence), expected);
+  assert.deepEqual(parseKeys('\x1b[5~\x1b[6~\x1b[F\x1b[2~'), expected);
+  for (const encoding of ['cp437','utf8']) {
+    const keys = [];
+    const decoder = createKeyDecoder(key => keys.push(key), {encoding});
+    for (const byte of Buffer.from(sequence)) decoder.write(Buffer.of(byte));
+    assert.deepEqual(keys, expected);
+  }
+  for (const seq of ['\x1bOV','\x1bOU','\x1b[2K','\x1b[1;2@'])
+    assert.deepEqual(parseKeys(seq), [{name:'unknown',seq}]);
+});
