@@ -63,3 +63,5 @@ export async function runApp(session, app, services = {}) {
   try { return await enter(app, services, session.signal); }
   finally { running.delete(session); }
 }
+
+export { createLiveResource, createLiveApp, watchJsonFile } from './live.js';

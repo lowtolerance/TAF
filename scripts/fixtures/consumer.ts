@@ -79,3 +79,17 @@ export async function checkTypes() {
   // @ts-expect-error a cell transport requires a normalized event
   cells.send('a');
 }
+
+import { createLiveResource, createLiveApp, watchJsonFile } from '@lowtolerance/taf/runtime';
+const label = createLiveResource('initial', {prepare: (raw, signal) => ({text:raw, signal})});
+label.stage('next');
+assert.equal(label.commit(), true);
+assert.equal(label.current.text, 'next');
+label.close();
+const live = createLiveApp(async ui => ui.cols);
+const screen = new TerminalSession(new MemoryTransport({cols:52}));
+try {
+  const size: number = await runApp(screen, live.app);
+  assert.equal(size, 52);
+  assert.equal(typeof watchJsonFile, 'function');
+} finally { live.close(); screen.close(); }

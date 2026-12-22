@@ -1,5 +1,7 @@
 # Textmode Application Framework
 
+See the [1.2 development preview and live update plan](docs/live.md) for opt-in presentation reloads and application lifetimes.
+
 Build keyboard-driven terminal applications in JavaScript. TAF handles ANSI and CP437 rendering, input, resizing, sessions and nested applications. The same app can run on a local terminal, in memory or over a host-provided WebSocket, SSH or Telnet connection.
 
 **TAF 1.1.0** ships as an ES module package with TypeScript declarations and zero runtime dependencies. The framework supports Node.js 22.5 and newer. Use Node.js 24.22 or newer for the full SQLite Browser.
