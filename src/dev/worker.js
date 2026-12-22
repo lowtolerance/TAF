@@ -31,11 +31,17 @@ port.on('message', message => {
   if (message.type === 'drain') transport.emit('drain');
   if (message.type === 'resize') transport.emit('resize',message);
   if (message.type === 'keys') for (const key of message.keys) transport.emit('key',key);
+  if (['paste','pointer','database','export'].includes(message.type)) session.post({...message,name:message.type});
 });
 
 try {
   const app = await loadApp(workerData.app);
-  await runApp(session,app);
+  const services=workerData.app.icon==='database' ? {
+    database:workerData.app.database, title:workerData.app.title,
+    download:(filename,csv)=>port.postMessage({type:'download',filename,csv}),
+    opened:(title,error)=>port.postMessage({type:'database',title,error}),
+  } : {};
+  await runApp(session,app,services);
   port.postMessage({type:'exit'});
 } catch (error) {
   if (!(error instanceof Disconnected) || !session.closed)

@@ -103,3 +103,52 @@ dialog p { line-height:1.5; color:#606372; font-size:13px; margin:0; padding-top
 }
 
 @media (max-width:360px) { .product { display:none } }
+
+/* SQLite uses the same TAF grid in the gallery and the dedicated browser. */
+.database main { width:min(94vw,1440px); margin-top:clamp(16px,3vh,36px) }
+.database #panel:not(.expanded) #stage { height:clamp(460px,calc(100svh - 308px),950px) }
+.standalone #panel:not(.expanded) #stage { height:clamp(490px,calc(100svh - 236px),1030px) }
+.database canvas { cursor:pointer }
+.database .bar { background:#191d2c; border-bottom-color:#30354b }
+.database .file { color:#f0f0ff; font-weight:600; font-size:14px }
+.database .file svg { color:#bba6ff }
+.database .size { margin-left:10px }
+.readonly { color:#b8c2d9; display:inline-flex; align-items:center; gap:7px; font-size:12px }
+.readonly svg { width:14px; height:14px }
+#sample { color:#cabaff; background:#35304e; font:500 12px Arial,sans-serif; padding:4px 8px; border-radius:5px }
+#dbActions { display:flex; gap:10px; margin-left:auto }
+#dbActions button,#upload { font-size:13px; font-weight:550; padding:9px 14px; border-radius:7px }
+#openDb,#upload { background:#6744e4; color:white; box-shadow:0 2px 4px #4325a21a }
+#openDb:hover,#upload:hover { background:#5834d7 }
+#export { border:1px solid #dddfe8 }
+#export:hover { background:#f3f1fe }
+.database #help { margin-left:0 }
+.database .live { margin-left:8px }
+body:not(.database) .dbKey { display:none }
+#openDialog p { border:0; padding-top:0; font-size:14px }
+#snapshot { font-size:14px; width:100%; margin:4px 0 10px }
+#snapshot::file-selector-button { background:#eeeafb; color:#5538bd; font-weight:550; padding:8px 12px; border-radius:6px; border:none; margin-right:10px; cursor:pointer }
+#uploadError { font-size:14px; margin:5px 0 12px; color:#ba3c4a }
+@media(max-width:900px) {
+  .database .live, .database #version, #export span:last-child { display:none }
+  #dbActions { gap:7px }
+  .database #help,#dbActions button { padding:7px 9px }
+  .database #panel:not(.expanded) #stage { height:clamp(410px,calc(100svh - 330px),750px) }
+  .standalone #panel:not(.expanded) #stage { height:clamp(420px,calc(100svh - 268px),780px) }
+}
+@media(max-width:640px) {
+  .database #openDb span:last-child,.database #help span:last-child,.database .readonly,.database #sample { display:none }
+  .database .file { font-size:12px }
+  .database .file [data-icon] { display:inline-flex }
+  .database .product { font-size:13px; white-space:nowrap }
+  .database header { gap:8px }
+  .database .size { margin-left:3px }
+  .database #dbActions button,.database #help { padding:7px }
+  nav button { font-size:clamp(9px,2.55vw,12px); padding-inline:1px }
+  .database #controls { gap:0 12px }
+  .database #controls button { font-size:12px; min-height:36px }
+  .database main { width:96vw; margin-top:12px }
+  .database #panel:not(.expanded) #stage { height:clamp(365px,calc(100svh - 370px),570px) }
+  .standalone #panel:not(.expanded) #stage { height:clamp(365px,calc(100svh - 300px),630px) }
+  .database .bar { padding-inline:9px 2px }
+}

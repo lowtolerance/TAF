@@ -28,6 +28,12 @@ function cleanKey(key) {
 }
 
 export function cleanInput(data) {
+  if (data?.type === 'export') return {type:'export'};
+  if (data?.type === 'pointer' && Number.isInteger(data.x) && Number.isInteger(data.y) &&
+      data.x>=0 && data.x<180 && data.y>=0 && data.y<60)
+    return {type:'pointer',x:data.x,y:data.y,double:data.double===true};
+  if (data?.type === 'paste' && typeof data.text==='string' && data.text.length>0 && data.text.length<=8192)
+    return {type:'paste',text:data.text};
   if (data?.type === 'resize' && validSize(data.cols,data.rows))
     return {type:'resize',cols:data.cols,rows:data.rows};
   if (data?.type === 'keys' && Array.isArray(data.keys) && data.keys.length > 0 && data.keys.length <= 128) {
@@ -66,7 +72,7 @@ export async function startServer({apps, project, host='127.0.0.1', port=3000, w
 
   function connect(res, app, cols, rows) {
     const id = randomUUID();
-    let worker, timer, pulse, generation = 0;
+    let worker, timer, pulse, uploading, generation = 0;
     res.writeHead(200,{'Content-Type':'text/event-stream','X-Accel-Buffering':'no'});
     const send = message => res.write('data: '+JSON.stringify(message)+'\n\n');
     function stop() {
@@ -80,6 +86,7 @@ export async function startServer({apps, project, host='127.0.0.1', port=3000, w
     }
     function start() {
       stop();
+      uploading=false;
       send({type:'ready',id,revision,generation:++generation});
       const current = worker = new Worker(new URL('./worker.js',import.meta.url),{
         workerData:{app,cols,rows}, execArgv:[],
@@ -93,6 +100,11 @@ export async function startServer({apps, project, host='127.0.0.1', port=3000, w
       current.on('exit',code => fail('App worker exited ('+code+')'));
       current.on('message',data => {
         if (worker !== current) return;
+        if (app.icon==='database' && ['download','database'].includes(data.type)) {
+          if (data.type==='database') uploading=false;
+          send(data);
+          return;
+        }
         const ready = send(data);
         if (data.type !== 'frame') return stop();
         const ack = () => {
@@ -104,10 +116,14 @@ export async function startServer({apps, project, host='127.0.0.1', port=3000, w
     }
     clients.set(id,{
       start,
+      canOpen:epoch => app.icon==='database' && worker && !uploading && epoch===generation,
       input(data, epoch) {
-        if (epoch !== generation) return false;
+        if (!worker || epoch !== generation) return false;
+        if (data.type==='database') uploading=true;
+        if (data.type==='export' && app.icon!=='database') return false;
+        if (data.type==='pointer' && (app.icon!=='database' || data.x>=cols || data.y>=rows)) return false;
         if (data.type === 'resize') ({cols,rows} = data);
-        worker?.postMessage(data);
+        worker.postMessage(data);
         return true;
       },
       end:() => res.end(),
@@ -145,6 +161,24 @@ export async function startServer({apps, project, host='127.0.0.1', port=3000, w
       if (!Number.isInteger(index) || !apps[index] || !validSize(cols,rows)) return done(400);
       if (clients.size >= 8) return done(503);
       return connect(res,apps[index],cols,rows);
+    }
+    // Never interpret a browser-supplied name as a path. Only the current
+    // SQLite session can accept a byte snapshot, and only one at a time.
+    if (req.method === 'POST' && pathname === '/database') {
+      if (req.headers['content-type']!=='application/octet-stream') return done(415);
+      const client=clients.get(req.headers['x-taf-id']);
+      const epoch=Number(req.headers['x-taf-generation']);
+      if (!client?.canOpen(epoch)) return done(409);
+      const length=Number(req.headers['content-length']);
+      if (!Number.isInteger(length) || length<100 || length>16*1024*1024) return done(413);
+      const chunks=[];
+      for await (const chunk of req) chunks.push(chunk);
+      const bytes=Buffer.concat(chunks);
+      if (bytes.length!==length || bytes.toString('latin1',0,16)!=='SQLite format 3\0') return done(400);
+      const title=(q.get('title') || 'snapshot.sqlite').split(/[\\/]/).at(-1).slice(0,128);
+      if (!client.canOpen(epoch)) return done(409);
+      client.input({type:'database',bytes,title},epoch);
+      return done(204);
     }
     if (req.method === 'POST' && pathname === '/input') {
       if (req.headers['content-type'] !== 'application/json') return done(415);

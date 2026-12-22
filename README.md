@@ -2,9 +2,21 @@
 
 Build keyboard-driven terminal applications in JavaScript. TAF handles ANSI and CP437 rendering, input, resizing, sessions and nested applications. The same app can run on a local terminal, in memory or over a host-provided WebSocket, SSH or Telnet connection.
 
-## Try TAF 0.4
+## Try TAF 0.5 with SQLite Browser
 
-With Node.js 22.5 or later, run this from the TAF checkout to preview five examples in a browser. The gallery uses only built-in Node modules.
+With Node.js 24.22 or newer, run this from the TAF checkout and open [the local browser](http://127.0.0.1:3000).
+
+```sh
+npm run sqlite:web
+```
+
+Explore the sample music database, follow foreign keys and chart query results. Press **Enter** on an album, then **1** to see the artist. Close the inspector with Escape. Press **Q** for the SQL editor, **F5** to run a query, **F6** for the query plan and **F8** for a bar chart. The web toolbar also opens SQLite snapshots and downloads CSV.
+
+Use `npm run sqlite` for the same app in a terminal. To open an existing local file read-only, run `npm run sqlite -- ./music.db` or `npm run sqlite:web -- ./music.db`. See [SQLite Browser](docs/sqlite.md) for the controls, data limits and sample SQL.
+
+## Preview all examples
+
+Stop the standalone browser with Ctrl+C. The gallery uses built-in Node modules and includes SQLite Browser when Node provides the SQLite authorizer. The rest of the framework supports Node.js 22.5 or later.
 
 ```sh
 npm run dev

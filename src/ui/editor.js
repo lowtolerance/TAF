@@ -72,6 +72,14 @@ export function editText(node, key) {
   state.goal = undefined;
   let at = i, count = 0, insert = '';
   switch (key.name) {
+    case 'place': {
+      if (!editor || !Number.isSafeInteger(key.row) || !Number.isSafeInteger(key.col) ||
+          key.row<0 || key.col<0) return false;
+      state.goal=state.left+key.col;
+      moveLine(node,state.top+key.row-position(state).row);
+      state.goal=undefined;
+      return true;
+    }
     case 'home':
       state.cursor = editor ? chars.slice(0,i).lastIndexOf('\n')+1 : 0;
       return true;
@@ -95,6 +103,17 @@ export function editText(node, key) {
       if (!editor) return false;
       insert = '\n';
       break;
+    case 'paste': {
+      // Hosts post a paste as a single editing operation. Newlines in a
+      // single-line field are spaces and cannot activate another control.
+      if (typeof key.text !== 'string' || !key.text || key.text.length>8192) return true;
+      const text = key.text.replace(/\r\n?/g,'\n').replace(/\t/g,'  ');
+      if (/[\x00-\x09\x0b-\x1f\x7f-\x9f\ud800-\udfff]/u.test(text)) return true;
+      const available = props.maxLength === undefined ? 16384 : Math.max(0,props.maxLength-chars.length);
+      insert = [...(editor ? text : text.replaceAll('\n',' '))].slice(0,available).join('');
+      if (!insert) return true;
+      break;
+    }
     case 'char':
       if (typeof key.ch !== 'string' || !/^[^\x00-\x1f\x7f-\x9f\ud800-\udfff]$/u.test(key.ch)) return true;
       insert = key.ch;

@@ -82,3 +82,29 @@ test('editor clips partial glyphs, handles readonly and maxLength, and drops und
   assert.throws(() => draw(s,tree({password:true})),/password/);
   assert.throws(() => draw(s,tree({value:'A\x07'})),/editor/);
 });
+
+test('editor paste is one undoable edit and caret placement uses cell columns',async()=>{
+  const view=createView(), screen=new Screen(12,3);
+  let value='';
+  const tree=h('editor',{maxLength:16,onChange:e=>{value=e.value;}});
+  view.draw(screen,tree);
+  await view.dispatch({name:'paste',text:'A界B\r\nC'});
+  assert.equal(value,'A界B\nC');
+  await keys(view,'^z');
+  assert.equal(value,'');
+  await keys(view,'^y');
+  view.draw(screen,tree);
+  await view.dispatch({name:'place',row:0,col:3});
+  await keys(view,'!');
+  assert.equal(value,'A界!B\nC');
+  await view.dispatch({name:'paste',text:'\x1b[2J'});
+  assert.equal(value,'A界!B\nC');
+});
+
+test('single-line paste never dispatches Enter and honors the field limit',async()=>{
+  const view=createView();
+  let value;
+  view.draw(new Screen(10,1),h('input',{maxLength:4,onChange:e=>{value=e.value;},onActivate:()=>assert.fail()}));
+  await view.dispatch({name:'paste',text:'A\r\nBCDE'});
+  assert.equal(value,'A BC');
+});

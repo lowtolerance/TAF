@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { startServer } from '../src/dev/server.js';
+import { examples } from '../src/dev/project.js';
 
 const project = mkdtempSync(join(tmpdir(),'taf-preview-'));
 const entry = join(project,'app.mjs'), dependency = join(project,'title.mjs');
@@ -31,6 +32,7 @@ async function connect() {
       buffer = buffer.slice(split+2);
       if (line.startsWith(':')) continue;
       const data = JSON.parse(line.slice(6));
+      if (data.type==='frame' && data.ch.join('').includes('Running…    Esc')) continue;
       assert.equal(data.type,type,data.message);
       return data;
     }
@@ -124,6 +126,30 @@ try {
   await send(active,enter);
   assert.match((await manual('frame')).ch.join(''),/^Recovered 1/);
   console.log('Verified HTTP preview, input, tab isolation, resize, reload, error recovery, exit and manual mode.');
+  const sqlite=await import('node:sqlite').catch(()=>null);
+  if (sqlite?.DatabaseSync.prototype.deserialize && sqlite.DatabaseSync.prototype.setAuthorizer) {
+    await server.close();
+    server=await startServer({apps:[examples.find(a=>a.icon==='database')],port:0,watch:false});
+    const one=await connect(), two=await connect();
+    const session=await one('ready'), otherSession=await two('ready');
+    for (const stream of [one,two]) assert.match((await stream('frame')).ch.join(''),/After the Rain/);
+    const db=new sqlite.DatabaseSync(':memory:');
+    db.exec("CREATE TABLE demo(label TEXT); INSERT INTO demo VALUES ('Local snapshot')");
+    const body=db.serialize();
+    db.close();
+    const headers={'Content-Type':'application/octet-stream','X-TAF-Id':session.id,'X-TAF-Generation':String(session.generation)};
+    const upload=(bytes,headers)=>request('/database?title=sample.db',{method:'POST',headers,body:bytes});
+    assert.equal((await upload(body,{...headers,'X-TAF-Generation':'0'})).status,409);
+    assert.equal((await upload(Buffer.alloc(100),headers)).status,400);
+    assert.equal((await upload(body,headers)).status,204);
+    assert.equal((await one('database')).title,'sample.db');
+    assert.match((await one('frame')).ch.join(''),/Local snapshot/);
+    await send(session,{type:'export'});
+    assert.equal((await one('download')).csv,'"label"\r\n"Local snapshot"\r\n');
+    await send(otherSession,{type:'export'});
+    assert.match((await two('download')).csv,/After the Rain/);
+    console.log('Verified SQLite snapshot validation, session isolation and CSV download.');
+  }
 } finally {
   clearTimeout(timeout);
   controller.abort();

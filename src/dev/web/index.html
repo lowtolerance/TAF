@@ -13,13 +13,18 @@
     <span class="product">Dev Preview</span>
     <span id="version"></span>
     <span class="live" id="watch"><i></i>Live reload</span>
+    <div id="dbActions" hidden>
+      <button id="openDb" aria-label="Open database"><span data-icon="folder"></span><span>Open database</span></button>
+      <button id="export" title="Export current page or result to CSV" aria-label="Export CSV"><span data-icon="download"></span><span>Export CSV</span></button>
+    </div>
     <button id="help" title="Keyboard shortcuts" aria-label="Keyboard shortcuts"><span data-icon="keyboard"></span><span>Shortcuts</span></button>
   </header>
   <main>
     <nav id="apps" aria-label="Applications"></nav>
     <section id="panel" aria-label="Application preview">
       <div class="bar">
-        <span class="file" title="Current application"><span data-icon="terminal"></span><span id="filename"></span></span>
+        <span class="file" title="Current application"><span id="fileIcon" data-icon="terminal"></span><span id="filename"></span><span id="sample" hidden>Sample</span></span>
+        <span class="readonly" hidden><span data-icon="lock"></span>Read only</span>
         <label class="size">
           <span data-icon="grid"></span>
           <select id="size" aria-label="Terminal size">
@@ -29,7 +34,7 @@
             <option value="96x30" selected>96 × 30</option>
             <option value="100x30">100 × 30</option>
             <option value="132x43">132 × 43</option>
-            <option value="fit">Fit to window</option>
+            <option value="fit">Auto fit</option>
           </select>
           <span data-icon="down"></span>
         </label>
@@ -51,10 +56,22 @@
       <div id="state" role="status"><i></i><span id="status">Connecting</span></div>
     </footer>
   </main>
+  <dialog id="openDialog">
+    <form method="dialog"><button aria-label="Close database dialog"><span data-icon="close"></span></button></form>
+    <h2>Open a SQLite snapshot</h2>
+    <p>Send a copy of a trusted SQLite file to this preview server. The copy stays in memory for this session. Restart to return to the original database.</p>
+    <p>Use a standalone backup up to 16 MiB. For an active database with a WAL file, open it locally with <code>taf sqlite path/to/file</code>.</p>
+    <input type="file" id="snapshot" accept=".sqlite,.sqlite3,.db,.db3,application/vnd.sqlite3,application/x-sqlite3">
+    <div id="uploadError" role="alert"></div>
+    <button id="upload" disabled>Open read-only</button>
+  </dialog>
   <dialog id="shortcuts">
     <form method="dialog"><button aria-label="Close shortcuts"><span data-icon="close"></span></button></form>
     <h2>Keyboard shortcuts</h2>
     <dl>
+      <dt class="dbKey">Data, schema, SQL</dt><dd class="dbKey"><kbd>F2</kbd> <kbd>F3</kbd> <kbd>F4</kbd></dd>
+      <dt class="dbKey">Run query or plan</dt><dd class="dbKey"><kbd>F5</kbd> <kbd>F6</kbd></dd>
+      <dt class="dbKey">More database keys</dt><dd class="dbKey"><kbd>F1</kbd></dd>
       <dt>Send keys to the app</dt><dd>Click the terminal</dd>
       <dt>Leave terminal input</dt><dd><kbd>Shift</kbd> <kbd>Esc</kbd></dd>
       <dt>Restart app</dt><dd><kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>R</kbd></dd>

@@ -1,6 +1,6 @@
 {
   "name": "@lowtolerance/taf",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Textmode Application Framework",
   "private": true,
   "license": "MIT",
@@ -17,7 +17,8 @@
     "docs/views.md",
     "docs/widgets.md",
     "docs/data-entry.md",
-    "docs/development.md"
+    "docs/development.md",
+    "docs/sqlite.md"
   ],
   "exports": {
     ".": "./src/index.js",
@@ -27,7 +28,8 @@
     "./session": "./src/session/index.js",
     "./runtime": "./src/runtime/index.js",
     "./transport/*": "./src/transport/*.js",
-    "./ui/*": "./src/ui/*.js"
+    "./ui/*": "./src/ui/*.js",
+    "./sqlite": "./src/sqlite/app.js"
   },
   "scripts": {
     "test": "node examples/run.js --check && node --test",
@@ -42,7 +44,9 @@
     "build:jsx": "node scripts/build-jsx.js",
     "check:jsx": "node scripts/build-jsx.js --check",
     "check:dev": "node scripts/check-dev.js",
-    "check:package": "node scripts/check-package.js"
+    "check:package": "node scripts/check-package.js",
+    "sqlite": "node src/dev/cli.js sqlite",
+    "sqlite:web": "node src/dev/cli.js sqlite --web"
   },
   "author": "lowtolerance",
   "repository": {

@@ -82,3 +82,12 @@ test('entry errors are visible to the preview without crashing the host', async 
   assert.equal(failure.type,'failure');
   assert.match(failure.message,/exported as missing/);
 });
+
+test('preview normalizes clicks and paste without accepting uploads or file paths as keys',()=>{
+  assert.deepEqual(cleanInput({type:'pointer',x:5,y:11,double:true,filename:'anything'}),
+    {type:'pointer',x:5,y:11,double:true});
+  assert.deepEqual(cleanInput({type:'paste',text:'select 1',path:'/example'}),{type:'paste',text:'select 1'});
+  for (const value of [{type:'pointer',x:180,y:2},{type:'pointer',x:0,y:-1},
+    {type:'paste',text:'x'.repeat(8193)},{type:'database',file:'somewhere.sqlite'}])
+    assert.equal(cleanInput(value),null);
+});

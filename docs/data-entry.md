@@ -93,7 +93,9 @@ Columns have one cell between them. A column with `w` starts at that fixed width
 | Backspace / Delete | Remove the preceding or following code point, joining lines at a break |
 | Ctrl+Z / Ctrl+Y | Undo or redo an edit |
 
-Use `defaultValue` for local state or supply `value` and update it from `onChange`. The event contains the whole text. History holds up to 100 single-code-point edits. A new edit after undo discards redo. Replacing a controlled value, changing the length limit, resetting the form or unmounting the editor resets history. `maxLength` counts code points, including line feeds. Both input and editor support `readOnly` for navigation without changes.
+Use `defaultValue` for local state or supply `value` and update it from `onChange`. The event contains the whole text. History holds up to 100 edits. A new edit after undo discards redo. Replacing a controlled value, changing the length limit, resetting the form or unmounting the editor resets history. `maxLength` counts code points, including line feeds. Both input and editor support `readOnly` for navigation without changes.
+
+In 0.5, `view.dispatch({name:'paste', text})` inserts a block as one undoable edit. The browser preview sends this event for clipboard paste. Tabs become two spaces. Line breaks become spaces in single-line fields and never submit a form. Input is limited to 8,192 UTF-16 units per event and the field's remaining capacity. For an editor, `view.dispatch({name:'place', row, col})` moves the caret to zero-based cell coordinates within its visible area, accounting for horizontal scrolling and wide characters.
 
 ## Theme a session or subtree
 

@@ -6,6 +6,9 @@ import type { Tree } from './node.js';
 export interface KeyInput {
   name: string;
   ch?: string;
+  text?: string;
+  row?: number;
+  col?: number;
   ctrl?: boolean;
   shift?: boolean;
   seq?: string;

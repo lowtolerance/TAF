@@ -21,10 +21,11 @@ try {
       'src/ui/view.d.ts','examples/checklist/app.js','docs/views.md','docs/widgets.md',
       'src/ui/theme.d.ts','examples/logbook/app.js','docs/data-entry.md',
       'docs/development.md','examples/horizon/app.js','src/dev/cli.js','src/dev/worker.js',
+      'docs/sqlite.md','examples/sqlite/app.js','src/sqlite/app.js','src/sqlite/app.d.ts','src/sqlite/runner.js','src/sqlite/database.js',
       'src/dev/web/index.html','src/dev/web/client.js','src/dev/web/style.css','src/dev/web/mark.svg'])
     assert.ok(files.has(name), name);
   for (const path of files)
-    assert.match(path, /^(src\/|examples\/|docs\/(views|widgets|data-entry|development)\.md$|LICENSE$|README\.md$|package\.json$)/);
+    assert.match(path, /^(src\/|examples\/|docs\/(views|widgets|data-entry|development|sqlite)\.md$|LICENSE$|README\.md$|package\.json$)/);
 
   writeFileSync(join(dir,'package.json'), '{"private":true,"type":"module"}');
   npm(dir, 'install', '--no-save', join(dir,pkg.filename));
@@ -38,6 +39,7 @@ try {
     env:{...process.env, npm_config_cache:join(dir,'cache'), npm_config_offline:'true'},
   });
   assert.equal(cli('--version').trim(),manifest.version);
+  assert.match(cli('--help'),/taf sqlite/);
   cli('create','generated');
   // Move the project and reinstall from its lockfile and vendored archive.
   const starter = join(dir,'moved');
@@ -83,6 +85,7 @@ try {
     import { TerminalSession } from '@lowtolerance/taf/session';
     import { MemoryTransport } from '@lowtolerance/taf/transport/memory';
     import { createView, run, Menu, Panel, createElement as h } from '@lowtolerance/taf';
+    import sqlite from '@lowtolerance/taf/sqlite';
     import { logbook } from './node_modules/@lowtolerance/taf/examples/logbook/app.js';
     import { checklist } from './node_modules/@lowtolerance/taf/examples/checklist/app.js';
     import { gallery } from './node_modules/@lowtolerance/taf/examples/tinycode/gallery.js';
@@ -120,6 +123,15 @@ try {
       t.send({name:'escape'});
       assert.ok((await book)[0].notes.endsWith('\\n!'));
       assert.ok(t.take().some(frame => frame.ch.join('').includes('SIGNAL LOGBOOK')));
+      if ((await import('node:sqlite').catch(()=>null))?.DatabaseSync.prototype.setAuthorizer) {
+        let output;
+        const browser=runApp(session,sqlite,{download:(name,text)=>{ output=text; }});
+        for (const name of ['f4','f5','x','escape','escape'])
+          t.send(name==='x' ? {name:'char',ch:'x'} : {name});
+        await browser;
+        assert.match(output,/avg_price/);
+        assert.ok(t.take().some(frame=>frame.ch.join('').includes('After the Rain')));
+      }
     } finally { session.close(); }
   `);
   const run = (...args) => execFileSync(process.execPath, args, { cwd:dir, stdio:'inherit', timeout:20000 });

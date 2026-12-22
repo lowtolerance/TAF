@@ -1,5 +1,9 @@
 const $ = id => document.getElementById(id);
 const icons = {
+  database:'M4 6a8 3 0 1 0 16 0a8 3 0 1 0-16 0M4 6v12c0 4 16 4 16 0V6M4 12c0 4 16 4 16 0',
+  folder:'M3 18V5h7l2 3h9v3H6l-3 8h15l3-8',
+  download:'M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4',
+  lock:'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3',
   keyboard:'M4 5h16q2 0 2 2v10q0 2-2 2H4q-2 0-2-2V7q0-2 2-2 M6 9h.2M10 9h.2M14 9h.2M18 9h.2M6 12h.2M10 12h.2M14 12h.2M18 12h.2M8 15h8',
   terminal:'M4 5l7 7-7 7M13 19h7', down:'M6 9l6 6 6-6', grid:'M3 3h18v18H3zM3 12h18M12 3v18',
   restart:'M3 11a9 9 0 1 1 2 7M3 4v7h7',
@@ -125,6 +129,7 @@ setInterval(() => {
 },520);
 
 const shortcuts = {
+  database:[['F2','f2','Data'],['F3','f3','Schema'],['F4','f4','SQL editor'],['F5','f5','Run'],['F6','f6','Plan'],['F7','f7','History'],['F8','f8','Chart'],['Esc','escape','Back']],
   sunset:[['←','left','Previous'],['→','right','Next'],['Space',' ','Pause / play'],['H','h','Toggle info'],['Q','q','Quit']],
   radio:[['↑','up','Previous'],['↓','down','Next'],['Enter','enter','Listen / save'],['Esc','escape','Back'],['Q','q','Quit']],
   book:[['↑','up'],['↓','down'],['←','left'],['→','right'],['Space',' ','Sort'],['N','n','New'],['Enter','enter','Edit'],['Tab','tab'],['Ctrl+S','ctrl-s','Save'],['F2','f2'],['Esc','escape']],
@@ -133,6 +138,7 @@ const shortcuts = {
   code:[['↑','up'],['↓','down'],['←','left'],['→','right'],['Tab','tab','Focus'],['Space',' '],['Enter','enter','Select'],['Esc','escape','Back']],
 };
 let config, current = 0, connection, session, dimensions, pending = Promise.resolve();
+const database=()=>config?.apps[current].icon==='database';
 function state(mode,message) {
   if ($('state').dataset.mode === mode && $('status').textContent === message) return;
   $('state').dataset.mode = mode;
@@ -164,7 +170,10 @@ function controls(app) {
   const box = $('controls');
   box.replaceChildren();
   const layout = app.path.includes('tinycode/') ? 'gallery' : app.icon;
-  for (const [label,name,hint] of shortcuts[layout]) {
+  const bindings=shortcuts[layout].slice();
+  if (database() && matchMedia('(pointer: coarse)').matches)
+    bindings.push(['↑','up'],['↓','down'],['←','left'],['→','right'],['Enter','enter'],['Tab','tab']);
+  for (const [label,name,hint] of bindings) {
     const button = document.createElement('button'), kbd = document.createElement('kbd');
     kbd.textContent = label;
     button.append(kbd);
@@ -189,6 +198,10 @@ function controls(app) {
 }
 
 function size() {
+  if ($('size').value==='fit' && database()) return {
+    cols:Math.max(40,Math.min(180,Math.floor(canvas.clientWidth/9.5))),
+    rows:Math.max(15,Math.min(60,Math.floor(canvas.clientHeight/20))),
+  };
   if ($('size').value === 'fit') return {
     cols:Math.max(20,Math.min(180,Math.floor(canvas.clientWidth/10))),
     rows:Math.max(8,Math.min(60,Math.floor(canvas.clientHeight/19))),
@@ -201,8 +214,12 @@ function start() {
   connection?.close();
   session = frame = undefined;
   const app = config.apps[current];
-  if (window.innerWidth < 600 && !$('size').dataset.manual)
-    $('size').value = app.path.includes('tinycode/') ? '72x24' : '56x20';
+  document.body.classList.toggle('database',database());
+  $('dbActions').hidden=!database();
+  document.querySelector('.readonly').hidden=!database();
+  $('fileIcon').replaceChildren(icon(database() ? 'database' : 'terminal'));
+  if (!$('size').dataset.manual) $('size').value=database() ? 'fit' :
+    window.innerWidth<600 ? (app.path.includes('tinycode/') ? '72x24' : '56x20') : '96x30';
   $('filename').textContent = app.path;
   $('capture').disabled = true;
   document.querySelectorAll('#apps button').forEach((el,i) => el.setAttribute('aria-pressed',String(current===i)));
@@ -222,6 +239,10 @@ function start() {
     const data = JSON.parse(e.data);
     if (data.type === 'ready') {
       session = {id:data.id,generation:data.generation};
+      const sample=database() && app.path==='examples/sqlite/app.js';
+      $('sample').hidden=!sample;
+      $('filename').textContent=sample ? 'groove.sqlite' : app.path;
+      $('openDialog').close();
       show('Starting app','', 'waiting');
       canvas.focus({preventScroll:true});
     } else if (data.type === 'frame') {
@@ -240,6 +261,21 @@ function start() {
       blink = true;
       paint();
       state('running',data.cols+' × '+data.rows+' cells');
+    } else if (data.type==='database') {
+      if (data.error) {
+        $('uploadError').textContent=data.error;
+        $('upload').disabled=false;
+      } else {
+        $('sample').hidden=true;
+        $('filename').textContent=data.title;
+        $('openDialog').close();
+      }
+    } else if (data.type==='download') {
+      const link=document.createElement('a');
+      link.download=data.filename;
+      link.href=URL.createObjectURL(new Blob([data.csv],{type:'text/csv;charset=utf-8'}));
+      link.click();
+      setTimeout(()=>URL.revokeObjectURL(link.href),10000);
     } else if (data.type === 'failure') {
       session = undefined;
       show('App error',data.message,'error');
@@ -278,18 +314,73 @@ $('capture').onclick = () => {
 };
 $('help').onclick = () => $('shortcuts').showModal();
 $('shortcuts').onclose = () => canvas.focus({preventScroll:true});
+$('openDb').onclick=()=>{
+  $('snapshot').value='';
+  $('upload').disabled=true;
+  $('uploadError').textContent='';
+  $('openDialog').showModal();
+};
+$('openDialog').onclose=()=>canvas.focus({preventScroll:true});
+$('snapshot').onchange=()=>{
+  const file=$('snapshot').files[0];
+  $('upload').disabled=!file || file.size<100 || file.size>16*1024*1024;
+  $('uploadError').textContent=file && $('upload').disabled ? 'Choose a SQLite snapshot up to 16 MiB.' : '';
+};
+$('upload').onclick=async()=>{
+  const file=$('snapshot').files[0];
+  $('upload').disabled=true;
+  $('uploadError').textContent='';
+  try {
+    if (!session) throw new Error('Restart the preview to open a database.');
+    const response=await fetch('/database?'+new URLSearchParams({title:file.name}),{
+      method:'POST',body:file,headers:{'Content-Type':'application/octet-stream',
+        'X-TAF-Id':session.id,'X-TAF-Generation':session.generation},
+    });
+    if (!response.ok) throw new Error(response.status===400 ? 'Expected a SQLite 3 database.' : 'Could not open this file. Restart and try again.');
+  } catch (error) {
+    $('upload').disabled=false;
+    $('uploadError').textContent=error.message;
+  }
+};
+$('export').onclick=()=>{ input({type:'export'}); canvas.focus({preventScroll:true}); };
+canvas.addEventListener('click',event=>{
+  if (!database() || !frame) return;
+  const bounds=canvas.getBoundingClientRect();
+  const x=Math.floor((event.clientX-bounds.left)*frame.cols/bounds.width);
+  const y=Math.floor((event.clientY-bounds.top)*frame.rows/bounds.height);
+  input({type:'pointer',x,y,double:event.detail===2});
+});
+canvas.addEventListener('wheel',event=>{
+  if (!database() || !event.deltaY || event.ctrlKey) return;
+  event.preventDefault();
+  input({type:'keys',keys:Array(Math.min(5,Math.ceil(Math.abs(event.deltaY)/40))).fill(key(event.deltaY<0?'up':'down'))});
+},{passive:false});
+document.addEventListener('paste',event=>{
+  if (event.target!==canvas && event.target!==$('mobile')) return;
+  event.preventDefault();
+  const text=event.clipboardData.getData('text/plain');
+  if (text.length>8192 || JSON.stringify(text).length>15000 || new Blob([JSON.stringify(text)]).size>15000) {
+    state('error','Paste too large');
+  } else if (text) input({type:'paste',text});
+});
 const codes = {ArrowLeft:'left',ArrowRight:'right',ArrowDown:'down',ArrowUp:'up',Enter:'enter',
   Escape:'escape',Tab:'tab',Backspace:'backspace',Delete:'delete',Insert:'insert',Home:'home',
   End:'end',PageDown:'pagedown',PageUp:'pageup'};
 document.addEventListener('keydown',event => {
-  if ($('shortcuts').open || event.isComposing || event.metaKey || event.altKey) return;
+  if ($('shortcuts').open || $('openDialog').open || event.isComposing || event.metaKey || event.altKey) return;
   const k = event.key, lower = k.toLowerCase();
+  if (event.ctrlKey && lower==='v') return;
   if (event.ctrlKey && event.shiftKey && ['r','f'].includes(lower)) {
     event.preventDefault();
     $(lower==='r'?'restart':'expand').click();
     return;
   }
   if (event.target !== canvas && event.target !== $('mobile')) return;
+  if (database() && event.ctrlKey && k==='Enter') {
+    event.preventDefault();
+    input({type:'keys',keys:[key('f5')]});
+    return;
+  }
   if (k === 'Escape' && event.shiftKey) {
     event.preventDefault();
     $('restart').focus();
@@ -316,6 +407,12 @@ try {
   config = await (await fetch('/config')).json();
   $('version').textContent = 'v'+config.version;
   $('watch').hidden = !config.watch;
+  if (config.apps.length===1 && database()) {
+    document.body.classList.add('standalone');
+    document.title='TAF · SQLite Browser';
+    document.querySelector('.product').textContent='SQLite Browser';
+    $('apps').hidden=true;
+  }
   config.apps.forEach((app,i) => {
     const tab = document.createElement('button');
     tab.append(icon(app.icon),app.name);

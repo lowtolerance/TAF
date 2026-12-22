@@ -1,6 +1,6 @@
 # Developing a TAF app
 
-Use Node.js 22.5 or newer and npm. Run `npm run dev` in a TAF checkout to explore Horizon, Signal Atlas, Logbook, Checklist and TinyCode. Open the URL printed by the command. The default is [http://127.0.0.1:3000](http://127.0.0.1:3000). Stop the server with Ctrl+C.
+Use Node.js 22.5 or newer and npm. Run `npm run dev` in a TAF checkout to explore [SQLite Browser](sqlite.md), Horizon, Signal Atlas, Logbook, Checklist and TinyCode. Open the URL printed by the command. The default is [http://127.0.0.1:3000](http://127.0.0.1:3000). Stop the server with Ctrl+C.
 
 ## Start a project
 
@@ -22,7 +22,7 @@ In the new project, run `npm run dev` for the browser or `npm start` in an inter
 
 The project includes a copy of this TAF version in `vendor/`. Keep that archive and `package-lock.json` with your source. After moving the folder, use `npm ci`. Changes to the original checkout do not update your copy. The framework has no runtime dependencies and npm registry publishing is disabled.
 
-To use a local build in an existing project, run `npm install ../TAF` or `npm install ../lowtolerance-taf-0.4.0.tgz`. Run `npx --no-install taf --help` there or use `taf` directly inside npm scripts.
+To use a local build in an existing project, run `npm install ../TAF` or `npm install ../lowtolerance-taf-0.5.0.tgz`. Run `npx --no-install taf --help` there or use `taf` directly inside npm scripts.
 
 ## Write an entry
 

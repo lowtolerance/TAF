@@ -92,6 +92,7 @@ function prepare(dir,name,template) {
 }
 
 export const examples = [
+  ['SQLite','sqlite/app.js','default','database'],
   ['Horizon','horizon/app.js','default','sunset'],
   ['Signal Atlas','signal-atlas.js','atlas','radio'],
   ['Logbook','logbook/app.js','logbook','book'],
