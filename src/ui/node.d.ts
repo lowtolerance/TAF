@@ -1,4 +1,5 @@
-import type { Activate, Change, FocusEvent, Handler, KeyEvent } from './view.js';
+import type { Theme } from './theme.js';
+import type { Activate, Change, FocusEvent, Handler, KeyEvent, KeyInput, WidgetEvent } from './view.js';
 
 export type Key = string | number | null;
 export type Tree = ViewNode | string | number | boolean | null | undefined | readonly Tree[];
@@ -22,6 +23,7 @@ export interface Style {
 
 interface Bounds extends Style {
   grow?: number;
+  theme?: Theme;
   center?: boolean;
   id?: string;
   disabled?: boolean;
@@ -68,15 +70,44 @@ interface Labeled extends Bounds {
   label?: string;
   children?: Tree;
 }
+export type FieldValue = string | boolean | number;
+export type FormValues = Readonly<Record<string, FieldValue>>;
+export type FormErrors = Readonly<Record<string, string>>;
+export interface FormEvent<K extends 'submit' | 'invalid' | 'reset'> {
+  readonly type: K;
+  readonly target: string;
+  readonly key: KeyInput;
+  readonly values: FormValues;
+}
+type Validation<T> = T | null | void;
+interface Field<T> {
+  name?: string;
+  required?: boolean | string;
+  validate?(value: T, values: FormValues): Validation<string> | Promise<Validation<string>>;
+  errorStyle?: Style;
+}
+export interface FormProps extends LayoutProps {
+  validate?(values: FormValues): Validation<FormErrors> | Promise<Validation<FormErrors>>;
+  onSubmit?: Handler<FormEvent<'submit'>>;
+  onInvalid?: Handler<FormEvent<'invalid'> & {readonly errors: FormErrors}>;
+  onReset?: Handler<FormEvent<'reset'>>;
+}
+export interface FormErrorProps extends Bounds {
+  name?: string;
+  children?: never;
+}
 export interface ButtonProps extends Labeled {
+  submit?: boolean;
+  reset?: boolean;
   onActivate?: Activate<undefined>;
 }
-export interface CheckboxProps extends Labeled {
+export interface CheckboxProps extends Labeled, Field<boolean> {
   checked?: boolean;
   defaultChecked?: boolean;
   onChange?: Change<boolean>;
 }
-export interface InputProps extends Bounds {
+export interface InputProps extends Bounds, Field<string> {
+  readOnly?: boolean;
   children?: never;
   value?: string;
   defaultValue?: string;
@@ -87,7 +118,7 @@ export interface InputProps extends Bounds {
   onActivate?: Activate<string>;
 }
 export type Item = string | {label: string; disabled?: boolean; action?: Activate<number>};
-export interface ListProps extends Bounds {
+export interface ListProps extends Bounds, Field<number> {
   children?: never;
   items: readonly Item[];
   selected?: number;
@@ -95,6 +126,31 @@ export interface ListProps extends Bounds {
   selectedStyle?: Style;
   onChange?: Change<number>;
   onActivate?: Activate<number>;
+}
+export type EditorProps = Omit<InputProps, 'password' | 'onActivate'>;
+export type TableCell = string | number | boolean | null | undefined;
+export type TableRow = readonly TableCell[] | Readonly<Record<string, TableCell>>;
+export type TableColumn = string | {
+  key?: string | number;
+  label: string;
+  w?: number;
+  grow?: number;
+  align?: 'start' | 'center' | 'end';
+  sortable?: boolean;
+};
+export interface TableSort {
+  column: number;
+  direction: 'asc' | 'desc';
+}
+export interface TableProps extends Omit<ListProps, 'items'> {
+  columns: readonly TableColumn[];
+  rows: readonly TableRow[];
+  header?: boolean;
+  headerStyle?: Style;
+  emptyText?: string;
+  sort?: TableSort | null;
+  defaultSort?: TableSort | null;
+  onSort?: Handler<WidgetEvent<TableSort | null, 'sort'>>;
 }
 export interface ProgressProps extends Bounds {
   children?: never;
@@ -121,6 +177,10 @@ export namespace JSX {
     menu: ListProps;
     list: ListProps;
     tabs: ListProps;
+    form: FormProps;
+    formError: FormErrorProps;
+    editor: EditorProps;
+    table: TableProps;
     progress: ProgressProps;
     status: StatusProps;
   }
@@ -149,6 +209,10 @@ export function createElement(type: 'checkbox', props?: CheckboxProps | null, ..
 export function createElement(type: 'status', props?: StatusProps | null, ...children: Tree[]): ViewNode;
 export function createElement(type: 'input', props?: InputProps | null): ViewNode;
 export function createElement(type: 'menu' | 'list' | 'tabs', props: ListProps): ViewNode;
+export function createElement(type: 'form', props?: FormProps | null, ...children: Tree[]): ViewNode;
+export function createElement(type: 'formError', props?: FormErrorProps | null): ViewNode;
+export function createElement(type: 'editor', props?: EditorProps | null): ViewNode;
+export function createElement(type: 'table', props: TableProps): ViewNode;
 export function createElement(type: 'progress', props: ProgressProps): ViewNode;
 export function createElement(type: 'box', props?: BoxProps | null, ...children: Tree[]): ViewNode;
 export function createElement(type: 'text', props?: TextProps | null, ...children: Tree[]): ViewNode;

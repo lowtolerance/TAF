@@ -10,7 +10,7 @@ export function createElement(type, props, ...children) {
 }
 
 const tags = new Set([
-  'box', 'text', 'surface', 'row', 'column',
+  'box', 'text', 'surface', 'row', 'column', 'form', 'formError', 'editor', 'table',
   'button', 'checkbox', 'input', 'menu', 'list', 'tabs', 'progress', 'status',
 ]);
 

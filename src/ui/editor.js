@@ -1,0 +1,134 @@
+import { charWidth, strWidth } from '../term/width.js';
+import { DIM } from '../term/screen.js';
+
+// The caret and history use code point offsets. Vertical movement and the
+// viewport use terminal cell columns, which can differ from string offsets.
+export function initEditor({props:p}, old) {
+  if (p.password) throw new TypeError('Use a password input for masked text');
+  const raw = p.value ?? old?.value ?? p.defaultValue ?? '';
+  if (typeof raw !== 'string') throw new TypeError('Expected editor text');
+  const text = raw.replace(/\r\n?/g, '\n');
+  if (/[\x00-\x09\x0b-\x1f\x7f-\x9f\ud800-\udfff]/u.test(text))
+    throw new TypeError('Invalid editor text');
+  const chars = [...text].slice(0,p.maxLength);
+  const value = chars.join('');
+  if (old?.value === value && p.maxLength === old.limit) return old;
+  return {value, cursor:chars.length, top:0, left:0, undo:[], redo:[], limit:p.maxLength};
+}
+
+function position(state) {
+  const chars = [...state.value];
+  const prefix = chars.slice(0,state.cursor).join('').split('\n');
+  const caret = Math.max(1, charWidth(chars[state.cursor] ?? ' '));
+  return {row:prefix.length-1, col:strWidth(prefix.at(-1)), caret};
+}
+
+function moveLine(node, delta) {
+  const {state} = node;
+  const {row,col} = position(state);
+  const lines = state.value.split('\n');
+  const next = Math.max(0,Math.min(lines.length-1,row+delta));
+  state.goal ??= col;
+  let offset = 0, width = 0;
+  for (let i = 0; i < next; i++) offset += [...lines[i]].length + 1;
+  for (const ch of lines[next]) {
+    width += charWidth(ch);
+    if (width > state.goal) break;
+    offset++;
+  }
+  state.cursor = offset;
+}
+
+function applyEdit(state, chars, change, reverse) {
+  const {at, removed, inserted, before, after} = change;
+  chars.splice(at, reverse ? inserted.length : removed.length, ...(reverse ? removed : inserted));
+  state.cursor = reverse ? before : after;
+  state.goal = undefined;
+  state.value = chars.join('');
+  return {type:'change', value:state.value};
+}
+
+// Single-line input shares insertion and deletion, without retaining history.
+export function editText(node, key) {
+  const {state, props, type, area} = node;
+  const editor = type === 'editor';
+  const chars = [...state.value];
+  const i = state.cursor;
+  if (key.ctrl) {
+    if (!editor || !['z','y'].includes(key.name)) return false;
+    if (props.readOnly) return true;
+    const undo = key.name === 'z';
+    const change = (undo ? state.undo : state.redo).pop();
+    if (!change) return true;
+    (undo ? state.redo : state.undo).push(change);
+    return applyEdit(state, chars, change, undo);
+  }
+  if (editor && ['up','down','pageup','pagedown'].includes(key.name)) {
+    const step = key.name.startsWith('page') ? Math.max(1,area.bottom-area.top-1) : 1;
+    moveLine(node, key.name.endsWith('up') ? -step : step);
+    return true;
+  }
+
+  state.goal = undefined;
+  let at = i, count = 0, insert = '';
+  switch (key.name) {
+    case 'home':
+      state.cursor = editor ? chars.slice(0,i).lastIndexOf('\n')+1 : 0;
+      return true;
+    case 'end': {
+      const end = editor ? chars.indexOf('\n',i) : -1;
+      state.cursor = end < 0 ? chars.length : end;
+      return true;
+    }
+    case 'left': state.cursor = Math.max(0,i-1); return true;
+    case 'right': state.cursor = Math.min(chars.length,i+1); return true;
+    case 'backspace':
+      if (!i) return true;
+      at--;
+      count = 1;
+      break;
+    case 'delete':
+      if (i === chars.length) return true;
+      count = 1;
+      break;
+    case 'enter':
+      if (!editor) return false;
+      insert = '\n';
+      break;
+    case 'char':
+      if (typeof key.ch !== 'string' || !/^[^\x00-\x1f\x7f-\x9f\ud800-\udfff]$/u.test(key.ch)) return true;
+      insert = key.ch;
+      break;
+    default: return false;
+  }
+  if (props.readOnly || (insert && props.maxLength !== undefined && chars.length >= props.maxLength)) return true;
+  const inserted = [...insert];
+  const change = {at, before:i, after:at+inserted.length, inserted, removed:chars.slice(at,at+count)};
+  if (editor) {
+    state.redo.length = 0;
+    state.undo.push(change);
+    if (state.undo.length > 100) state.undo.shift();
+  }
+  return applyEdit(state, chars, change, false);
+}
+
+export function paintEditor(node, focused, write) {
+  const {state, area, theme, style, placeholder} = node;
+  const width = area.right-area.left, height = area.bottom-area.top;
+  const lines = state.value.split('\n');
+  const {row,col,caret} = position(state);
+  state.top = Math.max(0, Math.min(state.top, lines.length-height));
+  state.left = Math.max(0, Math.min(state.left, strWidth(lines[row])-width+1));
+  if (focused) {
+    state.top = Math.max(Math.min(state.top, row), row-height+1);
+    state.left = Math.max(Math.min(state.left, col), col-width+Math.min(width,caret));
+  }
+  for (let i = 0; i < height; i++) {
+    const hint = !state.value && !i;
+    write(hint ? placeholder : lines[state.top+i] ?? '', {
+      x:area.left-area.x-state.left, w:width+state.left, y:area.top-area.y+i,
+      style:hint ? theme.placeholder ?? {at:style.at|DIM} : undefined,
+    });
+  }
+  if (focused) return {x:area.left+col-state.left, y:area.top+row-state.top};
+}

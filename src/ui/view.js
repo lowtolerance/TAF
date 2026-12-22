@@ -1,8 +1,11 @@
 import { createElement as h } from './node.js';
 import { charWidth, strWidth } from '../term/width.js';
+import { bindForm, formKey } from './form.js';
 import { layout } from './layout.js';
 import { paint } from './draw.js';
-import { initWidget, widgetKey, literal } from './widgets.js';
+import { initWidget, widgetKey } from './widgets.js';
+import { literal } from './literal.js';
+import { createTheme } from './theme.js';
 
 // Event paths are fixed for the lifetime of one key, even across an awaited
 // handler. A child application can own the session while the parent is idle.
@@ -40,7 +43,8 @@ function notify(node, type, related) {
 }
 
 /** One controller per mounted tree. No global focus, event listeners or readers. */
-export function createView({initialFocus, onKey, onResize} = {}) {
+export function createView({initialFocus, onKey, onResize, theme} = {}) {
+  const palette = createTheme(theme);
   let mounted = new Map(), order = [], active, root;
   let changing = false, dispatching = false;
   let preferred = initialFocus;
@@ -77,23 +81,28 @@ export function createView({initialFocus, onKey, onResize} = {}) {
     const next = new Map(), stops = [];
     for (const node of frame.nodes) {
       const {props, area} = node;
-      const id = props.id ?? node.path;
+      const form = node.parent?.form;
+      const fieldId = form && props.name && node.type !== 'formError'
+        ? '@field:' + JSON.stringify([form.id,props.name]) : undefined;
+      const id = props.id ?? fieldId ?? node.path;
       if (typeof id !== 'string' || !id || (props.id != null && id.startsWith('@')))
         throw new TypeError('Expected a nonempty id without a leading @');
       if (next.has(id)) throw new Error('Duplicate view id: ' + id);
       next.set(id, node);
       node.id = id;
-      const old = mounted.get(id);
+      const prior = mounted.get(id);
+      const old = prior?.form?.id === form?.id && prior?.props.name === props.name ? prior : undefined;
       if (node.widget) initWidget(node, old?.type === node.type ? old.state : undefined);
+      bindForm(node, old);
       if (!node.visible || node.disabled) continue;
-      if (node.widget && node.type !== 'menu' && node.type !== 'list' && area.y < area.top) continue;
+      if (node.widget && area.y < area.top && !['menu','list','table','editor'].includes(node.type)) continue;
       if (node.interactive ?? props.focusable) stops.push(node);
     }
     mounted = next;
     order = stops;
     root = frame.nodes.find(node => !node.parent && node.visible && !node.disabled);
     change(order.find(node => node.id === preferred) ?? order[0]);
-    const cursor = paint(screen, frame, active);
+    const cursor = paint(screen, frame, active, palette);
     if (cursor) screen.showCursor(cursor.x, cursor.y);
     else screen.hideCursor();
   }
@@ -112,12 +121,15 @@ export function createView({initialFocus, onKey, onResize} = {}) {
       if (key.name === 'tab' || key.name === 'backtab') {
         if (move(key.shift || key.name === 'backtab' ? -1 : 1)) return true;
       }
+      if (target?.form && await formKey(target, key, focus)) return true;
       const result = target && widgetKey(target, key);
       if (result) {
         if (result !== true) {
           const {type, value, action} = result;
+          if (type === 'change') target.form?.errors.delete(target.props.name);
           const detail = {type, value, key, target:target.id};
-          const handler = type === 'change' ? target.props.onChange : target.props.onActivate;
+          const handler = type === 'change' ? target.props.onChange :
+            type === 'sort' ? target.props.onSort : target.props.onActivate;
           await handler?.(detail);
           await action?.(detail);
         }
@@ -142,6 +154,7 @@ export async function runView(ui, render, options = {}) {
   let done = false, result;
   const view = createView({
     initialFocus:options.initialFocus,
+    theme:options.theme,
     onKey:event => options.onKey?.(event, context),
     onResize:() => options.onResize?.(context),
   });
@@ -150,14 +163,14 @@ export async function runView(ui, render, options = {}) {
     get rows() { return ui.rows; },
     get focused() { return view.focused; },
     focus:view.focus,
-    confirm:(message, options) => confirm(ui, message, options),
+    confirm:(message, settings) => confirm(ui, message, {theme:options.theme, ...settings}),
     exit(value) {
       if (!done) result = value;
       done = true;
     },
   };
   while (!done) {
-    if (options.clear !== false) ui.screen.clear();
+    if (options.clear !== false) ui.screen.clear(options.theme?.base);
     view.draw(ui.screen, render(context));
     ui.flush();
     if (done) break;
@@ -184,7 +197,7 @@ export async function run(render, options) {
 
 // A nested app supplies an independent focus order, input ownership and
 // cancellation. The runtime restores the caller's screen and cursor on return.
-export function confirm(ui, message, {title = 'Confirm'} = {}) {
+export function confirm(ui, message, {title = 'Confirm', theme} = {}) {
   const text = literal(message);
   const width = Math.max(24, strWidth(text)+4, strWidth(title)+6);
   return ui.push(child => runView(child, ({cols, rows, exit}) => {
@@ -210,7 +223,7 @@ export function confirm(ui, message, {title = 'Confirm'} = {}) {
           h('button', {id:'no', onActivate:() => exit(false)}, 'Cancel'),
           h('button', {id:'yes', onActivate:() => exit(true)}, 'OK'))));
   }, {
-    clear:false,
+    clear:false, theme,
     onKey({key}, {exit}) { if (key.name === 'escape') exit(false); },
   }));
 }

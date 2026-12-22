@@ -1,6 +1,7 @@
 import { strWidth } from '../term/width.js';
 import { normalize } from './node.js';
-import { measureWidget, literal } from './widgets.js';
+import { measureWidget } from './widgets.js';
+import { literal } from './literal.js';
 
 // Retain the logical origin even when part of a view is clipped. A child of a
 // partially visible box must not move, re-center or grow to fit the visible part.
@@ -51,7 +52,8 @@ function measure(children) {
     const {type, props} = child;
     const node = {type, props};
     let w = 0, h = 0;
-    if (type === 'box' || type === 'row' || type === 'column') {
+    const vertical = type === 'column' || type === 'form';
+    if (type === 'box' || type === 'row' || vertical) {
       node.children = measure(props.children);
       const padding = size(props.padding ?? 0);
       const gap = size(props.gap ?? 0);
@@ -59,12 +61,12 @@ function measure(children) {
         const dx = type === 'box' ? item.props.x ?? 0 : 0;
         const dy = type === 'box' ? item.props.y ?? 0 : 0;
         w = type === 'row' ? w + item.w : Math.max(w, item.w + dx);
-        h = type === 'column' ? h + item.h : Math.max(h, item.h + dy);
+        h = vertical ? h + item.h : Math.max(h, item.h + dy);
       }
       const gaps = Math.max(0, node.children.length-1) * gap;
       const edges = 2 * (padding + (type === 'box' ? 1 : 0));
       w += edges + (type === 'row' ? gaps : 0);
-      h += edges + (type === 'column' ? gaps : 0);
+      h += edges + (vertical ? gaps : 0);
       if (type === 'box' && typeof props.title === 'string')
         w = Math.max(w, strWidth(literal(props.title))+6);
     } else if (type === 'surface') {

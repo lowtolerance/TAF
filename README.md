@@ -2,7 +2,7 @@
 
 Build keyboard-driven terminal applications in JavaScript. TAF handles ANSI and CP437 rendering, input, resizing, sessions and nested applications. The same app can run on a local terminal, in memory or over a host-provided WebSocket, SSH or Telnet connection.
 
-## Try TAF 0.2
+## Try TAF 0.3
 
 Use Node.js 22.5 or later. The demo uses only built-in modules.
 
@@ -10,11 +10,14 @@ Use Node.js 22.5 or later. The demo uses only built-in modules.
 git clone https://github.com/lowtolerance/TAF.git
 cd TAF
 npm test
+npm run logbook
 npm run checklist
 npm run demo
 ```
 
 The tests drive the examples in memory. For the full suite including compiler tests, run `npm ci` first. To use the framework from a neighboring project, install your checkout with `npm install ../TAF`. The local package name is `@lowtolerance/taf`. npm registry publishing is disabled.
+
+**Signal Logbook** combines the new sortable table, validated forms, multiline editor and themes. Start with a terminal of at least 56×17. Use the arrows to select a row and column, Space to sort, Enter to edit and N to add a station. Tab moves between fields. Ctrl+S saves to the current session. F2 changes the theme. Escape cancels an edit or exits the logbook. [Read the JSX source](examples/logbook/app.jsx) or [build your own form and table](docs/data-entry.md).
 
 **Checklist** uses rows, columns, tabs, a scrolling list, a menu, an input, a button, a checkbox, a progress bar, a status line and a confirmation dialog. Use a terminal of at least 52×16. Press Tab or Shift+Tab to move focus, arrows to navigate, Enter to act and Escape to quit. Tasks last for one visit. [Read the JSX source](examples/checklist/app.jsx).
 

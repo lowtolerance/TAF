@@ -1,3 +1,4 @@
+import type { Theme } from './theme.js';
 import type { Screen } from '../term/screen.js';
 import type { Bounds } from './draw.js';
 import type { Tree } from './node.js';
@@ -26,7 +27,7 @@ export interface FocusEvent {
   readonly relatedTarget?: string;
 }
 
-export interface WidgetEvent<T, K extends 'activate' | 'change'> {
+export interface WidgetEvent<T, K extends 'activate' | 'change' | 'sort'> {
   readonly type: K;
   readonly target: string;
   readonly key: KeyInput;
@@ -39,6 +40,7 @@ export type Activate<T> = Handler<WidgetEvent<T, 'activate'>>;
 
 export interface ViewOptions {
   initialFocus?: string;
+  theme?: Theme;
   onKey?: Handler<KeyEvent>;
   onResize?: Handler<KeyInput>;
 }
@@ -69,10 +71,11 @@ export interface ViewContext<T> {
   readonly focused: string | undefined;
   focus(id: string): boolean;
   exit(value: T): void;
-  confirm(message: string, options?: {title?: string}): Promise<boolean>;
+  confirm(message: string, options?: {title?: string; theme?: Theme}): Promise<boolean>;
 }
 export interface RunOptions<T> {
   initialFocus?: string;
+  theme?: Theme;
   clear?: boolean;
   onKey?(event: KeyEvent, context: ViewContext<T>): void | Promise<void>;
   onResize?(context: ViewContext<T>): void | Promise<void>;
@@ -80,4 +83,4 @@ export interface RunOptions<T> {
 export type Render<T> = (context: ViewContext<T>) => Tree;
 export function runView<T = void>(ui: ViewHost, render: Render<T>, options?: RunOptions<T>): Promise<T>;
 export function run<T = void>(render: Render<T>, options?: RunOptions<T>): Promise<T | undefined>;
-export function confirm(ui: ViewHost, message: string, options?: {title?: string}): Promise<boolean>;
+export function confirm(ui: ViewHost, message: string, options?: {title?: string; theme?: Theme}): Promise<boolean>;

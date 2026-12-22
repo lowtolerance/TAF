@@ -61,3 +61,28 @@ const nestedInput = <input>Invalid</input>;
 const noItems = <list />;
 // @ts-expect-error Checkbox values are boolean.
 const wrongChange = <checkbox onChange={e => { e.value.toUpperCase(); }} />;
+
+import { Form, FormError, Table, Editor, themes, createTheme, type TableSort } from '@lowtolerance/taf';
+const palette = createTheme({focus:{fg:0,bg:12}}, themes.ocean);
+const records = <Form theme={palette} onSubmit={({values}) => { String(values.name) }}
+                       onInvalid={({errors}) => { errors.name.toUpperCase() }}>
+  <input name="name" required validate={s => s.length > 9 ? 'Too long' : null} />
+  <Editor name="notes" validate={async s => s.includes('!') ? 'Too loud' : undefined} />
+  <FormError name="name" />
+  <Table columns={['Title', {label:'Score', align:'end'}]} rows={[['Valid', 5]]}
+         onSort={e => { const sort: TableSort | null = e.value }} />
+  <button reset>Reset</button><button submit>Save</button>
+</Form>;
+createView({theme:themes.amber}).draw(screen, records);
+createElement(Table, {columns:[{label:'Name',key:'name'}],rows:[{name:'x'}]});
+createElement(Editor, {readOnly:true, value:'line 1\nline 2'});
+// @ts-expect-error A table needs columns and rows.
+const incompleteTable = <table rows={[]} />;
+// @ts-expect-error Editors never retain password history.
+const maskedEditor = <editor password />;
+// @ts-expect-error Invalid theme role.
+const badTheme = createTheme({link:{fg:3}});
+// @ts-expect-error A form error is a leaf.
+const hasChildren = <formError>Oh</formError>;
+// @ts-expect-error A validator returns text or nothing.
+const invalidRule = <input name="count" validate={() => 3} />;

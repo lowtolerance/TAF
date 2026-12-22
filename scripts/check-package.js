@@ -18,10 +18,11 @@ try {
   const [pkg] = JSON.parse(npm(root, 'pack', '--json', '--pack-destination', dir));
   const files = new Set(pkg.files.map(entry => entry.path));
   for (const name of ['LICENSE','src/jsx-runtime.d.ts','src/jsx-dev-runtime.d.ts','src/index.d.ts',
-      'src/ui/view.d.ts','examples/checklist/app.js','docs/views.md','docs/widgets.md'])
+      'src/ui/view.d.ts','examples/checklist/app.js','docs/views.md','docs/widgets.md',
+      'src/ui/theme.d.ts','examples/logbook/app.js','docs/data-entry.md'])
     assert.ok(files.has(name), name);
   for (const path of files)
-    assert.match(path, /^(src\/|examples\/|docs\/(views|widgets)\.md$|LICENSE$|README\.md$|package\.json$)/);
+    assert.match(path, /^(src\/|examples\/|docs\/(views|widgets|data-entry)\.md$|LICENSE$|README\.md$|package\.json$)/);
 
   writeFileSync(join(dir,'package.json'), '{"private":true,"type":"module"}');
   npm(dir, 'install', '--no-save', join(dir,pkg.filename));
@@ -49,6 +50,7 @@ try {
     import { TerminalSession } from '@lowtolerance/taf/session';
     import { MemoryTransport } from '@lowtolerance/taf/transport/memory';
     import { createView, run, Menu, Panel, createElement as h } from '@lowtolerance/taf';
+    import { logbook } from './node_modules/@lowtolerance/taf/examples/logbook/app.js';
     import { checklist } from './node_modules/@lowtolerance/taf/examples/checklist/app.js';
     import { gallery } from './node_modules/@lowtolerance/taf/examples/tinycode/gallery.js';
     for (const mode of ['ReactJSX','ReactJSXDev']) {
@@ -78,6 +80,13 @@ try {
       for (const name of ['down','enter','escape']) t.send({name});
       assert.equal((await tasks)[1].done,true);
       assert.ok(t.take().some(frame => frame.ch.join('').includes('2 / 4 complete')));
+      const book = runApp(session, logbook);
+      for (const name of ['right','enter','tab','tab','tab','enter']) t.send({name});
+      t.send({name:'char',ch:'!'});
+      t.send({name:'s',ctrl:true});
+      t.send({name:'escape'});
+      assert.ok((await book)[0].notes.endsWith('\\n!'));
+      assert.ok(t.take().some(frame => frame.ch.join('').includes('SIGNAL LOGBOOK')));
     } finally { session.close(); }
   `);
   const run = (...args) => execFileSync(process.execPath, args, { cwd:dir, stdio:'inherit', timeout:20000 });

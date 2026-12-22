@@ -4,7 +4,7 @@ TAF draws a view into a `Screen`. With `draw()`, your application owns state, in
 
 ## Try a view
 
-The checkout includes runnable JavaScript for all three examples. With Node 22.5 or newer, run `npm run demo:jsx` for the Signal Atlas receiver or `npm run tinycode` for the textmode gallery. Neither requires a compiler at runtime.
+The checkout includes runnable JavaScript for all examples. With Node 22.5 or newer, run `npm run demo:jsx` for the Signal Atlas receiver, `npm run tinycode` for the textmode gallery, `npm run checklist` for the widget demo or `npm run logbook` for [forms and tables](data-entry.md). None requires a compiler at runtime.
 
 For new JSX or TSX files, configure the automatic JSX transform with this TypeScript compiler configuration in an ESM project.
 

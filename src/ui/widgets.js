@@ -1,10 +1,10 @@
 import { DIM, REVERSE, UNDERLINE } from '../term/screen.js';
 import { charWidth, strWidth } from '../term/width.js';
 import { ListState } from './list.js';
-
-export function literal(value) {
-  return value.replace(/[\x00-\x1f\x7f-\x9f\ud800-\udfff]/gu, '?');
-}
+import { initTable, measureTable, paintTable, tableKey } from './table.js';
+import { editText, initEditor, paintEditor } from './editor.js';
+import { literal } from './literal.js';
+export { literal };
 
 function label(value) {
   if (typeof value !== 'string') throw new TypeError('Expected a string label');
@@ -22,15 +22,20 @@ export function measureWidget(node) {
     return {w:strWidth(node.label) + (type === 'status' ? 0 : 4), h:1};
   }
   if (children.length) throw new TypeError(type + ' cannot have children');
+  if (type === 'formError') {
+    node.interactive = false;
+    return {w:0,h:1};
+  }
+  if (type === 'table') return measureTable(node);
   if (type === 'progress') {
     if (!Number.isFinite(p.value)) throw new TypeError('Expected a finite progress value');
     return {w:12, h:1};
   }
-  if (type === 'input') {
+  if (type === 'input' || type === 'editor') {
     if (p.maxLength !== undefined && (!Number.isSafeInteger(p.maxLength) || p.maxLength < 0))
       throw new RangeError('Invalid maxLength');
     node.placeholder = label(p.placeholder ?? '');
-    return {w:Math.max(16, strWidth(node.placeholder)), h:1};
+    return {w:Math.max(16, strWidth(node.placeholder)), h:type === 'editor' ? 4 : 1};
   }
 
   if (!Array.isArray(p.items)) throw new TypeError('Expected an array of items');
@@ -49,7 +54,11 @@ export function measureWidget(node) {
 // value on every draw. Defaults are read only when a control first appears.
 export function initWidget(node, previous) {
   const {type, props:p, items} = node;
-  if (type === 'input') {
+  if (type === 'table') {
+    initTable(node, previous);
+  } else if (type === 'editor') {
+    node.state = initEditor(node, previous);
+  } else if (type === 'input') {
     const value = p.value ?? previous?.value ?? p.defaultValue ?? '';
     if (typeof value !== 'string' || /[\x00-\x1f\x7f-\x9f\ud800-\udfff]/u.test(value))
       throw new TypeError('Expected single-line input text');
@@ -105,41 +114,17 @@ function select(node, key) {
   return list.sel === before ? true : {type:'change', value:list.sel};
 }
 
-function edit({state, props}, key) {
-  const chars = [...state.value];
-  const i = state.cursor;
-  switch (key.name) {
-    case 'home': state.cursor = 0; return true;
-    case 'end': state.cursor = chars.length; return true;
-    case 'left': state.cursor = Math.max(0,i-1); return true;
-    case 'right': state.cursor = Math.min(chars.length,i+1); return true;
-    case 'backspace':
-      if (!i) return true;
-      chars.splice(--state.cursor,1);
-      break;
-    case 'delete':
-      if (i === chars.length) return true;
-      chars.splice(i,1);
-      break;
-    case 'char':
-      if (typeof key.ch !== 'string' || !/^[^\x00-\x1f\x7f-\x9f\ud800-\udfff]$/u.test(key.ch)
-          || (props.maxLength !== undefined && chars.length >= props.maxLength)) return true;
-      chars.splice(state.cursor++,0,key.ch);
-      break;
-    default: return false;
-  }
-  state.value = chars.join('');
-  return {type:'change', value:state.value};
-}
-
 // Return false for an unbound key, true for a consumed key without a change,
 // or the semantic event the controller should deliver after applying the edit.
 export function widgetKey(node, key) {
-  if (!node.interactive || key.ctrl) return false;
+  if (!node.interactive) return false;
+  if (node.type === 'editor') return editText(node, key);
+  if (key.ctrl) return false;
   const {type, state, items} = node;
+  if (type === 'table') return tableKey(node, key);
   const enter = key.name === 'enter';
   const space = key.name === 'char' && key.ch === ' ';
-  if (type === 'input') return enter ? {type:'activate', value:state.value} : edit(node, key);
+  if (type === 'input') return enter ? {type:'activate', value:state.value} : editText(node, key);
   if (type === 'checkbox' && (enter || space)) {
     state.checked = !state.checked;
     return {type:'change', value:state.checked};
@@ -164,7 +149,7 @@ function paintInput(node, focused, write) {
     while (start > 0 && col + charWidth(chars[start-1]) < width) col += charWidth(chars[--start]);
   }
   const value = chars.length ? chars.slice(start).join('') : node.placeholder;
-  write(value, {x:area.left-area.x, w:width, style:chars.length ? {} : {at:style.at|DIM}});
+  write(value, {x:area.left-area.x, w:width, style:chars.length ? {} : node.theme.placeholder ?? {at:style.at|DIM}});
   if (focused && area.y === area.top) return {x:area.left+col, y:area.y};
 }
 
@@ -189,8 +174,9 @@ function paintItems(node, focused, write) {
     const y = tabs ? 0 : area.top - area.y + i - state.top;
     if (area.y + y >= area.bottom || x >= area.right - area.x) break;
     let patch;
-    if (item.disabled) patch = {at:style.at|DIM};
-    else if (selected) patch = focused ? props.focusStyle ?? {at:style.at|REVERSE} : props.selectedStyle;
+    if (item.disabled) patch = node.theme.disabled ?? {at:style.at|DIM};
+    else if (selected) patch = focused ? props.focusStyle ?? node.theme.focus ?? {at:style.at|REVERSE}
+      : props.selectedStyle ?? node.theme.selected;
     const text = tabs ? (selected ? '[' + item.text + ']' : ' ' + item.text + ' ')
       : (selected ? '> ' : '  ') + item.text;
     write(text, {x, y, w:tabs ? item.width : width, style:patch});
@@ -200,7 +186,12 @@ function paintItems(node, focused, write) {
 
 export function paintWidget(node, focused, write) {
   const {type, props, label, state, area} = node;
+  if (type === 'formError') {
+    return write(node.message ?? '');
+  }
+  if (type === 'table') return paintTable(node, focused, write);
   if (node.items) return paintItems(node, focused, write);
+  if (type === 'editor') return paintEditor(node, focused, write);
   if (type === 'input') return paintInput(node, focused, write);
   if (type === 'progress') {
     const n = Math.round(Math.max(0, Math.min(1, props.value)) * area.w);
@@ -216,8 +207,8 @@ export function paintWidget(node, focused, write) {
 }
 
 export function widgetStyle(node, focused) {
-  if (node.disabled) return {at:node.style.at|DIM};
-  if (focused && !node.items) return node.props.focusStyle ?? {at:node.style.at|REVERSE};
+  if (node.disabled) return node.theme.disabled ?? {at:node.style.at|DIM};
+  if (focused && !node.items && node.type !== 'table') return node.props.focusStyle ?? node.theme.focus ?? {at:node.style.at|REVERSE};
   if (node.type === 'input') return {at:node.style.at|UNDERLINE};
   return {};
 }

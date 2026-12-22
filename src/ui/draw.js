@@ -2,21 +2,10 @@
 import { DEFAULT, Screen } from '../term/screen.js';
 import { charWidth, strWidth } from '../term/width.js';
 import { layout, region } from './layout.js';
-import { paintWidget, initWidget, widgetStyle, literal } from './widgets.js';
-
-function validColor(c) {
-  return Number.isInteger(c) && ((c >= DEFAULT && c <= 255) || (c >= 0x1000000 && c <= 0x1ffffff));
-}
-
-function checkStyle(fg, bg, at) {
-  if (!validColor(fg) || !validColor(bg) || !Number.isInteger(at) || at < 0 || at > 255)
-    throw new RangeError('Invalid cell style');
-}
-
-function inherit(parent, {fg = parent.fg, bg = parent.bg, at = parent.at}) {
-  checkStyle(fg, bg, at);
-  return {fg, bg, at};
-}
+import { paintWidget, initWidget, widgetStyle } from './widgets.js';
+import { bindForm } from './form.js';
+import { literal } from './literal.js';
+import { inherit, checkStyle, createTheme, roleStyle } from './theme.js';
 
 // Replace old double-width cells as a unit, including when a later sibling
 // covers only the continuation. Never tear a pair crossing the caller's bounds.
@@ -69,7 +58,7 @@ function border(kind) {
   return borders.get(kind);
 }
 
-function box(put, area, props, style, kind) {
+function box(put, area, props, style, kind, theme) {
   const glyphs = border(kind);
   const {x,y,w,h,left,right,top,bottom} = area;
   const {fg,bg,at} = style;
@@ -84,7 +73,7 @@ function box(put, area, props, style, kind) {
   if (props.title && w > 3) {
     if (typeof props.title !== 'string') throw new TypeError('Expected a string title');
     const title = region(area, {x:2, w:w-3, h:1});
-    line(put, title, y, ' ' + props.title + ' ', inherit(style, props.titleStyle ?? {}));
+    line(put, title, y, ' ' + props.title + ' ', inherit(inherit(style, theme.title ?? {}), props.titleStyle ?? {}));
   }
 }
 
@@ -108,16 +97,26 @@ function surface(screen, put, area, {frame}) {
 
 // Both APIs use the same bounded writer, including widget backgrounds and
 // selection highlights. Paint never flushes or advances the front buffer.
-export function paint(screen, {root,nodes}, focused) {
+export function paint(screen, {root,nodes}, focused, theme = {}) {
   const put = writer(screen, root);
   const defaults = {fg:DEFAULT, bg:DEFAULT, at:0};
   let cursor;
   for (const node of nodes) {
     const {type, props, area, parent} = node;
-    node.style = inherit(parent?.style ?? defaults, props);
+    if (type === 'formError') {
+      const errors = node.form.errors;
+      node.message = props.name ? errors.get(props.name) : errors.values().next().value;
+    }
+    const inherited = parent?.theme ?? theme;
+    node.theme = props.theme ? createTheme(props.theme, inherited) : inherited;
+    let style = parent?.style ?? defaults;
+    if ((!parent || props.theme) && node.theme.base) style = inherit(style, node.theme.base);
+    node.style = inherit(inherit(style, roleStyle(node)), props);
     if (node.widget || node === focused)
       node.style = inherit(node.style, widgetStyle(node, node === focused));
-    const style = node.style;
+    if (node.type !== 'formError' && node.form?.errors.has(props.name))
+      node.style = inherit(node.style, props.errorStyle ?? node.theme.error ?? {fg:9});
+    style = node.style;
     if (type === 'surface') {
       surface(screen, put, area, props);
     } else if (!node.visible) {
@@ -125,7 +124,7 @@ export function paint(screen, {root,nodes}, focused) {
     } else if (type === 'text') {
       text(put, area, node.text, style, props.align);
     } else if (type === 'box') {
-      box(put, area, props, style, props.kind ?? screen.boxKindOf?.() ?? 'round');
+      box(put, area, props, style, props.kind ?? screen.boxKindOf?.() ?? 'round', node.theme);
     } else if (node.widget) {
       const write = (value, {x=0, y=0, w=area.w, align, style:patch, fill=' '} = {}) => {
         const span = region(area, {x, y, w, h:1});
@@ -145,6 +144,9 @@ export function paint(screen, {root,nodes}, focused) {
 /** Paint a stateless frame without taking ownership of input or the cursor. */
 export function draw(screen, tree, bounds = {}) {
   const frame = layout(screen, tree, bounds);
-  for (const node of frame.nodes) if (node.widget) initWidget(node);
+  for (const node of frame.nodes) {
+    if (node.widget) initWidget(node);
+    bindForm(node);
+  }
   paint(screen, frame);
 }
