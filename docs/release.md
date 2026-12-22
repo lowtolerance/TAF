@@ -1,22 +1,26 @@
-# TAF 1.0 release guide
+# TAF 1.1 release guide
 
 ## Install the release
 
-Download the [1.0.0 release](https://github.com/lowtolerance/TAF/releases/tag/v1.0.0). Choose `lowtolerance-taf-1.0.0.tgz` for an existing application or `TAF-1.0.0.zip` for the full source, tests and examples. Put the archive and checksum file in the same directory. On Linux, run `sha256sum --check --ignore-missing TAF-1.0.0-SHA256SUMS.txt` there and check that each downloaded archive reports `OK`.
+Build the archive from the verified 1.1.0 checkout with `npm pack --ignore-scripts` or select version 1.1.0 on the [GitHub releases page](https://github.com/lowtolerance/TAF/releases) when available. Choose `lowtolerance-taf-1.1.0.tgz` for an existing application or `TAF-1.1.0.zip` for the full source, tests and examples. Put the archive and checksum file in the same directory. On Linux, run `sha256sum --check --ignore-missing TAF-1.1.0-SHA256SUMS.txt` there and check that each downloaded archive reports `OK`.
 
 In an ESM project next to the downloaded package, run the following commands. The package has no runtime dependencies and works offline.
 
 ```sh
-npm install --offline ../lowtolerance-taf-1.0.0.tgz
+npm install --offline ../lowtolerance-taf-1.1.0.tgz
 npx --no-install taf --version
 npx --no-install taf sqlite --web
 ```
 
-The CLI prints `1.0.0`. Open the URL it prints to try the [SQLite Browser](sqlite.md). For a starter app, see [development](development.md). The package manifest keeps `private: true` to prevent accidental npm registry publication. The GitHub release is the distribution channel.
+The CLI prints `1.1.0`. Open the URL it prints to try the [SQLite Browser](sqlite.md). For a starter app, see [development](development.md). The package manifest keeps `private: true` to prevent accidental npm registry publication. The GitHub release is the distribution channel.
+
+## Upgrade from 1.0
+
+The default view loop now yields after 16 events or 8 ms of work. Await the resulting state when testing typeahead across turns. Frame coalescing, decorative quiet periods and diagnostics are opt-in. See [responsive input](widgets.md#responsive-input-and-bounded-dispatch) for the imperative loop and region APIs. Use `capsForTerm()` for terminal names because `makeCaps()` rejects unknown profiles. Test resize, interrupts, masked fields and slow output before rolling out a new pin.
 
 ## Upgrade from 0.5 or the release candidate
 
-Install the stable tarball over the old package. Existing application imports, CLI command names and widget props carry forward. For generated projects, put the new archive in `vendor/`, run `npm install ./vendor/lowtolerance-taf-1.0.0.tgz`, and commit the updated manifest, lockfile and vendored archive together. Test the application with `npm start` and `npm run dev`.
+Install the stable tarball over the old package. Existing application imports, CLI command names and widget props carry forward. For generated projects, put the new archive in `vendor/`, run `npm install ./vendor/lowtolerance-taf-1.1.0.tgz`, and commit the updated manifest, lockfile and vendored archive together. Test the application with `npm start` and `npm run dev`.
 
 Byte transports now decode the standard F11 and F12 sequences as `f11` and `f12`. Offscreen artwork clips partial wide glyphs to blanks and preserves neighboring cells. A typed memory transport that receives key objects needs `new MemoryTransport({cells:true})`. The default constructor accepts strings and bytes. The [changelog](../CHANGELOG.md) covers the other fixes.
 
