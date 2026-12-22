@@ -2,7 +2,9 @@
 
 Build keyboard-driven terminal applications in JavaScript. TAF handles ANSI and CP437 rendering, input, resizing, sessions and nested applications. The same app can run on a local terminal, in memory or over a host-provided WebSocket, SSH or Telnet connection.
 
-## Try TAF 0.5 with SQLite Browser
+**TAF 1.0.0-rc.1** is available for testing from this checkout or a local npm archive. TAF uses ES modules and has no runtime dependencies. Read the [changes since 0.5](CHANGELOG.md) and [release guide](docs/release.md) for the proposed 1.x API, installation and compatibility checks.
+
+## Try SQLite Browser
 
 With Node.js 24.22 or newer, run this from the TAF checkout and open [the local browser](http://127.0.0.1:3000).
 
@@ -182,6 +184,17 @@ await session.binary(io => receiveFiles(io));
 For an event-driven door, call `session.openRaw(onInput, options)` and keep the returned handle. It exposes write, signal and close. Always close it on exit. Closing a writable connection restores text synchronously. Await the returned promise if output is still draining. The host may use `session.post(event)` for validated local notifications and inspect `session.queue` for typeahead. Posting during a transfer has no effect. Only the host has these capabilities. Applications receive their normal views.
 
 A host with a legacy input policy may pass a createDecoder factory to the constructor. It accepts an emit callback and options containing encoding and clock. Return write and reset methods. The default incremental decoder handles split UTF-8, escape sequences and line endings.
+
+## Verify the release candidate
+
+Use Node.js 24.22 or newer to include the SQLite tests. Run these commands from the checkout.
+
+```sh
+npm ci
+npm run verify
+```
+
+This runs the tests, checks generated examples, exercises the live preview and installs the archive in a temporary project. The package check compiles and runs a strict TypeScript consumer, then checks a generated starter after moving it and reinstalling offline.
 
 ## License
 

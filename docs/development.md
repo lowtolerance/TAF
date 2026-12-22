@@ -22,7 +22,7 @@ In the new project, run `npm run dev` for the browser or `npm start` in an inter
 
 The project includes a copy of this TAF version in `vendor/`. Keep that archive and `package-lock.json` with your source. After moving the folder, use `npm ci`. Changes to the original checkout do not update your copy. The framework has no runtime dependencies and npm registry publishing is disabled.
 
-To use a local build in an existing project, run `npm install ../TAF` or `npm install ../lowtolerance-taf-0.5.0.tgz`. Run `npx --no-install taf --help` there or use `taf` directly inside npm scripts.
+To use a local build in an existing project, run `npm install ../TAF` or install the [packed release candidate](release.md#run-the-candidate-in-another-project). Run `npx --no-install taf --help` there or use `taf` directly inside npm scripts.
 
 ## Write an entry
 
@@ -73,13 +73,18 @@ Use `npm run dev -- --port 3100` if the default port is busy. The server binds t
 
 ## Verify a checkout
 
-Run `npm ci` to install the development compiler. Then run the checks from the TAF root.
+Install the development compiler and Node types, then run all checks from the TAF root.
 
 ```sh
-npm test
-npm run check:jsx
-npm run check:dev
-npm run check:package
+npm ci
+npm run verify
 ```
 
-The test suite drives the apps in memory. The JSX check verifies generated examples. The development check starts a temporary loopback server, edits a fixture and verifies session isolation, reload and error recovery. The package check installs an archive in a temporary consumer and creates a standalone project offline.
+To rerun a single stage, use the corresponding command.
+
+| Command | Coverage |
+| --- | --- |
+| `npm test` | In-memory applications, rendering, keyboard input, host adapters and SQLite where supported |
+| `npm run check:jsx` | Generated examples match the JSX source |
+| `npm run check:dev` | Temporary loopback server, tab isolation, input, reload, error recovery and SQLite uploads where supported |
+| `npm run check:package` | Offline archive install, declared exports, strict TypeScript consumer, CLI and a portable generated starter |

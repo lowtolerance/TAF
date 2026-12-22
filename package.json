@@ -1,6 +1,6 @@
 {
   "name": "@lowtolerance/taf",
-  "version": "0.5.0",
+  "version": "1.0.0-rc.1",
   "description": "Textmode Application Framework",
   "private": true,
   "license": "MIT",
@@ -12,13 +12,15 @@
     "taf": "src/dev/cli.js"
   },
   "files": [
+    "CHANGELOG.md",
     "src",
     "examples",
     "docs/views.md",
     "docs/widgets.md",
     "docs/data-entry.md",
     "docs/development.md",
-    "docs/sqlite.md"
+    "docs/sqlite.md",
+    "docs/release.md"
   ],
   "exports": {
     ".": "./src/index.js",
@@ -32,6 +34,7 @@
     "./sqlite": "./src/sqlite/app.js"
   },
   "scripts": {
+    "verify": "npm test && npm run check:jsx && npm run check:dev && npm run check:package",
     "test": "node examples/run.js --check && node --test",
     "create": "node src/dev/cli.js create",
     "dev": "node src/dev/cli.js dev --examples",
