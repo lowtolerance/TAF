@@ -1,5 +1,12 @@
 # TAF changelog
 
+## 1.0.1 (unreleased)
+
+- Live views can request a redraw with `invalidate()` or set an idle interval with `tickMs`. See the [chat example](docs/widgets.md#redraw-when-data-changes).
+- SyncTERM's ANSI sequences for Page Up, Page Down, End and Insert now produce the same events as their xterm equivalents.
+- `makeCaps()` still defaults to `ansi`. Passing an unknown profile name now throws a `RangeError`. Use `capsForTerm()` to detect a profile from a terminal name.
+- Fixed `charWidth('')` returning two. An empty continuation has zero width. Stray continuation cells are drawn as blanks so stale text disappears.
+
 ## 1.0.0
 
 TAF's first stable release includes the [public 1.x API](docs/release.md#public-1x-api), TypeScript declarations, project templates, the live preview and [SQLite Browser](docs/sqlite.md). Applications can install the [GitHub release package](https://github.com/lowtolerance/TAF/releases/tag/v1.0.0) offline. There are no runtime dependencies.

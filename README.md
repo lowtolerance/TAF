@@ -6,6 +6,8 @@ Build keyboard-driven terminal applications in JavaScript. TAF handles ANSI and 
 
 ## Install TAF
 
+This checkout includes the **1.0.1 test build** with [live redraws](docs/widgets.md#redraw-when-data-changes) and [terminal fixes](CHANGELOG.md). Run `npm pack --ignore-scripts` in the checkout and install the resulting `lowtolerance-taf-1.0.1.tgz` in your project to try the changes.
+
 In an existing project, install the package from the GitHub release. Then start the sample music catalog in a terminal.
 
 ```sh
@@ -100,6 +102,8 @@ const frame = caps.encode(screen.render(caps));
 ```
 
 Every surface has its own front buffer. Encode the string returned by render once with the same capability profile. A second render with no change yields an empty string. Invalidate after interrupting display or changing profile. An app should read live dimensions on every redraw.
+
+`makeCaps()` defaults to `ansi`. Choose `ansi`, `modern` or `web` explicitly for a known profile. In 1.0.1 an unknown name throws a `RangeError`. For a remote TERM or TTYPE value, use `capsForTerm(term, env)` instead.
 
 - `term/screen`, `term/painter`, `term/caps`, `term/cp437` and `term/width` make up the standalone rendering core.
 - `term/ansi` reads trusted ANSI artwork and SAUCE metadata. Hosts must bound sizes and vet art before rendering. For caller text use literal cells or `term/mci` with colors mode, no ANSI interpretation and no template callbacks. Only trusted system text gets full markup and injected token values.
