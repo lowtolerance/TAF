@@ -3,6 +3,13 @@ import assert from 'node:assert/strict';
 import { createKeyDecoder } from '@lowtolerance/taf/term/decoder';
 import { parseKeys } from '@lowtolerance/taf/term/input';
 
+test('terminal F11 and F12 match browser events even when split across packets', () => {
+  const keys = [];
+  const decoder = createKeyDecoder(key => keys.push(key));
+  for (const ch of '\x1b[23~\x1b[24~') decoder.write(ch);
+  assert.deepEqual(keys, [{name:'f11'}, {name:'f12'}]);
+});
+
 test('splitting UTF-8, UTF-16, Enter and function keys anywhere preserves events', () => {
   const text = '🛶é\r\n\r\0\x1b[1;5C\x1bOP\x1b[15~\x1b[Z';
   const expected = parseKeys(text);

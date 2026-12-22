@@ -4,9 +4,10 @@ const CSI = {
   Z: 'backtab', A: 'up', B: 'down', C: 'right', D: 'left', H: 'home', F: 'end',
   '1~': 'home', '2~': 'insert', '3~': 'delete', '4~': 'end', '5~': 'pageup', '6~': 'pagedown',
   '7~': 'home', '8~': 'end',
-  // function keys: ESC O P..S (xterm, VT100) and ESC [ 11~..21~ (linux console, PuTTY, SyncTERM)
+  // function keys: ESC O P..S (xterm, VT100) and ESC [ 11~..24~ (linux console, PuTTY, SyncTERM)
   P: 'f1', Q: 'f2', R: 'f3', S: 'f4',
   '11~': 'f1', '12~': 'f2', '13~': 'f3', '14~': 'f4', '15~': 'f5', '17~': 'f6', '18~': 'f7', '19~': 'f8', '20~': 'f9', '21~': 'f10',
+  '23~': 'f11', '24~': 'f12',
 };
 
 export function parseKeys(str) {
