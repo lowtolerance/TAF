@@ -13,3 +13,9 @@ export interface DrawTarget extends Frame {
 
 /** Paint into a screen using local coordinates. The caller controls clear and flush. */
 export declare function draw(screen: DrawTarget, tree: View, bounds?: Bounds): void;
+
+export function createRegions(layout: (cols:number, rows:number) =>
+  Record<string, Required<Bounds> & {build(): View}>): {
+    invalidate(id?: string): void;
+    render(screen: import('../term/screen.js').Screen): number;
+  };

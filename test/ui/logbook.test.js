@@ -16,7 +16,11 @@ function start(t,options) {
       [...k].length === 1 ? {name:'char',ch:k} : {name:k});
   }
   async function frame() {
-    await new Promise(resolve => setImmediate(resolve));
+    for (let i=0; i<64; i++) {
+      await new Promise(resolve => setImmediate(resolve));
+      if (session.reading && !session.queue.length) break;
+    }
+    assert.ok(session.reading && !session.queue.length, "Session did not return to input");
     const last = link.take().at(-1);
     return {...last,text:last.ch.join('')};
   }

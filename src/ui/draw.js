@@ -178,3 +178,48 @@ export function draw(screen, tree, bounds = {}) {
   }
   paint(screen, frame);
 }
+
+/** Retain disjoint stateless regions on a dedicated screen. */
+export function createRegions(layoutRegions) {
+  let grid, regions, dirty = new Set();
+  function invalidate(id) {
+    if (id === undefined) { grid = undefined; return; }
+    if (grid && !regions.has(id)) throw new RangeError('Unknown region');
+    if (grid) dirty.add(id);
+  }
+  function render(screen) {
+    if (grid !== screen.ch) {
+      const next = new Map();
+      for (const [id, spec] of Object.entries(layoutRegions(screen.cols, screen.rows))) {
+        const {x,y,w,h,build} = spec;
+        if (![x,y,w,h].every(Number.isSafeInteger) || x<0 || y<0 || w<1 || h<1 ||
+            x+w>screen.cols || y+h>screen.rows || typeof build !== 'function')
+          throw new RangeError('Invalid region: '+id);
+        for (const r of next.values()) {
+          if (x<r.x+r.w && r.x<x+w && y<r.y+r.h && r.y<y+h)
+            throw new RangeError('Overlapping region: '+id);
+        }
+        next.set(id,{x,y,w,h,build});
+      }
+      screen.clear();
+      grid = screen.ch;
+      regions = next;
+      dirty = new Set(next.keys());
+    }
+    const pending = dirty;
+    dirty = new Set();
+    try {
+      for (const id of pending) {
+        const r = regions.get(id);
+        const tree = r.build();
+        screen.fill(r.x,r.y,r.w,r.h,' ');
+        draw(screen,tree,r);
+      }
+    } catch (error) {
+      grid = undefined;
+      throw error;
+    }
+    return pending.size;
+  }
+  return {invalidate,render};
+}

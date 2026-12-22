@@ -18,6 +18,13 @@ const send = (transport,...keys) => {
     [...key].length === 1 ? {name:'char',ch:key} : {name:key});
 };
 const tick = () => new Promise(resolve => setImmediate(resolve));
+async function settled(session) {
+  for (let i=0; i<64; i++) {
+    await tick();
+    if (session.reading && !session.queue.length) return;
+  }
+  assert.fail('Session did not return to input');
+}
 const last = t => t.take().at(-1);
 
 test('checklist: create, toggle, cancel and confirm a deletion through nested sessions', async t => {
@@ -25,13 +32,13 @@ test('checklist: create, toggle, cancel and confirm a deletion through nested se
   const done = runApp(session,checklist);
   assert.match(last(transport).ch.join(''), /1 \/ 4 complete/);
   send(transport,'down','enter','tab','down','enter');
-  await tick();
+  await settled(session);
   const dialog = last(transport).ch.join('');
   assert.match(dialog,/Delete the selected task/);
   assert.match(dialog,/2 \/ 4 complete/);
   assert.match(dialog,/Cancel/);
   send(transport,'escape','enter',{name:'tab',shift:true},'enter');
-  await tick();
+  await settled(session);
   const after = last(transport).ch.join('');
   assert.match(after,/1 \/ 3 complete/);
   assert.doesNotMatch(after,/Tune the receiver/);
@@ -48,22 +55,22 @@ test('independent callers, live resize, backpressure and disconnect inside a mod
   const a = host(t,{capacity:1}), b = host(t);
   const first = runApp(a.session,checklist), second = runApp(b.session,checklist);
   send(a.transport,'tab','tab','A','B');
-  await tick();
+  await settled(a.session);
   a.transport.resize(52,16);
-  await tick();
+  await settled(a.session);
   assert.equal(last(a.transport).cols,80); // drain accepts the latest pending frame
   const frame = last(a.transport);
   assert.equal(frame.cols,52);
   assert.equal(frame.cursor.visible,true);
   assert.match(frame.ch.join(''),/AB/);
   b.transport.resize(20,8);
-  await tick();
+  await settled(b.session);
   assert.match(last(b.transport).ch.join(''),/Resize/);
   b.transport.resize(80,24);
-  await tick();
+  await settled(b.session);
   assert.match(last(b.transport).ch.join(''),/Type a new task/);
   send(b.transport,'tab','down','enter');
-  await tick();
+  await settled(b.session);
   assert.match(last(b.transport).ch.join(''),/Cancel/);
   b.transport.close();
   await assert.rejects(second,Disconnected);
@@ -81,9 +88,9 @@ test('a resize while a child has focus redraws the parent in the new dimensions'
     }}), {onResize:ctx => { sizes.push(ctx.cols); }}));
   transport.resize(70,20);
   send(transport,'a','enter');
-  await tick();
+  await settled(session);
   transport.resize(40,12);
-  await tick();
+  await settled(session);
   assert.match(last(transport).ch.join(''),/Save\?/);
   send(transport,'enter'); // default Cancel
   await tick();

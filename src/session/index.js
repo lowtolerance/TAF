@@ -29,8 +29,11 @@ export class TerminalSession {
   #dirty = false;
   #closed = false;
   #maxKeys;
+  #stats;
+  #arrivals;
+  #oldest;
 
-  constructor(transport, {clock = globalThis, maxKeys = 1024, beforeClose, createDecoder = createKeyDecoder} = {}) {
+  constructor(transport, {clock = globalThis, maxKeys = 1024, diagnostics = false, beforeClose, createDecoder = createKeyDecoder} = {}) {
     const {cols, rows} = transport;
     if (!validSize(cols, rows)) throw new RangeError('Invalid terminal dimensions');
     if (!Number.isSafeInteger(maxKeys) || maxKeys < 1) throw new RangeError('Invalid input capacity');
@@ -38,6 +41,11 @@ export class TerminalSession {
     this.#transport = transport;
     this.#clock = clock;
     this.#maxKeys = maxKeys;
+    if (diagnostics) {
+      this.#stats = {queueHighWater:0, overflows:0, blockedWrites:0, deferredFlushes:0,
+        flushes:0, inputSamples:0, lastInputToFlushMs:0, maxInputToFlushMs:0};
+      this.#arrivals = new WeakMap();
+    }
     this.#beforeClose = beforeClose;
     this.screen = new Screen(cols, rows);
 
@@ -85,6 +93,16 @@ export class TerminalSession {
     this.#listen('close', () => this.#finish());
   }
 
+  get diagnostics() { return this.#stats && {...this.#stats, queueDepth:this.#queue.length}; }
+
+  #deliver(key) {
+    if (this.#stats && key) {
+      this.#oldest ??= this.#arrivals.get(key) ?? performance.now();
+      this.#arrivals.delete(key);
+    }
+    return key;
+  }
+
   get cols() { return this.screen.cols; }
   get rows() { return this.screen.rows; }
   get closed() { return this.#closed; }
@@ -120,9 +138,16 @@ export class TerminalSession {
 
   #push(key) {
     if (this.closed) return;
-    if (this.#pending) return this.#pending.resolve(key);
+    if (this.#pending) return this.#pending.resolve(this.#deliver(key));
     if (key.name === 'resize' && this.#queue.at(-1)?.name === 'resize') return;
-    if (this.#queue.length >= this.#maxKeys) return this.close();
+    if (this.#queue.length >= this.#maxKeys) {
+      if (this.#stats) this.#stats.overflows++;
+      return this.close();
+    }
+    if (this.#stats) {
+      this.#stats.queueHighWater = Math.max(this.#stats.queueHighWater, this.#queue.length+1);
+      this.#arrivals.set(key, performance.now());
+    }
     this.#queue.push(key);
   }
 
@@ -135,7 +160,7 @@ export class TerminalSession {
     if (ms !== undefined && (!Number.isInteger(ms) || ms < 0 || ms > 0x7fffffff)) {
       return Promise.reject(new RangeError('Invalid input timeout'));
     }
-    if (this.#queue.length) return Promise.resolve(this.#queue.shift());
+    if (this.#queue.length) return Promise.resolve(this.#deliver(this.#queue.shift()));
     return new Promise((resolve,reject) => {
       let timer;
       const cancel = () => finish(reject, signal.reason);
@@ -170,6 +195,7 @@ export class TerminalSession {
     this.#queue.length = 0;
     if (resize) this.#queue.push({name:'resize'});
     this.#dirty = false;
+    this.#oldest = undefined;
     return this.#mode;
   }
 
@@ -227,7 +253,21 @@ export class TerminalSession {
     if (this.closed || this.transferring) return;
     // Do not advance the front buffer while blocked. Re-diff just the latest
     // state on drain instead of queuing an unbounded sequence of deltas.
-    if (this.#blocked !== undefined) { this.#dirty = true; return; }
+    if (this.#blocked !== undefined) {
+      if (this.#stats) this.#stats.deferredFlushes++;
+      this.#dirty = true;
+      return;
+    }
+    if (this.#stats) {
+      const stats = this.#stats;
+      stats.flushes++;
+      if (this.#oldest !== undefined) {
+        stats.inputSamples++;
+        stats.lastInputToFlushMs = performance.now() - this.#oldest;
+        stats.maxInputToFlushMs = Math.max(stats.maxInputToFlushMs, stats.lastInputToFlushMs);
+        this.#oldest = undefined;
+      }
+    }
     this.#dirty = false;
     const t = this.#transport;
     const s = this.screen;
@@ -245,6 +285,7 @@ export class TerminalSession {
   #send(output) {
     try {
       if (this.#transport.write(output) === false && !this.closed) {
+        if (this.#stats) this.#stats.blockedWrites++;
         this.#blocked = this.#clock.setTimeout(() => this.close(), 5000);
       }
     } catch (error) {

@@ -65,6 +65,7 @@ export function createView(options?: ViewOptions): ViewController;
 type ReadSignal = typeof globalThis extends {AbortSignal: {prototype: infer S}} ? S : never;
 
 export interface ViewHost {
+  readonly inputPending?: boolean;
   readonly screen: Screen;
   readonly cols: number;
   readonly rows: number;
@@ -91,7 +92,15 @@ export interface ViewContext<T> {
   exit(value: T): void;
   confirm(message: string, options?: {title?: string; theme?: Theme}): Promise<boolean>;
 }
-export interface RunOptions<T> {
+export interface DispatchOptions {
+  maxKeysPerTurn?: number;
+  maxTurnMs?: number;
+  now?: () => number;
+}
+export function createDispatchBudget(options?: DispatchOptions): {begin(): void; spent(): boolean};
+export interface RunOptions<T> extends DispatchOptions {
+  coalesceFrames?: boolean;
+  onFrame?(sample: {durationMs: number; coalesced: boolean; yieldDue: boolean}): void;
   initialFocus?: string;
   theme?: Theme;
   clear?: boolean;

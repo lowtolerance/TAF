@@ -185,11 +185,27 @@ export function createAnimationClock({quietMs = 500, now = () => performance.now
   };
 }
 
+/** Check after each ordered event. A true result ends the current batch. */
+export function createDispatchBudget({maxKeysPerTurn = 16, maxTurnMs = 8, now = () => performance.now()} = {}) {
+  if (!Number.isSafeInteger(maxKeysPerTurn) || maxKeysPerTurn < 1 ||
+      !Number.isFinite(maxTurnMs) || maxTurnMs <= 0) throw new RangeError('Invalid dispatch budget');
+  let count = 0, start;
+  return {
+    begin() { count = 0; start = now(); },
+    spent() {
+      if (start === undefined) throw new Error('Call begin before spent');
+      return ++count >= maxKeysPerTurn || now() - start >= maxTurnMs;
+    },
+  };
+}
+
 /** Drive a complete screen on an existing runApp view. */
 export async function runView(ui, render, options = {}) {
   const {tickMs} = options;
   if (tickMs !== undefined && (!Number.isInteger(tickMs) || tickMs < 1 || tickMs > 0x7fffffff))
     throw new RangeError('tickMs must be an integer between 1 and 2147483647');
+  const budget = createDispatchBudget(options);
+  let batching = false, yieldDue = false;
   const animation = createAnimationClock({quietMs: options.quietMs ?? 0, now: options.now});
   let done = false, result, wake;
   let dirty = true, tree, animationTimer;
@@ -226,13 +242,25 @@ export async function runView(ui, render, options = {}) {
       // finish flushing this frame before drawing the next one.
       const update = Promise.withResolvers();
       wake = update.resolve;
+      const started = options.onFrame ? performance.now() : 0;
       const rebuild = dirty;
       dirty = false;
       if (options.clear !== false) ui.screen.clear(options.theme?.base);
       if (rebuild) tree = render(context);
       view.draw(ui.screen, tree);
-      ui.flush();
+      // Always remount between events so focus, controlled values and modal
+      // transitions are current. Only intermediate presentation is optional.
+      const queued = ui.inputPending === true;
+      const coalesced = !!(options.coalesceFrames && batching && queued && !yieldDue && !done);
+      if (!coalesced) ui.flush();
+      options.onFrame?.({durationMs:performance.now()-started, coalesced, yieldDue});
       if (done) break;
+      if (yieldDue) {
+        await new Promise(resolve => setImmediate(resolve));
+        batching = yieldDue = false;
+        if (done) break;
+      }
+      if (ui.inputPending === false) batching = false;
       if (!read) {
         read = Promise.resolve(ui.key(tickMs, lifetime.signal));
         read.then(settled, settled);
@@ -247,13 +275,19 @@ export async function runView(ui, render, options = {}) {
       clearTimeout(animationTimer);
       animationTimer = undefined;
       wake = undefined;
+      // An invalidation can resolve just before the pending read settles
+      // in this turn. Give the reader its microtask before cosmetic work.
+      if (!ready) await Promise.resolve();
       if (!ready) continue;
       const key = await read;
       read = undefined;
       ready = false;
       if (!done && key) {
         if (key.name !== 'resize') animation.input();
+        if (!batching) budget.begin();
+        batching = true;
         await view.dispatch(key);
+        yieldDue = budget.spent();
       }
     }
     return result;

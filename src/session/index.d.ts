@@ -34,6 +34,7 @@ export type Transport = ByteTransport | CellTransport;
 export interface SessionOptions {
   clock?: Clock;
   maxKeys?: number;
+  diagnostics?: boolean;
   beforeClose?: () => void;
   createDecoder?(emit: (key: KeyInput) => void, options: DecoderOptions): KeyDecoder;
 }
@@ -66,6 +67,11 @@ export class TerminalSession {
   readonly closed: boolean;
   readonly signal: AbortSignal;
   readonly reading: boolean;
+  readonly diagnostics: undefined | {
+    queueDepth:number; queueHighWater:number; overflows:number; blockedWrites:number;
+    deferredFlushes:number; flushes:number; inputSamples:number;
+    lastInputToFlushMs:number; maxInputToFlushMs:number;
+  };
   readonly transferring: boolean;
   readonly queue: KeyInput[];
   post<E extends KeyInput>(event: E): void;

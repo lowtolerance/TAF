@@ -22,6 +22,7 @@ export async function runApp(session, app, services = {}) {
       get screen() { active(); return session.screen; },
       get cols() { return session.cols; },
       get rows() { return session.rows; },
+      get inputPending() { active(); return session.queue.length > 0; },
       flush() { active(); session.flush(); },
       key(ms, cancel) {
         active();

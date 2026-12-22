@@ -1,6 +1,6 @@
 export * from './ui/node.js';
-export { draw } from './ui/draw.js';
-export { createAnimationClock, createView, runView, run, confirm } from './ui/view.js';
+export { createRegions, draw } from './ui/draw.js';
+export { createDispatchBudget, createAnimationClock, createView, runView, run, confirm } from './ui/view.js';
 
 // Named JSX and factory aliases share the exact same intrinsic nodes.
 export const Row = 'row', Column = 'column', Panel = 'box';

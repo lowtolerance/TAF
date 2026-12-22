@@ -199,3 +199,91 @@ accept a monotonic `now` function for testing. Host timers remain independent.
 Keep required data updates on their own deadlines or use `invalidate()`.
 Use real application time for gameplay and expiry. The clock does not reduce
 drawing cost by itself. Reuse cached art while its phase is unchanged.
+
+### Responsive input and bounded dispatch
+
+`runView` gives a settled input read priority over a simultaneous cosmetic
+wake. It processes keys in order, including repeats. After 16 events or
+8 ms of work, whichever comes first, it presents the frame and yields to
+Node so timers, network I/O and other callers can run. The check happens
+between events. A long synchronous handler can still block the event loop.
+
+```js
+await runView(ui, render, {
+  maxKeysPerTurn: 8,
+  maxTurnMs: 6,
+  coalesceFrames: true,
+  onFrame({durationMs, coalesced, yieldDue}) {
+    if (coalesced) counts.skipped++
+    if (yieldDue) counts.yields++
+    counts.worstMs = Math.max(counts.worstMs, durationMs)
+  }
+})
+```
+
+By default every frame flushes. Opt into coalescing when only the newest
+screen matters. The runtime still applies each key, rebuilds the tree and
+updates focus. It may skip intermediate flushes while another event is
+queued. Leave it disabled if the caller must see every intermediate frame.
+Custom hosts can expose a live boolean `inputPending` getter. Without it,
+all frames flush. The optional frame callback includes synchronous layout,
+drawing and any flush work. Keep it cheap and do not log user input.
+
+For manual loops, `createDispatchBudget(options)` accepts the same two
+limits and an optional monotonic `now`. Call `begin()` at the start of a
+burst and `spent()` once after each dispatched event. On true, flush,
+await an event-loop turn and begin again. Keep a single input reader.
+Use a separate deadline for required updates during sustained typing.
+An idle tick resets after input and cannot substitute for that deadline.
+
+### Retaining independent screen regions
+
+Use `createRegions` for a screen you own. Supply non-overlapping integer
+rectangles. Each builder returns a stateless tree in local coordinates.
+The first render clears the screen and builds every region. Later renders
+clear and rebuild only invalidated regions. The application owns its cursor,
+focus, event handling and flush. A resize or restored grid rebuilds everything.
+
+```js
+import {createElement as h, createRegions} from '@lowtolerance/taf'
+
+const layers = createRegions((cols, rows) => ({
+  scene: {x:0, y:0, w:cols, h:rows-1, build:() => scenery()},
+  line: {x:0, y:rows-1, w:cols, h:1, build:() => h('text', null, message)}
+}))
+layers.render(ui.screen)
+ui.flush()
+// Inside the existing key handler, after editing message
+layers.invalidate('line')
+if (layers.render(ui.screen)) ui.flush()
+```
+
+For this example require at least two rows. Calling `invalidate()` without
+an ID forces a full layout. Use it after changing themes, replacing layout
+or drawing an overlay directly. Avoid clearing the screen between partial
+updates. Region rendering reduces application work. A cell transport still
+gets a complete snapshot and a byte transport keeps its normal terminal diff.
+
+### Measuring responsiveness
+
+Pass `{diagnostics:true}` to TerminalSession. Read `session.diagnostics`
+for a numeric snapshot of queue depth and high water, overflow count,
+blocked writes, deferred flushes, flush attempts while writable and
+input-to-flush samples (count, last and maximum in milliseconds). Each
+sample starts at the oldest delivered event's arrival since the previous
+writable flush and ends on entry to the next writable flush, even for an
+unchanged frame. This includes queue wait and excludes transport/display
+time. No raw keys, text or identifiers appear in the report. Diagnostics are
+off by default. The queue holds 1024 waiting events by default. Size maxKeys
+for the largest supported burst plus pending work. Overflow closes the
+session and discards pending work. A larger queue can increase wait time.
+
+From a source checkout with Python Playwright and Chromium installed,
+run `python scripts/latency.py` (optionally set CHROMIUM_PATH). Compare the
+same scripts on both revisions, same host, serially. The synthetic animated
+preview exercises a text input and list navigation. Each scenario at each
+size uses 100 sequential DOM key events followed by 128 rapid
+events. Times run through the first animation-frame observation of the
+matching canvas fallback text, including the synchronous painting work.
+They exclude physical display and public network time. Investigate high
+percentiles over multiple runs. Test the real host separately.

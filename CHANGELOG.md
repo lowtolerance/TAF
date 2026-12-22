@@ -2,6 +2,7 @@
 
 ## 1.1 (in development)
 
+- Bounded runView input bursts, added optional frame coalescing, retained screen regions, session diagnostics and a loopback browser benchmark.
 - Added createAnimationClock and optional runView quietMs for decorative motion. Merged idle invalidation with marquee deadlines and batched preview input.
 - Added bounded horizontal marquee scrolling for interactive text and selected list/table values, with clip and ellipsis overrides and timed redraw support for custom view loops.
 

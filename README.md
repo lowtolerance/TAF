@@ -6,7 +6,7 @@ Build keyboard-driven terminal applications in JavaScript. TAF handles ANSI and 
 
 ## Install TAF
 
-This checkout includes the **1.0.1 test build** with [live redraws](docs/widgets.md#redraw-when-data-changes) and [terminal fixes](CHANGELOG.md). Run `npm pack --ignore-scripts` in the checkout and install the resulting `lowtolerance-taf-1.0.1.tgz` in your project to try the changes.
+This checkout includes the **1.1.0-dev.0 development build** with [responsive input and regions](docs/widgets.md#responsive-input-and-bounded-dispatch), [live redraws](docs/widgets.md#redraw-when-data-changes) and [terminal fixes](CHANGELOG.md). Run `npm pack --ignore-scripts` in the checkout and install the resulting `lowtolerance-taf-1.1.0-dev.0.tgz` in your project to try the changes.
 
 In an existing project, install the package from the GitHub release. Then start the sample music catalog in a terminal.
 
