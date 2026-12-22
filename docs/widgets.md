@@ -68,7 +68,7 @@ export async function chat(ui, feed) {
 }
 ```
 
-Synchronous requests coalesce into one redraw. A pending key stays with the view. A parent waiting on a handler or child repaints when it resumes. Calls after exit have no effect. `screen.invalidate()` serves a different purpose. It forces a full repaint on the next flush.
+Synchronous requests coalesce into one redraw. If `onFocus` or `onBlur` changes a hint during a draw, call `invalidate()` to repaint it after the current frame finishes. The view keeps its pending key read. A parent waiting on a handler or child repaints when it resumes. Calls after exit have no effect. `screen.invalidate()` serves a different purpose. It forces a full repaint on the next flush.
 
 For a clock or a spectator view that polls state, pass `{tickMs: 1000}` as the last argument to `runView` or `run`. The view redraws after one second without input. A key or resize redraws immediately and starts a fresh wait. Set an integer from 1 through 2,147,483,647 milliseconds. Omit the option to wait indefinitely. Neither refresh mechanism synthesizes key events.
 

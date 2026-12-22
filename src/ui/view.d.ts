@@ -76,7 +76,7 @@ export interface ViewContext<T> {
   readonly rows: number;
   readonly focused: string | undefined;
   focus(id: string): boolean;
-  /** Request a redraw from an external callback. Synchronous requests coalesce. */
+  /** Request a redraw after the current frame. Synchronous requests coalesce. */
   invalidate(): void;
   exit(value: T): void;
   confirm(message: string, options?: {title?: string; theme?: Theme}): Promise<boolean>;

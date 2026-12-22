@@ -142,6 +142,36 @@ test('the context dialog withholds approval while its question is clipped', asyn
   assert.equal(await result,true);
 });
 
+test('onFocus can invalidate the hint during initial draw and a later remount', async t => {
+  const {session, transport} = host(t);
+  const hints = () => transport.take().map(frame => frame.ch.slice(0, frame.cols).join('').trimEnd());
+  let context, field = 'Name', hint = 'Waiting';
+  const done = runApp(session, ui => runView(ui, ctx => {
+    context = ctx;
+    return h('column', null,
+      h('text', null, hint),
+      h('input', {id:field, onFocus() {
+        hint = 'Enter ' + field;
+        ctx.invalidate();
+        ctx.invalidate();
+      }, onActivate:({value}) => ctx.exit(value)}));
+  }));
+  try {
+    await tick();
+    assert.deepEqual(hints(), ['Waiting', 'Enter Name']);
+    field = 'City';
+    context.invalidate();
+    await tick();
+    assert.deepEqual(hints(), ['Enter Name', 'Enter City']);
+    assert.equal(session.reading, true);
+    send(transport, 'L', 'A', 'enter');
+    assert.equal(await done, 'LA');
+  } finally {
+    context.exit();
+    await done;
+  }
+});
+
 test('external invalidations coalesce without consuming input or waking a second reader', async t => {
   const {session, transport} = host(t);
   let context, value = 'waiting', reads = 0;

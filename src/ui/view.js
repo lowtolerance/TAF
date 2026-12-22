@@ -182,6 +182,10 @@ export async function runView(ui, render, options = {}) {
   const settled = () => { ready = true; invalidate(); };
   try {
     while (!done) {
+      // Capture invalidations from render and focus callbacks now, but
+      // finish flushing this frame before drawing the next one.
+      const update = Promise.withResolvers();
+      wake = update.resolve;
       if (options.clear !== false) ui.screen.clear(options.theme?.base);
       view.draw(ui.screen, render(context));
       ui.flush();
@@ -190,7 +194,7 @@ export async function runView(ui, render, options = {}) {
         read = Promise.resolve(ui.key(tickMs, lifetime.signal));
         read.then(settled, settled);
       }
-      await new Promise(resolve => { wake = resolve; });
+      await update.promise;
       wake = undefined;
       if (!ready) continue;
       const key = await read;
