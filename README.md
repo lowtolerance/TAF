@@ -2,22 +2,35 @@
 
 Build keyboard-driven terminal applications in JavaScript. TAF handles ANSI and CP437 rendering, input, resizing, sessions and nested applications. The same app can run on a local terminal, in memory or over a host-provided WebSocket, SSH or Telnet connection.
 
-## Try TAF 0.3
+## Try TAF 0.4
 
-Use Node.js 22.5 or later. The demo uses only built-in modules.
+With Node.js 22.5 or later, run this from the TAF checkout to preview five examples in a browser. The gallery uses only built-in Node modules.
 
 ```sh
-git clone https://github.com/lowtolerance/TAF.git
-cd TAF
-npm test
-npm run logbook
-npm run checklist
-npm run demo
+npm run dev
 ```
 
-The tests drive the examples in memory. For the full suite including compiler tests, run `npm ci` first. To use the framework from a neighboring project, install your checkout with `npm install ../TAF`. The local package name is `@lowtolerance/taf`. npm registry publishing is disabled.
+Open [the local preview](http://127.0.0.1:3000). In **Horizon**, use Left and Right to change scenes, Space to pause, H to hide the labels and Q to quit. Try a different terminal size, save a PNG or switch apps. Run `npm run horizon` for the same [landscape](examples/horizon/app.js) in a truecolor terminal.
 
-**Signal Logbook** combines the new sortable table, validated forms, multiline editor and themes. Start with a terminal of at least 56×17. Use the arrows to select a row and column, Space to sort, Enter to edit and N to add a station. Tab moves between fields. Ctrl+S saves to the current session. F2 changes the theme. Escape cancels an edit or exits the logbook. [Read the JSX source](examples/logbook/app.jsx) or [build your own form and table](docs/data-entry.md).
+## Create an app
+
+From the checkout, stop the gallery with Ctrl+C and create a project in a new folder.
+
+```sh
+npm run create -- ../my-app
+cd ../my-app
+npm run dev
+```
+
+Press Enter in the preview to increment the counter. Edit `src/app.js` and save. Each change restarts the app and clears its in-memory state. Run `npm start` in a terminal to try the same entry there.
+
+Use `--template jsx` for a JSX counter or `--template horizon` for a drawing loop. Read [the development guide](docs/development.md) for the CLI, live reload, shortcuts and package checks. The server executes local code with your permissions. Only run trusted projects.
+
+## Explore the widgets
+
+Run `npm run logbook` or `npm run checklist` to open these examples in a terminal.
+
+**Signal Logbook** combines a sortable table, validated forms, multiline editor and themes. Start with a terminal of at least 56×17. Use the arrows to select a row and column, Space to sort, Enter to edit and N to add a station. Tab moves between fields. Ctrl+S saves to the current session. F2 changes the theme. Escape cancels an edit or exits the logbook. [Read the JSX source](examples/logbook/app.jsx) or [build your own form and table](docs/data-entry.md).
 
 **Checklist** uses rows, columns, tabs, a scrolling list, a menu, an input, a button, a checkbox, a progress bar, a status line and a confirmation dialog. Use a terminal of at least 52×16. Press Tab or Shift+Tab to move focus, arrows to navigate, Enter to act and Escape to quit. Tasks last for one visit. [Read the JSX source](examples/checklist/app.jsx).
 

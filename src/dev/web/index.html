@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>TAF · Dev Preview</title>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="icon" href="/mark.svg" type="image/svg+xml">
+</head>
+<body>
+  <header>
+    <div class="brand"><img src="/mark.svg" width="34" height="34" alt="">TAF</div>
+    <span class="product">Dev Preview</span>
+    <span id="version"></span>
+    <span class="live" id="watch"><i></i>Live reload</span>
+    <button id="help" title="Keyboard shortcuts" aria-label="Keyboard shortcuts"><span data-icon="keyboard"></span><span>Shortcuts</span></button>
+  </header>
+  <main>
+    <nav id="apps" aria-label="Applications"></nav>
+    <section id="panel" aria-label="Application preview">
+      <div class="bar">
+        <span class="file" title="Current application"><span data-icon="terminal"></span><span id="filename"></span></span>
+        <label class="size">
+          <span data-icon="grid"></span>
+          <select id="size" aria-label="Terminal size">
+            <option value="56x20">56 × 20</option>
+            <option value="72x24">72 × 24</option>
+            <option value="80x25">80 × 25</option>
+            <option value="96x30" selected>96 × 30</option>
+            <option value="100x30">100 × 30</option>
+            <option value="132x43">132 × 43</option>
+            <option value="fit">Fit to window</option>
+          </select>
+          <span data-icon="down"></span>
+        </label>
+        <button id="restart" title="Restart app" aria-label="Restart app"><span data-icon="restart"></span><span>Restart</span></button>
+        <button id="capture" aria-label="Save PNG" title="Save PNG"><span data-icon="camera"></span></button>
+        <button id="expand" aria-label="Expand preview" title="Expand preview"><span data-icon="expand"></span></button>
+      </div>
+      <div id="stage">
+        <canvas id="screen" tabindex="0" role="application" aria-label="Interactive TAF terminal. Press Shift and Escape to leave terminal input."></canvas>
+        <section id="notice" aria-live="polite" hidden>
+          <strong id="headline"></strong><pre id="detail"></pre>
+          <button id="retry">Run again</button>
+        </section>
+        <textarea id="mobile" tabindex="-1" aria-label="Terminal text input" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+      </div>
+    </section>
+    <footer>
+      <div id="controls" aria-label="App controls"></div>
+      <div id="state" role="status"><i></i><span id="status">Connecting</span></div>
+    </footer>
+  </main>
+  <dialog id="shortcuts">
+    <form method="dialog"><button aria-label="Close shortcuts"><span data-icon="close"></span></button></form>
+    <h2>Keyboard shortcuts</h2>
+    <dl>
+      <dt>Send keys to the app</dt><dd>Click the terminal</dd>
+      <dt>Leave terminal input</dt><dd><kbd>Shift</kbd> <kbd>Esc</kbd></dd>
+      <dt>Restart app</dt><dd><kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>R</kbd></dd>
+      <dt>Expand or restore</dt><dd><kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>F</kbd></dd>
+      <dt>Next control</dt><dd><kbd>Tab</kbd></dd>
+      <dt>Previous control</dt><dd><kbd>Shift</kbd> <kbd>Tab</kbd></dd>
+    </dl>
+    <p>Saving source changes starts a fresh session. Unsaved app data is cleared. Each browser tab has its own session.</p>
+  </dialog>
+  <script type="module" src="/client.js"></script>
+</body>
+</html>

@@ -1,6 +1,6 @@
 {
   "name": "@lowtolerance/taf",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Textmode Application Framework",
   "private": true,
   "license": "MIT",
@@ -8,12 +8,16 @@
   "engines": {
     "node": ">=22.5"
   },
+  "bin": {
+    "taf": "src/dev/cli.js"
+  },
   "files": [
     "src",
     "examples",
     "docs/views.md",
     "docs/widgets.md",
-    "docs/data-entry.md"
+    "docs/data-entry.md",
+    "docs/development.md"
   ],
   "exports": {
     ".": "./src/index.js",
@@ -27,6 +31,9 @@
   },
   "scripts": {
     "test": "node examples/run.js --check && node --test",
+    "create": "node src/dev/cli.js create",
+    "dev": "node src/dev/cli.js dev --examples",
+    "horizon": "node src/dev/cli.js start examples/horizon/app.js",
     "demo": "node examples/run.js",
     "demo:jsx": "node examples/run.js --jsx",
     "logbook": "node examples/logbook/run.js",
@@ -34,6 +41,7 @@
     "tinycode": "node examples/tinycode/run.js",
     "build:jsx": "node scripts/build-jsx.js",
     "check:jsx": "node scripts/build-jsx.js --check",
+    "check:dev": "node scripts/check-dev.js",
     "check:package": "node scripts/check-package.js"
   },
   "author": "lowtolerance",

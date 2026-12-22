@@ -1,0 +1,102 @@
+import { execFileSync } from 'node:child_process';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+export const root = fileURLToPath(new URL('../../', import.meta.url));
+export const manifest = JSON.parse(readFileSync(join(root,'package.json'),'utf8'));
+
+function npm(cwd, args) {
+  const cli = process.env.npm_execpath || join(dirname(process.execPath),'node_modules/npm/bin/npm-cli.js');
+  const useNode = existsSync(cli) && /npm-cli\.js$/.test(cli);
+  return execFileSync(useNode ? process.execPath : 'npm', [
+    ...(useNode ? [cli] : []), ...args, '--ignore-scripts','--no-audit','--no-fund','--no-update-notifier',
+  ], {cwd,encoding:'utf8',stdio:['ignore','pipe','inherit']});
+}
+
+const basic = `import { createElement as h, runView, themes } from '@lowtolerance/taf'
+
+export default function app(ui) {
+  let count = 0
+  return runView(ui, ({exit}) =>
+    h('box', {center:true, title:'Hello TAF', w:34, padding:1},
+      h('column', {gap:1},
+        h('text', {align:'center'}, 'Count  ' + count),
+        h('button', {onActivate:() => { count++ }}, 'Increment'),
+        h('button', {onActivate:() => exit(count)}, 'Quit'))),
+    {theme:themes.ocean})
+}
+`;
+
+const jsx = `import { runView, themes } from '@lowtolerance/taf'
+
+export default function app(ui) {
+  let count = 0
+  return runView(ui, ({exit}) =>
+    <box center title="Hello TAF" w={34} padding={1}>
+      <column gap={1}>
+        <text align="center">Count  {count}</text>
+        <button onActivate={() => { count++ }}>Increment</button>
+        <button onActivate={() => exit(count)}>Quit</button>
+      </column>
+    </box>, {theme:themes.ocean})
+}
+`;
+
+// Pack the actual installed framework. The starter can be moved, archived
+// and installed offline independently of the checkout or a registry release.
+export function scaffold(folder, template = 'basic') {
+  if (!['basic','horizon','jsx'].includes(template)) throw new Error('Choose basic, horizon or jsx');
+  if (!folder) throw new Error('Provide a new directory, for example taf create my-app');
+  const dir = resolve(folder);
+  const name = basename(dir).toLowerCase().replace(/[^0-9a-z-]+/g,'-').replace(/^-+|-+$/g,'') || 'taf-app';
+  if (existsSync(dir)) throw new Error('Refusing to overwrite an existing directory: ' + dir);
+  const stage = mkdtempSync(join(dirname(dir),'.taf-create-'));
+  try {
+    prepare(stage,name,template);
+    if (existsSync(dir)) throw new Error('Directory appeared during creation: ' + dir);
+    renameSync(stage,dir);
+    return dir;
+  } catch (error) {
+    rmSync(stage,{recursive:true,force:true});
+    throw error;
+  }
+}
+
+function prepare(dir,name,template) {
+  const vendor = join(dir,'vendor'), src = join(dir,'src');
+  mkdirSync(vendor);
+  mkdirSync(src);
+  const [pkg] = JSON.parse(npm(root,['pack','--offline','--json','--pack-destination',vendor]));
+  const entry = template === 'jsx' ? 'src/app.jsx' : 'src/app.js';
+  const project = {
+    name, version:'0.1.0', private:true, type:'module', engines:manifest.engines,
+    scripts:{dev:'taf dev '+entry, start:'taf start '+entry},
+    dependencies:{[manifest.name]:'file:vendor/'+pkg.filename},
+  };
+  if (template === 'jsx') project.devDependencies = {typescript:manifest.devDependencies.typescript};
+  if (template === 'horizon') copyFileSync(join(root,'examples/horizon/app.js'),join(dir,entry));
+  else writeFileSync(join(dir,entry),template === 'jsx' ? jsx : basic);
+  writeFileSync(join(dir,'package.json'),JSON.stringify(project,null,2)+'\n');
+  writeFileSync(join(dir,'.gitignore'),'node_modules/\n');
+  writeFileSync(join(dir,'README.md'),[
+    '# '+name, '', 'Use Node.js '+manifest.engines.node.slice(2)+' or newer. Run `npm ci` after moving this folder.',
+    'Keep the TAF archive in `vendor/` and the lockfile with your source.', '',
+    'Run `npm run dev` and open the printed URL for a browser preview. Use `npm start` for a terminal session.',
+    'Edit `'+entry+'` and save to restart the preview. A restart clears in-memory state.', '',
+    template === 'horizon' ? 'Press Left or Right to change scenes, Space to pause, H to toggle labels and Q to quit.'
+      : 'Press Enter to increment the counter. Press Tab and Enter to quit.', '',
+    'This development server runs trusted local code. Keep it on a private machine.', '',
+  ].join('\n'));
+  npm(dir, ['install','--package-lock','--include=dev',template === 'jsx' ? '--prefer-offline' : '--offline']);
+}
+
+export const examples = [
+  ['Horizon','horizon/app.js','default','sunset'],
+  ['Signal Atlas','signal-atlas.js','atlas','radio'],
+  ['Logbook','logbook/app.js','logbook','book'],
+  ['Checklist','checklist/app.js','checklist','check'],
+  ['TinyCode','tinycode/gallery.js','gallery','code'],
+].map(([name,path,exportName,icon]) => ({
+  name, entry:join(root,'examples',path), path:'examples/'+path, exportName, icon,
+}));

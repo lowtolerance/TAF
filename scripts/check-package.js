@@ -1,7 +1,7 @@
 // Check package exports from outside the checkout, with no runtime dependencies.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync, readFileSync, renameSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -19,10 +19,12 @@ try {
   const files = new Set(pkg.files.map(entry => entry.path));
   for (const name of ['LICENSE','src/jsx-runtime.d.ts','src/jsx-dev-runtime.d.ts','src/index.d.ts',
       'src/ui/view.d.ts','examples/checklist/app.js','docs/views.md','docs/widgets.md',
-      'src/ui/theme.d.ts','examples/logbook/app.js','docs/data-entry.md'])
+      'src/ui/theme.d.ts','examples/logbook/app.js','docs/data-entry.md',
+      'docs/development.md','examples/horizon/app.js','src/dev/cli.js','src/dev/worker.js',
+      'src/dev/web/index.html','src/dev/web/client.js','src/dev/web/style.css','src/dev/web/mark.svg'])
     assert.ok(files.has(name), name);
   for (const path of files)
-    assert.match(path, /^(src\/|examples\/|docs\/(views|widgets|data-entry)\.md$|LICENSE$|README\.md$|package\.json$)/);
+    assert.match(path, /^(src\/|examples\/|docs\/(views|widgets|data-entry|development)\.md$|LICENSE$|README\.md$|package\.json$)/);
 
   writeFileSync(join(dir,'package.json'), '{"private":true,"type":"module"}');
   npm(dir, 'install', '--no-save', join(dir,pkg.filename));
@@ -30,6 +32,37 @@ try {
   const manifest = JSON.parse(readFileSync(join(installed,'package.json'),'utf8'));
   assert.equal(manifest.private, true);
   assert.deepEqual(Object.keys(manifest.dependencies ?? {}), []);
+  assert.equal(manifest.bin.taf,'src/dev/cli.js');
+  const cli = (...args) => execFileSync(process.execPath,[join(installed,manifest.bin.taf),...args], {
+    cwd:dir, encoding:'utf8', timeout:30000,
+    env:{...process.env, npm_config_cache:join(dir,'cache'), npm_config_offline:'true'},
+  });
+  assert.equal(cli('--version').trim(),manifest.version);
+  cli('create','generated');
+  // Move the project and reinstall from its lockfile and vendored archive.
+  const starter = join(dir,'moved');
+  renameSync(join(dir,'generated'),starter);
+  npm(starter,'ci');
+  const local = join(starter,'node_modules','@lowtolerance','taf');
+  assert.equal(JSON.parse(readFileSync(join(local,'package.json'))).version,manifest.version);
+  assert.equal(readFileSync(join(local,'src/dev/web/client.js'),'utf8'),
+    readFileSync(join(installed,'src/dev/web/client.js'),'utf8'));
+  writeFileSync(join(starter,'verify.mjs'), `
+    import assert from 'node:assert/strict';
+    import app from './src/app.js';
+    import { TerminalSession } from '@lowtolerance/taf/session';
+    import { MemoryTransport } from '@lowtolerance/taf/transport/memory';
+    import { runApp } from '@lowtolerance/taf/runtime';
+    const transport = new MemoryTransport({cells:true});
+    const session = new TerminalSession(transport);
+    try {
+      const done = runApp(session,app);
+      for (const name of ['enter','tab','enter']) transport.send({name});
+      assert.equal(await done,1);
+      assert.ok(transport.take().some(frame => frame.ch.join('').includes('Count  1')));
+    } finally { session.close(); }
+  `);
+  execFileSync(process.execPath,['verify.mjs'],{cwd:starter,stdio:'inherit',timeout:10000});
 
   // Compile here, execute in the standalone consumer. Exercise all three
   // import paths including the key-after-spread fallback from TypeScript.

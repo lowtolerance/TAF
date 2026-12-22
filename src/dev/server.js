@@ -1,0 +1,189 @@
+import { createServer } from 'node:http';
+import { randomUUID } from 'node:crypto';
+import { readFileSync, watch as watchFiles } from 'node:fs';
+import { networkInterfaces } from 'node:os';
+import { Worker } from 'node:worker_threads';
+import { manifest } from './project.js';
+
+const assets = new Map([
+  ['/mark.svg',['image/svg+xml','mark.svg']],
+  ['/', ['text/html','index.html']], ['/client.js',['text/javascript','client.js']],
+  ['/style.css',['text/css','style.css']],
+]);
+const keyNames = new Set(['enter','tab','backtab','escape','left','right','up','down','pageup',
+  'pagedown','home','end','delete','insert','backspace', ...Array.from({length:12}, (_,i) => 'f'+(i+1))]);
+
+function validSize(cols, rows) {
+  return Number.isInteger(cols) && cols >= 20 && cols <= 180 &&
+    Number.isInteger(rows) && rows >= 8 && rows <= 60;
+}
+
+function cleanKey(key) {
+  if (typeof key?.name !== 'string') return null;
+  if (keyNames.has(key.name)) return {name:key.name};
+  if (key.ctrl === true && /^[a-z]$/.test(key.name)) return {name:key.name,ctrl:true};
+  if (key.name === 'char' && typeof key.ch === 'string' && /^[^\x00-\x1f\x7f-\x9f\ud800-\udfff]$/u.test(key.ch))
+    return {name:'char',ch:key.ch};
+  return null;
+}
+
+export function cleanInput(data) {
+  if (data?.type === 'resize' && validSize(data.cols,data.rows))
+    return {type:'resize',cols:data.cols,rows:data.rows};
+  if (data?.type === 'keys' && Array.isArray(data.keys) && data.keys.length > 0 && data.keys.length <= 128) {
+    const keys = data.keys.map(cleanKey);
+    if (keys.every(Boolean)) return {type:'keys',keys};
+  }
+  return null;
+}
+
+function observe(project, changed) {
+  let timer;
+  const watcher = watchFiles(project,{recursive:true},(_,name) => {
+    if (name && (/(^|[\\/])(node_modules|vendor|dist|\.[^\\/]+)([\\/]|$)/.test(name) ||
+        !/\.(?:[cm]?[jt]sx?|json)$/i.test(name))) return;
+    clearTimeout(timer);
+    timer = setTimeout(changed,125);
+  });
+  watcher.on('error',err => console.error('File watcher stopped:',err.message));
+  return () => { clearTimeout(timer); watcher.close(); };
+}
+
+// Browser requests can select a registered app by index, never a filename.
+// Every stream gets an independent worker and one revocable input capability.
+export async function startServer({apps, project, host='127.0.0.1', port=3000, watch=true, allowedHost}) {
+  if (!['127.0.0.1','localhost','0.0.0.0'].includes(host)) throw new Error('Invalid preview host');
+  if (!Number.isInteger(port) || port < 0 || port > 65535) throw new RangeError('Invalid port');
+  const clients = new Map();
+  const names = new Set(['localhost','127.0.0.1','[::1]']);
+  if (host === '0.0.0.0') {
+    if (allowedHost) names.add(allowedHost);
+    for (const net of Object.values(networkInterfaces()).flat())
+      if (net.family === 'IPv4') names.add(net.address);
+  }
+  const info = JSON.stringify({version:manifest.version,watch,apps:apps.map(({name,path,icon}) => ({name,path,icon}))});
+  let revision = 1;
+
+  function connect(res, app, cols, rows) {
+    const id = randomUUID();
+    let worker, timer, pulse, generation = 0;
+    res.writeHead(200,{'Content-Type':'text/event-stream','X-Accel-Buffering':'no'});
+    const send = message => res.write('data: '+JSON.stringify(message)+'\n\n');
+    function stop() {
+      clearTimeout(timer);
+      const old = worker;
+      worker = undefined;
+      if (old) {
+        old.postMessage({type:'close'});
+        setTimeout(() => old.terminate(),100).unref();
+      }
+    }
+    function start() {
+      stop();
+      send({type:'ready',id,revision,generation:++generation});
+      const current = worker = new Worker(new URL('./worker.js',import.meta.url),{
+        workerData:{app,cols,rows}, execArgv:[],
+      });
+      const fail = message => {
+        if (worker !== current) return;
+        send({type:'failure',message});
+        stop();
+      };
+      current.on('error',error => fail(error.message));
+      current.on('exit',code => fail('App worker exited ('+code+')'));
+      current.on('message',data => {
+        if (worker !== current) return;
+        const ready = send(data);
+        if (data.type !== 'frame') return stop();
+        const ack = () => {
+          if (worker === current) timer = setTimeout(() => current.postMessage({type:'drain'}),16);
+        };
+        if (ready) ack();
+        else res.once('drain',ack);
+      });
+    }
+    clients.set(id,{
+      start,
+      input(data, epoch) {
+        if (epoch !== generation) return false;
+        if (data.type === 'resize') ({cols,rows} = data);
+        worker?.postMessage(data);
+        return true;
+      },
+      end:() => res.end(),
+    });
+    pulse = setInterval(() => res.write(': keepalive\n\n'),12000);
+    res.once('close',() => { clearInterval(pulse); stop(); clients.delete(id); });
+    start();
+  }
+
+  async function serve(req,res) {
+    res.setHeader('Cache-Control','no-store');
+    res.setHeader('X-Content-Type-Options','nosniff');
+    res.setHeader('Content-Security-Policy',"default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'");
+    res.setHeader('Cross-Origin-Resource-Policy','same-origin');
+    const done = (code,body='') => { res.statusCode=code; res.end(body); };
+    const authority = req.headers.host;
+    if (!authority || !names.has(authority.replace(/:[0-9]+$/,'')) ||
+        (req.headers['sec-fetch-site'] === 'cross-site' && req.url !== '/')) return done(403);
+    const origins = ['http://'+authority,'https://'+authority];
+    if (allowedHost) origins.push('https://'+allowedHost);
+    if (req.headers.origin && !origins.includes(req.headers.origin))
+      return done(403);
+    const {pathname,searchParams:q} = new URL(req.url,'http://localhost');
+    if (req.method === 'GET' && assets.has(pathname)) {
+      const [type,file] = assets.get(pathname);
+      res.setHeader('Content-Type',type+'; charset=utf-8');
+      return done(200,readFileSync(new URL('./web/'+file,import.meta.url)));
+    }
+    if (req.method === 'GET' && pathname === '/config') {
+      res.setHeader('Content-Type','application/json');
+      return done(200,info);
+    }
+    if (req.method === 'GET' && pathname === '/events') {
+      const index = Number(q.get('app')), cols = Number(q.get('cols')), rows = Number(q.get('rows'));
+      if (!Number.isInteger(index) || !apps[index] || !validSize(cols,rows)) return done(400);
+      if (clients.size >= 8) return done(503);
+      return connect(res,apps[index],cols,rows);
+    }
+    if (req.method === 'POST' && pathname === '/input') {
+      if (req.headers['content-type'] !== 'application/json') return done(415);
+      const chunks = [];
+      let size = 0;
+      for await (const chunk of req) {
+        size += chunk.length;
+        if (size > 16384) return done(413);
+        chunks.push(chunk);
+      }
+      const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+      const input = cleanInput(body);
+      if (!input) return done(400);
+      if (!clients.get(body.id)?.input(input,body.generation)) return done(409);
+      return done(204);
+    }
+    done(404);
+  }
+
+  const server = createServer((req,res) => serve(req,res).catch(error => {
+    if (res.headersSent) return res.destroy();
+    res.writeHead(error instanceof SyntaxError ? 400 : 500).end();
+  }));
+  const unwatch = watch ? observe(project,() => {
+    revision++;
+    for (const client of clients.values()) client.start();
+  }) : () => {};
+  try {
+    await new Promise((resolve,reject) => {
+      server.once('error',reject);
+      server.listen(port,host,resolve);
+    });
+  } catch (error) { unwatch(); throw error; }
+  return {
+    url:'http://'+(host === '0.0.0.0' ? '127.0.0.1' : host)+':'+server.address().port,
+    close() {
+      unwatch();
+      for (const client of clients.values()) client.end();
+      return new Promise(resolve => { server.close(resolve); server.closeAllConnections(); });
+    },
+  };
+}
