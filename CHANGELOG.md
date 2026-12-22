@@ -1,8 +1,19 @@
 # TAF changelog
 
+## 1.0.0
+
+TAF's first stable release includes the [public 1.x API](docs/release.md#public-1x-api), TypeScript declarations, project templates, the live preview and [SQLite Browser](docs/sqlite.md). Applications can install the [GitHub release package](https://github.com/lowtolerance/TAF/releases/tag/v1.0.0) offline. There are no runtime dependencies.
+
+Changes since the release candidate include the following.
+
+- Fixed offscreen editing and copying of wide characters, including clipped edges and negative source rows.
+- Added terminal F11 and F12 decoding to match the browser.
+- Corrected strict TypeScript inference for WebSocket upgrade callbacks and memory transport modes.
+- Added loopback client tests with SSH, WebSocket, Telnet and xterm.js. Package checks compile against the actual provider declarations.
+
 ## 1.0.0-rc.1
 
-This candidate builds on 0.5.0. Existing application imports, widget names and CLI commands carry forward. See the [release guide](docs/release.md) for the proposed public API and compatibility checks.
+This candidate built on 0.5.0 and retained its application imports, widget names and CLI commands.
 
 - Added TypeScript declarations for the session, application runtime, terminal utilities and all five transports. A standalone consumer compiles against the installed archive and runs an app using the typed host API.
 - Fixed screen snapshots changing after a restore. Replacing either half of a wide character now clears the other half. A clipped half becomes a blank and zero-width text fields stay empty.

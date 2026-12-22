@@ -1,23 +1,24 @@
 # TAF 1.0 release guide
 
-`1.0.0-rc.1` is a release candidate for testing. The project keeps `private: true` in its package manifest. The package works from a checkout or a local npm archive.
+## Install the release
 
-## Run the candidate in another project
+Download the [1.0.0 release](https://github.com/lowtolerance/TAF/releases/tag/v1.0.0). Choose `lowtolerance-taf-1.0.0.tgz` for an existing application or `TAF-1.0.0.zip` for the full source, tests and examples. Put the archive and checksum file in the same directory. On Linux, run `sha256sum --check --ignore-missing TAF-1.0.0-SHA256SUMS.txt` there and check that each downloaded archive reports `OK`.
 
-From a clean TAF checkout with Node.js 24.22 or newer and npm, run the following commands. Verification opens a temporary loopback listener.
-
-```sh
-npm ci
-npm run verify
-npm pack --ignore-scripts --pack-destination ..
-```
-
-In a sibling project, install the resulting archive. The CLI prints the same version as the package.
+In an ESM project next to the downloaded package, run the following commands. The package has no runtime dependencies and works offline.
 
 ```sh
-npm install ../lowtolerance-taf-1.0.0-rc.1.tgz
+npm install --offline ../lowtolerance-taf-1.0.0.tgz
 npx --no-install taf --version
+npx --no-install taf sqlite --web
 ```
+
+The CLI prints `1.0.0`. Open the URL it prints to try the [SQLite Browser](sqlite.md). For a starter app, see [development](development.md). The package manifest keeps `private: true` to prevent accidental npm registry publication. The GitHub release is the distribution channel.
+
+## Upgrade from 0.5 or the release candidate
+
+Install the stable tarball over the old package. Existing application imports, CLI command names and widget props carry forward. For generated projects, put the new archive in `vendor/`, run `npm install ./vendor/lowtolerance-taf-1.0.0.tgz`, and commit the updated manifest, lockfile and vendored archive together. Test the application with `npm start` and `npm run dev`.
+
+Byte transports now decode the standard F11 and F12 sequences as `f11` and `f12`. Offscreen artwork clips partial wide glyphs to blanks and preserves neighboring cells. A typed memory transport that receives key objects needs `new MemoryTransport({cells:true})`. The default constructor accepts strings and bytes. The [changelog](../CHANGELOG.md) covers the other fixes.
 
 ## Compatibility
 
@@ -30,7 +31,7 @@ npx --no-install taf --version
 
 On Node builds without the SQLite authorizer, the CLI omits SQLite from the gallery and the test suite skips the database-dependent tests. The remaining apps work independently of SQLite.
 
-## Proposed 1.x API
+## Public 1.x API
 
 Use the package name `@lowtolerance/taf` plus the suffix below. The public API consists of the documented behavior and declared exports on these entry points. The [application and hosting examples](../README.md) show how the layers fit together.
 
@@ -47,12 +48,18 @@ Use the package name `@lowtolerance/taf` plus the suffix below. The public API c
 | `/transport/web`, `/transport/ssh`, `/transport/telnet` | Adapters for host-supplied connections |
 | `/sqlite` | Read-only database browser application and its service types |
 
-The CLI contract includes the [documented commands and flags](development.md). Existing wildcard imports remain resolvable for compatibility. Undocumented helpers, development server messages, example internals and exact ANSI diff bytes may change. From 1.0 onward, the proposal is to reserve breaking changes to the public API for major versions, add compatible features in minor versions and deliver compatible fixes in patches.
+The CLI contract includes the [documented commands and flags](development.md). Existing wildcard imports remain resolvable for compatibility. Undocumented helpers, development server messages, example internals and exact ANSI diff bytes may change. During 1.x, minor versions can add compatible features and patches can correct behavior. Breaking public API changes require a new major version.
 
-## Before promoting to stable
+## Verify a release from source
 
-1. Run `npm run verify` after a clean install on the declared minimum Node version and current 22, 24 and 26 builds. Include a run with all SQLite checks enabled. Verify the generated JSX, watch mode, offline starter reinstall and external TypeScript consumer.
-2. Try an existing 0.5 app against the tarball. Exercise focus, resize, child return and terminal restoration after exit in a real terminal and the browser. Check one classic CP437 client and a UTF-8 client with the host providers used in deployment. The automated transport tests use simulated peers.
-3. Exercise [SQLite Browser](sqlite.md) against a disposable file. Follow a link, run a query, inspect the plan, export a CSV and confirm that a write fails.
-4. Resolve regressions and review the API table. Record the final changes and selected distribution method. Update the manifest, lockfile, archive examples and changelog together, then repeat verification on the exact stable tree.
-5. Merge the reviewed tree, tag the verified commit and distribute the matching source and package archives. Registry publication requires a separate decision and a change to the package's private flag.
+Use a clean checkout of the selected tag and run the following commands.
+
+```sh
+npm ci --ignore-scripts
+npm run verify
+npm pack --ignore-scripts --pack-destination ..
+```
+
+The [checks](development.md#verify-a-checkout) use ephemeral loopback ports. The client suite runs an SSH shell with an in-memory host key, exchanges WebSocket frames between a server and client, and negotiates a classic Telnet session. The Telnet test allows plaintext only on loopback. Reuse the [host transport guidance](../README.md#host-supplied-network-transports) for deployments. The test providers, interfaces and terminal emulator are development dependencies.
+
+Before tagging an update, verify the minimum Node version and the supported release lines. Include a run with all SQLite checks active. Exercise a previous-version app with a real terminal, OpenSSH and a CP437 client. Check browser keyboard and touch input, resize, dialog focus, query plans, CSV export and write rejection against a disposable database. Confirm a clean offline install of the exact archive, match the CLI version to the tag and verify the release checksums.

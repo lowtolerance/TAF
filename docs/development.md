@@ -22,7 +22,7 @@ In the new project, run `npm run dev` for the browser or `npm start` in an inter
 
 The project includes a copy of this TAF version in `vendor/`. Keep that archive and `package-lock.json` with your source. After moving the folder, use `npm ci`. Changes to the original checkout do not update your copy. The framework has no runtime dependencies and npm registry publishing is disabled.
 
-To use a local build in an existing project, run `npm install ../TAF` or install the [packed release candidate](release.md#run-the-candidate-in-another-project). Run `npx --no-install taf --help` there or use `taf` directly inside npm scripts.
+To use a local build in an existing project, run `npm install ../TAF` or install the [release archive](release.md#install-the-release). Run `npx --no-install taf --help` there or use `taf` directly inside npm scripts.
 
 ## Write an entry
 
@@ -73,7 +73,7 @@ Use `npm run dev -- --port 3100` if the default port is busy. The server binds t
 
 ## Verify a checkout
 
-Install the development compiler and Node types, then run all checks from the TAF root.
+Install the compiler, provider libraries and type declarations, then run all checks from the TAF root.
 
 ```sh
 npm ci
@@ -87,4 +87,5 @@ To rerun a single stage, use the corresponding command.
 | `npm test` | In-memory applications, rendering, keyboard input, host adapters and SQLite where supported |
 | `npm run check:jsx` | Generated examples match the JSX source |
 | `npm run check:dev` | Temporary loopback server, tab isolation, input, reload, error recovery and SQLite uploads where supported |
+| `npm run check:clients` | SSH, Telnet and WebSocket sessions on loopback, with rendering, input, nested dialogs and resize checked in xterm.js |
 | `npm run check:package` | Offline archive install, declared exports, strict TypeScript consumer, CLI and a portable generated starter |

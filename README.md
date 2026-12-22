@@ -2,7 +2,18 @@
 
 Build keyboard-driven terminal applications in JavaScript. TAF handles ANSI and CP437 rendering, input, resizing, sessions and nested applications. The same app can run on a local terminal, in memory or over a host-provided WebSocket, SSH or Telnet connection.
 
-**TAF 1.0.0-rc.1** is available for testing from this checkout or a local npm archive. TAF uses ES modules and has no runtime dependencies. Read the [changes since 0.5](CHANGELOG.md) and [release guide](docs/release.md) for the proposed 1.x API, installation and compatibility checks.
+**[TAF 1.0.0](https://github.com/lowtolerance/TAF/releases/tag/v1.0.0)** ships as an ES module package with TypeScript declarations and zero runtime dependencies. The framework supports Node.js 22.5 and newer. Use Node.js 24.22 or newer for the full SQLite Browser.
+
+## Install TAF
+
+In an existing project, install the package from the GitHub release. Then start the sample music catalog in a terminal.
+
+```sh
+npm install https://github.com/lowtolerance/TAF/releases/download/v1.0.0/lowtolerance-taf-1.0.0.tgz
+npx --no-install taf sqlite
+```
+
+Use `npx --no-install taf create ../my-app` to generate a project, or `npx --no-install taf sqlite --web` to explore the database in a browser. The [release guide](docs/release.md) lists the stable API and shows how to install offline. See [what changed since 0.5](CHANGELOG.md).
 
 ## Try SQLite Browser
 
@@ -185,7 +196,7 @@ For an event-driven door, call `session.openRaw(onInput, options)` and keep the 
 
 A host with a legacy input policy may pass a createDecoder factory to the constructor. It accepts an emit callback and options containing encoding and clock. Return write and reset methods. The default incremental decoder handles split UTF-8, escape sequences and line endings.
 
-## Verify the release candidate
+## Verify a checkout
 
 Use Node.js 24.22 or newer to include the SQLite tests. Run these commands from the checkout.
 
@@ -194,7 +205,7 @@ npm ci
 npm run verify
 ```
 
-This runs the tests, checks generated examples, exercises the live preview and installs the archive in a temporary project. The package check compiles and runs a strict TypeScript consumer, then checks a generated starter after moving it and reinstalling offline.
+This runs the tests, checks generated examples, exercises the preview, renders SSH, Telnet and WebSocket sessions with xterm.js, and installs the archive in a temporary project. The package check compiles and runs a strict TypeScript consumer, then checks a generated starter after moving it and reinstalling offline.
 
 ## License
 
