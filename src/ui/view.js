@@ -272,7 +272,7 @@ export async function runView(ui, render, options = {}) {
       // A draw that always invalidates would otherwise starve timers and I/O.
       if (dirty) await new Promise(resolve => setImmediate(resolve));
       await update.promise;
-      clearTimeout(animationTimer);
+      if (animationTimer !== undefined) clearTimeout(animationTimer);
       animationTimer = undefined;
       wake = undefined;
       // An invalidation can resolve just before the pending read settles
@@ -294,7 +294,7 @@ export async function runView(ui, render, options = {}) {
   } finally {
     wake = undefined;
     // An external exit or a failing redraw may leave a key read in flight.
-    clearTimeout(animationTimer);
+    if (animationTimer !== undefined) clearTimeout(animationTimer);
     lifetime.abort();
   }
 }
