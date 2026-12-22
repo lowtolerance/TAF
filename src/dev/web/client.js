@@ -1,3 +1,4 @@
+import { inputQueue, frameScheduler } from './responsive.js';
 const $ = id => document.getElementById(id);
 const icons = {
   database:'M4 6a8 3 0 1 0 16 0a8 3 0 1 0-16 0M4 6v12c0 4 16 4 16 0V6M4 12c0 4 16 4 16 0',
@@ -124,8 +125,17 @@ function paint() {
     ctx.fillRect(Math.round(cursor.x*cw),Math.round((cursor.y+1)*rh)-3*dpr,Math.ceil(cw),3*dpr);
   }
 }
+const schedulePaint = frameScheduler(requestAnimationFrame, () => {
+  if (!frame) return;
+  const lines = [];
+  for (let i = 0; i < frame.ch.length; i += frame.cols)
+    lines.push(frame.ch.slice(i,i+frame.cols).join('').trimEnd());
+  const text = lines.join('\n');
+  if (canvas.textContent !== text) canvas.textContent = text;
+  paint();
+});
 setInterval(() => {
-  if (frame?.cursor.visible || frame?.styles.some(style => style[3]&16)) { blink = !blink; paint(); }
+  if (frame?.cursor.visible || frame?.styles.some(style => style[3]&16)) { blink = !blink; schedulePaint(); }
 },520);
 
 const shortcuts = {
@@ -137,7 +147,7 @@ const shortcuts = {
   gallery:[['↑','up'],['↓','down'],['←','left'],['→','right'],['Enter','enter','Play'],['Space',' ','Pause'],['S','s','Source'],['Esc','escape','Back']],
   code:[['↑','up'],['↓','down'],['←','left'],['→','right'],['Tab','tab','Focus'],['Space',' '],['Enter','enter','Select'],['Esc','escape','Back']],
 };
-let config, current = 0, connection, session, dimensions, pending = Promise.resolve();
+let config, current = 0, connection, session, dimensions;
 const database=()=>config?.apps[current].icon==='database';
 function state(mode,message) {
   if ($('state').dataset.mode === mode && $('status').textContent === message) return;
@@ -152,16 +162,11 @@ function show(title,detail,mode) {
   state(mode,title);
 }
 
-function input(data) {
-  const active = session;
-  if (!active) return;
-  pending = pending.then(async () => {
-    if (active !== session) return;
-    const response = await fetch('/input',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({...active,...data})});
-    if (!response.ok && response.status !== 409) throw new Error('Input failed');
-  }).catch(() => state('error','Input interrupted'));
-}
+const input = inputQueue(() => session, async (active,data) => {
+  const response = await fetch('/input',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({...active,...data})});
+  if (!response.ok && response.status !== 409) throw new Error('Input failed');
+}, () => state('error','Input interrupted'));
 function key(name) {
   if (name.startsWith('ctrl-')) return {name:name.slice(5),ctrl:true};
   return [...name].length === 1 ? {name:'char',ch:name} : {name};
@@ -253,13 +258,8 @@ function start() {
       $('notice').hidden = true;
       $('capture').disabled = false;
       frame = data;
-      const lines = [];
-      for (let i = 0; i < data.ch.length; i += data.cols)
-        lines.push(data.ch.slice(i,i+data.cols).join('').trimEnd());
-      const text = lines.join('\n');
-      if (canvas.textContent !== text) canvas.textContent = text;
       blink = true;
-      paint();
+      schedulePaint();
       state('running',data.cols+' × '+data.rows+' cells');
     } else if (data.type==='database') {
       if (data.error) {
@@ -292,7 +292,7 @@ function resize() {
     dimensions = next;
     input({type:'resize',...next});
   }
-  paint();
+  schedulePaint();
 }
 new ResizeObserver(resize).observe(canvas);
 $('size').onchange = () => { $('size').dataset.manual = '1'; resize(); canvas.focus({preventScroll:true}); };
@@ -306,6 +306,8 @@ $('expand').onclick = () => {
   canvas.focus({preventScroll:true});
 };
 $('capture').onclick = () => {
+  if (!frame) return;
+  paint();
   const link = document.createElement('a');
   link.download = config.apps[current].name+'-'+frame.cols+'x'+frame.rows+'.png';
   link.href = canvas.toDataURL('image/png');

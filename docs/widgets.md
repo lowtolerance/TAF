@@ -139,3 +139,63 @@ console.log(view.focused, screen.ch.slice(20, 40).join('').trim()) // files > Wr
 ```
 
 Use one controller per app instance. `view.draw(screen, tree, bounds?)` updates the back buffer and cursor. Clear any old content you own first. Call `view.focus(id)`, `view.next()` or `view.previous()` to move focus. Await `view.dispatch(key)` before drawing again. It resolves to true for consumed keys. The controller's `onKey(event)` and `onResize(key)` options receive no render context. See the session tests in `test/ui/session.test.js` in the checkout for examples using memory transports.
+
+### Horizontal text overflow
+
+Interactive views automatically marquee overflowing `text`, `status`, and
+`formError` lines, plus the focused list/menu selection and focused table's
+selected row. The field stays still for one second, advances one terminal cell
+every 150 ms, holds at the end, then restarts. List selection markers and table
+headers stay fixed. Inputs keep their existing caret-controlled viewport.
+
+Use `overflow: 'clip'` to preserve the prior clipping behavior, or
+`overflow: 'ellipsis'` for a stationary truncated label. Set
+`overflow: 'scroll'` explicitly on a list or table (or individual table column)
+to animate all overflowing visible values, not only the focused selection.
+Tabs do not scroll their labels. Text uses the framework's existing literal
+text and style rules; embedded terminal control codes are not interpreted.
+
+`runView` handles idle updates automatically without replacing the pending key read.
+Marquee frames reuse the current tree. Input, idle ticks and explicit
+invalidations rebuild it. Animation never resets the idle deadline.
+For applications managing their own loop, use the delay returned by
+`view.nextUpdateIn()` (undefined if no visible marquee needs an update).
+For example:
+
+```js
+for (;;) {
+  screen.clear()
+  view.draw(screen, render())
+  ui.flush()
+  const key = await ui.key(view.nextUpdateIn())
+  if (!key) continue // timeout: redraw, do not dispatch as a key
+  await view.dispatch(key)
+}
+```
+
+The stateless `draw()` API has no animation clock and does not take input
+ownership; explicit scroll displays its first window. No timer survives a
+screen exit or needs to be stopped by the application.
+
+### Pause decorative animation during input
+
+In 1.1, pass `quietMs` to freeze the render context's `animationMs` after each
+non-resize key. It defaults to zero for existing views. The clock resumes
+without jumping forward through the pause. It never schedules frames itself.
+
+```js
+await runView(ui, ({animationMs}) =>
+  h('text', null, 'Waiting ' + '.'.repeat(Math.floor(animationMs / 250) % 4)),
+  {quietMs: 500, tickMs: 250, onKey: ({key}, ctx) => {
+    if (key.name === 'escape') ctx.exit()
+  }})
+```
+
+For imperative loops, import `createAnimationClock` from the package root.
+Create one per caller. Call `clock.input()` for each user key and sample
+`clock.time()` in milliseconds for decorative art. The standalone default
+is 500 ms. `clock.remaining()` gives the delay until motion resumes. Both APIs
+accept a monotonic `now` function for testing. Host timers remain independent.
+Keep required data updates on their own deadlines or use `invalidate()`.
+Use real application time for gameplay and expiry. The clock does not reduce
+drawing cost by itself. Reuse cached art while its phase is unchanged.

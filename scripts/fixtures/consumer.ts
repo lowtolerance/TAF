@@ -3,7 +3,7 @@
 export {
   Button, Checkbox, Column, Editor, Form, FormError, Fragment, Input, List,
   Menu, Panel, Progress, Row, Status, Table, Tabs, confirm, createElement,
-  createTheme, createView, draw, normalize, run, runView, themes,
+  createTheme, createAnimationClock, createView, draw, normalize, run, runView, themes,
 } from '@lowtolerance/taf';
 export { Fragment as prodFragment, jsx, jsxs } from '@lowtolerance/taf/jsx-runtime';
 export { Fragment as devFragment, jsxDEV } from '@lowtolerance/taf/jsx-dev-runtime';

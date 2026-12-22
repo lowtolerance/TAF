@@ -9,6 +9,7 @@ const assets = new Map([
   ['/mark.svg',['image/svg+xml','mark.svg']],
   ['/', ['text/html','index.html']], ['/client.js',['text/javascript','client.js']],
   ['/style.css',['text/css','style.css']],
+  ['/responsive.js',['text/javascript','responsive.js']],
 ]);
 const keyNames = new Set(['enter','tab','backtab','escape','left','right','up','down','pageup',
   'pagedown','home','end','delete','insert','backspace', ...Array.from({length:12}, (_,i) => 'f'+(i+1))]);

@@ -1,6 +1,6 @@
 // Views paint the current back buffer. Only the application owns flush and input.
 import { DEFAULT, Screen } from '../term/screen.js';
-import { charWidth, strWidth } from '../term/width.js';
+import { charWidth, strWidth, truncate } from '../term/width.js';
 import { layout, region } from './layout.js';
 import { paintWidget, initWidget, widgetStyle } from './widgets.js';
 import { bindForm } from './form.js';
@@ -22,13 +22,14 @@ function writer(screen, bounds) {
   };
 }
 
-function line(put, area, y, value, {fg,bg,at}, align = 'start') {
+function line(put, area, y, value, {fg,bg,at}, align = 'start', offset = 0) {
   if (area.left >= area.right || y < area.top || y >= area.bottom) return;
   value = literal(value);
   let x = area.x;
   if (align === 'center') x += Math.floor((area.w - strWidth(value)) / 2);
   else if (align === 'end') x += area.w - strWidth(value);
   else if (align !== 'start') throw new TypeError('Invalid text alignment');
+  x -= offset;
   for (const glyph of value) {
     if (x >= area.right) break;
     const width = charWidth(glyph);
@@ -39,10 +40,35 @@ function line(put, area, y, value, {fg,bg,at}, align = 'start') {
   }
 }
 
-function text(put, area, value, style, align) {
+// Keep a single clock per view. No timers or input readers live in the painter.
+function overflowLine(put, area, y, value, style, align, mode, marquee, key) {
+  value = literal(value);
+  const width = strWidth(value);
+  // Ancestor clipping is not a text field: keep its logical origin intact.
+  if (width <= area.w || area.w <= 0 || area.left !== area.x ||
+      area.right !== area.x + area.w || mode === 'clip') {
+    line(put, area, y, value, style, align);
+    return;
+  }
+  if (mode === 'ellipsis') {
+    line(put, area, y, truncate(value, area.w), style, align);
+    return;
+  }
+  if (mode !== 'scroll') throw new TypeError('Invalid text overflow mode');
+  const offset = marquee?.(key, value, area.w, width) ?? 0;
+  // The window may begin or end in a wide glyph. Blank both edges first,
+  // then use the same bounded writer as normal text.
+  for (let x = area.left; x < area.right; x++)
+    put(x, y, ' ', style.fg, style.bg, style.at);
+  line(put, area, y, value, style, 'start', offset);
+}
+
+function text(put, area, value, style, align, mode, marquee, id) {
   const lines = value.split(/\r?\n/);
   const bottom = Math.min(area.bottom, area.y + lines.length);
-  for (let y = area.top; y < bottom; y++) line(put, area, y, lines[y - area.y], style, align);
+  for (let y = area.top; y < bottom; y++)
+    overflowLine(put, area, y, lines[y - area.y], style, align, mode, marquee,
+      JSON.stringify([id, y-area.y]));
 }
 
 // Sample the eight border glyphs from Screen.box. Drawing just the visible
@@ -97,7 +123,7 @@ function surface(screen, put, area, {frame}) {
 
 // Both APIs use the same bounded writer, including widget backgrounds and
 // selection highlights. Paint never flushes or advances the front buffer.
-export function paint(screen, {root,nodes}, focused, theme = {}) {
+export function paint(screen, {root,nodes}, focused, theme = {}, marquee) {
   const put = writer(screen, root);
   const defaults = {fg:DEFAULT, bg:DEFAULT, at:0};
   let cursor;
@@ -122,17 +148,19 @@ export function paint(screen, {root,nodes}, focused, theme = {}) {
     } else if (!node.visible) {
       continue;
     } else if (type === 'text') {
-      text(put, area, node.text, style, props.align);
+      text(put, area, node.text, style, props.align, props.overflow ?? (marquee ? 'scroll' : 'clip'), marquee, node.id);
     } else if (type === 'box') {
       box(put, area, props, style, props.kind ?? screen.boxKindOf?.() ?? 'round', node.theme);
     } else if (node.widget) {
-      const write = (value, {x=0, y=0, w=area.w, align, style:patch, fill=' '} = {}) => {
+      const write = (value, {x=0, y=0, w=area.w, align, style:patch, fill=' ', overflow='clip', scrollKey} = {}) => {
         const span = region(area, {x, y, w, h:1});
         if (span.top >= span.bottom || span.left >= span.right) return;
         const ink = inherit(style, patch ?? {});
         for (let col = span.left; col < span.right; col++)
           put(col, span.y, fill, ink.fg, ink.bg, ink.at);
-        line(put, span, span.y, value, ink, align);
+        overflowLine(put, span, span.y, value, ink, align,
+          overflow === 'auto' ? (marquee ? 'scroll' : 'clip') : overflow, marquee,
+          JSON.stringify([node.id, x, y, scrollKey]));
       };
       const caret = paintWidget(node, node === focused, write);
       if (caret) cursor = caret;

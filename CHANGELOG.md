@@ -1,5 +1,10 @@
 # TAF changelog
 
+## 1.1 (in development)
+
+- Added createAnimationClock and optional runView quietMs for decorative motion. Merged idle invalidation with marquee deadlines and batched preview input.
+- Added bounded horizontal marquee scrolling for interactive text and selected list/table values, with clip and ellipsis overrides and timed redraw support for custom view loops.
+
 ## 1.0.1 (unreleased)
 
 - Live views can request a redraw with `invalidate()` or set an idle interval with `tickMs`. See the [chat example](docs/widgets.md#redraw-when-data-changes).

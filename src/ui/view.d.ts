@@ -44,6 +44,7 @@ export type Activate<T> = Handler<WidgetEvent<T, 'activate'>>;
 export interface ViewOptions {
   initialFocus?: string;
   theme?: Theme;
+  now?: () => number;
   onKey?: Handler<KeyEvent>;
   onResize?: Handler<KeyInput>;
 }
@@ -51,6 +52,7 @@ export interface ViewOptions {
 export interface ViewController {
   readonly focused: string | undefined;
   focus(id: string): boolean;
+  nextUpdateIn(): number | undefined;
   next(): boolean;
   previous(): boolean;
   draw(screen: Screen, tree: Tree, bounds?: Bounds): void;
@@ -71,7 +73,15 @@ export interface ViewHost {
   push<R>(child: (ui: ViewHost) => Promise<R>): Promise<R>;
 }
 
+export function createAnimationClock(options?: {quietMs?: number; now?: () => number}): {
+  input(): void;
+  time(): number;
+  remaining(): number;
+};
+
 export interface ViewContext<T> {
+  /** Elapsed decorative time, excluding input quiet periods. */
+  readonly animationMs: number;
   readonly cols: number;
   readonly rows: number;
   readonly focused: string | undefined;
@@ -85,6 +95,10 @@ export interface RunOptions<T> {
   initialFocus?: string;
   theme?: Theme;
   clear?: boolean;
+  /** Pause animationMs after input. Default 0. */
+  quietMs?: number;
+  /** Monotonic milliseconds for animation and marquee phase. */
+  now?: () => number;
   /** Redraw after this many milliseconds of idle input. Omit to wait indefinitely. */
   tickMs?: number;
   onKey?(event: KeyEvent, context: ViewContext<T>): void | Promise<void>;
