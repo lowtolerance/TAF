@@ -1,7 +1,7 @@
 // Check package exports from outside the checkout, with no runtime dependencies.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync, readFileSync, renameSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, rmSync, writeFileSync, readFileSync, renameSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -31,9 +31,29 @@ try {
   npm(dir, 'install', '--no-save', join(dir,pkg.filename));
   const installed = join(dir,'node_modules','@lowtolerance','taf');
   const manifest = JSON.parse(readFileSync(join(installed,'package.json'),'utf8'));
+  const lock = JSON.parse(readFileSync(join(root,'package-lock.json'),'utf8'));
+  assert.equal(manifest.version, lock.version);
+  assert.equal(manifest.version, lock.packages[''].version);
+  assert.equal(manifest.version, pkg.version);
   assert.equal(manifest.private, true);
   assert.deepEqual(Object.keys(manifest.dependencies ?? {}), []);
   assert.equal(manifest.bin.taf,'src/dev/cli.js');
+
+  // Resolve TAF exclusively from the packed install. Only the compiler
+  // and Node's ambient types are borrowed from the checkout.
+  const consumer = join(dir,'consumer.ts');
+  copyFileSync(join(root,'scripts/fixtures/consumer.ts'), consumer);
+  const program = ts.createProgram([consumer], {
+    target:ts.ScriptTarget.ES2022, module:ts.ModuleKind.NodeNext, verbatimModuleSyntax:true,
+    lib:['lib.es2022.d.ts'], types:['node'], typeRoots:[join(root,'node_modules/@types')],
+    strict:true, noEmitOnError:true,
+  });
+  const emitted = program.emit();
+  const host = ts.createCompilerHost(program.getCompilerOptions());
+  assert.equal(ts.formatDiagnostics(emitted.diagnostics,host), '');
+  assert.equal(emitted.emitSkipped, false);
+  execFileSync(process.execPath,['consumer.js'],{cwd:dir,stdio:'inherit',timeout:10000});
+
   const cli = (...args) => execFileSync(process.execPath,[join(installed,manifest.bin.taf),...args], {
     cwd:dir, encoding:'utf8', timeout:30000,
     env:{...process.env, npm_config_cache:join(dir,'cache'), npm_config_offline:'true'},

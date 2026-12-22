@@ -54,6 +54,7 @@
     "url": "git+https://github.com/lowtolerance/TAF.git"
   },
   "devDependencies": {
+    "@types/node": "22.20.8",
     "typescript": "5.9.3"
   }
 }

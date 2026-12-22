@@ -22,6 +22,7 @@ for (const mode of ['ReactJSX', 'ReactJSXDev']) {
       target: ts.ScriptTarget.ES2022,
       module: ts.ModuleKind.NodeNext,
       lib: ['lib.es2022.d.ts'],
+      types: [], // UI-only imports do not require Node or DOM declarations.
       jsx: ts.JsxEmit[mode],
       jsxImportSource: '@lowtolerance/taf',
       rootDir: dir, outDir, strict: true, noEmitOnError: true,

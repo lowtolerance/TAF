@@ -1,0 +1,80 @@
+import type { Buffer } from 'node:buffer';
+import type { EventEmitter } from 'node:events';
+import type { Capabilities } from '../term/caps.js';
+import type { Clock, KeyDecoder, DecoderOptions } from '../term/decoder.js';
+import type { KeyInput } from '../term/input.js';
+import type { Screen, ScreenSnapshot } from '../term/screen.js';
+
+export interface CellFrame extends ScreenSnapshot {
+  cursor: Screen['cursor'];
+}
+
+interface Endpoint extends Pick<EventEmitter, 'on' | 'off'> {
+  readonly kind?: string;
+  readonly remote?: string;
+  readonly cols: number;
+  readonly rows: number;
+  readonly closed?: boolean;
+  close(): void;
+}
+
+export interface ByteTransport extends Endpoint {
+  readonly cells?: false;
+  readonly binary?: boolean;
+  readonly caps: Capabilities;
+  write(bytes: Uint8Array): boolean;
+}
+
+export interface CellTransport extends Endpoint {
+  readonly cells: true;
+  write(frame: CellFrame): boolean;
+}
+
+export type Transport = ByteTransport | CellTransport;
+export interface SessionOptions {
+  clock?: Clock;
+  maxKeys?: number;
+  beforeClose?: () => void;
+  createDecoder?(emit: (key: KeyInput) => void, options: DecoderOptions): KeyDecoder;
+}
+
+export interface RawOptions {
+  backspace?: 'bs' | 'del';
+  observe?: (text: string) => void;
+}
+
+type Receive = (bytes: Buffer) => unknown;
+export interface Transfer {
+  readonly signal: AbortSignal;
+  write(bytes: Uint8Array): boolean;
+  drain(): Promise<void>;
+  onData(listener: Receive): () => boolean;
+}
+export interface RawHandle extends Pick<Transfer, 'signal' | 'write'> {
+  close(): void | Promise<void>;
+}
+
+export class Disconnected extends Error {
+  constructor(cause?: unknown);
+}
+
+export class TerminalSession {
+  constructor(transport: Transport, options?: SessionOptions);
+  readonly screen: Screen;
+  readonly cols: number;
+  readonly rows: number;
+  readonly closed: boolean;
+  readonly signal: AbortSignal;
+  readonly reading: boolean;
+  readonly transferring: boolean;
+  readonly queue: KeyInput[];
+  post<E extends KeyInput>(event: E): void;
+  control(bytes: Uint8Array): void;
+  key(ms?: undefined, signal?: AbortSignal): Promise<KeyInput>;
+  key(ms?: number, signal?: AbortSignal): Promise<KeyInput | null>;
+  flush(): void;
+  binary<R>(job: (io: Transfer) => R): Promise<Awaited<R>>;
+  raw<R>(job: (io: Transfer) => R, options?: RawOptions): Promise<Awaited<R>>;
+  openRaw(onInput: Receive, options?: RawOptions): RawHandle;
+  close(cause?: unknown): void;
+}

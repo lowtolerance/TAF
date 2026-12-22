@@ -1,0 +1,74 @@
+// This file is compiled and executed as an external ESM consumer. Named
+// re-exports check both the declarations and the runtime entry points.
+export {
+  Button, Checkbox, Column, Editor, Form, FormError, Fragment, Input, List,
+  Menu, Panel, Progress, Row, Status, Table, Tabs, confirm, createElement,
+  createTheme, createView, draw, normalize, run, runView, themes,
+} from '@lowtolerance/taf';
+export { Fragment as prodFragment, jsx, jsxs } from '@lowtolerance/taf/jsx-runtime';
+export { Fragment as devFragment, jsxDEV } from '@lowtolerance/taf/jsx-dev-runtime';
+export { Fragment as nodeFragment, createElement as h, normalize as normalizeTree } from '@lowtolerance/taf/ui/node';
+export { draw as drawTree } from '@lowtolerance/taf/ui/draw';
+export { createTheme as theme, themes as presets } from '@lowtolerance/taf/ui/theme';
+export { confirm as dialog, createView as view, run as start, runView as startView } from '@lowtolerance/taf/ui/view';
+export { ART_EXT, decodeArt, parseSauce, makeSauce, renderArt, renderArtText } from '@lowtolerance/taf/term/ansi';
+export { PALETTE16, PROFILES, capsForTerm, colorSgr, makeCaps, nearest16, sameColor, sgr } from '@lowtolerance/taf/term/caps';
+export { decodeCP437, encodeCP437 } from '@lowtolerance/taf/term/cp437';
+export { createKeyDecoder } from '@lowtolerance/taf/term/decoder';
+export { parseKeys } from '@lowtolerance/taf/term/input';
+export { DOS_TO_ANSI, drawMci, mciWidth, paint, paintFrom, stripMci } from '@lowtolerance/taf/term/mci';
+export { Canvas, Painter, VGA } from '@lowtolerance/taf/term/painter';
+export {
+  BLINK, BOLD, DEFAULT, DIM, ITALIC, REVERSE, Screen, UNDERLINE, hex, isRGB, lerpColor, rgb,
+} from '@lowtolerance/taf/term/screen';
+export { charWidth, pad, strWidth, truncate } from '@lowtolerance/taf/term/width';
+export { Disconnected } from '@lowtolerance/taf/session';
+export { stdioTransport } from '@lowtolerance/taf/transport/stdio';
+export { attachWebTransport } from '@lowtolerance/taf/transport/web';
+export { sshTransport } from '@lowtolerance/taf/transport/ssh';
+export { TelnetParser, escapeIAC, telnetTransport } from '@lowtolerance/taf/transport/telnet';
+
+import assert from 'node:assert/strict';
+import { runApp } from '@lowtolerance/taf/runtime';
+import { TerminalSession, type CellFrame } from '@lowtolerance/taf/session';
+import { MemoryTransport } from '@lowtolerance/taf/transport/memory';
+import sqlite from '@lowtolerance/taf/sqlite';
+
+const cells = new MemoryTransport({cells:true});
+const session = new TerminalSession(cells);
+try {
+  const task = runApp(session, async ui => {
+    ui.screen.put(0, 0, ui.services.title);
+    ui.flush();
+    const key = await ui.key();
+    return ui.push(child => child.services.choice, {choice:key.name});
+  }, {title:'Ready'});
+  cells.send({name:'enter'});
+  const result: string = await task;
+  assert.equal(result, 'enter');
+  const [frame]: CellFrame[] = cells.take();
+  assert.equal(frame.ch.slice(0, 5).join(''), 'Ready');
+} finally {
+  session.close();
+}
+
+// Compile-only assertions, including negative checks against accidental any.
+export async function checkTypes() {
+  const bytes = new MemoryTransport();
+  const terminal = new TerminalSession(bytes);
+  bytes.send(Buffer.from('a'));
+  await runApp(terminal, sqlite, {database:'albums.db'});
+  await runApp(terminal, async ui => {
+    // @ts-expect-error no host controls on an app view
+    ui.control(Buffer.alloc(0));
+    // @ts-expect-error no inherited grants
+    await ui.push(child => child.services.title);
+    const key = await ui.key(10);
+    // @ts-expect-error a timed read can return null
+    return key.name;
+  }, {title:'Parent'});
+  // @ts-expect-error a byte transport accepts text or bytes
+  bytes.send({name:'enter'});
+  // @ts-expect-error a cell transport requires a normalized event
+  cells.send('a');
+}
