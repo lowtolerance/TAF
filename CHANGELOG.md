@@ -1,5 +1,9 @@
 # TAF changelog
 
+## Unreleased
+
+- Added [Taillight](README.md#play-taillight), a music tracker example with a plucked-string synth, a note-driven scene and local audio playback.
+
 ## 1.1.0
 
 - Bounded runView input bursts, added optional frame coalescing, retained screen regions, session diagnostics and a loopback browser benchmark.

@@ -44,6 +44,7 @@
     "logbook": "node examples/logbook/run.js",
     "checklist": "node examples/checklist/run.js",
     "tinycode": "node examples/tinycode/run.js",
+    "taillight": "node examples/taillight/run.js",
     "build:jsx": "node scripts/build-jsx.js",
     "check:jsx": "node scripts/build-jsx.js --check",
     "check:dev": "node scripts/check-dev.js",
