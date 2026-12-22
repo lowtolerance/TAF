@@ -179,7 +179,11 @@ function paintItems(node, focused, write) {
       : props.selectedStyle ?? node.theme.selected;
     const text = tabs ? (selected ? '[' + item.text + ']' : ' ' + item.text + ' ')
       : (selected ? '> ' : '  ') + item.text;
-    write(text, {x, y, w:tabs ? item.width : width, style:patch});
+    if (!tabs && width > 2) {
+      write(selected ? '> ' : '  ', {x,y,w:2,style:patch});
+      write(item.text, {x:x+2,y,w:width-2,style:patch,
+        overflow:props.overflow ?? (selected && focused ? 'scroll' : 'clip'), scrollKey:i});
+    } else write(text, {x, y, w:tabs ? item.width : width, style:patch});
     if (tabs) x += item.width + 1;
   }
 }
@@ -187,7 +191,7 @@ function paintItems(node, focused, write) {
 export function paintWidget(node, focused, write) {
   const {type, props, label, state, area} = node;
   if (type === 'formError') {
-    return write(node.message ?? '');
+    return write(node.message ?? '', {overflow:props.overflow ?? 'auto'});
   }
   if (type === 'table') return paintTable(node, focused, write);
   if (node.items) return paintItems(node, focused, write);
@@ -202,7 +206,7 @@ export function paintWidget(node, focused, write) {
   } else if (type === 'checkbox') {
     write((state.checked ? '[x] ' : '[ ] ') + label);
   } else {
-    write(label, {align:props.align});
+    write(label, {align:props.align, overflow:props.overflow ?? 'auto'});
   }
 }
 

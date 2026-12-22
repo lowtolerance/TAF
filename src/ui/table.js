@@ -13,7 +13,7 @@ export function measureTable(node) {
     const column = typeof spec === 'string' ? {label:spec} : spec;
     if (typeof column?.label !== 'string') throw new TypeError('Invalid table column label');
     const label = literal(column.label);
-    const {key=i, align='start', sortable=true} = column;
+    const {key=i, align='start', sortable=true, overflow} = column;
     const width = column.w ?? Math.max(4,strWidth(label)+2);
     const grow = column.grow ?? (column.w === undefined ? 1 : 0);
     if (!Number.isSafeInteger(width) || width < 1 || !Number.isSafeInteger(grow) || grow < 0)
@@ -21,7 +21,7 @@ export function measureTable(node) {
     if (!['start','center','end'].includes(align)) throw new TypeError('Invalid table alignment');
     if (typeof key !== 'string' && !Number.isSafeInteger(key)) throw new TypeError('Invalid column key');
     w += width;
-    return {key, label, align, sortable, width, grow};
+    return {key, label, align, sortable, width, grow, overflow};
   });
   node.baseWidth = w;
   return {w,h:Math.max(1,rows.length)+(node.props.header === false ? 0 : 1)};
@@ -146,7 +146,9 @@ export function paintTable(node, focused, write) {
       } else {
         text = String(cell(p.rows[index],key) ?? '');
       }
-      write(text, {x:x+col,y,w,align,style:patch});
+      const overflow = header ? 'clip' : columns[i].overflow ?? p.overflow ??
+        (focused && index === s.sel ? 'scroll' : 'clip');
+      write(text, {x:x+col,y,w,align,style:patch,overflow,scrollKey:[index,i]});
       col += size+1;
     }
   }

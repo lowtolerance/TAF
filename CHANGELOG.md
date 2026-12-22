@@ -1,5 +1,9 @@
 # TAF changelog
 
+## Unreleased
+
+- Added bounded horizontal marquee scrolling for interactive text and selected list/table values, with clip and ellipsis overrides and timed redraw support for custom view loops.
+
 ## 1.0.0
 
 TAF's first stable release includes the [public 1.x API](docs/release.md#public-1x-api), TypeScript declarations, project templates, the live preview and [SQLite Browser](docs/sqlite.md). Applications can install the [GitHub release package](https://github.com/lowtolerance/TAF/releases/tag/v1.0.0) offline. There are no runtime dependencies.

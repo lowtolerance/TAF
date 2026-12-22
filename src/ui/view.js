@@ -43,11 +43,17 @@ function notify(node, type, related) {
 }
 
 /** One controller per mounted tree. No global focus, event listeners or readers. */
-export function createView({initialFocus, onKey, onResize, theme} = {}) {
+export function createView({initialFocus, onKey, onResize, theme, now = () => performance.now()} = {}) {
   const palette = createTheme(theme);
   let mounted = new Map(), order = [], active, root;
   let changing = false, dispatching = false;
   let preferred = initialFocus;
+  let marquees = new Map(), deadline = Infinity;
+  const pause = 1000, interval = 150;
+
+  function nextUpdateIn() {
+    return Number.isFinite(deadline) ? Math.max(1, Math.ceil(deadline - now())) : undefined;
+  }
 
   function change(next) {
     if (changing) throw new Error('Recursive focus change');
@@ -102,7 +108,21 @@ export function createView({initialFocus, onKey, onResize, theme} = {}) {
     order = stops;
     root = frame.nodes.find(node => !node.parent && node.visible && !node.disabled);
     change(order.find(node => node.id === preferred) ?? order[0]);
-    const cursor = paint(screen, frame, active, palette);
+    const time = now(), current = new Map();
+    deadline = Infinity;
+    const cursor = paint(screen, frame, active, palette, (key, value, width, length) => {
+      const previous = marquees.get(key);
+      const start = previous?.value === value && previous.width === width ? previous.start : time;
+      current.set(key, {value,width,start});
+      const distance = length-width;
+      const cycle = pause*2 + interval*distance;
+      const elapsed = Math.max(0,time-start) % cycle;
+      const offset = Math.min(distance, Math.max(0,Math.floor((elapsed-pause)/interval)+1));
+      const next = offset === 0 ? pause : offset === distance ? cycle : pause+offset*interval;
+      deadline = Math.min(deadline, time + next-elapsed);
+      return offset;
+    });
+    marquees = current;
     if (cursor) screen.showCursor(cursor.x, cursor.y);
     else screen.hideCursor();
   }
@@ -144,7 +164,7 @@ export function createView({initialFocus, onKey, onResize, theme} = {}) {
   }
 
   return {
-    draw, dispatch, focus, next:() => move(1), previous:() => move(-1),
+    draw, dispatch, focus, nextUpdateIn, next:() => move(1), previous:() => move(-1),
     get focused() { return active?.id; },
   };
 }
@@ -169,12 +189,15 @@ export async function runView(ui, render, options = {}) {
       done = true;
     },
   };
+  let tree, rerender = true;
   while (!done) {
     if (options.clear !== false) ui.screen.clear(options.theme?.base);
-    view.draw(ui.screen, render(context));
+    if (rerender) tree = render(context);
+    view.draw(ui.screen, tree);
     ui.flush();
     if (done) break;
-    const key = await ui.key();
+    const key = await ui.key(view.nextUpdateIn());
+    rerender = !!key;
     if (key) await view.dispatch(key);
   }
   return result;

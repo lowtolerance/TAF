@@ -57,7 +57,9 @@ export interface BoxProps extends CustomProps {
   fillInside?: boolean;
   children?: Tree;
 }
+export type TextOverflow = 'clip' | 'ellipsis' | 'scroll';
 export interface TextProps extends CustomProps {
+  overflow?: TextOverflow;
   align?: 'start' | 'center' | 'end';
   children?: Tree;
 }
@@ -93,6 +95,7 @@ export interface FormProps extends LayoutProps {
   onReset?: Handler<FormEvent<'reset'>>;
 }
 export interface FormErrorProps extends Bounds {
+  overflow?: TextOverflow;
   name?: string;
   children?: never;
 }
@@ -119,6 +122,7 @@ export interface InputProps extends Bounds, Field<string> {
 }
 export type Item = string | {label: string; disabled?: boolean; action?: Activate<number>};
 export interface ListProps extends Bounds, Field<number> {
+  overflow?: TextOverflow;
   children?: never;
   items: readonly Item[];
   selected?: number;
@@ -137,6 +141,7 @@ export type TableColumn = string | {
   grow?: number;
   align?: 'start' | 'center' | 'end';
   sortable?: boolean;
+  overflow?: TextOverflow;
 };
 export interface TableSort {
   column: number;
@@ -157,6 +162,7 @@ export interface ProgressProps extends Bounds {
   value: number;
 }
 export interface StatusProps extends Labeled {
+  overflow?: TextOverflow;
   align?: 'start' | 'center' | 'end';
 }
 

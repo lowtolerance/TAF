@@ -44,6 +44,7 @@ export type Activate<T> = Handler<WidgetEvent<T, 'activate'>>;
 export interface ViewOptions {
   initialFocus?: string;
   theme?: Theme;
+  now?: () => number;
   onKey?: Handler<KeyEvent>;
   onResize?: Handler<KeyInput>;
 }
@@ -51,6 +52,7 @@ export interface ViewOptions {
 export interface ViewController {
   readonly focused: string | undefined;
   focus(id: string): boolean;
+  nextUpdateIn(): number | undefined;
   next(): boolean;
   previous(): boolean;
   draw(screen: Screen, tree: Tree, bounds?: Bounds): void;
@@ -63,7 +65,7 @@ export interface ViewHost {
   readonly screen: Screen;
   readonly cols: number;
   readonly rows: number;
-  key(): Promise<KeyInput | null>;
+  key(ms?: number): Promise<KeyInput | null>;
   flush(): void;
   push<R>(child: (ui: ViewHost) => Promise<R>): Promise<R>;
 }
