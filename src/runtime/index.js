@@ -65,5 +65,5 @@ export async function runApp(session, app, services = {}) {
   finally { running.delete(session); }
 }
 
-export { createLiveResource, createLiveApp, watchJsonFile } from './live.js';
-export { createAppRegistry } from './migration.js';
+export { createLiveResource, createLiveApp, readJsonFile, watchJsonFile } from './live.js';
+export { createAppRegistry, createUpdateManager } from './migration.js';

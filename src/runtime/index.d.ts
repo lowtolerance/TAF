@@ -31,6 +31,7 @@ export interface LiveControl<I> {
   close(): void;
 }
 export interface LiveResource<I, T> extends LiveControl<I> {
+  discard(): boolean;
   readonly current: T;
   acquire(): { readonly value: T; readonly version: number; release(): void };
 }
@@ -73,6 +74,7 @@ export interface AppHandle<C,T,G> {
   close(): void;
 }
 export interface RegisteredApp<I,C,T,G,R = unknown> extends LiveControl<I> {
+  discard(): boolean;
   readonly current: G;
   readonly active: number;
   open(context: C, options?: {signal?:AbortSignal; canMigrate?():boolean}): AppHandle<C,T,G>;
@@ -93,3 +95,36 @@ export function createAppRegistry(options?: {
   maxBytes?:number;
   onEvent?(event:Readonly<{name:string; type:'migrated'|'rejected'|'published'; from:number; to:number}>):void;
 }):AppRegistry;
+
+export function readJsonFile(path:string | URL, options?:{maxBytes?:number}):Promise<unknown>;
+export interface UpdateReview {
+  readonly name:string;
+  readonly policy:'drain' | 'resume';
+  readonly active:number;
+  readonly version:number;
+  readonly revision:number;
+  readonly current:readonly string[];
+  readonly pending:readonly string[] | null;
+  readonly previous:readonly string[] | null;
+}
+export interface ManagedApp<I,C,T,G,R> extends Pick<RegisteredApp<I,C,T,G,R>, 'open' | 'app'> {
+  inspect():UpdateReview;
+  stage(raw:I, revision:number):UpdateReview;
+  apply(revision:number):UpdateReview;
+  discard(revision:number):UpdateReview;
+  rollback(revision:number):UpdateReview;
+}
+export interface UpdateManager {
+  register<I,C,T,R = void>(name:string, initial:I, options:LiveOptions<Generation<C,T,R>> & {
+    policy?:'drain' | 'resume';
+    describe(source:I):readonly string[];
+    prepare(source:I, signal:AbortSignal):Generation<C,T,R>;
+  }):ManagedApp<I,C,T,Generation<C,T,R>,R>;
+  inspect():UpdateReview[];
+  close():void;
+}
+export function createUpdateManager(options?:{
+  maxBytes?:number;
+  sourceBytes?:number;
+  onEvent?(event:Readonly<{name:string; type:'staged'|'discarded'|'published'|'rolledBack'|'invalid'|'migrated'|'rejected'; from:number; to:number}>):void;
+}):UpdateManager;

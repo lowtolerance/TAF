@@ -130,7 +130,7 @@ export function createAppRegistry({onEvent = () => {}, maxBytes = 16384} = {}) {
       get version() { return live.version; },
       get pending() { return live.pending; },
       get active() { return count; },
-      stage:live.stage,
+      stage:live.stage, discard:live.discard,
       commit() {
         const from = live.version;
         if (!live.commit()) return false;
@@ -163,5 +163,112 @@ export function createAppRegistry({onEvent = () => {}, maxBytes = 16384} = {}) {
     get:name => apps.get(name),
     inspect:() => Array.from(apps, ([name, {version, pending, active}]) => ({name, version, pending, active})),
     close() { closed = true; for (const app of apps.values()) app.close(); },
+  });
+}
+
+// Managed sources are small JSON documents. Keep the unmodified source for
+// one rollback, separate from mutable implementations and caller checkpoints.
+export function createUpdateManager({onEvent = () => {}, maxBytes, sourceBytes = 65536} = {}) {
+  if (!Number.isInteger(sourceBytes) || sourceBytes < 1 || sourceBytes > 1048576)
+    throw RangeError('Invalid source byte limit');
+  const apps = new Map();
+  let closed = false, busy = false, serial = 0;
+  function notify(event) {
+    try { onEvent(Object.freeze(event)); } catch {}
+  }
+  const registry = createAppRegistry({maxBytes, onEvent(event) {
+    // Report publication once, after updating the review and rollback slots.
+    if (event.type !== 'published') notify(event);
+  }});
+  function change(action) {
+    if (closed || busy) throw Error('Update manager closed or busy');
+    busy = true;
+    try { return action(); } finally { busy = false; }
+  }
+  function register(name, initial, {describe, policy = 'drain', ...options}) {
+    return change(() => {
+      function record(raw) {
+        const source = snapshot(raw, sourceBytes);
+        const lines = sync(describe(snapshot(source, sourceBytes)));
+        if (!Array.isArray(lines) || !lines.length || lines.length > 128 ||
+            Array.from(lines).some(s => typeof s !== 'string' || s.length > 120 ||
+              /[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/u.test(s))) throw TypeError('Invalid update description');
+        return {source, lines:Object.freeze([...lines])};
+      }
+      let current = record(initial), pending, previous;
+      const entry = registry.register(name, snapshot(current.source, sourceBytes), {policy, ...options});
+      let revision = ++serial;
+      function inspect() {
+        return Object.freeze({name, policy, revision, version:entry.version, active:entry.active,
+          current:current.lines, pending:pending?.lines ?? null, previous:previous?.lines ?? null});
+      }
+      function review(expected, action) {
+        return change(() => {
+          if (revision !== expected) throw Error('Stale update review');
+          const from = entry.version;
+          const type = action();
+          revision = ++serial;
+          notify({name, type, from, to:entry.version});
+          return inspect();
+        });
+      }
+      const app = Object.freeze({
+        open:entry.open, app:entry.app, inspect,
+        stage(raw, expected) {
+          return review(expected, () => {
+            // A failed replacement must never leave a prior approval usable.
+            pending = undefined;
+            entry.discard();
+            try {
+              const candidate = record(raw);
+              entry.stage(snapshot(candidate.source, sourceBytes));
+              pending = candidate;
+              return 'staged';
+            } catch (error) {
+              revision = ++serial;
+              notify({name, type:'invalid', from:entry.version, to:entry.version});
+              throw error;
+            }
+          });
+        },
+        discard(expected) {
+          return review(expected, () => {
+            entry.discard();
+            pending = undefined;
+            return 'discarded';
+          });
+        },
+        apply(expected) {
+          return review(expected, () => {
+            if (!pending || !entry.commit()) throw Error('No staged update');
+            previous = current;
+            current = pending;
+            pending = undefined;
+            return 'published';
+          });
+        },
+        rollback(expected) {
+          return review(expected, () => {
+            if (!previous || pending) throw Error('Discard pending work before rollback or no previous version');
+            // Always prepare again. The old lease may already be disposed.
+            entry.stage(snapshot(previous.source, sourceBytes));
+            entry.commit();
+            current = previous;
+            previous = undefined;
+            return 'rolledBack';
+          });
+        },
+      });
+      apps.set(name, app);
+      return app;
+    });
+  }
+  return Object.freeze({
+    register,
+    inspect:() => Array.from(apps.values(), app => app.inspect()),
+    close() {
+      if (closed) return;
+      change(() => { closed = true; apps.clear(); registry.close(); });
+    },
   });
 }

@@ -13,7 +13,7 @@ This is a development preview. The feature is opt-in. Install the host integrati
 | 5. Stateful services | Apply presentation assets separately from rules. Changes to simulation code or storage require an explicit compatibility check, durable checkpoint and single-writer handoff. |
 | 6. Release qualification | Rehearse health checks, compatible database upgrades, failure injection, downgrade and restore. Keep incompatible changes behind a maintenance window. |
 
-Alpha 2 completes the first two milestones and starts host adoption with a named registry and per-caller checkpoints. Operator controls and worker replacement remain separate work. A host still owns schema validation, authorization, source trust and the point at which a change becomes visible. There is no in-place transfer of an active JavaScript stack, network socket or database handle.
+Alpha 2 completes the first two milestones and starts host adoption with a named registry and per-caller checkpoints. Alpha 3 adds operator review and one-step rollback. Worker replacement remains separate work. A host still owns schema validation, authorization, source trust and the point at which a change becomes visible. There is no in-place transfer of an active JavaScript stack, network socket or database handle.
 
 ## Change presentation data
 
@@ -106,3 +106,37 @@ For host-owned loops, call `app.open(context, {signal, canMigrate})`, then `hand
 Hooks are trusted and synchronous. Keep save pure, derive replacement state independently and attach temporary cleanup to the supplied signal. A failed export, restore or validation retires the candidate for that caller only. That caller can try again after another commit. Success aborts the old per-caller scope and releases its lease. Cleanup of the shared generation waits for remaining callers. To roll back, stage and commit the last good source again with compatible restoration or let incompatible users drain. A commit cannot undo side effects in application code.
 
 Use `registry.inspect()` for active counts, versions and pending flags. The optional `onEvent` receives only the app name, event type and version numbers. Wire these to a host audit log as appropriate. `registry.close()` stops admissions and drains handles. Sessions and network ownership stay with the host throughout.
+
+## Review and publish individual applications
+
+For an operator-driven host, use `createUpdateManager` in place of a bare registry. Register trusted factories and small JSON sources. A source can select among locally installed implementations. Only the host can grant access to configuration files or update controls.
+
+```js
+import { createUpdateManager, readJsonFile } from '@lowtolerance/taf/runtime';
+
+const updates = createUpdateManager({onEvent: event => audit(event)});
+const scores = updates.register('scores', {layout:'wide'}, {
+  policy:'resume',
+  describe: raw => ['Layout ' + raw.layout],
+  prepare(raw) {
+    if (!['wide','compact'].includes(raw.layout)) throw TypeError('Unknown layout');
+    return installedScoreView(raw.layout);
+  },
+});
+
+async function preview() {
+  const before = scores.inspect();
+  const source = await readJsonFile('./scores.json', {maxBytes:2048});
+  return scores.stage(source, before.revision);
+}
+
+function publish(review) {
+  return scores.apply(review.revision);
+}
+```
+
+Show the operator the current and pending descriptions, policy, caller count and version. Recheck authority after every wait and pass the exact revision they saw. A stale action throws. Replacing the file after staging cannot change the approved bytes. On a read failure a host can use `discard(before.revision)` to invalidate an older proposal. A failed stage invalidates it automatically. The description hook receives its own copy before preparation and must handle untrusted fields. Return 1–128 lines of at most 120 characters each, without control characters. Render as plain text.
+
+Each registration returns its own `open` and `app` interfaces. A publish changes admissions immediately. Active calls resume only at eligible checkpoints or drain according to registration policy. `rollback(review.revision)` requires no pending update and re-prepares the previous source as a fresh version, consuming that rollback point on success. An unsuccessful rollback leaves the current application and rollback point intact. Review, approval and history are process-local. Persist approved configuration separately if it should survive restarts.
+
+The default source limit is 64 KiB, configurable with `sourceBytes` up to 1 MiB, with the same structural limits as checkpoints. The manager emits only names, event types and version numbers. Host logs should identify the responsible operator separately. Close the manager on shutdown. Never give callers direct access to management methods.

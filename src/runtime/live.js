@@ -48,6 +48,15 @@ export function createLiveResource(initial, {
         retire(old);
       } finally { busy = false; }
     },
+    discard() {
+      check();
+      if (!pending) return false;
+      const old = pending;
+      pending = undefined;
+      busy = true;
+      try { retire(old); } finally { busy = false; }
+      return true;
+    },
     commit() {
       check();
       if (!pending) return false;
@@ -110,6 +119,38 @@ export function createLiveApp(initial, options = {}) {
   });
 }
 
+function checkLimit(maxBytes) {
+  if (!Number.isInteger(maxBytes) || maxBytes < 1 || maxBytes > 4194304)
+    throw new RangeError('Invalid JSON byte limit');
+}
+
+async function readText(path, maxBytes) {
+  const { lstat, open, constants } = await import('node:fs/promises');
+  if (!(await lstat(path)).isFile()) throw new Error('Expected a regular JSON file');
+  const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  try {
+    const stat = await file.stat();
+    if (!stat.isFile() || stat.size > maxBytes) throw new Error('Invalid JSON file or size');
+    const data = new Uint8Array(stat.size + 1);
+    let offset = 0;
+    while (offset < data.length) {
+      const { bytesRead } = await file.read(data, offset, data.length - offset, offset);
+      if (!bytesRead) break;
+      offset += bytesRead;
+    }
+    const after = await file.stat();
+    if (offset !== stat.size || after.size !== stat.size || after.mtimeMs !== stat.mtimeMs)
+      throw new Error('JSON file changed during read');
+    return new TextDecoder('utf-8', { fatal:true }).decode(data.subarray(0, offset));
+  } finally { await file.close(); }
+}
+
+// One bounded read for hosts that require explicit operator review.
+export async function readJsonFile(path, {maxBytes = 65536} = {}) {
+  checkLimit(maxBytes);
+  return JSON.parse(await readText(path, maxBytes));
+}
+
 // Poll a small operator-owned JSON file. One read at a time also handles
 // atomic replacements on Windows and avoids overlapping, out-of-order loads.
 export function watchJsonFile(path, resource, {
@@ -117,32 +158,11 @@ export function watchJsonFile(path, resource, {
 } = {}) {
   if (!Number.isInteger(intervalMs) || intervalMs < 10 || intervalMs > 2147483647)
     throw new RangeError('Invalid polling interval');
-  if (!Number.isInteger(maxBytes) || maxBytes < 1 || maxBytes > 4194304)
-    throw new RangeError('Invalid JSON byte limit');
+  checkLimit(maxBytes);
   let timer, stopped = false, last, failure;
-  async function read() {
-    const { lstat, open, constants } = await import('node:fs/promises');
-    if (!(await lstat(path)).isFile()) throw new Error('Expected a regular JSON file');
-    const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
-    try {
-      const stat = await file.stat();
-      if (!stat.isFile() || stat.size > maxBytes) throw new Error('Invalid JSON file or size');
-      const data = new Uint8Array(stat.size + 1);
-      let offset = 0;
-      while (offset < data.length) {
-        const { bytesRead } = await file.read(data, offset, data.length - offset, offset);
-        if (!bytesRead) break;
-        offset += bytesRead;
-      }
-      const after = await file.stat();
-      if (offset !== stat.size || after.size !== stat.size || after.mtimeMs !== stat.mtimeMs)
-        throw new Error('JSON file changed during read');
-      return new TextDecoder('utf-8', { fatal:true }).decode(data.subarray(0, offset));
-    } finally { await file.close(); }
-  }
   async function poll() {
     try {
-      const text = await read();
+      const text = await readText(path, maxBytes);
       if (stopped) return;
       if (text !== last) {
         resource.stage(JSON.parse(text));

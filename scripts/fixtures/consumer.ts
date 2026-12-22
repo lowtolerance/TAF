@@ -107,3 +107,14 @@ try {
   const result: number = await runApp(counterSession, counter.app);
   assert.equal(result, 0);
 } finally { counterSession.close(); registry.close(); }
+
+import { createUpdateManager, readJsonFile, type UpdateReview } from '@lowtolerance/taf/runtime';
+const updates = createUpdateManager();
+const demo = updates.register('demo', {value:1}, {
+  describe:raw => [String(raw.value)],
+  prepare:() => generation,
+});
+const review: UpdateReview = demo.stage({value:2}, demo.inspect().revision);
+assert.equal(demo.apply(review.revision).version, 2);
+assert.equal(typeof readJsonFile, 'function');
+updates.close();

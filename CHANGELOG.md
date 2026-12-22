@@ -1,5 +1,9 @@
 # TAF changelog
 
+## 1.2.0-alpha.3 (development preview)
+
+- Added bounded JSON review, independent application activation and one-step rollback to the opt-in live runtime. See [live updates](docs/live.md).
+
 ## 1.1.0
 
 - Bounded runView input bursts, added optional frame coalescing, retained screen regions, session diagnostics and a loopback browser benchmark.
