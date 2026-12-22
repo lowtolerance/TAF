@@ -2,6 +2,7 @@
 // Apps draw into the back buffer; render() emits only what changed since the
 // last frame, using the cheapest escapes the client's capability profile allows.
 
+import { setCell } from './cell.js';
 import { sgr, sameColor, colorSgr } from './caps.js';
 import { charWidth, strWidth } from './width.js';
 
@@ -63,24 +64,7 @@ export class Screen {
 
   set(x, y, ch, fg = DEFAULT, bg = DEFAULT, at = 0) {
     if (x < 0 || y < 0 || x >= this.cols || y >= this.rows) return;
-    const i = y * this.cols + x;
-    // Overwriting either half of a double-width glyph retires the pair.
-    // Existing low-level writers may also set the continuation explicitly.
-    if (ch === '' && (!x || charWidth(this.ch[i-1]) !== 2)) ch = ' ';
-    if (ch !== '' && x && this.ch[i] === '') this.ch[i-1] = ' ';
-    if (x+1 < this.cols && this.ch[i+1] === '') this.ch[i+1] = ' ';
-    if (ch !== ' ' && ch !== '' && charWidth(ch) === 2) {
-      if (x+1 === this.cols) ch = ' ';
-      else {
-        if (x+2 < this.cols && this.ch[i+2] === '') this.ch[i+2] = ' ';
-        this.ch[i+1] = '';
-        this.fg[i+1] = fg; this.bg[i+1] = bg; this.at[i+1] = at;
-      }
-    }
-    this.ch[i] = ch;
-    this.fg[i] = fg;
-    this.bg[i] = bg;
-    this.at[i] = at;
+    setCell(this, x, y, ch, fg, bg, at);
   }
 
   get(x, y) {

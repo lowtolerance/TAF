@@ -3,6 +3,7 @@
 // Both the MCI code interpreter and the ANSI interpreter drive one.
 
 import { charWidth } from './width.js';
+import { setCell } from './cell.js';
 import { PALETTE16 } from './caps.js';
 import { rgb, DEFAULT, BOLD, BLINK, REVERSE } from './screen.js';
 
@@ -26,8 +27,7 @@ export class Canvas {
   set(x, y, ch, fg, bg, at) {
     if (x < 0 || y < 0 || x >= this.cols) return;
     this.ensure(y + 1);
-    const i = y * this.cols + x;
-    this.ch[i] = ch; this.fg[i] = fg; this.bg[i] = bg; this.at[i] = at;
+    setCell(this, x, y, ch, fg, bg, at);
   }
   /** Trim trailing blank rows. */
   trim() {
@@ -43,12 +43,19 @@ export class Canvas {
   }
   /** Copy rows [top, top+h) to the screen at (dx, dy). */
   blit(screen, top, dx, dy, w, h) {
-    for (let y = 0; y < h; y++) {
+    for (let y = Math.max(0, -dy); y < h; y++) {
       const sy = top + y;
-      for (let x = 0; x < Math.min(w, this.cols); x++) {
-        if (sy >= this.rows) { screen.set(dx + x, dy + y, ' ', VGA[7], VGA[0], 0); continue; }
+      const offset = (dy + y) * screen.cols + dx;
+      let left = Math.max(0, -dx), right = Math.min(w, this.cols, screen.cols - dx);
+      // Preserve a destination glyph that straddles either edge of the copy.
+      if (screen.ch?.[offset + left] === '') left++;
+      if (dx + right < screen.cols && screen.ch?.[offset + right] === '') right--;
+      for (let x = left; x < right; x++) {
+        if (sy < 0 || sy >= this.rows) { screen.set(dx + x, dy + y, ' ', VGA[7], VGA[0], 0); continue; }
         const i = sy * this.cols + x;
-        screen.set(dx + x, dy + y, this.ch[i], this.fg[i], this.bg[i], this.at[i]);
+        const clipped = (x === left && this.ch[i] === '') ||
+          (x + 1 === right && charWidth(this.ch[i]) === 2);
+        screen.set(dx + x, dy + y, clipped ? ' ' : this.ch[i], this.fg[i], this.bg[i], this.at[i]);
       }
     }
   }
@@ -85,7 +92,7 @@ export class Painter {
 
   put(ch) {
     const w = charWidth(ch);
-    if (w === 0) return;
+    if (w === 0 || w > this.width) return;
     if (this.x + w > this.width) {
       if (!this.wrap) return;
       this.newline();
