@@ -55,6 +55,13 @@ const keyResult: Promise<boolean> = controller.dispatch({name:'tab'});
 declare const host: ViewHost;
 const answer: Promise<boolean> = runView<boolean>(host, ({exit}) =>
   <button onActivate={async () => exit(await confirm(host, 'Accept?'))}>OK</button>);
+let refresh: () => void;
+runView(host, ({invalidate}) => {
+  refresh = invalidate;
+  return <text>Watching</text>;
+}, {tickMs:1000});
+// @ts-expect-error idle refresh intervals are in milliseconds
+runView(host, () => 'Watching', {tickMs:'1s'});
 // @ts-expect-error Input is a leaf.
 const nestedInput = <input>Invalid</input>;
 // @ts-expect-error A list needs items.

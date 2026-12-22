@@ -141,3 +141,129 @@ test('the context dialog withholds approval while its question is clipped', asyn
   send(transport,'tab','enter');
   assert.equal(await result,true);
 });
+
+test('external invalidations coalesce without consuming input or waking a second reader', async t => {
+  const {session, transport} = host(t);
+  let context, value = 'waiting', reads = 0;
+  const events = [];
+  const done = runApp(session, ui => runView({
+    ...ui,
+    key(...args) { reads++; return ui.key(...args); },
+  }, ctx => {
+    context = ctx;
+    return value;
+  }, {onKey:({key}) => { events.push(key.ch); }}));
+  const {invalidate, exit} = context;
+  transport.take();
+  value = 'incoming';
+  for (let i = 0; i < 100; i++) invalidate();
+  await tick();
+  const frames = transport.take();
+  assert.equal(frames.length, 1);
+  assert.match(frames[0].ch.join(''), /^incoming/);
+  assert.equal(reads, 1);
+  assert.equal(session.reading, true);
+  assert.deepEqual(events, []);
+  // Exercise both orders when input and a redraw arrive in the same turn.
+  invalidate();
+  send(transport, 'a');
+  await tick();
+  send(transport, 'b');
+  invalidate();
+  await tick();
+  assert.deepEqual(events, ['a','b']);
+  assert.equal(reads, 3);
+  exit('finished');
+  assert.equal(await done, 'finished');
+  assert.equal(session.reading, false);
+  transport.take();
+  invalidate();
+  await tick();
+  assert.deepEqual(transport.take(), []);
+});
+
+test('parent invalidation waits for the child and preserves focus and draft text', async t => {
+  const {session, transport} = host(t);
+  let refresh, status = 'Offline';
+  const done = runApp(session, ui => runView(ui, ({invalidate, confirm, exit}) => {
+    refresh = invalidate;
+    return h('column', null,
+      h('text', null, status),
+      h('input', {id:'draft', onActivate:async ({value}) => {
+        if (await confirm('Send message?')) exit(value);
+      }}));
+  }));
+  send(transport, 'H', 'i', 'enter');
+  await tick();
+  assert.match(last(transport).ch.join(''), /Send message/);
+  status = 'Online';
+  refresh();
+  await tick();
+  assert.deepEqual(transport.take(), []);
+  send(transport, 'escape');
+  await tick();
+  const parent = last(transport);
+  assert.match(parent.ch.join(''), /^Online +Hi/);
+  assert.equal(parent.cursor.x, 2);
+  send(transport, '!', 'enter', 'tab', 'enter');
+  assert.equal(await done, 'Hi!');
+});
+
+test('an idle tick uses the host clock and releases its timeout on exit', async t => {
+  const transport = new MemoryTransport({cells:true});
+  const timers = new Map();
+  const clock = {
+    setTimeout(fn, ms) { timers.set(fn, ms); return fn; },
+    clearTimeout(fn) { timers.delete(fn); },
+  };
+  const session = new TerminalSession(transport, {clock});
+  t.after(() => session.close());
+  let ctx, frames = 0;
+  const done = runApp(session, ui => runView(ui, context => {
+    ctx = context;
+    return 'frame ' + ++frames;
+  }, {tickMs:250, onKey:assert.fail, onResize:assert.fail}));
+  assert.deepEqual([...timers.values()], [250]);
+  const [expire] = timers.keys();
+  expire();
+  await tick();
+  assert.match(last(transport).ch.join(''), /^frame 2/);
+  assert.deepEqual([...timers.values()], [250]);
+  ctx.exit();
+  await done;
+  assert.equal(timers.size, 0);
+  assert.equal(session.reading, false);
+  for (const tickMs of [0,-1,1.5,Infinity,2**31,'10',null])
+    await assert.rejects(runApp(session, ui => runView(ui, () => 'bad', {tickMs})), /tickMs/);
+});
+
+test('a failed external repaint releases input before the app starts its next view', async t => {
+  const {session, transport} = host(t);
+  let invalidate;
+  const done = runApp(session, async ui => {
+    await assert.rejects(runView(ui, ctx => {
+      if (invalidate) throw new Error('redraw failed');
+      invalidate = ctx.invalidate;
+      return 'Watching';
+    }), /redraw failed/);
+    assert.equal(session.reading, false);
+    return ui.key();
+  });
+  invalidate();
+  await tick();
+  send(transport, 'q');
+  assert.deepEqual(await done, {name:'char',ch:'q'});
+});
+
+test('a disconnect during external refresh still propagates Disconnected', async t => {
+  const {session, transport} = host(t);
+  let refresh;
+  const done = runApp(session, ui => runView(ui, ctx => {
+    refresh = ctx.invalidate;
+    return 'Connected';
+  }));
+  refresh();
+  transport.close();
+  await assert.rejects(done, Disconnected);
+  assert.equal(session.reading, false);
+});

@@ -64,6 +64,8 @@ export async function checkTypes() {
   bytes.send(Buffer.from('a'));
   await runApp(terminal, sqlite, {database:'albums.db'});
   await runApp(terminal, async ui => {
+    const cancel = new AbortController();
+    const untimed: string = (await ui.key(undefined, cancel.signal)).name;
     // @ts-expect-error no host controls on an app view
     ui.control(Buffer.alloc(0));
     // @ts-expect-error no inherited grants

@@ -23,7 +23,10 @@ export async function runApp(session, app, services = {}) {
       get cols() { return session.cols; },
       get rows() { return session.rows; },
       flush() { active(); session.flush(); },
-      key(ms) { active(); return session.key(ms, signal); },
+      key(ms, cancel) {
+        active();
+        return session.key(ms, cancel ? AbortSignal.any([signal, cancel]) : signal);
+      },
       async push(child, childServices = {}) {
         active();
         if (session.reading || session.transferring) throw new Error('Finish input or transfer before opening a child');

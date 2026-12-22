@@ -59,11 +59,14 @@ export interface ViewController {
 
 export function createView(options?: ViewOptions): ViewController;
 
+// UI-only TypeScript projects can omit both Node and DOM declarations.
+type ReadSignal = typeof globalThis extends {AbortSignal: {prototype: infer S}} ? S : never;
+
 export interface ViewHost {
   readonly screen: Screen;
   readonly cols: number;
   readonly rows: number;
-  key(): Promise<KeyInput | null>;
+  key(ms?: number, cancel?: ReadSignal): Promise<KeyInput | null>;
   flush(): void;
   push<R>(child: (ui: ViewHost) => Promise<R>): Promise<R>;
 }
@@ -73,6 +76,8 @@ export interface ViewContext<T> {
   readonly rows: number;
   readonly focused: string | undefined;
   focus(id: string): boolean;
+  /** Request a redraw from an external callback. Synchronous requests coalesce. */
+  invalidate(): void;
   exit(value: T): void;
   confirm(message: string, options?: {title?: string; theme?: Theme}): Promise<boolean>;
 }
@@ -80,6 +85,8 @@ export interface RunOptions<T> {
   initialFocus?: string;
   theme?: Theme;
   clear?: boolean;
+  /** Redraw after this many milliseconds of idle input. Omit to wait indefinitely. */
+  tickMs?: number;
   onKey?(event: KeyEvent, context: ViewContext<T>): void | Promise<void>;
   onResize?(context: ViewContext<T>): void | Promise<void>;
 }

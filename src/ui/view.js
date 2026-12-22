@@ -151,7 +151,11 @@ export function createView({initialFocus, onKey, onResize, theme} = {}) {
 
 /** Drive a complete screen on an existing runApp view. */
 export async function runView(ui, render, options = {}) {
-  let done = false, result;
+  const {tickMs} = options;
+  if (tickMs !== undefined && (!Number.isInteger(tickMs) || tickMs < 1 || tickMs > 0x7fffffff))
+    throw new RangeError('tickMs must be an integer between 1 and 2147483647');
+  let done = false, result, wake;
+  const invalidate = () => wake?.();
   const view = createView({
     initialFocus:options.initialFocus,
     theme:options.theme,
@@ -163,21 +167,43 @@ export async function runView(ui, render, options = {}) {
     get rows() { return ui.rows; },
     get focused() { return view.focused; },
     focus:view.focus,
+    invalidate,
     confirm:(message, settings) => confirm(ui, message, {theme:options.theme, ...settings}),
     exit(value) {
       if (!done) result = value;
       done = true;
+      invalidate();
     },
   };
-  while (!done) {
-    if (options.clear !== false) ui.screen.clear(options.theme?.base);
-    view.draw(ui.screen, render(context));
-    ui.flush();
-    if (done) break;
-    const key = await ui.key();
-    if (key) await view.dispatch(key);
+  // Keep one read and one settlement handler across any number of repaints.
+  // Racing the same read on every frame would retain a listener per update.
+  const lifetime = new AbortController();
+  let read, ready = false;
+  const settled = () => { ready = true; invalidate(); };
+  try {
+    while (!done) {
+      if (options.clear !== false) ui.screen.clear(options.theme?.base);
+      view.draw(ui.screen, render(context));
+      ui.flush();
+      if (done) break;
+      if (!read) {
+        read = Promise.resolve(ui.key(tickMs, lifetime.signal));
+        read.then(settled, settled);
+      }
+      await new Promise(resolve => { wake = resolve; });
+      wake = undefined;
+      if (!ready) continue;
+      const key = await read;
+      read = undefined;
+      ready = false;
+      if (!done && key) await view.dispatch(key);
+    }
+    return result;
+  } finally {
+    wake = undefined;
+    // An external exit or a failing redraw may leave a key read in flight.
+    lifetime.abort();
   }
-  return result;
 }
 
 /** Convenience entry point for an interactive local terminal. */

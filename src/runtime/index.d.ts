@@ -5,8 +5,8 @@ import type { KeyInput, ViewHost } from '../ui/view.js';
 export interface AppView<S extends object = {}> extends ViewHost {
   readonly signal: AbortSignal;
   readonly services: Readonly<S>;
-  key(): Promise<KeyInput>;
-  key(ms?: number): Promise<KeyInput | null>;
+  key(ms?: undefined, cancel?: AbortSignal): Promise<KeyInput>;
+  key(ms?: number, cancel?: AbortSignal): Promise<KeyInput | null>;
   push<R>(child: Application<R>): Promise<Awaited<R>>;
   push<R, C extends object>(child: Application<R, C>, services: C): Promise<Awaited<R>>;
 }

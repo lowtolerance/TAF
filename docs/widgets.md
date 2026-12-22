@@ -34,11 +34,45 @@ See [JSX setup](views.md) for the automatic transform. The named exports are ali
 | API | What it owns |
 | --- | --- |
 | `await run(render, options?)` | A local TTY, one session and the view loop. Restores the terminal on exit and returns undefined on disconnect. |
-| `await runView(ui, render, options?)` | One loop on a host-supplied app view. Clears, renders, flushes once, reads one key and awaits handlers before repeating. Returns the first value passed to `exit`. Disconnects and handler failures propagate to the host. |
+| `await runView(ui, render, options?)` | One loop on a host-supplied app view. Redraws after input, resize, invalidation or an optional idle timeout. Returns the first value passed to `exit`. Disconnects and handler failures propagate to the host. |
 | `createView(options?)` | An independent controller for a manual loop. It never reads from a session or flushes the screen. |
 | `draw(screen, tree, bounds?)` | A stateless picture using current props or defaults. Preserves the cursor and ignores events. |
 
-The render context has live `cols`, `rows`, `focused`, `focus(id)`, `confirm(message, options?)` and `exit(value?)`. During render, focus describes the last mounted tree. Use `focusStyle` to highlight the active widget on the first frame. Call `focus` and `exit` in handlers. Options include `initialFocus`, `onKey(event, context)`, `onResize(context)` and `clear` (true by default). Set `clear:false` for overlays that repaint their entire region. Resize always triggers a fresh layout.
+The render context has live `cols`, `rows`, `focused`, `focus(id)`, `invalidate()`, `confirm(message, options?)` and `exit(value?)`. During render, focus describes the last mounted tree. Use `focusStyle` to highlight the active widget on the first frame. Call `focus` and `exit` in handlers. Options include `initialFocus`, `onKey(event, context)`, `onResize(context)`, `tickMs` and `clear` (true by default). Set `clear:false` for overlays that repaint their entire region. Resize always triggers a fresh layout.
+
+## Redraw when data changes
+
+Capture the render context's `invalidate` function and call it after an external update. For example, a chat feed can update the latest message while the user types. Subscribe once per session and remove the listener on exit.
+
+```js
+import { createElement as h, runView } from '@lowtolerance/taf'
+
+export async function chat(ui, feed) {
+  let latest = 'Waiting for messages'
+  let redraw
+  function receive(message) {
+    latest = message
+    redraw?.()
+  }
+  feed.on('message', receive)
+  try {
+    return await runView(ui, ({invalidate}) => {
+      redraw = invalidate
+      return h('column', null,
+        h('text', null, latest),
+        h('input', {id:'draft', placeholder:'Type a message'}))
+    }, {onKey({key}, {exit}) { if (key.name === 'escape') exit() }})
+  } finally {
+    feed.off('message', receive)
+  }
+}
+```
+
+Synchronous requests coalesce into one redraw. A pending key stays with the view. A parent waiting on a handler or child repaints when it resumes. Calls after exit have no effect. `screen.invalidate()` serves a different purpose. It forces a full repaint on the next flush.
+
+For a clock or a spectator view that polls state, pass `{tickMs: 1000}` as the last argument to `runView` or `run`. The view redraws after one second without input. A key or resize redraws immediately and starts a fresh wait. Set an integer from 1 through 2,147,483,647 milliseconds. Omit the option to wait indefinitely. Neither refresh mechanism synthesizes key events.
+
+TAF sessions implement timeouts and cancellation. A custom host should implement `key(ms, signal)` so that a timeout returns `null` and an aborted signal releases a pending read. The host owns its clock.
 
 ## Layout in terminal cells
 
