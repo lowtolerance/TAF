@@ -157,6 +157,8 @@ test('onFocus can invalidate the hint during initial draw and a later remount', 
       }, onActivate:({value}) => ctx.exit(value)}));
   }));
   try {
+    // Allow two turns for the initial focus and its deferred repaint.
+    await tick();
     await tick();
     assert.deepEqual(hints(), ['Waiting', 'Enter Name']);
     field = 'City';
