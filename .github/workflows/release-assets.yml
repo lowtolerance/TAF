@@ -1,0 +1,54 @@
+name: Stage TAF 1.0.0 archives
+on:
+  push:
+    branches: ['dist/v1.0.0']
+    paths: ['.github/workflows/release-assets.yml']
+
+permissions: {}
+
+jobs:
+  archives:
+    if: github.repository == 'lowtolerance/TAF'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: v1.0.0
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24.x'
+      - name: Build archives from the verified commit
+        run: |
+          test "$(git rev-parse HEAD)" = a5cd505249527a4582c51729e7fd64aae33772e6
+          test "$(node -p "require('./package.json').version")" = 1.0.0
+          git archive --format=zip --prefix=TAF-1.0.0/ --output=TAF-1.0.0.zip HEAD
+          npm pack --ignore-scripts --offline --silent
+          sha256sum TAF-1.0.0.zip lowtolerance-taf-1.0.0.tgz | tee TAF-1.0.0-SHA256SUMS.txt
+      - name: Compare both archives with the source tree
+        run: |
+          python3 - <<'PY'
+          import subprocess, tarfile, zipfile
+          from pathlib import Path
+          files = set(subprocess.check_output(['git', 'ls-files', '-z']).decode().split('\0')[:-1])
+          packed = {p for p in files if p.startswith(('src/', 'examples/', 'docs/')) or
+                    p in ('LICENSE', 'README.md', 'CHANGELOG.md', 'package.json')}
+          with zipfile.ZipFile('TAF-1.0.0.zip') as src:
+              assert {p.split('/',1)[1] for p in src.namelist() if not p.endswith('/')} == files
+              for path in files:
+                  assert src.read('TAF-1.0.0/'+path) == Path(path).read_bytes(), path
+          with tarfile.open('lowtolerance-taf-1.0.0.tgz') as pkg:
+              assert set(pkg.getnames()) == {'package/'+p for p in packed}
+              for path in packed:
+                  assert pkg.extractfile('package/'+path).read() == Path(path).read_bytes(), path
+              assert pkg.getmember('package/src/dev/cli.js').mode & 0o111
+          PY
+      - name: Attach only to the empty draft for this tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(gh release view v1.0.0 --json isDraft,assets --jq '.isDraft and (.assets | length == 0)')" = true
+          gh release upload v1.0.0 TAF-1.0.0.zip lowtolerance-taf-1.0.0.tgz TAF-1.0.0-SHA256SUMS.txt
