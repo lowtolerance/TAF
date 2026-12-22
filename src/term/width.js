@@ -37,6 +37,7 @@ export function strWidth(s) {
 
 /** Cut a string to at most `max` columns, adding '…' if it was cut. */
 export function truncate(s, max) {
+  if (max <= 0) return '';
   s = String(s);
   if (strWidth(s) <= max) return s;
   let out = '', w = 0;

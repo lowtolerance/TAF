@@ -49,7 +49,7 @@ export class Screen {
   }
   restore(s) {
     if (s.cols !== this.cols || s.rows !== this.rows) return; // resized meanwhile: the app redraws anyway
-    this.ch = s.ch; this.fg.set(s.fg); this.bg.set(s.bg); this.at.set(s.at);
+    this.ch = [...s.ch]; this.fg.set(s.fg); this.bg.set(s.bg); this.at.set(s.at);
   }
 
   /** Force the next render to repaint everything (e.g. after a door returns). */
@@ -64,6 +64,19 @@ export class Screen {
   set(x, y, ch, fg = DEFAULT, bg = DEFAULT, at = 0) {
     if (x < 0 || y < 0 || x >= this.cols || y >= this.rows) return;
     const i = y * this.cols + x;
+    // Overwriting either half of a double-width glyph retires the pair.
+    // Existing low-level writers may also set the continuation explicitly.
+    if (ch === '' && (!x || charWidth(this.ch[i-1]) !== 2)) ch = ' ';
+    if (ch !== '' && x && this.ch[i] === '') this.ch[i-1] = ' ';
+    if (x+1 < this.cols && this.ch[i+1] === '') this.ch[i+1] = ' ';
+    if (ch !== ' ' && ch !== '' && charWidth(ch) === 2) {
+      if (x+1 === this.cols) ch = ' ';
+      else {
+        if (x+2 < this.cols && this.ch[i+2] === '') this.ch[i+2] = ' ';
+        this.ch[i+1] = '';
+        this.fg[i+1] = fg; this.bg[i+1] = bg; this.at[i+1] = at;
+      }
+    }
     this.ch[i] = ch;
     this.fg[i] = fg;
     this.bg[i] = bg;
@@ -84,15 +97,9 @@ export class Screen {
       if (w === 0) continue; // combining marks, ZWJ, variation selectors
       const f = typeof fg === 'function' ? fg(i, col) : fg;
       const b = typeof bg === 'function' ? bg(i, col) : bg;
-      if (w === 2) {
-        if (col + 1 >= this.cols) { this.set(col, y, ' ', f, b, at); col++; i++; continue; }
-        this.set(col, y, ch, f, b, at);
-        this.set(col + 1, y, '', f, b, at); // continuation cell
-        col += 2;
-      } else {
-        this.set(col, y, ch, f, b, at);
-        col++;
-      }
+      if (w === 2 && col === -1) this.set(0, y, ' ', f, b, at);
+      else this.set(col, y, ch, f, b, at);
+      col += w;
       i++;
     }
     return col;
@@ -105,8 +112,12 @@ export class Screen {
 
   fill(x, y, w, h, ch = ' ', style = {}) {
     const { fg = DEFAULT, bg = DEFAULT, at = 0 } = style;
+    const step = charWidth(ch) === 2 ? 2 : 1;
     for (let yy = y; yy < y + h; yy++)
-      for (let xx = x; xx < x + w; xx++) this.set(xx, yy, ch, fg, bg, at);
+      for (let xx = x; xx < x + w; xx += step) {
+        if (step === 2 && xx === -1 && xx+1 < x+w) this.set(0, yy, ' ', fg, bg, at);
+        else this.set(xx, yy, xx+step > x+w ? ' ' : ch, fg, bg, at);
+      }
   }
 
   /** Box with optional title. kind: 'single' | 'double' | 'round' | 'heavy'. */
