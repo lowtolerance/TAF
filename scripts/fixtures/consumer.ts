@@ -93,3 +93,17 @@ try {
   assert.equal(size, 52);
   assert.equal(typeof watchJsonFile, 'function');
 } finally { live.close(); screen.close(); }
+
+import { createAppRegistry, type AppView, type Generation } from '@lowtolerance/taf/runtime';
+const registry = createAppRegistry();
+const generation: Generation<AppView, number, number> = {
+  schema:1, start:() => 0, validate:Number.isInteger,
+  save:n=>n, restore:raw=>Number(raw),
+  async step(ui, n) { return {done:true, value:ui.canCheckpoint ? n : -1}; },
+};
+const counter = registry.register('counter', generation, {policy:'resume'});
+const counterSession = new TerminalSession(new MemoryTransport());
+try {
+  const result: number = await runApp(counterSession, counter.app);
+  assert.equal(result, 0);
+} finally { counterSession.close(); registry.close(); }

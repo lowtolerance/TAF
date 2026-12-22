@@ -23,6 +23,7 @@ export async function runApp(session, app, services = {}) {
       get cols() { return session.cols; },
       get rows() { return session.rows; },
       get inputPending() { active(); return session.queue.length > 0; },
+      get canCheckpoint() { return !signal.aborted && !suspended && !session.reading && !session.transferring && !session.queue.length; },
       flush() { active(); session.flush(); },
       key(ms, cancel) {
         active();
@@ -65,3 +66,4 @@ export async function runApp(session, app, services = {}) {
 }
 
 export { createLiveResource, createLiveApp, watchJsonFile } from './live.js';
+export { createAppRegistry } from './migration.js';

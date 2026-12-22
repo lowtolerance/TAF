@@ -4,6 +4,7 @@ import type { KeyInput, ViewHost } from '../ui/view.js';
 /** An app receives only its view and the services its caller supplied. */
 export interface AppView<S extends object = {}> extends ViewHost {
   readonly signal: AbortSignal;
+  readonly canCheckpoint: boolean;
   readonly services: Readonly<S>;
   key(ms?: undefined, cancel?: AbortSignal): Promise<KeyInput>;
   key(ms?: number, cancel?: AbortSignal): Promise<KeyInput | null>;
@@ -54,3 +55,41 @@ export function watchJsonFile(path: string | URL, resource: { stage(value: unkno
   onStage?(): void;
   onError?(error: unknown): void;
 }): () => void;
+
+export interface Generation<C, T, R = void> {
+  readonly schema: number;
+  start(context: C, signal: AbortSignal): T;
+  validate(state: T, context: C): boolean;
+  save?(state: T): unknown;
+  restore?(data: unknown, sourceSchema: number, context: C, signal: AbortSignal): T;
+  step?(ui: C, state: T, signal: AbortSignal): Promise<{done:true; value:R} | {checkpoint:boolean; done?:false}>;
+}
+export interface AppHandle<C,T,G> {
+  readonly state: T;
+  readonly implementation: G;
+  readonly signal: AbortSignal;
+  readonly version: number;
+  checkpoint(context: C): boolean;
+  close(): void;
+}
+export interface RegisteredApp<I,C,T,G,R = unknown> extends LiveControl<I> {
+  readonly current: G;
+  readonly active: number;
+  open(context: C, options?: {signal?:AbortSignal; canMigrate?():boolean}): AppHandle<C,T,G>;
+  app(ui: C & AppView): Promise<R>;
+}
+export interface AppRegistry {
+  register<I,C,T,R = void>(name:string, initial:I, options:LiveOptions<Generation<C,T,R>> & {
+    policy?: 'drain' | 'resume';
+    prepare(source:I, signal:AbortSignal): Generation<C,T,R>;
+  }):RegisteredApp<I,C,T,Generation<C,T,R>,R>;
+  register<C,T,R>(name:string, initial:Generation<C,T,R>, options?:LiveOptions<Generation<C,T,R>> &
+    {policy?:'drain' | 'resume'}):RegisteredApp<Generation<C,T,R>,C,T,Generation<C,T,R>,R>;
+  get(name:string):RegisteredApp<unknown,unknown,unknown,unknown> | undefined;
+  inspect():{name:string; version:number; pending:boolean; active:number}[];
+  close():void;
+}
+export function createAppRegistry(options?: {
+  maxBytes?:number;
+  onEvent?(event:Readonly<{name:string; type:'migrated'|'rejected'|'published'; from:number; to:number}>):void;
+}):AppRegistry;

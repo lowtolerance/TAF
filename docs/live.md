@@ -13,7 +13,7 @@ This is a development preview. The feature is opt-in. Install the host integrati
 | 5. Stateful services | Apply presentation assets separately from rules. Changes to simulation code or storage require an explicit compatibility check, durable checkpoint and single-writer handoff. |
 | 6. Release qualification | Rehearse health checks, compatible database upgrades, failure injection, downgrade and restore. Keep incompatible changes behind a maintenance window. |
 
-The first preview implements the resource API, Node file polling and application replacement on entry. A host still owns schema validation, authorization, source trust and the point at which a change becomes visible. There is no in-place transfer of an active JavaScript stack, network socket or database handle.
+Alpha 2 completes the first two milestones and starts host adoption with a named registry and per-caller checkpoints. Operator controls and worker replacement remain separate work. A host still owns schema validation, authorization, source trust and the point at which a change becomes visible. There is no in-place transfer of an active JavaScript stack, network socket or database handle.
 
 ## Change presentation data
 
@@ -65,3 +65,44 @@ A new entry through `runApp` or `ui.push` uses the published function. Existing 
 Use the per-call `ui.signal` for caller-specific work. Use the prepare signal for shared generation resources. When an old version loses its last user, its signal aborts and optional `dispose(value)` runs once. `close()` blocks new acquisitions, drops pending work and lets existing users drain. A rejected preparation aborts its own signal. Cleanup failures are sent to `onError` and do not roll back a committed version. Disposal promises run in the background.
 
 For other asynchronous uses, call `const lease = resource.acquire()`, read `lease.value` and call `lease.release()` in a finally block. A raw `current` reference does not defer disposal. Applications must cooperate with cancellation and release their own external resources.
+
+## Migrate an active caller at a checkpoint
+
+Use one registry per host. Register each independent application once. The default policy is `drain`. Existing calls keep their version until they exit. Choose `resume` only when a handler has a safe, explicit boundary and a small state schema.
+
+```js
+import { createAppRegistry, runApp } from '@lowtolerance/taf/runtime';
+const registry = createAppRegistry();
+function counter(increment) {
+  return {
+    schema: 1,
+    start: () => ({count:0}),
+    save: state => ({count:state.count}),
+    restore(data, from) {
+      if (from !== 1) throw Error('Unknown schema');
+      return {count:data.count};
+    },
+    validate: state => Number.isSafeInteger(state.count),
+    async step(ui, state, signal) {
+      const key = await ui.key(undefined, signal);
+      if (key.name === 'escape') return {done:true, value:state.count};
+      state.count += increment;
+      return {checkpoint:true};
+    },
+  };
+}
+const app = registry.register('counter', counter(1), {policy:'resume'});
+const enter = session => runApp(session, app.app);
+function upgrade() {
+  app.stage(counter(2));
+  app.commit();
+}
+```
+
+A step explicitly returns `{checkpoint:true}` after completing its work. Never do this inside a password prompt, editor, transaction or transfer. The runtime also checks that there is no suspended parent, read, transfer or queued key. It never consumes input to force an update. Under continuous input the caller may stay on the old version until the queue drains.
+
+For host-owned loops, call `app.open(context, {signal, canMigrate})`, then `handle.checkpoint(currentContext)` before rendering. The predicate must explicitly return true. Read `handle.implementation` and `handle.state` again after the checkpoint. Close the handle in a finally block. The registry never persists a caller snapshot. A bounded copy of plain JSON data crosses the boundary, with 16 KiB by default, 4096 nodes and 32 levels. Pass only minimal UI state. Never export secrets, caller credentials, service grants, file descriptors or transports. Recheck access against the current host context.
+
+Hooks are trusted and synchronous. Keep save pure, derive replacement state independently and attach temporary cleanup to the supplied signal. A failed export, restore or validation retires the candidate for that caller only. That caller can try again after another commit. Success aborts the old per-caller scope and releases its lease. Cleanup of the shared generation waits for remaining callers. To roll back, stage and commit the last good source again with compatible restoration or let incompatible users drain. A commit cannot undo side effects in application code.
+
+Use `registry.inspect()` for active counts, versions and pending flags. The optional `onEvent` receives only the app name, event type and version numbers. Wire these to a host audit log as appropriate. `registry.close()` stops admissions and drains handles. Sessions and network ownership stay with the host throughout.

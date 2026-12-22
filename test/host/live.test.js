@@ -130,3 +130,22 @@ test('bounded file staging survives invalid text, oversize, rename, removal and 
   assert.equal(ready, 2);
   assert.equal(live.pending, false);
 });
+
+test('rapid staged replacements publish only the latest valid snapshot to new readers',()=>{
+  const live=createLiveResource({title:'initial'},{prepare:raw=>{
+    if (typeof raw.title!=='string') throw TypeError('title');
+    return Object.freeze({...raw});
+  }});
+  const a=live.acquire(), b=live.acquire();
+  for(let i=1;i<=100;i++) live.stage({title:String(i)});
+  assert.throws(()=>live.stage({title:null}),/title/);
+  live.commit();
+  assert.equal(live.version,2);
+  assert.equal(a.value.title,'initial');
+  assert.equal(b.value.title,'initial');
+  assert.equal(live.current.title,'100');
+  live.stage(a.value);
+  live.commit();
+  assert.equal(live.current.title,'initial');
+  a.release(); b.release(); live.close();
+});
