@@ -22,3 +22,5 @@ const render = () => h(Row, null,
 - Region order and IDs stay fixed for the group's lifetime. Action keys are single ASCII letters or digits, unique within each panel. This preview covers explicit region text and commands. It does not infer accessibility information from pixels or provide a screen reader.
 
 Run `node --test test/ui/panels.test.js` from the checkout.
+
+Use `setVisible(id, false)` to remove an entire region from rendering, announcements and command traversal. At least one region must remain. If focus moves, the first remaining region receives it. Restoring a region announces its latest content on the next plain read without stealing focus. Visibility is presentation state only. Enforce authorization before supplying content.
