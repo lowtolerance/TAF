@@ -67,10 +67,11 @@ async function connected(transport) {
 function terminal(t) {
   const term = new xterm.Terminal({cols:90, rows:24, allowProposedApi:true});
   t.after(() => term.dispose());
-  // xterm exposes the tracking mode directly, but not the SGR encoding.
-  let sgr = false;
+  // xterm exposes tracking directly. Observe cursor and SGR changes in the parser.
+  let sgr = false, cursor = true;
   for (const final of ['h','l']) term.parser.registerCsiHandler({prefix:'?',final}, params => {
     if (params.includes(1006)) sgr = final === 'h';
+    if (params.includes(25)) cursor = final === 'h';
     return false; // Let xterm apply the control too.
   });
   async function expect(text, mode, encoded = false) {
@@ -124,9 +125,15 @@ function terminal(t) {
     await expect('Picked 1,2 -> 2', 'none');
     send('k');
     await expect('Key k');
+    assert.equal(cursor, false);
     send('q');
   }
-  return {write:bytes => term.write(bytes), exercise};
+  async function checkExit() {
+    // Drain xterm's asynchronous parser after the peer has closed.
+    await new Promise(done => term.write('', done));
+    assert.equal(cursor, true, 'cursor still hidden after disconnect');
+  }
+  return {write:bytes => term.write(bytes), exercise, checkExit};
 }
 
 test('ws server and client exchange binary frames, keys, resizes and SGR mouse reports', {timeout:15000}, async t => {
@@ -150,6 +157,7 @@ test('ws server and client exchange binary frames, keys, resizes and SGR mouse r
   send({t:'hello', cols:90, rows:24});
   await term.exercise(d => send({t:'d', d}), (cols,rows) => send({t:'r', cols,rows}));
   await closed;
+  await term.checkExit();
 });
 
 test('ssh2 client opens one PTY, sends SGR mouse reports and sees the exit status', {timeout:15000}, async t => {
@@ -190,6 +198,7 @@ test('ssh2 client opens one PTY, sends SGR mouse reports and sees the exit statu
     exit, closed,
   ]);
   assert.equal(status[0], 0);
+  await term.checkExit();
 });
 
 test('Telnet over TCP negotiates CP437 and NAWS and carries legacy mouse reports', {timeout:15000}, async t => {
@@ -212,4 +221,5 @@ test('Telnet over TCP negotiates CP437 and NAWS and carries legacy mouse reports
   const closed = once(socket, 'close');
   await term.exercise(d => socket.write(d), size, true);
   await closed;
+  await term.checkExit();
 });

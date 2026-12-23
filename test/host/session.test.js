@@ -107,6 +107,85 @@ test('a blocked transport delivers queued controls before the newest frame', t =
   assert.equal(take(), '');
 });
 
+test('close restores only a cursor actually hidden on the byte transport', t => {
+  const {session, transport} = pair(t);
+  session.flush();
+  assert.match(transport.take()[0].toString(), /\x1b\[\?25l/);
+  session.screen.showCursor(1, 1); // No flush, the client still sees a hidden cursor.
+  session.close();
+  session.close();
+  assert.deepEqual(transport.take(), [Buffer.from('\x1b[?25h')]);
+
+  for (const kind of ['unused', 'visible', 'cells']) {
+    const other = pair(t, {cells:kind === 'cells'});
+    if (kind !== 'unused') other.session.flush();
+    if (kind === 'visible') {
+      other.session.screen.showCursor(0, 0);
+      other.session.flush();
+      other.session.screen.hideCursor();
+    }
+    other.transport.take();
+    other.session.close();
+    assert.deepEqual(other.transport.take(), []);
+  }
+});
+
+test('close leaves active transfers alone and restores the cursor after a raw handoff', async t => {
+  for (const mode of ['raw', 'binary']) {
+    const {session, transport} = pair(t);
+    session.flush();
+    const job = session[mode](io => {
+      io.write(Buffer.from('payload'));
+      transport.take();
+      session.close();
+    });
+    await assert.rejects(job, Disconnected);
+    assert.deepEqual(transport.take(), []);
+  }
+  const {session, transport} = pair(t);
+  await session.raw(() => {});
+  assert.match(Buffer.concat(transport.take()).toString(), /\x1b\[\?25l/);
+  session.close();
+  assert.deepEqual(transport.take(), [Buffer.from('\x1b[?25h')]);
+});
+
+test('close never retries a failed write or writes to a closed or blocked transport', t => {
+  for (const state of ['closed', 'closing', 'blocked', 'frame error', 'reset error']) {
+    const {session, transport} = pair(t, {capacity:state === 'blocked' ? 1 : 4});
+    const close = t.mock.method(transport, 'close');
+    session.flush();
+    if (state === 'closed') transport.close();
+    if (state === 'closing') transport.closed = true; // Peer close event still pending.
+    const error = new Error('write failed');
+    const write = t.mock.method(transport, 'write', () => { throw error; });
+    if (state === 'frame error') {
+      session.screen.put(0, 0, 'next');
+      session.flush();
+    }
+    session.close();
+    assert.equal(write.mock.callCount(), state.endsWith('error') ? 1 : 0, state);
+    assert.equal(close.mock.callCount(), state === 'closing' ? 0 : 1, state);
+    assert.equal(session.closed, true);
+    if (state.endsWith('error')) assert.equal(session.signal.reason.cause, error);
+  }
+});
+
+test('close stops active mouse reporting and respects a blocked final write', async t => {
+  for (const capacity of [1, 4]) {
+    const {session, transport} = pair(t, {capacity}, {mouse:'sgr'});
+    await assert.rejects(runApp(session, ui => {
+      ui.openPointer().flush(1);
+      transport.take(); // The enable can fill a one-chunk transport.
+      transport.take(); // Drain any deferred screen output.
+      const write = t.mock.method(transport, 'write');
+      session.close();
+      assert.equal(write.mock.callCount(), capacity === 1 ? 1 : 2);
+    }), Disconnected);
+    const reset = '\x1b[?1000l\x1b[?1006l';
+    assert.equal(Buffer.concat(transport.take()).toString(), reset + (capacity === 1 ? '' : '\x1b[?25h'));
+  }
+});
+
 test('binary transfers preserve bytes, wait for drain and release input ownership', async t => {
   const {session, transport} = pair(t, {capacity:1});
   const bytes = Buffer.from([0, 255, 127, 13, 10]);
