@@ -54,6 +54,8 @@ export type Playback = Omit<TimelinePlayer, 'sample' | 'nextUpdateIn'>;
 export interface MotionController {
   readonly mode: MotionMode;
   readonly fps: number;
+  /** Snapshot cells composed and transitions cut for budget on the last draw. */
+  stats(): {cells:number;cuts:number};
   setMode(mode: MotionMode): void;
   play(spec: TimelineSpec, options?: {onMarker?(name: string): void}): Playback;
   get(id: string): Playback | undefined;
@@ -102,8 +104,11 @@ export interface PointerViewController extends ViewController {
   dispatchPointer(event: PointerInput): Promise<boolean>;
 }
 
-export function createView(options: ViewOptions & {pointer:true}): PointerViewController & MotionScope;
-export function createView(options?: ViewOptions): ViewController & MotionScope;
+export interface SemanticView {
+  describe(): import('./semantics.js').SemanticItem[];
+}
+export function createView(options: ViewOptions & {pointer:true}): PointerViewController & MotionScope & SemanticView;
+export function createView(options?: ViewOptions): ViewController & MotionScope & SemanticView;
 
 // UI-only TypeScript projects can omit both Node and DOM declarations.
 type ReadSignal = typeof globalThis extends {AbortSignal: {prototype: infer S}} ? S : never;
@@ -124,6 +129,13 @@ export function createAnimationClock(options?: {quietMs?: number; now?: () => nu
   remaining(): number;
 };
 
+export interface ConfirmOptions {
+  title?:string;
+  theme?:Theme;
+  accept?:string;
+  cancel?:string;
+  resize?:string;
+}
 export interface ViewContext<T> {
   /** Elapsed decorative time, excluding input quiet periods. */
   readonly animationMs: number;
@@ -134,7 +146,7 @@ export interface ViewContext<T> {
   /** Request a redraw after the current frame. Synchronous requests coalesce. */
   invalidate(): void;
   exit(value: T): void;
-  confirm(message: string, options?: {title?: string; theme?: Theme}): Promise<boolean>;
+  confirm(message: string, options?: ConfirmOptions): Promise<boolean>;
 }
 export interface DispatchOptions {
   maxKeysPerTurn?: number;
@@ -162,4 +174,4 @@ export type Render<T> = (context: ViewContext<T>) => Tree;
 export type MotionRender<T> = (context: ViewContext<T> & MotionScope) => Tree;
 export function runView<T = void>(ui: ViewHost, render: MotionRender<T>, options?: RunOptions<T>): Promise<T>;
 export function run<T = void>(render: MotionRender<T>, options?: RunOptions<T>): Promise<T | undefined>;
-export function confirm(ui: ViewHost, message: string, options?: {title?: string; theme?: Theme}): Promise<boolean>;
+export function confirm(ui: ViewHost, message: string, options?: ConfirmOptions): Promise<boolean>;

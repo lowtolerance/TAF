@@ -52,6 +52,10 @@ try {
     return file;
   });
   cpSync(new URL('./w2/', import.meta.url), local('w2'), {recursive:true});
+  // Old comparison archives lack the new subpaths. Exercise the exact same
+  // decoder and measurement source against their existing low-level APIs.
+  for (const name of ['events.js','events.d.ts','measure.js','measure.d.ts'])
+    copyFileSync(new URL('../../src/term/'+name,import.meta.url),local('w2/'+name));
   files.push(local('w2/consumer.ts'));
   // Borrow only the compiler and ambient Node declarations from the planning checkout.
   const program = ts.createProgram(files, {

@@ -4,6 +4,7 @@ import { charWidth, strWidth } from '../term/width.js';
 import { bindForm, formKey } from './form.js';
 import { layout } from './layout.js';
 import { parentInScope, pointerRouter, scopeFrame, scroll } from './pointer.js';
+import { describeView } from './semantics.js';
 import { viewMotion } from './motion.js';
 import { paint } from './draw.js';
 import { initWidget, widgetKey } from './widgets.js';
@@ -241,6 +242,7 @@ function buildView({initialFocus, onKey, onResize, theme, pointer = false,
   }
 
   const controller = {
+    describe:()=>describeView(mounted.values(),modal,active),
     motion:motion.api,
     draw, dispatch, focus, nextUpdateIn, next:() => move(1), previous:() => move(-1),
     get focused() { return active?.id; },
@@ -416,13 +418,15 @@ export async function run(render, options) {
 
 // A nested app supplies an independent focus order, input ownership and
 // cancellation. The runtime restores the caller's screen and cursor on return.
-export function confirm(ui, message, {title = 'Confirm', theme} = {}) {
+export function confirm(ui, message, {title = 'Confirm', theme, accept = 'OK',
+  cancel = 'Cancel', resize = 'Resize or Esc'} = {}) {
   const text = literal(message);
-  const width = Math.max(24, strWidth(text)+4, strWidth(title)+6);
+  const buttons = strWidth(accept)+strWidth(cancel)+12;
+  const width = Math.max(24,buttons,strWidth(text)+4,strWidth(title)+6);
   return ui.push(child => runView(child, ({cols, rows, exit}) => {
     // Never offer OK with a partially visible question.
-    const compact = h('text', null, 'Resize or Esc');
-    if (cols < 22 || rows < 5) return compact;
+    const compact = h('text', null, resize);
+    if (cols < Math.max(22,buttons) || rows < 5) return compact;
     const lines = [''];
     let used = 0;
     for (const glyph of text) {
@@ -439,8 +443,8 @@ export function confirm(ui, message, {title = 'Confirm', theme} = {}) {
       h('column', {gap:1},
         h('text', {align:'center'}, lines.join('\n')),
         h('row', {justify:'center', gap:2},
-          h('button', {id:'no', onActivate:() => exit(false)}, 'Cancel'),
-          h('button', {id:'yes', onActivate:() => exit(true)}, 'OK'))));
+          h('button', {id:'no', onActivate:() => exit(false)}, cancel),
+          h('button', {id:'yes', onActivate:() => exit(true)}, accept))));
   }, {
     clear:false, theme,
     onKey({key}, {exit}) { if (key.name === 'escape') exit(false); },
