@@ -28,13 +28,26 @@ export function sshTransport(socket, {Server, hostKeys, authenticate, setupMs = 
         pending?.abort();
         principal = undefined;
         if (socket.destroyed) return;
+        function finish() {
+          if (socket.destroyed) return;
+          try {
+            client.end();
+            finishSocket(socket);
+          } catch { socket.destroy(); }
+        }
+        if (!stream?.writable) return finish();
+        // Wait for the peer's channel close. An immediate SSH disconnect
+        // can discard the final mode reset and exit status on OpenSSH.
+        const closeTimer = setTimeout(() => socket.destroy(),2000);
+        closeTimer.unref();
+        socket.once('close',() => clearTimeout(closeTimer));
+        stream.once('close',() => {
+          clearTimeout(closeTimer);
+          finish();
+        });
         try {
-          if (stream?.writable) {
-            stream.exit(0);
-            stream.end();
-          }
-          client.end();
-          finishSocket(socket);
+          stream.exit(0);
+          stream.end();
         } catch { socket.destroy(); }
       },
     });

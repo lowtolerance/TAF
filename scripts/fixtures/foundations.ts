@@ -61,3 +61,27 @@ assert.equal(await commands.dispatch({name:'char',ch:'O',alt:true}),false);
 assert.ok(await commands.dispatch({name:'char',ch:'O'}));
 scope.dispose();
 assert.equal(await commands.invoke('post.open'),false);
+
+// Exercise the packed JS and its public types through both input APIs.
+const {TerminalSession} = await import('@lowtolerance/taf/session');
+const {runApp} = await import('@lowtolerance/taf/runtime');
+const {MemoryTransport} = await import('@lowtolerance/taf/transport/memory');
+const {runView} = await import('@lowtolerance/taf');
+const wire = new MemoryTransport({cells:true});
+const session = new TerminalSession(wire,{mouse:true});
+try {
+  await runApp(session,async ui=>{
+    const reader = ui.openPointer?.();
+    assert.ok(reader);
+    reader.flush(9);
+    const revision = wire.take()[0].pointerRevision!;
+    wire.send({kind:'pointer',action:'press',button:0,deltaRows:0,col:1,row:0,
+      shift:false,ctrl:false,alt:false,revision});
+    const input = await reader.read(100);
+    assert.ok(input?.kind==='pointer' && input.revision===9);
+    reader.close();
+    const clicked = runView<boolean>(ui,({exit})=>h('button',{onActivate:()=>exit(true)},'Go'),{pointer:true});
+    wire.send({name:'enter'});
+    assert.equal(await clicked,true);
+  });
+} finally { session.close(); }

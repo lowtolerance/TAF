@@ -1,18 +1,32 @@
 import { StringDecoder } from 'node:string_decoder';
-import { decodeCP437 } from '@lowtolerance/taf/term/cp437';
-import { createKeyDecoder } from '@lowtolerance/taf/term/decoder';
-import { parseKeys } from '@lowtolerance/taf/term/input';
+import { decodeCP437 } from './cp437.js';
+import { createKeyDecoder } from './decoder.js';
+import { parseKeys } from './input.js';
 
 const ESC = '\x1b';
-const OPEN = ESC + '[200~', CLOSE = ESC + '[201~', SGR = ESC + '[<';
+const OPEN = ESC + '[200~', CLOSE = ESC + '[201~', SGR = ESC + '[<', LEGACY = ESC + '[M';
 
-function pointerEvent(report, {cols, rows, revision}) {
-  const match = /^\x1b\[<(\d{1,3});(\d{1,3});(\d{1,3})([Mm])$/.exec(report);
-  if (!match) return;
-  const code = Number(match[1]), col = Number(match[2])-1, row = Number(match[3])-1;
+function pointerEvent(report, {cols, rows, revision}, lastButton) {
+  let code, col, row, release;
+  if (report.startsWith(LEGACY)) {
+    // DECSET 1000 sends three octets offset by 32. A release encodes
+    // button 3 regardless of which button was pressed.
+    code = report.charCodeAt(3)-32;
+    col = report.charCodeAt(4)-33;
+    row = report.charCodeAt(5)-33;
+    if (code < 0) return;
+    release = (code & ~28) === 3;
+    if (release) code = (code & 28) | lastButton;
+  } else {
+    const match = /^\x1b\[<(\d{1,3});(\d{1,3});(\d{1,3})([Mm])$/.exec(report);
+    if (!match) return;
+    code = Number(match[1]);
+    col = Number(match[2])-1;
+    row = Number(match[3])-1;
+    release = match[4] === 'm';
+  }
   if (col < 0 || col >= cols || row < 0 || row >= rows) return;
   const button = code & ~28; // Remove Shift, Alt and Ctrl, retaining unsupported bits.
-  const release = match[4] === 'm';
   const base = {kind:'pointer', col, row, revision,
     shift:!!(code & 4), alt:!!(code & 8), ctrl:!!(code & 16)};
   if (button <= 2) return {...base, action:release ? 'release' : 'press', button, deltaRows:0};
@@ -20,13 +34,13 @@ function pointerEvent(report, {cols, rows, revision}) {
     return {...base, action:'wheel', button:null, deltaRows:button === 64 ? -1 : 1};
 }
 
-// ADR-01 experiment. Framing only. The caller owns the queue and checks
+// Framing only. The caller owns the queue and checks
 // revision again at dispatch. This decoder never writes to the terminal.
 export function createEventDecoder(emit, getLayout, {
   pointer = 'none', bracketedPaste = false, encoding = 'utf8', escapeMs = 50,
   clock = globalThis, maxPasteBytes = 16384, onReject = () => {},
 } = {}) {
-  if (!['none','sgr'].includes(pointer) || typeof bracketedPaste !== 'boolean')
+  if (!['none','sgr','legacy'].includes(pointer) || typeof bracketedPaste !== 'boolean')
     throw TypeError('Invalid input capabilities');
   if (!Number.isInteger(maxPasteBytes) || maxPasteBytes < 1 || maxPasteBytes > 65536)
     throw RangeError('Invalid paste limit');
@@ -47,6 +61,7 @@ export function createEventDecoder(emit, getLayout, {
   }
 
   let decoder, high, afterCR, seq, overflow, revision, timer, paste, expired;
+  let remaining, lastButton;
   function cancel() {
     if (timer !== undefined) clock.clearTimeout(timer);
     timer = undefined;
@@ -56,6 +71,7 @@ export function createEventDecoder(emit, getLayout, {
     decoder = new StringDecoder('utf8');
     high = seq = '';
     afterCR = overflow = expired = false;
+    remaining = lastButton = 0;
     paste = null;
   }
   reset();
@@ -74,12 +90,16 @@ export function createEventDecoder(emit, getLayout, {
         paste.text = '';
         onReject('timeout');
       }, 5000);
-    } else if (report.startsWith(SGR)) {
+    } else if (report.startsWith(SGR) || report.startsWith(LEGACY)) {
       const layout = layoutNow();
       if (layout.revision !== revision) return onReject('stale');
-      const event = pointer === 'sgr' && !overflow && pointerEvent(report, layout);
-      if (event) emit(event);
-      else onReject('pointer');
+      // Clients may understand 1000 but ignore the request for SGR encoding.
+      const enabled = pointer === 'sgr' || (pointer === 'legacy' && report.startsWith(LEGACY));
+      const event = enabled && !overflow && pointerEvent(report, layout, lastButton);
+      if (!event) return onReject('pointer');
+      if (event.action === 'press') lastButton = event.button;
+      if (event.action === 'release') lastButton = 0;
+      emit(event);
     } else {
       key(overflow ? {name:'unknown', seq:report} : parseKeys(report)[0]);
     }
@@ -108,9 +128,17 @@ export function createEventDecoder(emit, getLayout, {
     } else p.text += part;
   }
 
-  function write(chunk) {
-    if (typeof chunk !== 'string' && !(chunk instanceof Uint8Array)) throw TypeError('Invalid input');
-    if (chunk.length > 65536) throw RangeError('Input chunk too large');
+  function legacyByte(byte) {
+    // An expired report still owns its remaining bytes. A fresh Escape
+    // always starts a new sequence, since no valid field can contain it.
+    remaining--;
+    if (!seq) return;
+    if (byte > 255) overflow = true;
+    seq += String.fromCharCode(byte);
+    if (!remaining) finish();
+  }
+
+  function textInput(chunk) {
     let text = high + (typeof chunk === 'string' ? chunk
       : encoding === 'cp437' ? decodeCP437(chunk) : decoder.write(chunk));
     high = '';
@@ -120,21 +148,26 @@ export function createEventDecoder(emit, getLayout, {
     }
     for (const ch of text) {
       if (paste) { literal(ch); continue; }
+      if (remaining && ch !== ESC) { legacyByte(ch.codePointAt(0)); continue; }
       if (afterCR) {
         afterCR = false;
         if (ch === '\n' || ch === '\0') continue;
       }
       if (ch === ESC) {
         expired = false;
+        if (remaining) {
+          remaining = 0;
+          overflow = true;
+        }
         if (seq) finish();
         revision = layoutNow().revision;
         seq = ESC;
         overflow = false;
         timer = clock.setTimeout(() => {
-          if (!seq.startsWith(SGR)) return finish();
+          if (!remaining && !seq.startsWith(SGR)) return finish();
           seq = '';
           timer = undefined;
-          expired = true;
+          expired = !remaining;
           onReject('timeout');
         }, escapeMs);
         continue;
@@ -150,13 +183,32 @@ export function createEventDecoder(emit, getLayout, {
         const prefix = seq === ESC;
         if (seq.length + ch.length <= 32) seq += ch;
         else overflow = true;
-        if (seq.startsWith(SGR)) {
+        if (seq === LEGACY) {
+          remaining = 3;
+        } else if (seq.startsWith(SGR)) {
           if (/[@-~]/.test(ch)) finish();
         } else if (!prefix && !/[0-9;]/.test(ch)) finish();
       } else {
         afterCR = ch === '\r';
         for (const value of parseKeys(ch)) key(value);
       }
+    }
+  }
+
+  function write(chunk) {
+    if (typeof chunk !== 'string' && !(chunk instanceof Uint8Array)) throw TypeError('Invalid input');
+    if (chunk.length > 65536) throw RangeError('Input chunk too large');
+    if (typeof chunk === 'string') return textInput(chunk);
+    // End text spans at a possible CSI M, including a split prefix. Only the
+    // parser can decide whether this is a report or ordinary text in a paste.
+    // Never pass legacy coordinates through UTF-8 or CP437 conversion.
+    for (let i = 0; i < chunk.length;) {
+      if (remaining && chunk[i] !== 27) { legacyByte(chunk[i++]); continue; }
+      let m = chunk.indexOf(77, i); // 'M'
+      while (m > i && chunk[m-1] !== 91) m = chunk.indexOf(77, m+1); // '['
+      const end = m === -1 ? chunk.length : m+1;
+      textInput(chunk.subarray(i,end));
+      i = end;
     }
   }
   return {write, reset};

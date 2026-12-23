@@ -2,6 +2,12 @@
 
 Use Node.js 22.5 or newer and npm. Run `npm run dev` in a TAF checkout to explore [SQLite Browser](sqlite.md), Horizon, Signal Atlas, Logbook, Checklist and TinyCode. Open the URL printed by the command. The default is [http://127.0.0.1:3000](http://127.0.0.1:3000). Stop the server with Ctrl+C.
 
+### Try the mouse
+
+Choose Checklist in the browser preview. Click a tab, use the wheel over the task list, then click a task and choose Toggle. Click New task to focus the editor. The same actions work from the keyboard. The basic and JSX counter starters and the reader menu also opt in.
+
+For an explicit terminal protocol, run `node src/dev/cli.js start examples/reader/app.js --mouse sgr` in the checkout. Try `legacy` for a client that sends three-byte reports or `none` for keyboard-only operation. See [host settings and the event API](widgets.md#enable-mouse-input).
+
 ## Start a project
 
 From the checkout, choose one of these commands. Each creates a new directory under an existing parent and installs the project. An existing destination is left untouched.
@@ -77,7 +83,7 @@ Run `npx --no-install taf check [path]` against a local descriptor. The default 
 | Missing manifest | Run the check beside `taf.json` or pass its path explicitly. |
 | Invalid id | Use a namespaced lowercase ID such as `club.bulletins`. |
 | Invalid entry | Use a symbolic entry such as `reader`. Supply the file path to `taf dev` or `taf start` separately. |
-| Incompatible taf range | The development checker targets `1.3.0`. The package still reports its baseline version. Set `taf` according to the APIs the app requires. |
+| Incompatible taf range | The development checker targets `1.3.0`. The development package is a prerelease. Set `taf` according to the APIs the app requires. |
 
 ## Write an entry
 

@@ -24,7 +24,7 @@ export default function app(ui) {
         h('text', {align:'center'}, 'Count  ' + count),
         h('button', {onActivate:() => { count++ }}, 'Increment'),
         h('button', {onActivate:() => exit(count)}, 'Quit'))),
-    {theme:themes.ocean})
+    {pointer:true, theme:themes.ocean})
 }
 `;
 
@@ -39,7 +39,7 @@ export default function app(ui) {
         <button onActivate={() => { count++ }}>Increment</button>
         <button onActivate={() => exit(count)}>Quit</button>
       </column>
-    </box>, {theme:themes.ocean})
+    </box>, {pointer:true, theme:themes.ocean})
 }
 `;
 

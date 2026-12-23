@@ -125,7 +125,36 @@ Use `fg`, `bg` and `at` on any element. `focusStyle` overrides the default rever
 
 ## Pointer and modal input (1.3 development)
 
-In an imperative loop, use `createView({pointer:true})` to accept normalized cell reports. The controller uses the same layout, clipping, focus and widget state as keyboard dispatch. The host owns input negotiation and the single event queue. This branch does not enable terminal mouse reporting or add a reader to `runView`.
+### Enable mouse input
+
+In 1.3.0, both the host and the application opt in. Keep keyboard commands available on every path.
+
+```js
+import { createElement as h, runView } from '@lowtolerance/taf'
+
+export default function app(ui) {
+  return runView(ui, ({exit}) =>
+    h('menu', {items:['Read','Back'], onActivate:({value}) => exit(value)}),
+    {pointer:true})
+}
+```
+
+The web preview handles cell coordinates automatically. For a local TTY, TAF infers SGR support from familiar terminal names such as xterm, screen and tmux or the Windows Terminal session marker. Override with `taf start src/app.js --mouse none`, `--mouse sgr` or `--mouse legacy`. An unknown terminal defaults to keyboard input. An app that omits `pointer:true` never requests tracking. A confirmation inherits its parent's setting unless overridden.
+
+| Host | Setting |
+| --- | --- |
+| SSH, Telnet or an xterm-style WebSocket | After checking the caller's settings, use `new TerminalSession(transport, {mouse:'sgr'})` for normal button reports (1000) with SGR coordinates (1006). It also accepts three-byte replies. WebSocket clients forward terminal data in the existing text channel. |
+| Classic byte client | Use `{mouse:'legacy'}` for mode 1000 alone. Coordinates use one byte each, through column 223. Preserve the raw bytes even with CP437. This protocol reports a release without a button ID. |
+| Virtual cell host | Use `{mouse:true}`. When a snapshot has a `pointerRevision`, echo that value as `revision` in `transport.emit('pointer', event)` or `MemoryTransport.send(event)`. Map to cells on the actual displayed grid. |
+| Unsupported or disabled | Omit the grant or set `{mouse:false}`. An explicit byte session setting overrides `caps.mouse`. An injected custom key decoder keeps its keyboard path and cannot be combined with terminal mouse reporting. |
+
+The host chooses a protocol per caller. Encoding and remote terminal names alone do not enable it. TAF sends no probes and never requests continuous movement. Raw doors and binary transfers pause tracking. The next participating redraw restores it. The same bounded queue, backpressure and single pending read apply throughout. TAF discards reports that carry a previous dialog or grid revision. Always preserve the original frame token. Byte terminals have no frame ID, so TAF can only stamp reports from the first Escape it receives.
+
+### Manual view loops
+
+Use `const reader = ui.openPointer?.()` once inside `runApp`. If it returns undefined, use `ui.flush()` and `ui.key()`. Otherwise draw a `createView({pointer:true})` controller, call `reader.flush(view.revision)` and await `reader.read(timeoutMs, signal)`. Dispatch `event.key` for `kind:'key'` or the whole event for `kind:'pointer'`. A timeout or superseded layout can yield null. Call `reader.close()` in a finally block before returning to `ui.key()` or allowing a live upgrade. A manual controller must call `view.invalidatePointer()` before child apps, transfers or replacing a target under the same ID. The managed loop handles child and transfer boundaries automatically.
+
+For a custom host that already owns its input loop, dispatch reports to the controller directly. It shares the layout, clipping, focus and widget state used by keyboard dispatch.
 
 ```js
 import { createElement as h, createView } from '@lowtolerance/taf'

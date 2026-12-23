@@ -70,7 +70,7 @@ export function checklist(ui) {
       </column>
     </box>;
   }, {
-    initialFocus:'tasks',
+    pointer:true, initialFocus:'tasks',
     onKey({key}, {exit}) {
       if (key.name === 'escape') exit(tasks);
     },

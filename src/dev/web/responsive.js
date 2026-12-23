@@ -26,6 +26,61 @@ export function inputQueue(current, send, failed) {
   };
 }
 
+// Use the grid actually visible on the canvas. A newer snapshot may be
+// waiting for requestAnimationFrame, or the server may have restarted.
+export function bindMouse(canvas, visible, send) {
+  let held;
+  // Invert paint's rounded device-pixel boundaries, including fractional
+  // zoom. A click on the last pixel of one cell must not reach its neighbor.
+  function cell(offset, size, pixels, count) {
+    const pixel = Math.floor(offset*pixels/size);
+    return Math.ceil((pixel+0.5)*count/pixels)-1;
+  }
+  function report(e, action) {
+    const frame = visible();
+    if (!frame?.pointerRevision) return;
+    const bounds = canvas.getBoundingClientRect();
+    const col = cell(e.clientX-bounds.left,bounds.width,canvas.width,frame.cols);
+    const row = cell(e.clientY-bounds.top,bounds.height,canvas.height,frame.rows);
+    if (!(col >= 0 && col < frame.cols && row >= 0 && row < frame.rows)) return;
+    const wheel = action === 'wheel';
+    return {kind:'pointer', action, col, row, revision:frame.pointerRevision,
+      button:wheel ? null : 0, deltaRows:wheel ? Math.sign(e.deltaY) : 0,
+      shift:e.shiftKey, ctrl:e.ctrlKey, alt:e.altKey};
+  }
+  const reset = () => { held = undefined; };
+  canvas.addEventListener('pointerdown',e => {
+    if (!e.isPrimary || e.button !== 0) return;
+    reset();
+    const event = report(e,'press');
+    if (!event) return;
+    e.preventDefault();
+    canvas.focus({preventScroll:true});
+    canvas.setPointerCapture(e.pointerId);
+    held = e.pointerId;
+    send({type:'mouse',event});
+  });
+  canvas.addEventListener('pointerup',e => {
+    if (held === undefined || held !== e.pointerId) return;
+    // Use the visible frame for each report. Only the widget router can
+    // determine whether a neighboring animation preserved the held part.
+    reset();
+    const event = report(e,'release');
+    if (e.button === 0 && event) send({type:'mouse',event});
+  });
+  for (const name of ['pointercancel','lostpointercapture']) {
+    canvas.addEventListener(name,e => { if (held === e.pointerId) reset(); });
+  }
+  canvas.addEventListener('wheel',e => {
+    if (!e.deltaY || e.ctrlKey) return; // Leave browser zoom alone.
+    const event = report(e,'wheel');
+    if (!event) return;
+    e.preventDefault();
+    send({type:'mouse',event});
+  },{passive:false});
+  return reset;
+}
+
 // Snapshots are complete, so only the newest one needs painting on the next
 // display frame. Do not let an animation create a backlog of canvas paints.
 export function frameScheduler(requestFrame, paint) {

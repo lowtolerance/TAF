@@ -5,6 +5,7 @@ export type ProfileName = 'web' | 'modern' | 'ansi';
 export interface Profile extends RenderCaps {
   name: string;
   term?: string;
+  mouse?: 'none' | 'sgr' | 'legacy';
   boldBright: boolean;
   avoidLastCell: boolean;
 }
