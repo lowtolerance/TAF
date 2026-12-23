@@ -1,3 +1,4 @@
+import { composeTransition } from './transition.js';
 import { region, surfaceFrame } from './layout.js';
 
 function content({area, props, type}) {
@@ -41,7 +42,7 @@ export function applyMotion({nodes,root}, effects, focused) {
   const fixed = new Set();
   for (let node = focused; node; node = node.parent) fixed.add(node);
   for (const node of nodes) {
-    const effect = effects.get(node.id);
+    let effect = effects.get(node.id);
     if (effect) {
       const {props} = node;
       if (effect.fg !== undefined) props.fg = effect.fg;
@@ -51,6 +52,15 @@ export function applyMotion({nodes,root}, effects, focused) {
           throw new TypeError('Frame tracks require a surface with frames');
         if (!Object.hasOwn(props.frames,effect.frame)) throw new RangeError('Invalid sprite frame index');
         props.frame = surfaceFrame({...props,frame:props.frames[effect.frame]});
+      }
+      if (node.type === 'surface' && props.outgoingFrame && node.visible && !fixed.has(node)) {
+        const {wipe, slide, cut, ...rest} = effect;
+        const progress = wipe ?? slide ?? cut;
+        if (progress !== undefined && progress < 1) {
+          const transition = slide !== undefined ? 'slide' : cut !== undefined ? 'cut' : 'wipe';
+          props.frame = composeTransition(props.outgoingFrame,props.frame,progress,{transition});
+          effect = rest; // The snapshot already contains both layers.
+        }
       }
     }
     if (fixed.has(node)) continue;

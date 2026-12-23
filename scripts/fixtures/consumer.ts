@@ -36,6 +36,7 @@ import sqlite from '@lowtolerance/taf/sqlite';
 
 import { createView, createElement, type PointerInput, Timeline, createTimeline, type TimelineSpec } from '@lowtolerance/taf';
 import { Screen } from '@lowtolerance/taf/term/screen';
+import { composeTransition } from '@lowtolerance/taf/ui/transition';
 
 let now = 0;
 const motionSpec: TimelineSpec = {id:'show',tracks:[{target:'label',transition:'wipe',durationMs:100}]};
@@ -49,6 +50,11 @@ now = 50;
 animated.draw(grid,reveal);
 assert.equal(grid.ch.join(''),'TA  ');
 assert.equal(player.sample()[0].value,0.5);
+const previous = new Screen(4,1);
+previous.put(0,0,'1234');
+const mixed = composeTransition(previous,grid.snapshot(),0.5,{transition:'slide'});
+assert.equal(mixed.ch.join(''),'  12');
+createElement('surface',{frame:grid, outgoingFrame:mixed});
 const handle = animated.motion.get('show')!;
 animated.motion.dispose();
 assert.equal(await handle.finished,'cancelled');

@@ -226,9 +226,37 @@ For an imperative equivalent, render the same named targets without the wrapper.
 | `atMs`, `durationMs` | Nonnegative integer milliseconds. Start defaults to zero. Equal offsets run in parallel. Use a prior end time to sequence tracks. Each channel holds its initial and final values outside its interval. |
 | `property` | `x` and `y` add whole-cell offsets. `fg` and `bg` interpolate RGB or step palette colors. `frame` selects an index in a surface's `frames` array. Its required `frame` supplies static content and intrinsic size. |
 | `from`, `to` or `keyframes` | Provide two endpoints or 2–128 increasing `{atMs, value}` points spanning local time zero through the duration. Easing applies per segment. Choose `linear`, `easeIn`, `easeOut` or `easeInOut`. |
-| `transition` | Choose `wipe`, `slide` or `cut` in place of a property. Wipe reveals from left to right. Slide enters from the left. Cut reveals at the offset. Earlier layers show through. This preview retains no outgoing screen snapshot. |
+| `transition` | Choose `wipe`, `slide` or `cut` in place of a property. Wipe reveals from left to right. Slide enters from the left. Cut reveals at the offset. Earlier layers show through. For two-scene replacement on a surface, supply an outgoing snapshot. |
 | `repeat` or `loop` | Use a count of additional passes or `loop:true`. A zero-length timeline cannot repeat. Reverse motion wraps across zero on loops. |
 | `markers` | Up to 256 named positive offsets per pass. Use a synchronous `onMarker(name)` on the wrapper or as a playback option. Forward crossings fire once per pass in time and declaration order. Seeking is silent. A large jump delivers at most 16 cues per sample and the view caps delivery at 16 per draw. |
+
+### Replace a scene
+
+Keep a detached snapshot of the outgoing panel and render the new scene into a separate screen. Use a single surface to avoid mounting both sets of controls. The same track works with `motion.play(spec)`.
+
+```jsx
+const spec = {id:'switch', tracks:[
+  {target:'pane', transition:'slide', durationMs:240}
+]}
+
+<Timeline spec={spec} revision={changeId}>
+  <surface id="pane" frame={current} outgoingFrame={previous} />
+</Timeline>
+```
+
+The wipe replaces columns left to right. The slide pushes the prior scene to the right as the new scene enters from the left. A cut switches at its track offset. A size change, cancellation, reduced motion or disabled motion settles on the incoming frame. Each surface remains subject to layout and parent clipping. A snapshot owns no interactive controls. Keep destination focus, input and announcements outside the decorative layer. Never capture secrets or carry snapshots between callers. Drop the prior frame on completion or disposal, and use a fresh revision for the next change.
+
+Manual renderers can sample a transition track from `createTimeline` and pass its numeric value to the same compositor.
+
+```js
+import { composeTransition } from '@lowtolerance/taf/ui/transition'
+
+const frame = composeTransition(previous, current, progress, {transition:'slide', mode:'full'})
+```
+
+Progress ranges from 0 to 1. A manual cut switches at 1. The result is a detached snapshot. On interruption it can serve as the next outgoing frame. Each call copies one incoming panel's worth of cells, capped at 262,144 cells. Use panel-sized sources even if the visible area is smaller. No timer, reader or extra flush is involved.
+
+Run `node scripts/bench-transition.js` from the checkout to measure composition, restore and ANSI encoding at 80×25 and 132×43. The script reports elapsed percentiles and total encoded bytes for 400 frames per case after warmup. These local measurements exclude transport, client rendering and input latency.
 
 ### Input, lifecycle and limits
 
@@ -238,7 +266,7 @@ Motion follows ancestor clipping and sibling paint order. The focused control an
 
 Set `motion.mode` at construction or call `motion.setMode('reduced')` or `motion.setMode('off')`. Both settle current playback, show static view content and suppress automatic marquee movement. Returning to `'full'` allows new playback. Provide a way to read important overflow text without scrolling.
 
-`motion.fps` defaults to 20 (range 1–60). Built-in sessions cap the requested cadence at 5 for CP437 and scale cell sessions by a target of 40,000 snapshot cells per second. Input, final endpoints and required redraws can occur sooner. `motion.maxTracks` defaults to 64 (range 1–64) across registered players. Overlapping tracks on the same channel and competing timelines writing the same target property are rejected. These controls limit scheduled work. Byte accounting, CPU budgets, outgoing scene capture and live-generation integration remain open for later increments.
+`motion.fps` defaults to 20 (range 1–60). Built-in sessions cap the requested cadence at 5 for CP437 and scale cell sessions by a target of 40,000 snapshot cells per second. Input, final endpoints and required redraws can occur sooner. `motion.maxTracks` defaults to 64 (range 1–64) across registered players. Overlapping tracks on the same channel and competing timelines writing the same target property are rejected. These controls limit scheduled work. Enforced byte and CPU budgets, automatic scene capture and live-generation integration remain open for later increments.
 
 ## Manual loops and tests
 

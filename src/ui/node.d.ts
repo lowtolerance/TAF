@@ -78,6 +78,8 @@ export interface TextProps extends CustomProps {
 }
 export interface SurfaceProps extends CustomProps {
   frame: Frame;
+  /** Independent prior scene for a wipe, slide or cut on this surface. */
+  outgoingFrame?: Frame;
   /** Optional sprite frames indexed by a timeline. Keep frame as the static fallback. */
   frames?: readonly Frame[];
   children?: never;
