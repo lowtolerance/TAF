@@ -1,8 +1,10 @@
+import { presentation, activeMotion } from '../session/presentation.js';
 import { createElement as h } from './node.js';
 import { charWidth, strWidth } from '../term/width.js';
 import { bindForm, formKey } from './form.js';
 import { layout } from './layout.js';
 import { parentInScope, pointerRouter, scopeFrame, scroll } from './pointer.js';
+import { viewMotion } from './motion.js';
 import { paint } from './draw.js';
 import { initWidget, widgetKey } from './widgets.js';
 import { literal } from './literal.js';
@@ -44,7 +46,13 @@ function notify(node, type, related) {
 }
 
 /** One controller per mounted tree. No global focus, event listeners or readers. */
-export function createView({initialFocus, onKey, onResize, theme, pointer = false, now = () => performance.now()} = {}) {
+export function createView(options = {}) {
+  return buildView(options).controller;
+}
+
+function buildView({initialFocus, onKey, onResize, theme, pointer = false,
+  now = () => performance.now(), motion:settings}, clock, wake, output) {
+  const motion = viewMotion(settings, clock ?? {time:now,remaining:()=>0}, wake, output);
   const palette = createTheme(theme);
   let mounted = new Map(), order = [], active, root;
   let changing = false, dispatching = false;
@@ -55,7 +63,9 @@ export function createView({initialFocus, onKey, onResize, theme, pointer = fals
   const pause = 1000, interval = 150;
 
   function nextUpdateIn() {
-    return Number.isFinite(deadline) ? Math.max(1, Math.ceil(deadline - now())) : undefined;
+    const delay = motion.nextUpdateIn();
+    if (motion.api.mode !== 'full' || !Number.isFinite(deadline)) return delay;
+    return Math.min(delay ?? Infinity, Math.max(1, Math.ceil(deadline - now())));
   }
 
   function change(next) {
@@ -95,7 +105,8 @@ export function createView({initialFocus, onKey, onResize, theme, pointer = fals
   }
 
   function mount(screen, tree, bounds) {
-    const frame = layout(screen, tree, bounds);
+    const declarations = [];
+    const frame = layout(screen, tree, bounds, declarations);
     const next = new Map(), stops = [];
     const scope = scopeFrame(frame.nodes);
     for (const node of frame.nodes) {
@@ -134,9 +145,10 @@ export function createView({initialFocus, onKey, onResize, theme, pointer = fals
     root = modal ? (modal.visible && !modal.disabled ? modal : undefined)
       : frame.nodes.find(node => !node.parent && node.visible && !node.disabled);
     change(order.find(node => node.id === preferred) ?? order[0]);
+    motion.sample(frame,declarations,mounted,active);
     const time = now(), current = new Map();
     deadline = Infinity;
-    const cursor = paint(screen, frame, active, palette, (key, value, width, length) => {
+    const marquee = (key, value, width, length) => {
       const previous = marquees.get(key);
       const start = previous?.value === value && previous.width === width ? previous.start : time;
       current.set(key, {value,width,start});
@@ -147,11 +159,13 @@ export function createView({initialFocus, onKey, onResize, theme, pointer = fals
       const next = offset === 0 ? pause : offset === distance ? cycle : pause+offset*interval;
       deadline = Math.min(deadline, time + next-elapsed);
       return offset;
-    });
+    };
+    const cursor = paint(screen, frame, active, palette, motion.api.mode === 'full' ? marquee : undefined);
     router?.mount(frame,screen,modal);
     marquees = current;
     if (cursor) screen.showCursor(cursor.x, cursor.y);
     else screen.hideCursor();
+    motion.notify();
   }
 
   async function deliver(target, key, result) {
@@ -227,6 +241,7 @@ export function createView({initialFocus, onKey, onResize, theme, pointer = fals
   }
 
   const controller = {
+    motion:motion.api,
     draw, dispatch, focus, nextUpdateIn, next:() => move(1), previous:() => move(-1),
     get focused() { return active?.id; },
   };
@@ -235,7 +250,7 @@ export function createView({initialFocus, onKey, onResize, theme, pointer = fals
     controller.invalidatePointer = router.invalidate;
     Object.defineProperty(controller, 'revision', {get:() => router.revision});
   }
-  return controller;
+  return {controller,motion};
 }
 
 /** Per-view elapsed milliseconds for decorative art. Owns no timers or reads. */
@@ -279,14 +294,17 @@ export async function runView(ui, render, options = {}) {
   let done = false, result, wake;
   let dirty = true, tree, animationTimer;
   const invalidate = () => { dirty = true; wake?.(); };
-  const view = createView({
+  const output = presentation.get(ui);
+  const {controller:view,motion} = buildView({
+    motion:options.motion,
     now:options.now,
     initialFocus:options.initialFocus,
     theme:options.theme,
     onKey:event => options.onKey?.(event, context),
     onResize:() => options.onResize?.(context),
-  });
+  },animation,invalidate,output);
   const context = {
+    motion:view.motion,
     get cols() { return ui.cols; },
     get rows() { return ui.rows; },
     get focused() { return view.focused; },
@@ -303,8 +321,9 @@ export async function runView(ui, render, options = {}) {
   // Keep one read and one settlement handler across any number of repaints.
   // Racing the same read on every frame would retain a listener per update.
   const lifetime = new AbortController();
-  let read, ready = false;
+  let read, ready = false, delayedWake;
   const settled = () => { ready = true; invalidate(); };
+  activeMotion.set(ui,motion);
   try {
     while (!done) {
       // Capture invalidations from render and focus callbacks now, but
@@ -337,12 +356,21 @@ export async function runView(ui, render, options = {}) {
       // A marquee may appear or disappear during an external redraw.
       // Wake this frame only, preserving the reader and its idle deadline.
       const delay = view.nextUpdateIn();
-      if (!dirty && delay !== undefined) animationTimer = setTimeout(update.resolve, delay);
+      if (!dirty && delay !== undefined) {
+        delayedWake = update.resolve;
+        animationTimer = setTimeout(() => {
+          // A blocked display has already accepted a frame. Let drain wake
+          // this view once, unless input or an app refresh gets here first.
+          if (output?.blocked()) output.afterDrain = update.resolve;
+          else update.resolve();
+        }, delay);
+      }
       // A draw that always invalidates would otherwise starve timers and I/O.
       if (dirty) await new Promise(resolve => setImmediate(resolve));
       await update.promise;
       if (animationTimer !== undefined) clearTimeout(animationTimer);
-      animationTimer = undefined;
+      if (output && output.afterDrain === delayedWake) output.afterDrain = undefined;
+      animationTimer = delayedWake = undefined;
       wake = undefined;
       // An invalidation can resolve just before the pending read settles
       // in this turn. Give the reader its microtask before cosmetic work.
@@ -364,7 +392,10 @@ export async function runView(ui, render, options = {}) {
     wake = undefined;
     // An external exit or a failing redraw may leave a key read in flight.
     if (animationTimer !== undefined) clearTimeout(animationTimer);
+    if (output && output.afterDrain === delayedWake) output.afterDrain = undefined;
+    if (activeMotion.get(ui) === motion) activeMotion.delete(ui);
     lifetime.abort();
+    view.motion.dispose();
   }
 }
 

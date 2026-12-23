@@ -1,3 +1,4 @@
+import { surfaceSpan } from './surface.js';
 // Views paint the current back buffer. Only the application owns flush and input.
 import { DEFAULT, Screen } from '../term/screen.js';
 import { charWidth, strWidth, truncate } from '../term/width.js';
@@ -5,7 +6,7 @@ import { layout, region } from './layout.js';
 import { paintWidget, initWidget, widgetStyle } from './widgets.js';
 import { bindForm } from './form.js';
 import { literal } from './literal.js';
-import { inherit, checkStyle, createTheme, roleStyle } from './theme.js';
+import { inherit, createTheme, roleStyle } from './theme.js';
 
 // Replace old double-width cells as a unit, including when a later sibling
 // covers only the continuation. Never tear a pair crossing the caller's bounds.
@@ -109,16 +110,8 @@ function surface(screen, put, area, {frame}) {
     throw new TypeError('Use a separate surface or a snapshot of the destination');
   const right = Math.min(area.right, area.x + cols);
   const bottom = Math.min(area.bottom, area.y + rows);
-  for (let y = area.top; y < bottom; y++) {
-    for (let x = area.left; x < right; x++) {
-      const i = (y-area.y) * cols + (x-area.x);
-      const g = ch[i], f = fg[i], b = bg[i], a = at[i];
-      if (typeof g !== 'string' || !/^[^\x00-\x1f\x7f-\x9f\ud800-\udfff]$/u.test(g) || charWidth(g) !== 1)
-        throw new TypeError('Expected one printable single-cell surface glyph');
-      checkStyle(f, b, a);
-      put(x, y, g, f, b, a);
-    }
-  }
+  for (let y = area.top; y < bottom; y++)
+    surfaceSpan(frame,y-area.y,area.left-area.x,right-area.left,area.left,y,put);
 }
 
 // Both APIs use the same bounded writer, including widget backgrounds and

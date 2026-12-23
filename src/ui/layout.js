@@ -18,7 +18,7 @@ export function region(parent, { x = 0, y = 0, w = Math.max(0, parent.w - x), h 
   };
 }
 
-function surfaceFrame(props) {
+export function surfaceFrame(props) {
   if (props.children.length) throw new TypeError('A surface cannot have children');
   const {cols, rows, ch, fg, bg, at} = props.frame ?? {};
   if (![cols,rows].every(n => Number.isSafeInteger(n) && n > 0)
@@ -123,7 +123,7 @@ function flow(node, area) {
 
 // A single geometry pass feeds both painting and focus traversal. The original
 // absolute positioning rules apply at the root and inside a box.
-export function layout(screen, tree, bounds) {
+export function layout(screen, tree, bounds, timelines) {
   const {cols:w, rows:h} = screen;
   const root = region({x:0, y:0, w, h, left:0, top:0, right:w, bottom:h}, bounds);
   const nodes = [];
@@ -148,6 +148,6 @@ export function layout(screen, tree, bounds) {
       visit(node.children, inner, node);
     }
   }
-  visit(measure(normalize(tree)), root);
+  visit(measure(normalize(tree, timelines)), root);
   return {root,nodes};
 }

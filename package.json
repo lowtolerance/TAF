@@ -38,6 +38,7 @@
     "test": "node examples/run.js --check && node --test",
     "create": "node src/dev/cli.js create",
     "dev": "node src/dev/cli.js dev --examples",
+    "animation": "node src/dev/cli.js start examples/animation/app.js",
     "horizon": "node src/dev/cli.js start examples/horizon/app.js",
     "demo": "node examples/run.js",
     "demo:jsx": "node examples/run.js --jsx",

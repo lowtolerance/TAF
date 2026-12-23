@@ -1,3 +1,4 @@
+import { presentation, activeMotion } from '../session/presentation.js';
 import { Disconnected } from '../session/index.js';
 
 const running = new WeakSet();
@@ -33,6 +34,8 @@ export async function runApp(session, app, services = {}) {
         if (session.reading || session.transferring) throw new Error('Finish input or transfer before opening a child');
         const s = session.screen;
         const saved = s.snapshot(), cursor = {...s.cursor};
+        const motion = activeMotion.get(view);
+        motion?.suspend();
         suspended = true;
         try {
           return await enter(child, childServices, signal);
@@ -47,10 +50,12 @@ export async function runApp(session, app, services = {}) {
               s.hideCursor();
             }
             s.invalidate();
+            motion?.resume();
           }
         }
       },
     });
+    presentation.set(view,presentation.get(session));
     try {
       const result = await fn(view);
       active();

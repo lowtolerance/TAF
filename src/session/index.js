@@ -1,3 +1,4 @@
+import { presentation } from './presentation.js';
 import { byteMode } from '../modes/bytes.js';
 import { Screen } from '../term/screen.js';
 import { createKeyDecoder } from '../term/decoder.js';
@@ -48,6 +49,13 @@ export class TerminalSession {
     }
     this.#beforeClose = beforeClose;
     this.screen = new Screen(cols, rows);
+    const output = {
+      blocked:() => this.#blocked !== undefined,
+      // Full snapshots are charged by area. Classic byte clients start slow.
+      fps:() => transport.cells ? Math.max(1,Math.floor(40000/(this.cols*this.rows)))
+        : transport.caps.encoding === 'cp437' ? 5 : 60,
+    };
+    presentation.set(this,output);
 
     if (transport.cells) {
       this.#listen('key', key => {
@@ -89,6 +97,11 @@ export class TerminalSession {
       }
       if (this.#mode) this.#mode.resume();
       else if (this.#dirty) this.flush();
+      if (!this.closed && !output.blocked()) {
+        const wake = output.afterDrain;
+        output.afterDrain = undefined;
+        wake?.();
+      }
     });
     this.#listen('close', () => this.#finish());
   }

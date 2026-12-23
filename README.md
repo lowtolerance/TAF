@@ -4,6 +4,8 @@ Build keyboard-driven terminal applications in JavaScript. TAF handles ANSI and 
 
 **TAF 1.1.0** ships as an ES module package with TypeScript declarations and zero runtime dependencies. The framework supports Node.js 22.5 and newer. Use Node.js 24.22 or newer for the full SQLite Browser.
 
+**1.3 development preview.** Run `npm run animation` to try the [friends panel](examples/animation/app.js). See [timelines and transitions](docs/widgets.md#timelines-and-transitions-13-development) for JSX and imperative playback. This branch retains the 1.1.0 package version for compatibility checks. Keep local test archives separate from release artifacts.
+
 ## Install TAF
 
 This checkout includes [responsive input and regions](docs/widgets.md#responsive-input-and-bounded-dispatch), [live redraws](docs/widgets.md#redraw-when-data-changes) and [terminal fixes](CHANGELOG.md). Run `npm pack --ignore-scripts` in the checkout and install the resulting `lowtolerance-taf-1.1.0.tgz` in your project to try the changes.

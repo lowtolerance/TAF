@@ -39,7 +39,16 @@ function valid(e) {
       : (e.action === 'press' || e.action === 'release') && e.button === 0 && e.deltaRows === 0);
 }
 
-function sameRegion(a, b) {
+function sameBounds(a, b) {
+  return a === b || (a && b && a.left === b.left && a.right === b.right &&
+    a.top === b.top && a.bottom === b.bottom);
+}
+
+function contains(a, col, row) {
+  return a && col >= a.left && col < a.right && row >= a.top && row < a.bottom;
+}
+
+function sameRegion(a, b, atRest = false) {
   if (!b || a.id !== b.id || a.type !== b.type || a.disabled !== b.disabled ||
       a.scope?.id !== b.scope?.id || a.parent?.id !== b.parent?.id || a.stop !== b.stop)
     return false;
@@ -58,8 +67,8 @@ function sameRegion(a, b) {
     for (let i = a.itemTop; i < a.itemTop+a.page; i++)
       if (a.paintedOrder?.[i] !== b.paintedOrder?.[i]) return false;
   }
-  const x = a.area, y = b.area;
-  return x.left === y.left && x.right === y.right && x.top === y.top && x.bottom === y.bottom &&
+  const x = (atRest && a.restArea) || a.area, y = (atRest && b.restArea) || b.area;
+  return sameBounds(x,y) && (atRest || sameBounds(a.transitionBounds,b.transitionBounds)) &&
     x.x === y.x && x.y === y.y && x.w === y.w && x.h === y.h;
 }
 
@@ -73,19 +82,30 @@ export function pointerRouter() {
 
   function mount(frame, surface, modal) {
     if (screen !== surface || cols !== surface.cols || rows !== surface.rows ||
-        nodes.length !== frame.nodes.length || frame.nodes.some((node,i) => !sameRegion(node,nodes[i])))
+        nodes.length !== frame.nodes.length || modal?.id !== scope?.id) {
       invalidate();
+    } else if (frame.nodes.some((node,i) => !sameRegion(node,nodes[i]))) {
+      // Still reject old reports. An unrelated animation may change the
+      // revision between a valid press and a fresh release on a fixed button.
+      revision++;
+      if (held && frame.nodes.some((node,i) => !sameRegion(node,nodes[i]) &&
+          (node.id === held.id || !sameRegion(node,nodes[i],true)))) held = undefined;
+    }
     screen = surface;
     cols = screen.cols;
     rows = screen.rows;
     nodes = frame.nodes;
     scope = modal;
+    if (held && hit(held.col,held.row)?.id !== held.hitId) held = undefined;
   }
 
   function hit(col, row) {
     for (let i = nodes.length-1; i >= 0; i--) {
-      const node = nodes[i], a = node.area;
-      if (col < a.left || col >= a.right || row < a.top || row >= a.bottom) continue;
+      const node = nodes[i];
+      if (!contains(node.area,col,row)) {
+        if (contains(node.transitionBounds,col,row)) return;
+        continue;
+      }
       // Disabled regions and opaque overlays occlude controls painted earlier.
       return node.scope === scope && !node.disabled ? node : undefined;
     }
@@ -98,6 +118,7 @@ export function pointerRouter() {
         !valid(event) || event.revision !== revision) return false;
     const {action, col, row, deltaRows, revision:stamp} = event;
     let target = hit(col,row);
+    const hitId = target?.id;
     if (!target) return false;
     if (action === 'wheel')
       return perform(target, {key:{name:deltaRows < 0 ? 'up' : 'down'}, deltaRows, wheel:true},stamp);
@@ -114,7 +135,7 @@ export function pointerRouter() {
       // Place the caret before a focus redraw can shift the visible text.
       if (target.type === 'input' || target.type === 'editor')
         return perform(target, pointerCommand(target,part,col,row),stamp);
-      held = {id:target.id, part};
+      held = {id:target.id, hitId, part, col, row};
       return true;
     }
     if (active !== target || press?.id !== target.id || press.part !== part) return false;
