@@ -83,3 +83,30 @@ test('an old snapshot with orphans clears stale cells, including at the start of
   assert.deepEqual(screen.pch, ['漢', '', ' ', ' ', 'Y', 'Z']);
   assert.equal(screen.render(caps), '');
 });
+
+test('whole-screen clears match cell writes and preserve the diff and cursor', () => {
+  class Instrumented extends Screen {
+    writes = 0;
+    set(...args) { this.writes++; super.set(...args); }
+  }
+  const screen = new Screen(4,2), reference = new Instrumented(4,2);
+  const caps = makeCaps('modern');
+  for (const s of [screen,reference]) {
+    s.put(0,0,'界ab');
+    s.put(2,1,'語');
+    s.showCursor(2,1);
+    s.render(caps);
+  }
+  const buffers = [screen.ch,screen.fg,screen.bg,screen.at];
+  for (const style of [{fg:9,bg:3,at:4},undefined]) {
+    reference.writes = 0;
+    screen.clear(style);
+    reference.clear(style);
+    assert.equal(reference.writes,8);
+    assert.deepEqual(screen.snapshot(),reference.snapshot());
+    assert.deepEqual(screen.cursor,reference.cursor);
+    assert.equal(screen.render(caps),reference.render(caps));
+    assert.equal(screen.render(caps),'');
+    for (const [i,field] of ['ch','fg','bg','at'].entries()) assert.equal(screen[field],buffers[i]);
+  }
+});

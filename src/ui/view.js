@@ -330,8 +330,6 @@ export async function runView(ui, render, options = {}) {
     while (!done) {
       // Capture invalidations from render and focus callbacks now, but
       // finish flushing this frame before drawing the next one.
-      const update = Promise.withResolvers();
-      wake = update.resolve;
       const started = options.onFrame ? performance.now() : 0;
       const rebuild = dirty;
       dirty = false;
@@ -350,37 +348,49 @@ export async function runView(ui, render, options = {}) {
         batching = yieldDue = false;
         if (done) break;
       }
-      if (ui.inputPending === false) batching = false;
-      if (!read) {
-        read = Promise.resolve(ui.key(tickMs, lifetime.signal));
-        read.then(settled, settled);
+      const pending = ui.inputPending;
+      if (pending === false) batching = false;
+      let key;
+      // Only the built-in host guarantees a synchronous dequeue. Recheck
+      // after onFrame and any yield. The app signal still covers this read,
+      // but there is no pending waiter to cancel or wake for animation.
+      if (output && pending === true && !read && !dirty) {
+        key = await ui.key(tickMs);
+        dirty = true;
+      } else {
+        const update = Promise.withResolvers();
+        wake = update.resolve;
+        if (!read) {
+          read = Promise.resolve(ui.key(tickMs, lifetime.signal));
+          read.then(settled, settled);
+        }
+        // A marquee may appear or disappear during an external redraw.
+        // Wake this frame only, preserving the reader and its idle deadline.
+        const delay = view.nextUpdateIn();
+        if (!dirty && delay !== undefined) {
+          delayedWake = update.resolve;
+          animationTimer = setTimeout(() => {
+            // A blocked display has already accepted a frame. Let drain wake
+            // this view once, unless input or an app refresh gets here first.
+            if (output?.blocked()) output.afterDrain = update.resolve;
+            else update.resolve();
+          }, delay);
+        }
+        // A draw that always invalidates would otherwise starve timers and I/O.
+        if (dirty) await new Promise(resolve => setImmediate(resolve));
+        else await update.promise;
+        if (animationTimer !== undefined) clearTimeout(animationTimer);
+        if (output && output.afterDrain === delayedWake) output.afterDrain = undefined;
+        animationTimer = delayedWake = undefined;
+        wake = undefined;
+        // An invalidation can resolve just before the pending read settles
+        // in this turn. Give the reader its microtask before cosmetic work.
+        if (!ready) await Promise.resolve();
+        if (!ready) continue;
+        key = await read;
+        read = undefined;
+        ready = false;
       }
-      // A marquee may appear or disappear during an external redraw.
-      // Wake this frame only, preserving the reader and its idle deadline.
-      const delay = view.nextUpdateIn();
-      if (!dirty && delay !== undefined) {
-        delayedWake = update.resolve;
-        animationTimer = setTimeout(() => {
-          // A blocked display has already accepted a frame. Let drain wake
-          // this view once, unless input or an app refresh gets here first.
-          if (output?.blocked()) output.afterDrain = update.resolve;
-          else update.resolve();
-        }, delay);
-      }
-      // A draw that always invalidates would otherwise starve timers and I/O.
-      if (dirty) await new Promise(resolve => setImmediate(resolve));
-      await update.promise;
-      if (animationTimer !== undefined) clearTimeout(animationTimer);
-      if (output && output.afterDrain === delayedWake) output.afterDrain = undefined;
-      animationTimer = delayedWake = undefined;
-      wake = undefined;
-      // An invalidation can resolve just before the pending read settles
-      // in this turn. Give the reader its microtask before cosmetic work.
-      if (!ready) await Promise.resolve();
-      if (!ready) continue;
-      const key = await read;
-      read = undefined;
-      ready = false;
       if (!done && key) {
         if (key.name !== 'resize') animation.input();
         if (!batching) budget.begin();

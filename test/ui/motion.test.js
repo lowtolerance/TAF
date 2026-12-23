@@ -264,3 +264,33 @@ test('one thousand mount, supersede and unmount cycles release handles and deadl
   }
   assert.ok((await Promise.all(handles)).every(status=>status==='cancelled'));
 });
+
+test('queued keys need no animation timers and idle input remains cancellable', async t => {
+  const tr = new MemoryTransport({cells:true});
+  const session = new TerminalSession(tr);
+  t.after(()=>session.close());
+  const timer = t.mock.method(globalThis,'setTimeout');
+  const drained = Promise.withResolvers();
+  for (const ch of 'abc') tr.send({name:'char',ch});
+  let ctx, seen = '';
+  const frames = [];
+  const done = runApp(session,ui=>runView(ui,c=>{
+    ctx = c;
+    return tree(0);
+  },{
+    now:()=>0, maxKeysPerTurn:8, coalesceFrames:true,
+    onKey:({key})=>{ seen += key.ch; },
+    onFrame:()=>{
+      frames.push([seen,timer.mock.callCount()]);
+      if (seen === 'abc') drained.resolve();
+    },
+  }));
+  await drained.promise;
+  assert.deepEqual(frames,[['',0],['a',0],['ab',0],['abc',0]]);
+  assert.equal(timer.mock.callCount(),1);
+  assert.equal(session.reading,true);
+  ctx.exit();
+  await done;
+  assert.equal(session.reading,false);
+  assert.equal(session.queue.length,0);
+});
