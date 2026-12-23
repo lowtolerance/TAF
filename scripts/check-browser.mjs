@@ -3,15 +3,17 @@
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {resolve} from 'node:path';
-import {examples} from '../src/dev/project.js';
+import {examples, root} from '../src/dev/project.js';
 import {startServer} from '../src/dev/server.js';
 
 const load = createRequire(resolve(process.argv[2] || '.', 'package.json'));
 const {chromium} = load('playwright-core');
 const browser = await chromium.launch({channel:'chrome', headless:true});
-let server;
+let server, survey;
 try {
   server = await startServer({apps:[examples.find(app=>app.name==='Checklist')],port:0,watch:false});
+  const path = 'examples/surface/app.js';
+  survey = await startServer({apps:[{name:'Survey',path,entry:resolve(root,path),exportName:'default'}],port:0,watch:false});
   for (const touch of [false,true]) {
     const page = await browser.newPage({
       viewport:touch ? {width:412,height:860} : {width:1366,height:900},
@@ -82,8 +84,15 @@ try {
       await wait(question);
       await press('OK');
       await wait(' / 3 complete');
+      await page.goto(survey.url);
+      await wait('Pick a cell');
+      await press('X');
+      await wait('Selected (8,3)');
+      await page.keyboard.press('ArrowRight');
+      await page.keyboard.press('Enter');
+      await wait('Selected (9,3)');
       assert.deepEqual(errors,[]);
-      console.log('Chrome',browser.version(),touch?'emulated touch':'mouse and wheel','passed cancel, resize, Escape and confirm');
+      console.log('Chrome',browser.version(),touch?'emulated touch':'mouse and wheel','passed cancel, resize, Escape, confirm and surface coordinates');
     } catch (err) {
       console.error(errors,await page.evaluate(()=>window.lastFrame?.ch.join('').trim()));
       throw err;
@@ -92,4 +101,5 @@ try {
 } finally {
   await browser.close();
   await server?.close();
+  await survey?.close();
 }

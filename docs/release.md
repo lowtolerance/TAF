@@ -101,7 +101,7 @@ Use a fresh connection to a disposable test host. Run the keyboard-only check fi
 | --- | --- | --- |
 | Windows Terminal and Unix terminal | Run `npm run checklist` from source. Toggle an item by keyboard and mouse, cancel a delete, resize, quit and repeat with Ctrl+C. | Version, reporting mode, restored typing and cursor |
 | OpenSSH and SyncTERM | Connect through the test host, try legacy CP437 and a supported modern profile, return from a raw door and exit. | Version, encoding, fallback, box glyphs, mouse and cursor state |
-| Browser preview | Run `npm run dev`, open Checklist, scroll over tasks, click a tab and cancel a dialog. Resize, repeat and check touch controls on a touch device. | Browser, device, focus, selected row and any stray activation |
+| Browser preview | Run `npm run dev`, open Checklist, scroll over tasks, click a tab and cancel a dialog. Resize, repeat and check touch controls on a touch device. In [Survey](views.md#pick-a-surface-cell), click X for (8,3) and use Right and Enter for (9,3). | Browser, device, focus, selected row and any stray activation |
 | Screen reader | Run the intended host's text presentation with speech enabled. Check a menu, failed form, dialog, protected field and reader with reduced motion. | Client and version, duplicate announcements, any missing action or private text exposure |
 
 Use synthetic data. Keep the client and result in the review record and omit transcripts containing private text.

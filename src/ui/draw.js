@@ -134,6 +134,12 @@ export function paint(screen, {root,nodes}, focused, theme = {}, marquee) {
     style = node.style;
     if (type === 'surface') {
       surface(screen, put, area, props);
+      if (props.onPointer) {
+        // A frame can resize in place. Retain the dimensions actually painted,
+        // which may be smaller than the surface's allocated layout slot.
+        node.pointerCols = props.frame.cols;
+        node.pointerRows = props.frame.rows;
+      }
     } else if (!node.visible) {
       continue;
     } else if (type === 'text') {

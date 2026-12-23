@@ -198,7 +198,9 @@ An ordinary redraw with the same targets preserves a held press. A new modal, re
 
 **Nested scrolling.** Give a container `onScroll({target,currentTarget,deltaRows})`. Return true when the viewport moved, false at an edge. Requests travel from the hit or focused widget toward the enclosing containers, stopping at the first consumer or modal boundary. Up and Down follow this chain inside a configured scroll region. Elsewhere keyboard wrapping is unchanged. Set `focusable:true` on custom scroll regions without a focusable child.
 
-Clicks and wheel steps use the normal key capture and bubble paths before applying defaults. Direct selection uses the corresponding navigation direction. A menu activation routes Enter separately. Use `preventDefault()` to cancel or `stopPropagation()` to keep a step inside the target. Form validation and callbacks run through the keyboard path.
+For a map or canvas, use [surface onPointer](views.md#pick-a-surface-cell) to receive the exact local cell and screen position on a primary click or wheel step. The handler runs directly, without a synthetic key.
+
+For standard widgets, clicks and wheel steps use the normal key capture and bubble paths before applying defaults. Direct selection uses the corresponding navigation direction. A menu activation routes Enter separately. Use `preventDefault()` to cancel or `stopPropagation()` to keep a step inside the target. Form validation and callbacks run through the keyboard path.
 
 ## Timelines and transitions
 

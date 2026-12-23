@@ -19,6 +19,13 @@ export const picture = (frame: Frame) => (
 );
 export const plain = () => createElement(Title, { name: 'Signal', key: 0 });
 
+export const canvas = (frame: Frame, choose: (col: number, row: number) => void) =>
+  <box w={9} h={5}>
+    <surface id="map" frame={frame} focusable
+      onPointer={e => { if (e.action === 'click') choose(e.col,e.row); }}
+      onKey={({key}) => { if (key.name === 'enter') choose(0,0); }} />
+  </box>;
+
 export function lobby(join: () => void) {
   const group = createPanels([{id:'friends', label:'Friends', lines:['Finch']}]);
   const commands = createCommands([{id:'friends.join', key:'j', label:'Join', run:join}]);

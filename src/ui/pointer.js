@@ -52,7 +52,7 @@ function contains(a, col, row) {
 // partly hidden. It cannot change a hit until a control or handler can see it.
 function decorative(node) {
   for (; node; node = parentInScope(node)) {
-    if (node.stop || node.widget || node.props.onScroll ||
+    if (node.stop || node.widget || node.pointerCols || node.props.onScroll ||
         node.props.onKey || node.props.onKeyCapture) return false;
   }
   return true;
@@ -62,6 +62,7 @@ function sameRegion(a, b, atRest = false) {
   if (!b || a.id !== b.id || a.type !== b.type || a.disabled !== b.disabled ||
       a.scope?.id !== b.scope?.id || a.parent?.id !== b.parent?.id || a.stop !== b.stop)
     return false;
+  if (a.pointerCols !== b.pointerCols || a.pointerRows !== b.pointerRows) return false;
   // A reorder or viewport change may place a different command in the same cell.
   if (a.itemTop !== b.itemTop || a.firstColumn !== b.firstColumn || a.header !== b.header ||
       (a.interactive && a.label !== b.label) || a.items?.length !== b.items?.length) return false;
@@ -135,6 +136,27 @@ export function pointerRouter() {
     let target = hit(col,row);
     const hitId = target?.id;
     if (!target) return false;
+    if (target.pointerCols) {
+      // Use the logical origin, even when an ancestor clips the first cells.
+      const x = col - target.area.x, y = row - target.area.y;
+      if (x >= target.pointerCols || y >= target.pointerRows) return false;
+      if (action === 'press') {
+        if (target.stop && (!focus(hitId) || stamp !== revision)) return false;
+        held = {id:hitId, hitId, col, row};
+        return true;
+      }
+      if (action === 'release' && (press?.id !== hitId || press.col !== col || press.row !== row))
+        return false;
+      // A custom surface handles the gesture directly. Synthesizing a key
+      // here would run the application's keyboard shortcut a second time.
+      const handled = await target.props.onPointer({
+        type:'pointer', target:hitId, action:action === 'wheel' ? 'wheel' : 'click',
+        col:x, row:y, screenCol:col, screenRow:row,
+        button:event.button, deltaRows, shift:event.shift, alt:event.alt, ctrl:event.ctrl,
+      });
+      if (handled !== false) return true;
+      return action === 'wheel' && stamp === revision && scroll(target,deltaRows,target === active,false);
+    }
     if (action === 'wheel')
       return perform(target, {key:{name:deltaRows < 0 ? 'up' : 'down'}, deltaRows, wheel:true},stamp);
 
