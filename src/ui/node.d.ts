@@ -1,3 +1,4 @@
+import type { TimelineSpec } from './timeline.js';
 import type { Theme } from './theme.js';
 import type { Activate, Change, FocusEvent, Handler, KeyEvent, KeyInput, WidgetEvent } from './view.js';
 
@@ -77,6 +78,8 @@ export interface TextProps extends CustomProps {
 }
 export interface SurfaceProps extends CustomProps {
   frame: Frame;
+  /** Optional sprite frames indexed by a timeline. Keep frame as the static fallback. */
+  frames?: readonly Frame[];
   children?: never;
 }
 
@@ -220,6 +223,13 @@ export type NormalizedNode = {
   }
 }[keyof JSX.IntrinsicElements];
 
+export interface TimelineProps {
+  spec: TimelineSpec;
+  revision?: string | number;
+  onMarker?(name: string): void;
+  children?: Tree;
+}
+export function Timeline(props: TimelineProps): Tree;
 export function Fragment(props: { children?: Tree }): Tree;
 export function createElement(type: 'row' | 'column', props?: LayoutProps | null, ...children: Tree[]): ViewNode;
 export function createElement(type: 'button', props?: ButtonProps | null, ...children: Tree[]): ViewNode;

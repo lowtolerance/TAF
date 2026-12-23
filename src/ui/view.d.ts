@@ -1,3 +1,4 @@
+import type { TimelineSpec, TimelinePlayer } from './timeline.js';
 import type { Theme } from './theme.js';
 import type { Screen } from '../term/screen.js';
 import type { Bounds } from './draw.js';
@@ -41,7 +42,30 @@ export type Handler<E> = (event: E) => void | Promise<void>;
 export type Change<T> = Handler<WidgetEvent<T, 'change'>>;
 export type Activate<T> = Handler<WidgetEvent<T, 'activate'>>;
 
+export type MotionMode = 'full' | 'reduced' | 'off';
+export interface MotionOptions {
+  mode?: MotionMode;
+  /** Maximum scheduled cadence, 1–60 frames per second. */
+  fps?: number;
+  /** Total registered tracks per view, 1–64. */
+  maxTracks?: number;
+}
+export type Playback = Omit<TimelinePlayer, 'sample' | 'nextUpdateIn'>;
+export interface MotionController {
+  readonly mode: MotionMode;
+  readonly fps: number;
+  setMode(mode: MotionMode): void;
+  play(spec: TimelineSpec, options?: {onMarker?(name: string): void}): Playback;
+  get(id: string): Playback | undefined;
+  remove(id: string): boolean;
+  dispose(): void;
+}
+export interface MotionScope {
+  readonly motion: MotionController;
+}
+
 export interface ViewOptions {
+  motion?: MotionOptions;
   initialFocus?: string;
   theme?: Theme;
   now?: () => number;
@@ -78,8 +102,8 @@ export interface PointerViewController extends ViewController {
   dispatchPointer(event: PointerInput): Promise<boolean>;
 }
 
-export function createView(options: ViewOptions & {pointer:true}): PointerViewController;
-export function createView(options?: ViewOptions): ViewController;
+export function createView(options: ViewOptions & {pointer:true}): PointerViewController & MotionScope;
+export function createView(options?: ViewOptions): ViewController & MotionScope;
 
 // UI-only TypeScript projects can omit both Node and DOM declarations.
 type ReadSignal = typeof globalThis extends {AbortSignal: {prototype: infer S}} ? S : never;
@@ -119,6 +143,7 @@ export interface DispatchOptions {
 }
 export function createDispatchBudget(options?: DispatchOptions): {begin(): void; spent(): boolean};
 export interface RunOptions<T> extends DispatchOptions {
+  motion?: MotionOptions;
   coalesceFrames?: boolean;
   onFrame?(sample: {durationMs: number; coalesced: boolean; yieldDue: boolean}): void;
   initialFocus?: string;
@@ -130,10 +155,11 @@ export interface RunOptions<T> extends DispatchOptions {
   now?: () => number;
   /** Redraw after this many milliseconds of idle input. Omit to wait indefinitely. */
   tickMs?: number;
-  onKey?(event: KeyEvent, context: ViewContext<T>): void | Promise<void>;
-  onResize?(context: ViewContext<T>): void | Promise<void>;
+  onKey?(event: KeyEvent, context: ViewContext<T> & MotionScope): void | Promise<void>;
+  onResize?(context: ViewContext<T> & MotionScope): void | Promise<void>;
 }
 export type Render<T> = (context: ViewContext<T>) => Tree;
-export function runView<T = void>(ui: ViewHost, render: Render<T>, options?: RunOptions<T>): Promise<T>;
-export function run<T = void>(render: Render<T>, options?: RunOptions<T>): Promise<T | undefined>;
+export type MotionRender<T> = (context: ViewContext<T> & MotionScope) => Tree;
+export function runView<T = void>(ui: ViewHost, render: MotionRender<T>, options?: RunOptions<T>): Promise<T>;
+export function run<T = void>(render: MotionRender<T>, options?: RunOptions<T>): Promise<T | undefined>;
 export function confirm(ui: ViewHost, message: string, options?: {title?: string; theme?: Theme}): Promise<boolean>;

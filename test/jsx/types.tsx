@@ -93,3 +93,21 @@ const badTheme = createTheme({link:{fg:3}});
 const hasChildren = <formError>Oh</formError>;
 // @ts-expect-error A validator returns text or nothing.
 const invalidRule = <input name="count" validate={() => 3} />;
+
+import { Timeline, createTimeline, type TimelineSpec, type Playback } from '@lowtolerance/taf';
+const motionSpec: TimelineSpec = {id:'arrival',tracks:[
+  {target:'panel',transition:'wipe',durationMs:250},
+  {target:'sprite',property:'frame',from:0,to:1,durationMs:150},
+]};
+const animated = <Timeline spec={motionSpec} revision={1} onMarker={name => name.toUpperCase()}>
+  <Panel id="panel"><surface id="sprite" frame={frame} frames={[frame,frame]} /></Panel>
+</Timeline>;
+const phase: number = createTimeline(motionSpec).sample()[0].value;
+runView(host, ({motion}) => {
+  const playback: Playback | undefined = motion.get('arrival');
+  return animated;
+}, {motion:{mode:'reduced',fps:5},onKey:(_,ctx) => ctx.motion.setMode('off')});
+// @ts-expect-error Timelines require a specification.
+const badTimeline = <Timeline />;
+// @ts-expect-error One channel per track.
+createTimeline({id:'mix',tracks:[{target:'a',durationMs:10,property:'x',from:0,to:2,transition:'wipe'}]});

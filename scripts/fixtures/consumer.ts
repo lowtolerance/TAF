@@ -34,8 +34,24 @@ import { TerminalSession, type CellFrame } from '@lowtolerance/taf/session';
 import { MemoryTransport } from '@lowtolerance/taf/transport/memory';
 import sqlite from '@lowtolerance/taf/sqlite';
 
-import { createView, createElement, type PointerInput } from '@lowtolerance/taf';
+import { createView, createElement, type PointerInput, Timeline, createTimeline, type TimelineSpec } from '@lowtolerance/taf';
 import { Screen } from '@lowtolerance/taf/term/screen';
+
+let now = 0;
+const motionSpec: TimelineSpec = {id:'show',tracks:[{target:'label',transition:'wipe',durationMs:100}]};
+const player = createTimeline(motionSpec,{now:()=>now});
+const animated = createView({now:()=>now});
+const grid = new Screen(4,1);
+const reveal = createElement(Timeline,{spec:motionSpec},createElement('text',{id:'label'},'TAF!'));
+animated.draw(grid,reveal);
+assert.equal(grid.ch.join(''),'    ');
+now = 50;
+animated.draw(grid,reveal);
+assert.equal(grid.ch.join(''),'TA  ');
+assert.equal(player.sample()[0].value,0.5);
+const handle = animated.motion.get('show')!;
+animated.motion.dispose();
+assert.equal(await handle.finished,'cancelled');
 
 const pointer = createView({pointer:true});
 let clicked = 0;
