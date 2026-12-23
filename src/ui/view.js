@@ -2,6 +2,7 @@ import { createElement as h } from './node.js';
 import { charWidth, strWidth } from '../term/width.js';
 import { bindForm, formKey } from './form.js';
 import { layout } from './layout.js';
+import { parentInScope, pointerRouter, scopeFrame, scroll } from './pointer.js';
 import { paint } from './draw.js';
 import { initWidget, widgetKey } from './widgets.js';
 import { literal } from './literal.js';
@@ -11,7 +12,7 @@ import { createTheme } from './theme.js';
 // handler. A child application can own the session while the parent is idle.
 async function route(target, key) {
   const path = [];
-  for (let node = target; node; node = node.parent) path.push(node);
+  for (let node = target; node; node = parentInScope(node)) path.push(node);
   let stopped = false, prevented = false;
   const event = {
     type:'key', key, target:target?.id,
@@ -43,11 +44,13 @@ function notify(node, type, related) {
 }
 
 /** One controller per mounted tree. No global focus, event listeners or readers. */
-export function createView({initialFocus, onKey, onResize, theme, now = () => performance.now()} = {}) {
+export function createView({initialFocus, onKey, onResize, theme, pointer = false, now = () => performance.now()} = {}) {
   const palette = createTheme(theme);
   let mounted = new Map(), order = [], active, root;
   let changing = false, dispatching = false;
-  let preferred = initialFocus;
+  let preferred = initialFocus, modal;
+  const router = pointer === true ? pointerRouter() : undefined;
+  const savedFocus = new Map();
   let marquees = new Map(), deadline = Infinity;
   const pause = 1000, interval = 150;
 
@@ -61,6 +64,7 @@ export function createView({initialFocus, onKey, onResize, theme, now = () => pe
     active = next;
     if (next) preferred = next.id;
     if (previous?.id === next?.id && previous?.type === next?.type) return;
+    router?.cancel();
     changing = true;
     try {
       notify(previous, 'blur', next);
@@ -83,11 +87,20 @@ export function createView({initialFocus, onKey, onResize, theme, now = () => pe
 
   function draw(screen, tree, bounds = {}) {
     if (dispatching || changing) throw new Error('Finish the current event before drawing');
+    try { mount(screen,tree,bounds); }
+    catch (error) {
+      router?.invalidate();
+      throw error;
+    }
+  }
+
+  function mount(screen, tree, bounds) {
     const frame = layout(screen, tree, bounds);
     const next = new Map(), stops = [];
+    const scope = scopeFrame(frame.nodes);
     for (const node of frame.nodes) {
       const {props, area} = node;
-      const form = node.parent?.form;
+      const form = node.scope === node ? undefined : node.parent?.form;
       const fieldId = form && props.name && node.type !== 'formError'
         ? '@field:' + JSON.stringify([form.id,props.name]) : undefined;
       const id = props.id ?? fieldId ?? node.path;
@@ -100,13 +113,26 @@ export function createView({initialFocus, onKey, onResize, theme, now = () => pe
       const old = prior?.form?.id === form?.id && prior?.props.name === props.name ? prior : undefined;
       if (node.widget) initWidget(node, old?.type === node.type ? old.state : undefined);
       bindForm(node, old);
-      if (!node.visible || node.disabled) continue;
+      if (!node.visible || node.disabled || node.scope !== scope) continue;
       if (node.widget && area.y < area.top && !['menu','list','table','editor'].includes(node.type)) continue;
-      if (node.interactive ?? props.focusable) stops.push(node);
+      if (node.interactive ?? props.focusable) {
+        node.stop = true;
+        stops.push(node);
+      }
+    }
+    if (modal || scope) {
+      if (modal?.id !== scope?.id) {
+        if (active) savedFocus.set(modal?.id, active.id);
+        preferred = savedFocus.get(scope?.id) ?? initialFocus;
+      }
+      for (const id of savedFocus.keys())
+        if (id !== undefined && !next.get(id)?.props.modal) savedFocus.delete(id);
+      modal = scope;
     }
     mounted = next;
     order = stops;
-    root = frame.nodes.find(node => !node.parent && node.visible && !node.disabled);
+    root = modal ? (modal.visible && !modal.disabled ? modal : undefined)
+      : frame.nodes.find(node => !node.parent && node.visible && !node.disabled);
     change(order.find(node => node.id === preferred) ?? order[0]);
     const time = now(), current = new Map();
     deadline = Infinity;
@@ -122,51 +148,94 @@ export function createView({initialFocus, onKey, onResize, theme, now = () => pe
       deadline = Math.min(deadline, time + next-elapsed);
       return offset;
     });
+    router?.mount(frame,screen,modal);
     marquees = current;
     if (cursor) screen.showCursor(cursor.x, cursor.y);
     else screen.hideCursor();
+  }
+
+  async function deliver(target, key, result) {
+    if (result === true) return;
+    const {type, value, action} = result;
+    if (type === 'change') target.form?.errors.delete(target.props.name);
+    const detail = {type, value, key, target:target.id};
+    const handler = type === 'change' ? target.props.onChange :
+      type === 'sort' ? target.props.onSort : target.props.onActivate;
+    await handler?.(detail);
+    await action?.(detail);
+  }
+
+  // Both inputs take the same capture, cancellation, form and notification path.
+  async function perform(target, {key, deltaRows, apply, activate, wheel}, revision) {
+    const before = active;
+    const {event, stopped} = await route(target ?? root, key);
+    if (event.defaultPrevented || active !== before) return true;
+    if (revision !== undefined && revision !== router.revision) return false;
+    if (key.name === 'tab' || key.name === 'backtab') {
+      if (move(key.shift || key.name === 'backtab' ? -1 : 1)) return true;
+    }
+    if (!deltaRows && target?.form && await formKey(target, key, focus)) return true;
+    let result;
+    if (deltaRows) {
+      result = await scroll(target,deltaRows,target === active,stopped);
+    } else if (apply) {
+      result = apply();
+    } else {
+      result = target && widgetKey(target,key);
+    }
+    if (result) {
+      await deliver(target,key,result);
+      if (activate && active === target && revision === router.revision)
+        await perform(target,{key:{name:'enter'}},revision);
+      return true;
+    }
+    if (!stopped && !modal && !wheel && onKey) {
+      event.currentTarget = undefined;
+      await onKey(event);
+    }
+    return event.defaultPrevented;
   }
 
   async function dispatch(key) {
     if (dispatching || changing) throw new Error('An event is already in progress');
     dispatching = true;
     try {
+      router?.cancel();
       if (key.name === 'resize') {
+        router?.invalidate();
         await onResize?.(key);
         return true;
       }
-      const target = active;
-      const {event, stopped} = await route(target ?? root, key);
-      if (event.defaultPrevented || active !== target) return true;
-      if (key.name === 'tab' || key.name === 'backtab') {
-        if (move(key.shift || key.name === 'backtab' ? -1 : 1)) return true;
-      }
-      if (target?.form && await formKey(target, key, focus)) return true;
-      const result = target && widgetKey(target, key);
-      if (result) {
-        if (result !== true) {
-          const {type, value, action} = result;
-          if (type === 'change') target.form?.errors.delete(target.props.name);
-          const detail = {type, value, key, target:target.id};
-          const handler = type === 'change' ? target.props.onChange :
-            type === 'sort' ? target.props.onSort : target.props.onActivate;
-          await handler?.(detail);
-          await action?.(detail);
+      const target = active ?? root;
+      const arrow = !key.ctrl && (key.name === 'up' || key.name === 'down');
+      if (target && arrow) {
+        // Preserve normal keyboard wrapping outside nested scrolling regions.
+        for (let node = target; node; node = parentInScope(node)) {
+          if (node.props.onScroll)
+            return await perform(target,{key,deltaRows:key.name === 'up' ? -1 : 1});
         }
-        return true;
       }
-      if (!stopped && onKey) {
-        event.currentTarget = undefined;
-        await onKey(event);
-      }
-      return event.defaultPrevented;
+      return await perform(active,{key});
     } finally { dispatching = false; }
   }
 
-  return {
+  async function dispatchPointer(event) {
+    if (dispatching || changing) throw new Error('An event is already in progress');
+    dispatching = true;
+    try { return await router.dispatch(event,active,focus,perform); }
+    finally { dispatching = false; }
+  }
+
+  const controller = {
     draw, dispatch, focus, nextUpdateIn, next:() => move(1), previous:() => move(-1),
     get focused() { return active?.id; },
   };
+  if (router) {
+    controller.dispatchPointer = dispatchPointer;
+    controller.invalidatePointer = router.invalidate;
+    Object.defineProperty(controller, 'revision', {get:() => router.revision});
+  }
+  return controller;
 }
 
 /** Per-view elapsed milliseconds for decorative art. Owns no timers or reads. */

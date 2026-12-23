@@ -123,6 +123,54 @@ Lists, menus and tabs accept `items` containing strings or `{label, disabled?, a
 
 Use `fg`, `bg` and `at` on any element. `focusStyle` overrides the default reverse-video highlight. `selectedStyle` styles the selected list, menu or tab item while unfocused. Password masking affects display only. The application and its handlers still receive the original input.
 
+## Pointer and modal input (1.3 development)
+
+In an imperative loop, use `createView({pointer:true})` to accept normalized cell reports. The controller uses the same layout, clipping, focus and widget state as keyboard dispatch. The host owns input negotiation and the single event queue. This branch does not enable terminal mouse reporting or add a reader to `runView`.
+
+```js
+import { createElement as h, createView } from '@lowtolerance/taf'
+import { Screen } from '@lowtolerance/taf/term/screen'
+
+const view = createView({pointer:true})
+const screen = new Screen(40, 8)
+const lines = ['First line', 'Second line', 'Last line']
+let top = 0
+function draw() {
+  view.draw(screen, h('box', {id:'reader', modal:true, title:'Read'},
+    h('column', {
+      id:'page', focusable:true,
+      onScroll({deltaRows}) {
+        const next = Math.max(0, Math.min(lines.length - 1, top + deltaRows))
+        if (next === top) return false
+        top = next
+        return true
+      }
+    }, h('text', null, lines[top]))))
+}
+draw()
+async function handle(event) {
+  if (event.kind === 'pointer') await view.dispatchPointer(event)
+  else if (event.kind === 'key') await view.dispatch(event.key)
+  draw()
+}
+```
+
+Await one dispatch at a time. For a pointer report, use zero-based integer `col` and `row`, `kind:'pointer'`, boolean `ctrl`, `alt`, `shift` and the `view.revision` associated with the represented frame. Stamp byte reports at the start of the sequence. Preserve the original revision through queueing. Never restamp a delayed event on delivery.
+
+| Report | Behavior |
+| --- | --- |
+| `action:'press'`, `button:0`, `deltaRows:0` | Focus the topmost eligible control. An input or editor also places the caret in the painted viewport. |
+| `action:'release'`, same primary button and part | Button and checkbox use Enter. Menu selects and activates. List and table select on the first click and activate an already selected row. A sortable header uses Space. Tabs select. |
+| `action:'wheel'`, `button:null`, `deltaRows:1` or `-1` | Scroll down or up one step at the pointer without changing focus. A list or table moves selection without wrapping. An unfocused editor scrolls its viewport. |
+
+An ordinary redraw with the same targets preserves a held press. A new modal, resize, changed bounds, intervening key, mismatched release or explicit `view.invalidatePointer()` cancels it. After invalidation draw a fresh frame before accepting new reports. Invalidate explicitly when replacing a command or data set under unchanged IDs and geometry, switching input owners or crossing raw/binary mode. Secondary buttons, drags and horizontal wheels have no default action.
+
+**Modal scope.** Set `modal:true` and a stable `id` on a box, row, column or form. Draw the active dialog last. The last modal in paint order owns pointer hits, Tab, Backtab, programmatic focus, key routing and scrolling. A disabled or fully clipped dialog still blocks the background. Handle Escape on the modal itself. Background ancestors and the view-wide key fallback stay inactive. Removing a modal restores the previous eligible focus. These rules also work with keyboard-only controllers.
+
+**Nested scrolling.** Give a container `onScroll({target,currentTarget,deltaRows})`. Return true when the viewport moved, false at an edge. Requests travel from the hit or focused widget toward the enclosing containers, stopping at the first consumer or modal boundary. Up and Down follow this chain inside a configured scroll region. Elsewhere keyboard wrapping is unchanged. Set `focusable:true` on custom scroll regions without a focusable child.
+
+Clicks and wheel steps use the normal key capture and bubble paths before applying defaults. Direct selection uses the corresponding navigation direction. A menu activation routes Enter separately. Use `preventDefault()` to cancel or `stopPropagation()` to keep a step inside the target. Form validation and callbacks run through the keyboard path.
+
 ## Manual loops and tests
 
 ```js

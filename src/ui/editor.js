@@ -23,11 +23,12 @@ function position(state) {
   return {row:prefix.length-1, col:strWidth(prefix.at(-1)), caret};
 }
 
-function moveLine(node, delta) {
+function moveLine(node, delta, scroll = false) {
   const {state} = node;
   const {row,col} = position(state);
   const lines = state.value.split('\n');
   const next = Math.max(0,Math.min(lines.length-1,row+delta));
+  if (scroll && next === row) return false;
   state.goal ??= col;
   let offset = 0, width = 0;
   for (let i = 0; i < next; i++) offset += [...lines[i]].length + 1;
@@ -37,6 +38,18 @@ function moveLine(node, delta) {
     offset++;
   }
   state.cursor = offset;
+  return true;
+}
+
+// An unfocused editor can be inspected without relocating its insertion point.
+export function scrollEditor(node, delta, focused) {
+  const {state, area} = node;
+  if (focused) return moveLine(node,delta,true);
+  const height = area.bottom-area.top;
+  const top = state.top + delta;
+  if (top < 0 || top + height > state.value.split('\n').length) return false;
+  state.top = top;
+  return true;
 }
 
 function applyEdit(state, chars, change, reverse) {

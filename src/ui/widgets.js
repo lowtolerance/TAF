@@ -148,6 +148,7 @@ function paintInput(node, focused, write) {
     start = state.cursor;
     while (start > 0 && col + charWidth(chars[start-1]) < width) col += charWidth(chars[--start]);
   }
+  node.inputStart = start;
   const value = chars.length ? chars.slice(start).join('') : node.placeholder;
   write(value, {x:area.left-area.x, w:width, style:chars.length ? {} : node.theme.placeholder ?? {at:style.at|DIM}});
   if (focused && area.y === area.top) return {x:area.left+col, y:area.y};
@@ -169,6 +170,7 @@ function paintItems(node, focused, write) {
     while (state.top && used + 1 + items[state.top-1].width <= width)
       used += 1 + items[--state.top].width;
   }
+  node.itemTop = state.top;
   for (let i = state.top; i < items.length; i++) {
     const item = items[i], selected = i === state.sel;
     const y = tabs ? 0 : area.top - area.y + i - state.top;

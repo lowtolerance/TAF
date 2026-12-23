@@ -12,7 +12,7 @@ function fieldValue(node) {
 // Error messages survive a redraw when the same field and value are present.
 export function bindForm(node, previous) {
   const {type, props:p} = node;
-  const parent = node.parent?.form;
+  const parent = node.scope === node ? undefined : node.parent?.form;
   if (type === 'form') {
     if (parent) throw new TypeError('Forms cannot be nested');
     node.form = node;

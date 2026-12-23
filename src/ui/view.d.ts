@@ -59,6 +59,26 @@ export interface ViewController {
   dispatch(key: KeyInput): Promise<boolean>;
 }
 
+export type PointerInput = {
+  readonly kind: 'pointer';
+  readonly col: number;
+  readonly row: number;
+  readonly revision: number;
+  readonly shift: boolean;
+  readonly ctrl: boolean;
+  readonly alt: boolean;
+} & (
+  | {readonly action: 'press' | 'release'; readonly button: 0 | 1 | 2; readonly deltaRows: 0}
+  | {readonly action: 'wheel'; readonly button: null; readonly deltaRows: -1 | 1}
+);
+
+export interface PointerViewController extends ViewController {
+  readonly revision: number;
+  invalidatePointer(): void;
+  dispatchPointer(event: PointerInput): Promise<boolean>;
+}
+
+export function createView(options: ViewOptions & {pointer:true}): PointerViewController;
 export function createView(options?: ViewOptions): ViewController;
 
 // UI-only TypeScript projects can omit both Node and DOM declarations.

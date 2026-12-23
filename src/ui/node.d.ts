@@ -42,14 +42,26 @@ interface Bounds extends Style {
 interface CustomProps extends Bounds {
   focusable?: boolean;
 }
-export interface LayoutProps extends CustomProps {
+export interface ScrollRequest {
+  readonly target: string;
+  readonly currentTarget: string;
+  readonly deltaRows: -1 | 1;
+}
+
+interface ContainerProps extends CustomProps {
+  /** Last modal in paint order owns focus. Requires an explicit stable id. */
+  modal?: boolean;
+  /** Return true when the step was consumed, false to try the enclosing container. */
+  onScroll?(request: ScrollRequest): boolean | Promise<boolean>;
+}
+export interface LayoutProps extends ContainerProps {
   gap?: number;
   padding?: number;
   align?: 'start' | 'center' | 'end' | 'stretch';
   justify?: 'start' | 'center' | 'end';
   children?: Tree;
 }
-export interface BoxProps extends CustomProps {
+export interface BoxProps extends ContainerProps {
   padding?: number;
   kind?: 'single' | 'double' | 'round' | 'block' | 'heavy';
   title?: string;

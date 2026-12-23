@@ -34,6 +34,20 @@ import { TerminalSession, type CellFrame } from '@lowtolerance/taf/session';
 import { MemoryTransport } from '@lowtolerance/taf/transport/memory';
 import sqlite from '@lowtolerance/taf/sqlite';
 
+import { createView, createElement, type PointerInput } from '@lowtolerance/taf';
+import { Screen } from '@lowtolerance/taf/term/screen';
+
+const pointer = createView({pointer:true});
+let clicked = 0;
+pointer.draw(new Screen(20,4), createElement('column', {
+  id:'dialog', modal:true, onScroll:({deltaRows}) => deltaRows === 1,
+}, createElement('button',{onActivate:() => { clicked++; }},'OK')));
+const press: PointerInput = {kind:'pointer', action:'press', revision:pointer.revision,
+  row:0, col:1, button:0, deltaRows:0, shift:false, ctrl:false, alt:false};
+await pointer.dispatchPointer(press);
+await pointer.dispatchPointer({...press, action:'release'});
+assert.equal(clicked, 1);
+
 const cells = new MemoryTransport({cells:true});
 const session = new TerminalSession(cells);
 try {
@@ -54,6 +68,10 @@ try {
 
 // Compile-only assertions, including negative checks against accidental any.
 export async function checkTypes() {
+  // @ts-expect-error dispatchPointer requires explicit opt-in
+  createView().dispatchPointer(press);
+  // @ts-expect-error a wheel report has no button
+  pointer.dispatchPointer({...press, action:'wheel', button:0, deltaRows:1});
   const bytes = new MemoryTransport();
   new MemoryTransport({cols:40}).send('hello');
   // @ts-expect-error the runtime requires cells:true for a cell transport

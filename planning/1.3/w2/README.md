@@ -1,5 +1,7 @@
 # W2 · Input and text experiments
 
+**Feature branch.** [Pointer dispatch and modal focus](../../../docs/widgets.md#pointer-and-modal-input-13-development) are integrated in the view controller on this branch. Run `node --test test/ui/pointer.test.js test/ui/pointer-widgets.test.js` for the controller and decoder integration tests. The planning baseline, RC1 and shipped packages remain separate.
+
 These modules run outside the package and use public TAF imports. Run from the planning checkout with Node 22.5 or newer.
 
 ```sh
@@ -22,8 +24,12 @@ The [session tests](events.check.mjs) inject the decoder using the existing fact
 
 [measure](measure.js) returns [runs](measure.d.ts) with original UTF-16 offsets, display text and width. `clip` only emits whole runs that fit. The UTF-8 policy uses TAF base widths with double-width emoji. CP437 composes each cluster before mapping to one printable byte. Tests cover decomposed accents, CJK, joined emoji, flags, malformed text and clipping.
 
-## Before integration
+## Linux verification
+
+The controller passed all 20 new interaction tests on Node 22.5.0, 22.24.0, 24.22.3 and 26.15.1. Full verification passed 185 repository tests on Node 24 and 26. Both Node 22 runs passed 175 and skipped ten SQLite checks. All four passed three loopback client checks, the strict packed consumer and the separate 14 decoder and measurement tests. The [integration scenario](../../../test/ui/pointer.test.js) feeds fragmented SGR bytes and compares focus and activation to Tab and Enter.
+
+## Before release integration
 
 1. Resolve the [ADR-01](../interaction.md) session contract for focus changes, mixed legacy children, event-mode resize order, mode restoration and per-session byte budgets. A queue length alone does not bound aggregate paste memory independently of paste size.
-2. Use the existing layout pass for modal hit testing and nested scrolling. Exercise cell and byte clients plus real SSH and SyncTERM configurations before advertising support. X10, drag and horizontal wheel reports are outside this prototype.
+2. The controller now uses the existing layout pass for modal hit testing and nested scrolling. Exercise cell and byte clients plus real SSH and SyncTERM configurations before advertising support. X10, drag and horizontal wheel reports are outside this prototype.
 3. Feed the same measured runs into drawing, wrapping and editor movement. Verify actual client widths and cursor placement. Current rendering still uses the original code-point helpers.

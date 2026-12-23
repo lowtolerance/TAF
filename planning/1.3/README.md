@@ -1,8 +1,10 @@
 # TAF 1.3 · W1 compatibility and W2 prototypes
 
-**Status — W1 under review, W2 experiments isolated.** This branch starts at the [roadmap commit](https://github.com/lowtolerance/TAF/commit/75a570f598d19930e03b09545073a0e452695f21) on top of stable 1.1. Everything added here lives outside the package file list and the default test discovery paths. RC1 is a read-only reference. Its soak review, certification and release approval remain independent.
+**Feature branch preview.** This branch adds the [W2 view controller](../../docs/widgets.md#pointer-and-modal-input-13-development) to the 1.1-based planning checkout. Its package metadata still identifies the baseline. Keep test archives local and separate from stable artifacts. The [optional checkpoint patch](checkpoint/README.md) remains independent of this controller.
 
-[The compatibility review](compatibility.md#review-finding--structural-appview-implementations) reproduces the 1.1 host break and tests a proposed declaration change. [The W2 experiments](w2/README.md) cover fragmented pointer reports, paste and grapheme measurement. No 1.3 API is shipped here.
+**Planning baseline.** This branch starts at the [roadmap commit](https://github.com/lowtolerance/TAF/commit/75a570f598d19930e03b09545073a0e452695f21) on top of stable 1.1. The files under `planning/` stay outside the package file list and the default test discovery paths. RC1 is a read-only reference. Its soak review, certification and release approval remain independent.
+
+[The compatibility review](compatibility.md#review-finding--structural-appview-implementations) reproduces the 1.1 host break and tests a proposed declaration change. [The W2 experiments](w2/README.md) cover fragmented pointer reports, paste and grapheme measurement. The controller is available for development on this branch only.
 
 Start with the decision about **who owns input**. A host can inspect the key queue while an app opens a child dialog and later resumes reading keys. A new pointer reader competing with it could steal a key or deliver a click to the wrong dialog. [ADR-01](interaction.md) proposes choosing one reader at construction. Review the transition between an event-aware parent and a legacy child before freezing that boundary.
 
@@ -16,7 +18,7 @@ Start with the decision about **who owns input**. A host can inspect the key que
 
 Use Node 22.5+ and npm. From the planning checkout, run `npm ci --ignore-scripts` once for the locked compiler and Node declarations. Use only trusted local archives. The harness runs the installed CLI and application code.
 
-For a local 1.1 smoke check, run from the repository root.
+For a local smoke check of the current branch, run from the repository root.
 
 ```sh
 npm pack --offline --ignore-scripts
@@ -49,7 +51,7 @@ Local Linux x64 results with TypeScript 5.9.3 and source-built tarballs. These c
 | 24.22.3 | 11.19.1 | Pass | Pass | Pending |
 | 26.15.1 | 10.9.4 | Pass | Pass | Pending |
 
-The planning checkout also passed `npm run verify` on Linux with Node 24.22.3, including 165 tests and three client checks. Its 103-file tarball matched the stable source build byte for byte. The existing [RC1 verification run](https://github.com/lowtolerance/TAF/actions/runs/51334785226) predates this harness.
+The original planning checkout also passed `npm run verify` on Linux with Node 24.22.3, including 165 tests and three client checks. Its 103-file tarball matched the stable source build byte for byte. The existing [RC1 verification run](https://github.com/lowtolerance/TAF/actions/runs/51334785226) predates this harness.
 
 1. Run both archives on native Windows for 22.5.0, latest 22.x, 24.x and 26.x. Add macOS 24.x and 26.x as supplementary coverage. Record OS, versions, archive hash, failures and skipped tests per job. Check modern SQLite support separately with the full suite.
 2. For the implementation branch, repeat with the certified 1.2 archive and the proposed 1.3 build. Include unmodified previous app fixtures, both JSX transforms, SSH, WebSocket and Telnet loopback, path handling, process cleanup and offline install.
