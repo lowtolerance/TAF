@@ -257,16 +257,16 @@ test('parent invalidation waits for the child and preserves focus and draft text
       h('input', {id:'draft', onActivate:async ({value}) => {
         if (await confirm('Send message?')) exit(value);
       }}));
-  }));
+  }, {maxKeysPerTurn:1}));
   send(transport, 'H', 'i', 'enter');
-  await tick();
+  await settled(session);
   assert.match(last(transport).ch.join(''), /Send message/);
   status = 'Online';
   refresh();
   await tick();
   assert.deepEqual(transport.take(), []);
   send(transport, 'escape');
-  await tick();
+  await settled(session);
   const parent = last(transport);
   assert.match(parent.ch.join(''), /^Online +Hi/);
   assert.equal(parent.cursor.x, 2);
