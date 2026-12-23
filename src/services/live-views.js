@@ -3,9 +3,12 @@ import {randomUUID} from 'node:crypto';
 const modes = ['pip','full'];
 
 function snapshot(lines,revision) {
-  if (!Array.isArray(lines) || !lines.length || lines.length>24)
+  const length = Array.isArray(lines) ? lines.length : 0;
+  if (!Number.isInteger(length) || length<1 || length>24)
     throw TypeError('Expected 1–24 public lines');
-  const copy = Array.from(lines);
+  // Read the bounded data slots directly, never an app iterator or getter.
+  const copy = [];
+  for (let i=0;i<length;i++) copy.push(Object.getOwnPropertyDescriptor(lines,i)?.value);
   if (copy.some(line=>typeof line!=='string' || line.length>256 ||
       /[\p{Cc}\p{Cs}\p{Zl}\p{Zp}\p{Bidi_Control}]/u.test(line)) ||
       Buffer.byteLength(JSON.stringify(copy))>4096)
@@ -79,7 +82,8 @@ export function liveViews({now,canView,visible,failed}) {
       view.dirty = false;
       if (!active(view)) detach(view);
       try {
-        if (view.onChange && !view.viewer.closed) await view.onChange();
+        const {onChange} = view;
+        if (onChange && !view.viewer.closed) await onChange();
       } catch { failed(); }
       view.pending = false;
       if (view.dirty) wake(view);
@@ -91,15 +95,16 @@ export function liveViews({now,canView,visible,failed}) {
     wake(view);
   }
 
+  function retain(p,offer) {
+    offer.modes = permitted(p,offer);
+    return offer.modes.length>0;
+  }
+
   function reconcile(p) {
     if (p.feed && !alive(p.feed)) stop(p.feed);
     if (p.view && !active(p.view)) revoke(p.view);
-    for (const {offer} of p.queue) {
-      if (offer) offer.modes = permitted(p,offer);
-    }
     if (p.offers) for (const [token,offer] of p.offers) {
-      offer.modes = permitted(p,offer);
-      if (!offer.modes.length) p.offers.delete(token);
+      if (!retain(p,offer)) p.offers.delete(token);
     }
   }
 
@@ -167,5 +172,5 @@ export function liveViews({now,canView,visible,failed}) {
       },
     });
   }
-  return {prepare,notice,share,open,reconcile,close};
+  return {prepare,notice,share,open,retain,reconcile,close};
 }
