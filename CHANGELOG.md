@@ -1,5 +1,12 @@
 # TAF changelog
 
+## 1.3.1-dev.2 (unreleased)
+
+- Build the JSX starter with `npm run build` and exercise the compiled counter with `npm test`. Keep the plain JavaScript default and existing manifest target.
+- Explore a map in Survey or sequence a 16-step beat in Stepdeck. Both examples use the same [grid component](examples/components/cell-grid.jsx).
+- Inspect bounded frame timings and app lifetimes with [view diagnostics](docs/development.md#inspect-frame-times-and-app-lifetimes).
+- Opt into four local Web Audio effects in the development preview. Terminal hosts retain their existing audio policies.
+
 ## 1.3.0
 
 - Enable mouse input per view while keeping keyboard controls available. See the [mouse setup guide](docs/widgets.md#enable-mouse-input).

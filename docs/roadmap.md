@@ -9,13 +9,35 @@ TAF 1.2.0 shipped after Windows qualification and soak review. This document rec
 
 **Prove 1.3 with two callers and two apps.** When a friend enters DCC, Nightline can show “Finch entered DCC. Press J to join.” The caller can act without waiting for motion or sound. This requires input, accessible panels, animation and [host-mediated delivery](#cross-app-interaction) working together. Identity, grants, scoped settings and a minimal manifest support that path.
 
-Keep the optional audio contract, silent fallback and a working test adapter in 1.3. Target opt-in browser playback in a separate increment. Its absence cannot hold up the core release. Schedule local native playback and SSH public-key authentication for 1.4. Keep existing password authentication and host identity providers working.
+Keep the optional audio contract, silent fallback and a working test adapter in 1.3. Target opt-in browser playback in 1.3.1 if independently qualified. Its absence cannot hold up the core release. Schedule local native playback and SSH public-key authentication for 1.4. Keep existing password authentication and host identity providers working.
 
 These are proposed release decisions. The RC1 audit below is historical. The 1.3 prototypes and the new integration gate are tracked separately.
 
 ### A1 follow-up · Mouse input in 1.3.0
 
 The 1.3 integration supplied the standalone SGR decoder and widget hit testing. TAF 1.3.0 [connects both to the live session](widgets.md#enable-mouse-input) and adds legacy reports, the preview canvas and a manual reader. Qualify physical clients separately, especially SyncTERM and Windows Terminal. Keep drag gestures in the 1.4 plan.
+
+### 1.3.1 · JSX-first application development
+
+Start new interactive examples with JSX and synchronous function components. Keep state, command authorization and input ownership in the existing application loop. A component can combine ordinary controls with a described `surface` from an imperative renderer. Preserve the plain JavaScript starter for offline use and the same widget tree for both APIs.
+
+| Area | Acceptance |
+| --- | --- |
+| First app | Lead with the JSX starter. Demonstrate component boundaries, local preview and a precompiled JavaScript entry point that runs without a compiler. |
+| Panels and input | Exercise a styled panel, command menu, modal scope and an animated region. Enter and a mouse click must invoke the same action exactly once. Keep controls usable during transitions and after resize. |
+| Compatibility | Compile strict TSX against the packed install with both automatic transforms and no DOM declarations. Retain the existing JavaScript, byte, cell, CP437 and keyboard-only paths. |
+| Application rehearsal | Exercise text entry, delayed spectator views and an exclusive child session on compact and wide layouts. Preserve the draft and focus on return. Retain plain output and reduced motion. Keep application-specific code in the application repositories. |
+
+The development branch is based on the integrated 1.3.0 candidate, including `surface.onPointer`. Treat this as a scoped patch roadmap.
+
+| Track B on draft #30 | Implementation and checks |
+| --- | --- |
+| JSX-first onboarding and reusable components | The [starter](development.md#compose-a-jsx-app) compiles Counter to JavaScript and tests keyboard and click input. The Friends example and both strict automatic transforms remain covered. |
+| Interactive surfaces | Survey and [Stepdeck](development.md#stepdeck) share a grid for keyboard and local pointer selection. The offline package check runs the compiled sequencer. |
+| Embedded applications and diagnostics | Stepdeck calls a pattern picker and uses bounded [diagnostics](development.md#inspect-frame-times-and-app-lifetimes). The headless rehearsal delays a spectator notification during a child visit and checks focus, editing and plain output after resize. |
+| Optional browser audio | The [preview adapter](foundations.md#browser-preview-audio) supports four synthesized effects after caller consent. Worker tests check isolation. Browser automation checks rendered samples, mute and restart. Physical listening remains a separate check. Native playback and tracker engines stay in 1.4. |
+
+Preserve the default JavaScript starter and 1.3.0 manifest compatibility target. Keep drag, pointer capture, major widget additions and new layout behavior in 1.4. Keep application-specific work and production changes separate. Do not publish this development build.
 
 ## 1. Audit baseline and PR disposition
 

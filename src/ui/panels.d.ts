@@ -1,4 +1,4 @@
-import type { Tree } from './node.js';
+import type { BoxProps, Tree } from './node.js';
 
 export interface PanelAction {
   readonly id: string;
@@ -28,6 +28,8 @@ export interface PanelGroup {
   plain(options?: {changesOnly?: boolean}): string;
 }
 export function createPanels(specs: readonly PanelSpec[]): PanelGroup;
-export function panelTree(panel: PanelSnapshot, bounds?: {
-  x?: number; y?: number; w?: number; h?: number; grow?: number;
-}): Tree;
+/** Style the box without replacing the snapshot's identity, heading or content. */
+export function panelTree(panel: PanelSnapshot, bounds?: Pick<BoxProps,
+  'x' | 'y' | 'w' | 'h' | 'grow' | 'center' | 'padding' |
+  'kind' | 'fg' | 'bg' | 'at' | 'titleStyle' | 'theme'
+>): Tree;

@@ -118,7 +118,19 @@ A surface expects positive `cols` and `rows` with equally sized row-major arrays
 
 ## Pick a surface cell
 
-Run `node src/dev/cli.js dev examples/surface/app.js` in the checkout. Click the X in the [Survey example](../examples/surface/app.jsx). The centered 17 by 7 map reports `(8,3)`. Press Right and Enter to select `(9,3)`. One surface handles every cell.
+Run `node src/dev/cli.js dev examples/surface/app.js` in the checkout. Click the X in the [Survey example](../examples/surface/app.jsx). The centered 17 by 7 map reports `(8,3)`. Press Right and Enter to select `(9,3)`. One surface handles every cell. The map identifies Mill Bridge at the first location and Trail at the second.
+
+Survey and [Stepdeck](development.md#stepdeck) share [CellGrid](../examples/components/cell-grid.jsx), an example function component. Copy the component into your project to adapt its key bindings. Render it inside a view with `pointer:true`.
+
+```jsx
+<CellGrid id="board" frame={frame} col={cursor.col} row={cursor.row}
+  cellWidth={4} cellHeight={2}
+  onMove={(col,row) => { cursor = {col,row} }}
+  onActivate={(col,row) => { cursor = {col,row}; toggle(col,row) }}
+  describe={() => describeBoard(cursor)} />
+```
+
+With a 64×8 frame the example has 16 columns and four rows. Every character in a 4×2 pad activates the same logical cell. Supply whole cells and an in-bounds cursor. A click calls `onActivate` directly, so update the cursor there too. Arrows call `onMove` and Enter activates the current cell. Optional `onWheel` receives the signed row delta. Omit it to allow a scrollable ancestor to handle the wheel.
 
 Enable [pointer input](widgets.md#enable-mouse-input) on the host and pass `{pointer:true}` to `runView`. In the render callback, pass your frame and handlers to the surface.
 

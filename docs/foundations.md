@@ -29,7 +29,20 @@ In a real host derive identities and grants from verified sessions. Never accept
 - **Commands** — use createCommands from @lowtolerance/taf/ui/commands once per focus scope. Each entry has a namespaced id, label, run callback and optional key and enabled predicate. Use list() for menus, dispatch(key) for unhandled shortcuts after editing, and invoke(id) for named actions. Each activation rechecks availability. Pass the invocation signal for revocation.
 - **Reading** — @lowtolerance/taf/ui/document exports createDocument([{id,text}]). Use find(query,after) or a saved {id,offset} as the anchor for viewport({width,height,profile,anchor}). The anchor counts UTF-16 source units. Reflow selects its enclosing row, even if encoding changes. Page forward with next. Plain literal blocks are limited to 8192 units each, 1024 blocks, 262144 total units and a 300 by 120 viewport. Formatted documents, lazy streaming and bookmarks in host storage can build on this API.
 - **Motion** — [views](views.md) covers Timeline and motion.play(). A draw can compose one visible viewport of replacement cells up to 262144, with one more such allowance for interrupted snapshots. Excess layers cut immediately. Inspect motion.stats() for cells and cuts. Keep controls outside decorative surfaces. See [panels](panels.md) for scoped actions and reading order.
-- **Audio** — @lowtolerance/taf/audio exports createAudio. Silence is the default. Pass granted, consent and individual effects, music and ambience flags with an asset allowlist and a synchronous, nonblocking adapter. Check supports(channel) before play(id,{channel}). Voices share the same limit. start(token,id,ended,{channel,level}) must arrange finite playback and signal completion. Optional pause and resume must be paired, otherwise pausing stops the voice. Optional setLevel(token,level) supports intermediate levels between zero and one. Zero stops that channel. stop(token) releases it. Use mute, stopAll before a transfer, then abort or dispose at teardown. Adapter loss is silent. No playback backend is installed.
+- **Audio** — @lowtolerance/taf/audio exports createAudio. Silence is the default. Pass granted, consent and individual effects, music and ambience flags with an asset allowlist and a synchronous, nonblocking adapter. Check supports(channel) before play(id,{channel}). Voices share the same limit. start(token,id,ended,{channel,level}) must arrange finite playback and signal completion. Optional pause and resume must be paired, otherwise pausing stops the voice. Optional setLevel(token,level) supports intermediate levels between zero and one. Zero stops that channel. stop(token) releases it. Use mute, stopAll before a transfer, then abort or dispose at teardown. Adapter loss is silent. Terminal hosts supply their own playback adapters.
+
+## Browser preview audio
+
+In 1.3.1 development, the [Stepdeck example](development.md#stepdeck) can use an optional Web Audio adapter. The development server provides an initially silent `ui.services.audio` to preview apps, except the SQLite Browser. The caller must activate **Sound** in that tab and the browser must start an audio context. Check support at the time of each action because consent can change during a visit.
+
+```js
+const audio = ui.services.audio
+if (audio?.supports('effects')) audio.play('kick')
+```
+
+The preview accepts only `kick`, `snare`, `hat` and `clap` on the effects channel. The browser synthesizes short samples locally with up to eight active voices. Voice lifetimes are approximate. A handle reports host acceptance and cannot confirm audible output. Preview messages contain cue identifiers and levels. Terminal streams carry no audio data.
+
+The toolbar mute, hiding the tab, a restart or a lost connection closes the audio context. Re-enable sound to play new hits. A missing or blocked backend leaves the visual controls usable. Apps can mute or stop their own output. Only the caller can grant preview playback. Native playback and tracker files remain outside this preview.
 
 ## Application descriptors
 
