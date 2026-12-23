@@ -32,6 +32,8 @@ The manifest has nine export patterns in 1.1 and ten in RC1. Keep existing wildc
 
 ## Review finding · structural AppView implementations
 
+**[Ready-to-apply patch and archive checks](checkpoint/README.md).** The separate patched build also passes the structural probe. Use the guarded reader described below.
+
 **Confirmed source incompatibility, limited to particular consumers.** RC1 adds a required `readonly canCheckpoint: boolean` to [AppView](https://github.com/lowtolerance/TAF/blob/2d869383aaffdffa144e837db498645d1f4ef1f3/src/runtime/index.d.ts#L5-L13). A host supplying the old shape now fails type checking even when its app never migrates. A normal app receiving its view through `runApp` still works.
 
 The [probe](probe.mjs) compiles a [1.1 view with typed child apps](fixtures/legacy-view.ts) and two [RC1 readers](fixtures/rc-reader.ts). It reruns the RC1 comparison with only the property made optional in the compiler's in-memory file reader. The installed files, runtime and archive stay untouched.

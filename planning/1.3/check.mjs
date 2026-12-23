@@ -9,7 +9,10 @@ import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { checkLegacyView } from './probe.mjs';
 
-const [, , version, archive] = process.argv;
+const [, , version, archive, mode] = process.argv;
+const optional = mode === '--optional-checkpoint';
+assert.ok(mode === undefined || (optional && version === '1.2.0-rc.1'),
+  'Use --optional-checkpoint only for the disposable patched RC1 comparison');
 assert.ok(archive && /^1\.[123]\.\d+(-[\w.-]+)?$/.test(version),
   'Usage: node planning/1.3/check.mjs <expected-1.x-version> <local.tgz>');
 const dir = mkdtempSync(join(tmpdir(), 'taf W1 é-'));
@@ -68,7 +71,7 @@ try {
     copyFileSync(new URL('./fixtures/rc-reader.ts', import.meta.url), reader);
   }
   checkLegacyView(files, program.getCompilerOptions(), {
-    legacy:probe, reader, declaration:pkg('src/runtime/index.d.ts'),
+    legacy:probe, reader, optional, declaration:pkg('src/runtime/index.d.ts'),
   });
   run('w2/consumer.js');
   run('--test', 'w2/events.check.mjs', 'w2/measure.check.mjs');

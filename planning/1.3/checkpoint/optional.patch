@@ -1,0 +1,59 @@
+diff --git a/docs/live.md b/docs/live.md
+index 641aa9a..6fa1f50 100644
+--- a/docs/live.md
++++ b/docs/live.md
+@@ -103,2 +103,4 @@ A step explicitly returns `{checkpoint:true}` after completing its work. Never d
+
++The view supplied by `runApp` has a live `canCheckpoint` getter. A custom 1.1 view or test double may omit it. In strict TypeScript, use `canMigrate: () => ui.canCheckpoint === true` when the host also knows the application is at a safe boundary. A missing or false value keeps the caller on its current generation. Read the getter on every check. Copying it with object spread captures a stale answer. For tests that need a live view, run the app on a `TerminalSession` with a `MemoryTransport`.
++
+ For host-owned loops, call `app.open(context, {signal, canMigrate})`, then `handle.checkpoint(currentContext)` before rendering. The predicate must explicitly return true. Read `handle.implementation` and `handle.state` again after the checkpoint. Close the handle in a finally block. The registry never persists a caller snapshot. A bounded copy of plain JSON data crosses the boundary, with 16 KiB by default, 4096 nodes and 32 levels. Pass only minimal UI state. Never export secrets, caller credentials, service grants, file descriptors or transports. Recheck access against the current host context.
+diff --git a/scripts/fixtures/consumer.ts b/scripts/fixtures/consumer.ts
+index 1d2fa73..b6217a0 100644
+--- a/scripts/fixtures/consumer.ts
++++ b/scripts/fixtures/consumer.ts
+@@ -97,2 +97,11 @@ try {
+ import { createAppRegistry, type AppView, type Generation } from '@lowtolerance/taf/runtime';
++function canMigrate(ui: AppView): boolean {
++  return ui.canCheckpoint === true;
++}
++export function checkCheckpointType(ui: AppView) {
++  // @ts-expect-error a structural 1.1 view can omit checkpoint eligibility
++  const unsafe: boolean = ui.canCheckpoint;
++  // @ts-expect-error eligibility belongs to the host
++  ui.canCheckpoint = true;
++}
+ const registry = createAppRegistry();
+@@ -101,3 +110,3 @@ const generation: Generation<AppView, number, number> = {
+   save:n=>n, restore:raw=>Number(raw),
+-  async step(ui, n) { return {done:true, value:ui.canCheckpoint ? n : -1}; },
++  async step(ui, n) { return {done:true, value:canMigrate(ui) ? n : -1}; },
+ };
+@@ -108,2 +117,18 @@ try {
+   assert.equal(result, 0);
++  await runApp(counterSession, ui => {
++    // Supply only 1.1 members, without a cast or a fabricated eligibility flag.
++    const {signal, services, screen, cols, rows, key, flush, push} = ui;
++    const legacy: AppView = {signal, services, screen, cols, rows, key, flush, push};
++    const old = counter.open(legacy, {signal, canMigrate:() => canMigrate(legacy)});
++    const current = counter.open(ui, {signal, canMigrate:() => canMigrate(ui)});
++    try {
++      const before = old.version;
++      counter.stage({...generation});
++      assert.equal(counter.commit(), true);
++      assert.equal(old.checkpoint(legacy), false);
++      assert.equal(old.version, before);
++      assert.equal(current.checkpoint(ui), true);
++      assert.equal(current.version, counter.version);
++    } finally { old.close(); current.close(); }
++  });
+ } finally { counterSession.close(); registry.close(); }
+diff --git a/src/runtime/index.d.ts b/src/runtime/index.d.ts
+index 097c61a..1853868 100644
+--- a/src/runtime/index.d.ts
++++ b/src/runtime/index.d.ts
+@@ -6,3 +6,4 @@ export interface AppView<S extends object = {}> extends ViewHost {
+   readonly signal: AbortSignal;
+-  readonly canCheckpoint: boolean;
++  /** Live eligibility from runApp. Older views may omit this. Only explicit true permits migration. */
++  readonly canCheckpoint?: boolean;
+   readonly services: Readonly<S>;
