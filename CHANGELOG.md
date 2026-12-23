@@ -1,5 +1,11 @@
 # TAF changelog
 
+## 1.3.0
+
+- Enable mouse input per view while keeping keyboard controls available. See the [mouse setup guide](docs/widgets.md#enable-mouse-input).
+- Compose panels, animate transitions and grant applications access to presence, notifications, spectator views and optional audio.
+- Preserve the 1.2 live runtime and the RC2 cursor fix. See the [upgrade and rollback guide](docs/release.md#upgrade-from-12).
+
 ## 1.3.0-rc.2
 
 - Restore the cursor when closing a writable byte session that hid it. RC1 could leave a caller with an invisible cursor after leaving an SSH or Telnet app.

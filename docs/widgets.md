@@ -123,7 +123,7 @@ Lists, menus and tabs accept `items` containing strings or `{label, disabled?, a
 
 Use `fg`, `bg` and `at` on any element. `focusStyle` overrides the default reverse-video highlight. `selectedStyle` styles the selected list, menu or tab item while unfocused. Password masking affects display only. The application and its handlers still receive the original input.
 
-## Pointer and modal input (1.3 development)
+## Pointer and modal input
 
 ### Enable mouse input
 
@@ -200,7 +200,7 @@ An ordinary redraw with the same targets preserves a held press. A new modal, re
 
 Clicks and wheel steps use the normal key capture and bubble paths before applying defaults. Direct selection uses the corresponding navigation direction. A menu activation routes Enter separately. Use `preventDefault()` to cancel or `stopPropagation()` to keep a step inside the target. Form validation and callbacks run through the keyboard path.
 
-## Timelines and transitions (1.3 development)
+## Timelines and transitions
 
 Run `npm run animation` from this checkout. In the [friends demo](../examples/animation/app.js), press Enter during a wipe to change Finch's status, R to replay, M to change motion mode and Q to exit. The button remains available while the neighboring panel moves.
 

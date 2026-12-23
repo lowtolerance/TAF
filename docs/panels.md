@@ -1,4 +1,4 @@
-# Composable panels · 1.3.0 candidate
+# Composable panels · 1.3.0
 
 Use one group per view. Supply public text only. The group describes ordered regions, their available commands and which region has command focus.
 
