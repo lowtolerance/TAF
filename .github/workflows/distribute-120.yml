@@ -1,0 +1,40 @@
+name: Publish approved TAF 1.2.0
+on:
+  push:
+    branches: [distribution/taf-v1.2.0]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: lowtolerance/TAF
+      TARGET: a7997d026cd7eee58c8e0b826dc1c540606d6376
+      SOURCE: 0ed76b1628297578376ff0b95d3d51edf65b23d9
+    steps:
+      - name: Validate original artifact and publish
+        run: |
+          set -euo pipefail
+          test "$(gh api repos/$GH_REPO/commits/$TARGET --jq .commit.tree.sha)" = "$(gh api repos/$GH_REPO/commits/$SOURCE --jq .commit.tree.sha)"
+          test "$(gh api repos/$GH_REPO/actions/runs/51405189622 --jq .conclusion)" = success
+          gh api repos/$GH_REPO/actions/artifacts/17694175022/zip > bundle.zip
+          echo "51b3e7c473a82161804ea2ab22695391e6799b4bd2733e20edd44a2a7b4dd097  bundle.zip" | sha256sum -c -
+          unzip -q bundle.zip
+          echo 'd9c3f407455012075e4cb6507bf60d520a941b0ffe62591431641aa8ac0f7470  TAF-1.2.0.zip
+          0a0648d91a1dbe9f1b72d479c9b014c4abd36f8126f4f283fd405b1c6d9af75f  lowtolerance-taf-1.2.0.tgz' > expected
+          cmp expected TAF-1.2.0-SHA256SUMS.txt
+          sha256sum -c expected
+          gh release create v1.2.0 --target "$TARGET" --title "TAF 1.2.0" --latest --notes 'TAF 1.2 adds opt-in live updates for terminal applications. Hosts can stage presentation changes, let active callers finish or resume at checkpoints, and supervise trusted workers. Update Manager supports reviewed changes, rollback and single-writer service handoffs.
+
+          Install the package with `npm install --offline ./lowtolerance-taf-1.2.0.tgz`. The ZIP includes source, examples and tests. Verify either download with the attached SHA-256 manifest. Node 22.5+ is supported. Use Node 24.22+ for full SQLite Browser support.
+
+          [Upgrade guide](https://github.com/lowtolerance/TAF/blob/v1.2.0/docs/release.md) · [Live updates and recovery](https://github.com/lowtolerance/TAF/blob/v1.2.0/docs/live.md) · [Verification](https://github.com/lowtolerance/TAF/actions/runs/51404565592)' TAF-1.2.0.zip lowtolerance-taf-1.2.0.tgz TAF-1.2.0-SHA256SUMS.txt
+          test "$(gh api repos/$GH_REPO/git/ref/tags/v1.2.0 --jq .object.sha)" = "$TARGET"
+          gh release view v1.2.0 --json url,isDraft,isPrerelease,assets
+          gh release download v1.2.0 -D check
+          cmp expected check/TAF-1.2.0-SHA256SUMS.txt
+          cd check
+          sha256sum -c TAF-1.2.0-SHA256SUMS.txt
