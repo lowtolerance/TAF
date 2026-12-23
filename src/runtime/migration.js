@@ -185,16 +185,101 @@ export function createUpdateManager({onEvent = () => {}, maxBytes, sourceBytes =
     busy = true;
     try { return action(); } finally { busy = false; }
   }
+  function describeSource(raw, describe) {
+    const source = snapshot(raw, sourceBytes);
+    const lines = sync(describe(snapshot(source, sourceBytes)));
+    if (!Array.isArray(lines) || !lines.length || lines.length > 128 ||
+        Array.from(lines).some(s => typeof s !== 'string' || s.length > 120 ||
+          /[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/u.test(s))) throw TypeError('Invalid update description');
+    return {source, lines:Object.freeze([...lines])};
+  }
+  // The host holds the external writer lock throughout. No await, callback
+  // into the event loop or implicit retry between release and acquisition.
+  function registerService(name, initial, {
+    describe, compatible, canCommit, checkpoint, release, acquire, active = () => 0,
+  }) {
+    return change(() => {
+      if (typeof name !== 'string' || !name || apps.has(name)) throw Error('Invalid or duplicate service');
+      for (const hook of [describe,compatible,canCommit,checkpoint,release,acquire,active]) {
+        if (typeof hook !== 'function' || Object.prototype.toString.call(hook) !== '[object Function]')
+          throw TypeError('Expected synchronous service hooks');
+      }
+      let current = describeSource(initial,describe), pending, previous, receipt = null;
+      let revision = ++serial, version = 1, fenced = false;
+      const copy = item => snapshot(item.source,sourceBytes);
+      function validate(next) {
+        if (sync(compatible(copy(current),copy(next))) !== true) throw Error('Incompatible service');
+      }
+      validate(current);
+      function inspect() {
+        const count = sync(active());
+        if (!Number.isSafeInteger(count) || count < 0) throw Error('Invalid service count');
+        return Object.freeze({name, policy:'checkpoint', revision, version, active:count, fenced, receipt,
+          current:current.lines, pending:pending?.lines ?? null, previous:previous?.lines ?? null});
+      }
+      function review(expected, action) {
+        return change(() => {
+          if (fenced) throw Error('Service fenced');
+          if (expected !== revision) throw Error('Stale update review');
+          const from = version;
+          let type;
+          try { type = action(); }
+          finally {
+            revision = ++serial;
+            notify({name,type:type ?? (fenced ? 'fenced' : 'rejected'),from,to:version});
+          }
+          return inspect();
+        });
+      }
+      function publish(rollback) {
+        const next = rollback ? previous : pending;
+        if (!next || (rollback && pending)) throw Error('No eligible service update');
+        validate(next);
+        if (sync(canCommit()) !== true) throw Error('Service busy');
+        const id = sync(checkpoint(copy(current),copy(next)));
+        if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(id)) throw Error('Invalid checkpoint receipt');
+        receipt = id;
+        // An exception or ambiguous result may mean there is still a writer.
+        // Only an explicit false promises a clean failure with no open writer.
+        fenced = true;
+        if (sync(release(id)) !== true) throw Error('Unconfirmed writer release');
+        const acquired = sync(acquire(copy(next),id,false));
+        if (acquired === false) {
+          if (sync(acquire(copy(current),id,true)) !== true) throw Error('Writer recovery failed');
+          fenced = false;
+          throw Error('Candidate failed, previous writer recovered');
+        }
+        if (acquired !== true) throw Error('Unconfirmed writer acquisition');
+        fenced = false;
+        previous = rollback ? undefined : current;
+        current = next;
+        pending = undefined;
+        version++;
+        return rollback ? 'rolledBack' : 'published';
+      }
+      const service = Object.freeze({
+        inspect,
+        stage(raw,expected) {
+          return review(expected,()=>{
+            pending = undefined;
+            const next = describeSource(raw,describe);
+            validate(next);
+            pending = next;
+            return 'staged';
+          });
+        },
+        discard:expected=>review(expected,()=>{pending=undefined; return 'discarded';}),
+        apply:expected=>review(expected,()=>publish(false)),
+        rollback:expected=>review(expected,()=>publish(true)),
+      });
+      apps.set(name,service);
+      return service;
+    });
+  }
   function register(name, initial, {describe, policy = 'drain', ...options}) {
     return change(() => {
-      function record(raw) {
-        const source = snapshot(raw, sourceBytes);
-        const lines = sync(describe(snapshot(source, sourceBytes)));
-        if (!Array.isArray(lines) || !lines.length || lines.length > 128 ||
-            Array.from(lines).some(s => typeof s !== 'string' || s.length > 120 ||
-              /[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/u.test(s))) throw TypeError('Invalid update description');
-        return {source, lines:Object.freeze([...lines])};
-      }
+      if (apps.has(name)) throw Error('Invalid or duplicate app');
+      const record = raw => describeSource(raw,describe);
       let current = record(initial), pending, previous;
       const entry = registry.register(name, snapshot(current.source, sourceBytes), {policy, ...options});
       let revision = ++serial;
@@ -264,7 +349,7 @@ export function createUpdateManager({onEvent = () => {}, maxBytes, sourceBytes =
     });
   }
   return Object.freeze({
-    register,
+    register, registerService,
     inspect:() => Array.from(apps.values(), app => app.inspect()),
     close() {
       if (closed) return;

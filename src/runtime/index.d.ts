@@ -114,17 +114,38 @@ export interface ManagedApp<I,C,T,G,R> extends Pick<RegisteredApp<I,C,T,G,R>, 'o
   discard(revision:number):UpdateReview;
   rollback(revision:number):UpdateReview;
 }
+export interface ServiceReview extends Omit<UpdateReview,'policy'> {
+  readonly policy:'checkpoint';
+  readonly receipt:string|null;
+  readonly fenced:boolean;
+}
+export interface ManagedService<I> {
+  inspect():ServiceReview;
+  stage(raw:I,revision:number):ServiceReview;
+  apply(revision:number):ServiceReview;
+  discard(revision:number):ServiceReview;
+  rollback(revision:number):ServiceReview;
+}
 export interface UpdateManager {
+  registerService<I>(name:string,initial:I,options:{
+    describe(source:I):readonly string[];
+    compatible(current:I,next:I):boolean;
+    canCommit():boolean;
+    checkpoint(current:I,next:I):string;
+    release(receipt:string):boolean;
+    acquire(source:I,receipt:string,recovering:boolean):boolean;
+    active?():number;
+  }):ManagedService<I>;
   register<I,C,T,R = void>(name:string, initial:I, options:LiveOptions<Generation<C,T,R>> & {
     policy?:'drain' | 'resume';
     describe(source:I):readonly string[];
     prepare(source:I, signal:AbortSignal):Generation<C,T,R>;
   }):ManagedApp<I,C,T,Generation<C,T,R>,R>;
-  inspect():UpdateReview[];
+  inspect():(UpdateReview | ServiceReview)[];
   close():void;
 }
 export function createUpdateManager(options?:{
   maxBytes?:number;
   sourceBytes?:number;
-  onEvent?(event:Readonly<{name:string; type:'staged'|'discarded'|'published'|'rolledBack'|'invalid'|'migrated'|'rejected'; from:number; to:number}>):void;
+  onEvent?(event:Readonly<{name:string; type:'staged'|'discarded'|'published'|'rolledBack'|'fenced'|'invalid'|'migrated'|'rejected'; from:number; to:number}>):void;
 }):UpdateManager;

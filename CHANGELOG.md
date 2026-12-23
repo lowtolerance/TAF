@@ -1,5 +1,9 @@
 # TAF changelog
 
+## 1.2.0-alpha.5 (development preview)
+
+- Added stateful service review and single-writer handover with verified checkpoints, recovery and forward-preserving rollback. See [live updates](docs/live.md).
+
 ## 1.2.0-alpha.4 (development preview)
 
 - Added supervised Node application processes with readiness checks, bounded IPC, graceful draining, recovery and rollback. See [live updates](docs/live.md).

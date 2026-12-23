@@ -100,3 +100,78 @@ test('an explicit review reads one bounded, regular UTF-8 JSON file', async t =>
   await writeFile(path, Buffer.from([34,255,34]));
   await assert.rejects(readJsonFile(path));
 });
+
+function fixture(t, hooks = {}) {
+  const log = [], events = [];
+  const manager = createUpdateManager({onEvent:e=>events.push(e)});
+  t.after(manager.close);
+  let writer = 'a', data = 0;
+  const service = manager.registerService('store',{name:'a',format:1},{
+    describe:r=>[r.name],
+    compatible:(a,b)=>b.format===a.format,
+    canCommit:()=>true,active:()=>3,
+    checkpoint() { log.push(['save',writer,data]); return 'copy-'+data; },
+    release() { log.push(['release',writer]); writer=null; return true; },
+    acquire(next,receipt,recovering) {
+      assert.equal(writer,null);
+      assert.equal(receipt,'copy-'+data);
+      log.push(['open',next.name,recovering]);
+      if (next.name==='bad') return false;
+      writer=next.name;
+      return true;
+    }, ...hooks,
+  });
+  return {manager,service,log,events,write:()=>{ assert.ok(writer); data++; },
+    stage:(name,format=1)=>service.stage({name,format}, service.inspect().revision)};
+}
+test('service review changes exactly one writer and rollback retains later writes',t=>{
+  const {service,stage,write,log,events,manager}=fixture(t);
+  const review=stage('b');
+  assert.equal(manager.inspect()[0].active,3);
+  assert.throws(()=>manager.register('store',first,demo),/duplicate/);
+  write();
+  const live=service.apply(review.revision);
+  assert.equal(live.receipt,'copy-1');
+  assert.throws(()=>service.apply(review.revision),/Stale/);
+  write();
+  const restored=service.rollback(live.revision);
+  assert.deepEqual(restored.current,['a']);
+  assert.equal(restored.receipt,'copy-2');
+  assert.equal(restored.previous,null);
+  assert.deepEqual(log,[['save','a',1],['release','a'],['open','b',false],
+    ['save','b',2],['release','b'],['open','a',false]]);
+  assert.deepEqual(events.map(e=>e.type),['staged','published','rolledBack']);
+});
+test('incompatible, busy, discarded and failed checkpoints cannot retire the writer',t=>{
+  let safe=false;
+  const {stage,service,log}=fixture(t,{canCommit:()=>safe,checkpoint:()=>''});
+  const stale=stage('ok');
+  assert.throws(()=>stage('unsupported',2),/Incompatible/);
+  assert.equal(service.inspect().pending,null);
+  assert.throws(()=>service.apply(stale.revision),/Stale/);
+  service.discard(stage('discard').revision);
+  assert.throws(()=>service.apply(stage('b').revision),/busy/);
+  safe=true;
+  assert.throws(()=>service.apply(service.inspect().revision),/receipt/);
+  assert.equal(service.inspect().fenced,false);
+  assert.deepEqual(log,[]);
+});
+test('failed clean acquisition reopens only the known good writer',t=>{
+  const {stage,service,log,write}=fixture(t);
+  assert.throws(()=>service.apply(stage('bad').revision),/recovered/);
+  assert.equal(service.inspect().version,1);
+  assert.deepEqual(log.slice(-2),[['open','bad',false],['open','a',true]]);
+  write();
+  assert.equal(service.apply(stage('ok').revision).version,2);
+});
+test('ambiguous writer outcomes fence the service without a blind retry',t=>{
+  for (const hooks of [{release:()=>false},{acquire:()=>{throw Error('unknown');}},
+    {acquire:()=>false},{acquire:()=>Promise.resolve(true)}]) {
+    const {stage,service,events}=fixture(t,hooks);
+    assert.throws(()=>service.apply(stage('b').revision));
+    assert.ok(service.inspect().fenced);
+    assert.equal(events.at(-1).type,'fenced');
+    assert.throws(()=>stage('another'),/fenced/);
+  }
+  assert.throws(()=>fixture(t,{release:async()=>true}),/synchronous/);
+});

@@ -117,6 +117,12 @@ const demo = updates.register('demo', {value:1}, {
 const review: UpdateReview = demo.stage({value:2}, demo.inspect().revision);
 assert.equal(demo.apply(review.revision).version, 2);
 assert.equal(typeof readJsonFile, 'function');
+const stateful = updates.registerService('storage', {format:1}, {
+  describe:v=>[String(v.format)], compatible:(a,b)=>a.format===b.format, canCommit:()=>true,
+  checkpoint:()=>'snapshot-1', release:()=>true, acquire:()=>true,
+});
+const pendingService = stateful.stage({format:1},stateful.inspect().revision);
+assert.equal(stateful.apply(pendingService.revision).receipt,'snapshot-1');
 updates.close();
 
 import { createProcessHost, serveWorker } from '@lowtolerance/taf/runtime/process';
