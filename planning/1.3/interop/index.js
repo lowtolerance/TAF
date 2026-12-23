@@ -1,0 +1,212 @@
+import { randomUUID } from 'node:crypto';
+
+function id(value) {
+  if (typeof value !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9 ._-]{0,63}$/.test(value))
+    throw TypeError('Invalid host identity');
+  return value;
+}
+
+function topics(names) {
+  if (!Array.isArray(names) || names.length > 16 ||
+      names.some(name => typeof name !== 'string' || name.length > 96 ||
+        !/^[a-z][a-z0-9_-]*(?:\.[a-z][a-z0-9_-]*)+\.v[1-9]\d*$/.test(name)))
+    throw TypeError('Expected up to 16 versioned topics');
+  return new Set(names);
+}
+
+// A trusted host owns this object. Each open() creates one revocable app
+// invocation. Grant only that port to the app, never the hub itself.
+export function createHub({canSee = () => false, now = () => performance.now(), leaseMs = 60000} = {}) {
+  if (typeof canSee !== 'function' || typeof now !== 'function' ||
+      !Number.isSafeInteger(leaseMs) || leaseMs < 1) throw TypeError('Invalid policy');
+  const ports = new Set();
+  let dropped = 0, failures = 0;
+
+  function visible(viewer, source) {
+    if (viewer.tenant !== source.tenant || !ports.has(source) || !ports.has(viewer)) return false;
+    try {
+      return canSee(viewer.user, source.user, viewer.tenant) === true;
+    } catch {
+      return false;
+    }
+  }
+
+  function notify(fn, ...args) {
+    try {
+      Promise.resolve(fn(...args)).catch(() => { failures++; });
+    } catch {
+      failures++;
+    }
+  }
+
+  // One row per user and application. If two devices are present, prefer
+  // one that offers an action. Disconnecting either invalidates its tokens.
+  function refresh(p) {
+    const next = new Map();
+    for (const source of ports) {
+      if (!source.lease || !visible(p,source)) continue;
+      const key = JSON.stringify([source.user,source.app]);
+      if (!next.has(key) || (!next.get(key).lease.offer && source.lease.offer))
+        next.set(key,source);
+    }
+    const rows = new Map();
+    for (const [key,source] of next) {
+      const old = p.rows.get(key);
+      if (old?.lease === source.lease) rows.set(key,old);
+      else rows.set(key,{
+        lease:source.lease, source,
+        invite:source.lease.offer && p.grants.has('join') ? randomUUID() : undefined,
+      });
+    }
+    if (rows.size === p.rows.size && [...rows].every(([k,v]) => p.rows.get(k) === v)) return;
+    p.rows = rows;
+    changed(p);
+  }
+
+  function changed(p) {
+    p.revision++;
+    if (!p.watch || p.pending) return;
+    p.pending = true;
+    queueMicrotask(() => {
+      p.pending = false;
+      if (p.watch) notify(p.watch,p.revision);
+    });
+  }
+
+  function sweep() {
+    const time = now();
+    for (const p of ports) if (p.lease && p.lease.until <= time) p.lease = undefined;
+    for (const p of ports) if (p.grants.has('watch')) refresh(p);
+  }
+
+  function enqueue(p, source, event) {
+    const handler = p.listeners.get(event.topic);
+    if (!handler || !visible(p,source)) return;
+    if (p.queue.length >= 64) { dropped++; return; }
+    p.queue.push({source,event,handler});
+    if (p.scheduled) return;
+    p.scheduled = true;
+    setImmediate(() => {
+      p.scheduled = false;
+      for (const item of p.queue.splice(0)) {
+        if (p.listeners.get(item.event.topic) === item.handler && visible(p,item.source))
+          notify(item.handler.fn,item.event);
+      }
+    });
+  }
+
+  function open({tenant='local', user, app, signal, grants=[], publish=[], subscribe=[]}) {
+    if (ports.size >= 256) throw RangeError('Port limit reached');
+    if (!Array.isArray(grants) || grants.some(g => !['watch','presence','offer','join'].includes(g)))
+      throw TypeError('Unknown grant');
+    if (signal !== undefined && !(signal instanceof AbortSignal)) throw TypeError('Invalid signal');
+    signal?.throwIfAborted();
+    const p = {
+      tenant:id(tenant), user:id(user), app:id(app), grants:new Set(grants),
+      publishes:topics(publish), subscribes:topics(subscribe), listeners:new Map(),
+      queue:[], rows:new Map(), revision:0,
+    };
+    function requireGrant(grant) {
+      if (!ports.has(p)) throw Error('Closed port');
+      if (grant && !p.grants.has(grant)) throw Error('Missing grant');
+    }
+    function close() {
+      if (!ports.delete(p)) return;
+      signal?.removeEventListener('abort',close);
+      p.watch = p.lease = undefined;
+      p.rows.clear();
+      p.listeners.clear();
+      p.queue.length = 0;
+      for (const other of ports) other.queue = other.queue.filter(item => item.source !== p);
+      sweep();
+    }
+    ports.add(p);
+    signal?.addEventListener('abort',close,{once:true});
+    return Object.freeze({
+      close,
+      enter(offer) {
+        requireGrant('presence');
+        if (offer !== undefined) {
+          requireGrant('offer');
+          if (typeof offer !== 'function') throw TypeError('Expected a join handler');
+        }
+        p.lease = {offer,until:now()+leaseMs};
+        sweep();
+      },
+      renew() {
+        requireGrant('presence');
+        sweep();
+        if (!p.lease) return false;
+        p.lease.until = now()+leaseMs;
+        return true;
+      },
+      leave() {
+        requireGrant('presence');
+        p.lease = undefined;
+        sweep();
+      },
+      watch(fn) {
+        requireGrant('watch');
+        if (p.watch || typeof fn !== 'function') throw Error('Expected one watcher');
+        sweep();
+        p.watch = fn;
+        return () => { if (p.watch === fn) p.watch = undefined; };
+      },
+      get revision() {
+        requireGrant('watch');
+        return p.revision;
+      },
+      snapshot() {
+        requireGrant('watch');
+        sweep();
+        return [...p.rows.values()].map(({source,invite,used}) => ({user:source.user,app:source.app,invite:used ? undefined : invite}));
+      },
+      join(token) {
+        requireGrant('join');
+        if (!token) return 'denied';
+        const row = [...p.rows.values()].find(r => r.invite === token);
+        if (!row) return 'denied';
+        if (row.lease.until <= now()) { sweep(); return 'expired'; }
+        if (!visible(p,row.source)) { sweep(); return 'denied'; }
+        if (row.used) return 'unavailable';
+        row.used = true; // Reserve before calling even a reentrant handler.
+        changed(p);
+        try {
+          const result = row.lease.offer(Object.freeze({user:p.user,app:p.app}));
+          if (result === true) return 'joined';
+          if (result === false) return 'busy';
+          Promise.resolve(result).catch(() => { failures++; });
+        } catch { failures++; }
+        return 'unavailable';
+      },
+      subscribe(topic, fn) {
+        requireGrant();
+        if (!p.subscribes.has(topic)) throw Error('Missing subscription grant');
+        if (p.listeners.has(topic) || typeof fn !== 'function') throw Error('Expected one listener per topic');
+        const entry = {fn};
+        p.listeners.set(topic,entry);
+        return () => { if (p.listeners.get(topic) === entry) p.listeners.delete(topic); };
+      },
+      publish(topic, text) {
+        requireGrant();
+        if (!p.publishes.has(topic)) throw Error('Missing publication grant');
+        if (typeof text !== 'string' || text.length > 4096 || /[\x00-\x1f\x7f-\x9f]/.test(text))
+          throw TypeError('Expected bounded printable text');
+        const event = Object.freeze({topic,user:p.user,app:p.app,text});
+        if (Buffer.byteLength(JSON.stringify(event)) > 4096) throw RangeError('Event exceeds 4 KiB');
+        for (const viewer of ports) enqueue(viewer,p,event);
+      },
+    });
+  }
+
+  function stats() {
+    let queued = 0, subscriptions = 0, leases = 0;
+    for (const p of ports) {
+      queued += p.queue.length;
+      subscriptions += p.listeners.size + Number(!!p.watch);
+      leases += Number(!!p.lease);
+    }
+    return {ports:ports.size, subscriptions, leases, queued, dropped, failures};
+  }
+  return Object.freeze({open,sweep,stats});
+}
