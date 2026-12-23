@@ -78,3 +78,7 @@ dcc.close();
   without hostile-code containment, automatic migration or remote transport.
   A remote DCC bridge, rate controls, manifest binding, full input handling
   and live-generation verification remain separate work.
+
+## Transient notices
+
+Use `port.notify(topic, text, {level:'info',ttlMs:5000})` with the existing topic grants and subscription. Subscribers check `event.kind === 'notice'`. Info and warning notices allow 256 characters and 1–60,000 ms of queue lifetime. The hub rechecks policy and expiry before dispatch. The receiving app owns display and dismissal. Text never grants an action. Run `node --test planning/1.3/interop/notice.test.js` as well as the original checks.
