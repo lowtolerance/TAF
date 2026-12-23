@@ -17,7 +17,7 @@ const npm = (cwd, ...args) => execFileSync(process.execPath, [
 try {
   const [pkg] = JSON.parse(npm(root, 'pack', '--json', '--pack-destination', dir));
   const files = new Set(pkg.files.map(entry => entry.path));
-  for (const name of ['LICENSE','CHANGELOG.md','docs/release.md','src/jsx-runtime.d.ts','src/jsx-dev-runtime.d.ts','src/index.d.ts',
+  for (const name of ['LICENSE','CHANGELOG.md','docs/release.md','docs/foundations.md','docs/panels.md','src/jsx-runtime.d.ts','src/jsx-dev-runtime.d.ts','src/index.d.ts',
       'src/ui/view.d.ts','src/ui/timeline.d.ts','src/ui/timeline.js','src/ui/motion.js','src/ui/motion-layout.js',
       'src/session/presentation.js','examples/animation/app.js','examples/checklist/app.js','docs/views.md','docs/widgets.md',
       'src/ui/theme.d.ts','examples/logbook/app.js','docs/data-entry.md',
@@ -26,7 +26,7 @@ try {
       'src/dev/web/index.html','src/dev/web/client.js','src/dev/web/style.css','src/dev/web/mark.svg'])
     assert.ok(files.has(name), name);
   for (const path of files)
-    assert.match(path, /^(src\/|examples\/|docs\/(views|widgets|data-entry|development|sqlite|release)\.md$|LICENSE$|CHANGELOG\.md$|README\.md$|package\.json$)/);
+    assert.match(path, /^(src\/|examples\/|docs\/(views|widgets|data-entry|development|sqlite|release|foundations|panels)\.md$|LICENSE$|CHANGELOG\.md$|README\.md$|package\.json$)/);
 
   writeFileSync(join(dir,'package.json'), '{"private":true,"type":"module"}');
   npm(dir, 'install', '--no-save', join(dir,pkg.filename));
@@ -42,7 +42,7 @@ try {
 
   // Resolve TAF exclusively from the packed install. Borrow the compiler
   // and ambient Node and provider declarations from the checkout.
-  const fixtures = ['consumer.ts','providers.ts'].map(name => {
+  const fixtures = ['consumer.ts','providers.ts','foundations.ts'].map(name => {
     const file = join(dir,name);
     copyFileSync(join(root,'scripts/fixtures',name), file);
     return file;
@@ -57,6 +57,8 @@ try {
   assert.equal(ts.formatDiagnostics(emitted.diagnostics,host), '');
   assert.equal(emitted.emitSkipped, false);
   execFileSync(process.execPath,['consumer.js'],{cwd:dir,stdio:'inherit',timeout:10000});
+
+  execFileSync(process.execPath,['foundations.js'],{cwd:dir,stdio:'inherit',timeout:10000});
 
   const cli = (...args) => execFileSync(process.execPath,[join(installed,manifest.bin.taf),...args], {
     cwd:dir, encoding:'utf8', timeout:30000,

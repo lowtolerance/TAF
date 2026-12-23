@@ -123,3 +123,20 @@ test('opted-in interrupted replacement resumes the rendered blend, then releases
   assert.equal(row(150,2,'WXYZ','1234'),'1234');
   assert.equal(row(151,3,'abcd','WXYZ'),'abcd');
 });
+
+test('replacement layers share a per-view allocation limit and cut to the destination',()=>{
+  const view = createView({now:()=>0}), sink = new Screen(4,2);
+  const panes = ['a','b'].map(id=>h('surface',{id,frame:scene('NEXT'),
+    outgoingFrame:scene('OLD!'),continueTransition:true}));
+  const spec = {id:'swap',tracks:['a','b'].map(target=>({target,transition:'slide',durationMs:100}))};
+  for (let i=0;i<10;i++) {
+    view.motion.play(spec);
+    view.draw(sink,panes);
+    assert.deepEqual(view.motion.stats(),{cells:8,cuts:1});
+    assert.equal(sink.ch.join(''),'NEXTnext');
+  }
+  view.motion.setMode('off');
+  view.draw(sink,panes);
+  assert.deepEqual(view.motion.stats(),{cells:0,cuts:0});
+  assert.equal(view.nextUpdateIn(),undefined);
+});

@@ -1,5 +1,7 @@
-# Manifest experiment
+# Schema 1 discovery
 
-Run `node --test planning/1.3/manifest/manifest.test.js`. This strict ADR-07 subset accepts schema 1, the literal target `^1.3.0`, numeric release triples, an ASCII label, a namespaced ID, a symbolic entry and unique required/optional service names.
+Use @lowtolerance/taf/manifest. This directory retains the earlier import path for compatibility. Run node --test planning/1.3/manifest/manifest.test.js.
 
-Pass JSON strings, a trusted Map keyed by app ID with {entry, version, app}, and a synchronous host policy returning a Map of usable services or undefined to deny. Discovery and launch each consult policy. The host supplies a push callback. Keep the catalog private. Descriptors never supply import paths. This checkout experiment assumes trusted preinstalled modules. Dependency resolution, full version ranges and installation remain deferred.
+Descriptors use a namespaced ID, symbolic entry, printable ASCII label, numeric release triples and exact or caret 1.x compatibility. They support versioned events, named actions and panels, declared grants, locales, lifecycle, checkpoint/storage versions, plain presentation and exact dependency pins. Cycles, unknown fields and missing pins fail closed.
+
+See [the host contract](../../../docs/foundations.md) for discovery and launch policy. Installation and general version range resolution remain deferred.

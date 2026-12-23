@@ -15,6 +15,7 @@ export function viewMotion({mode = 'full', fps = 20, maxTracks = 64} = {}, clock
     throw RangeError('Invalid motion budget');
   let entries = new Map(), disposed = false, deadline = Infinity;
   let frameTime, suspended, elapsed = 0, pending = [];
+  const budget = {cells:0,cuts:0};
   const cadence = () => Math.min(fps,output?.fps() ?? fps);
   const now = () => frameTime ?? (suspended ?? clock.time()) - elapsed;
 
@@ -68,6 +69,7 @@ export function viewMotion({mode = 'full', fps = 20, maxTracks = 64} = {}, clock
       // Only carry the last composite across a direct interruption.
       if (replacement && entry.player.status !== 'cancelled')
         replacement.previous = entry.last;
+      entry.previous = entry.last = entry.onMarker = undefined;
       entry.player.cancel();
     }
   }
@@ -100,15 +102,25 @@ export function viewMotion({mode = 'full', fps = 20, maxTracks = 64} = {}, clock
 
   function sample(frame, declarations, mounted, focused) {
     deadline = Infinity;
+    budget.cells = budget.cuts = 0;
     if (disposed || (!declarations.length && !entries.size)) return;
     frameTime = now();
     try {
       reconcile(declarations,mounted);
       if (mode !== 'full') return;
       const effects = new Map();
+      const {left,right,top,bottom} = frame.root;
+      const limit = Math.min(262144,Math.max(0,right-left)*Math.max(0,bottom-top));
+      let held = 0;
       for (const entry of entries.values()) {
         if (entry.static) continue;
-        entry.last = new Map();
+        entry.last = undefined;
+        // Bound carry-over even across staggered interruptions and resizes.
+        if (entry.previous) for (const [key,frame] of entry.previous) {
+          const size = frame.cols*frame.rows;
+          if (held+size > limit) entry.previous.delete(key);
+          else held += size;
+        }
         if (!entry.targets.some(id => mounted.get(id)?.visible)) {
           entry.hiddenAt ??= frameTime;
           continue;
@@ -127,7 +139,7 @@ export function viewMotion({mode = 'full', fps = 20, maxTracks = 64} = {}, clock
         const delay = entry.player.nextUpdateIn(cadence());
         if (delay !== undefined) deadline = Math.min(deadline,frameTime+delay);
       }
-      if (effects.size) applyMotion(frame,effects,focused);
+      if (effects.size) applyMotion(frame,effects,focused,budget,limit);
     } finally { frameTime = undefined; }
   }
 
@@ -160,6 +172,7 @@ export function viewMotion({mode = 'full', fps = 20, maxTracks = 64} = {}, clock
   }
 
   const api = Object.freeze({
+    stats() { return {...budget}; },
     get mode() { return mode; },
     get fps() { return cadence(); },
     get(id) { return entries.get(id)?.player; },
@@ -176,6 +189,7 @@ export function viewMotion({mode = 'full', fps = 20, maxTracks = 64} = {}, clock
       const entry = entries.get(id);
       if (!entry || entry.declared) return false;
       entries.delete(id);
+      entry.previous = entry.last = entry.onMarker = undefined;
       entry.player.cancel();
       request();
       return true;

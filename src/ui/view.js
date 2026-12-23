@@ -4,6 +4,7 @@ import { charWidth, strWidth } from '../term/width.js';
 import { bindForm, formKey } from './form.js';
 import { layout } from './layout.js';
 import { parentInScope, pointerRouter, scopeFrame, scroll } from './pointer.js';
+import { describeView } from './semantics.js';
 import { viewMotion } from './motion.js';
 import { paint } from './draw.js';
 import { initWidget, widgetKey } from './widgets.js';
@@ -241,6 +242,7 @@ function buildView({initialFocus, onKey, onResize, theme, pointer = false,
   }
 
   const controller = {
+    describe:()=>describeView(mounted.values(),modal,active),
     motion:motion.api,
     draw, dispatch, focus, nextUpdateIn, next:() => move(1), previous:() => move(-1),
     get focused() { return active?.id; },

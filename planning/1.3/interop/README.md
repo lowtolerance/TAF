@@ -1,5 +1,7 @@
 # W5c · Cross-app interaction experiment
 
+Use @lowtolerance/taf/interop from the development pack. See [the host contract](../../../docs/foundations.md).
+
 This standalone 1.3 prototype runs on one trusted host. It does not change the
 TAF runtime, the published package or any real BBS. Run the tests from the
 repository root with Node 22.5 or newer.
