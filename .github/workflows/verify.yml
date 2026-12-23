@@ -9,12 +9,13 @@ permissions:
 
 jobs:
   verify:
-    name: Node ${{ matrix.node }}
-    runs-on: ubuntu-latest
+    name: ${{ matrix.os == 'ubuntu-latest' && format('Node {0}', matrix.node) || format('Windows Node {0}', matrix.node) }}
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
+        os: [ubuntu-latest, windows-latest]
         node: ['22.5.0', '22.x', '24.x', '26.x']
     steps:
       - uses: actions/checkout@v6
@@ -26,12 +27,10 @@ jobs:
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Require full SQLite coverage on modern Node
         if: matrix.node == '24.x' || matrix.node == '26.x'
-        run: |
-          node --input-type=module <<'JS'
-          import { DatabaseSync } from 'node:sqlite'
-          import assert from 'node:assert/strict'
+        run: >-
+          node --input-type=module -e "import { DatabaseSync } from 'node:sqlite';
+          import assert from 'node:assert/strict';
           for (const method of ['setAuthorizer', 'serialize', 'deserialize']) {
-            assert.equal(typeof DatabaseSync.prototype[method], 'function', method)
-          }
-          JS
+            assert.equal(typeof DatabaseSync.prototype[method], 'function', method);
+          }"
       - run: npm run verify
