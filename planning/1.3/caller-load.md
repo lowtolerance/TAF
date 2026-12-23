@@ -1,6 +1,6 @@
 # Caller load and fault checks
 
-Run `node --test test/stress/*.test.js` for the deterministic checks included by npm test. On shells without wildcard expansion use `node --test test/stress/callers.test.js test/stress/faults.test.js`. The checks exercise queue pressure, interrupted writes, repeated shutdown, permission revocation, audio backend failure and stale writes. They check input order, progress, coalescing and cleanup, with no clock-speed requirement.
+Run `node --test test/stress/*.test.js` for the deterministic checks included by npm test. On shells without wildcard expansion use `node --test test/stress/callers.test.js test/stress/faults.test.js test/stress/mixed.test.js`. The checks exercise queue pressure, interrupted writes, repeated shutdown, permission revocation, audio backend failure and stale writes. They check input order, progress, coalescing and cleanup, with no clock-speed requirement.
 
 ## Repeated benchmark
 
@@ -100,3 +100,74 @@ and focused edit, including intermediate frames, plus marker delivery and
 flush boundaries. A local comparison also matched 500 steps per mode
 (full, reduced and off) for cell buffers, cursors, focus, accessibility
 descriptions, event handling and update deadlines.
+
+## Mixed Nightline and DCC callers
+
+Run from the repository root on an otherwise quiet host. The default seed
+is 42. Each command starts a fresh process and prints a JSON report.
+
+```sh
+node scripts/bench-mixed.js --seed 42
+node scripts/bench-mixed.js --seed 73
+node scripts/bench-mixed.js --seed 101
+```
+
+The mix and timing are assumptions for exercising TAF. They come from
+plausible caller actions, without traffic traces or production data.
+Twenty independent groups each share a chat pair and a party feed. Every
+caller has a separate 80×25 memory transport, session, view and input queue.
+
+| Activity | Callers | Actions per five-second cycle |
+| --- | ---: | --- |
+| Nightline menus | 40 | Move twice, open a section, move back |
+| Nightline mail | 40 | Page through two screens of text with reading time |
+| Nightline chat | 40 | Type a short message into a focused field and send it to a peer |
+| DCC play | 60 | Move, attack twice, open and close inventory |
+| DCC spectators | 20 | Follow movement and combat from three players per party |
+
+Two players and one spectator per group run looping timelines. The third
+player uses reduced motion. The report counts observed position changes.
+The default three cycles generate 2,900 keys, 120 posts and 900 party
+updates. Set `--cycles` from 1 to 10 to change the duration. A 32-bit
+unsigned seed determines staggered start times and key spacing. The clock
+starts after all views mount and stops when the last input and pending
+updates reach accepted frames. Late sends catch up to their original
+schedule, without waiting for earlier callers to finish.
+
+- `inputMs` measures key injection to the first accepted frame reflecting
+  the action. `scheduledMs` starts at the planned injection time and includes
+  scheduling delays. Check both when the event loop is busy.
+- `feedMs` measures publication to visible peer or spectator state. Each
+  feed shows the latest update. A newer state can replace an unpainted one.
+  `superseded` counts these separately and excludes them from percentiles.
+  Spectators have no keyboard samples.
+- `highWater` counts waiting keys. A key delivered to an already waiting
+  reader bypasses the queue. The harness checks key order, rendered state,
+  feed accounting, overflow and cleanup. Each accepted frame is drained
+  immediately. The separate fault tests cover blocked output.
+
+### Local sample
+
+On Linux x64 with Node v24.24.0, each run lasted about 13.9 seconds.
+The table gives the median of three run p95 values in milliseconds.
+The first run was slower across all roles. For example, scheduled chat
+p95 was 37.72, 7.35 and 4.65 ms in seed order.
+
+| Activity | Input p95 | Scheduled p95 | Incoming feed p95 |
+| --- | ---: | ---: | ---: |
+| Menus | 1.75 | 4.64 | — |
+| Mail | 1.12 | 4.68 | — |
+| Chat | 2.64 | 7.35 | 0.92 |
+| DCC play | 1.97 | 6.47 | — |
+| Spectators | — | — | 0.79 |
+
+All 8,700 keys were accounted for, with no queue overflows. All 360 chat
+posts appeared. Spectators saw 2,658 distinct updates, with 16, 13 and 13
+superseded in the three runs. Treat the party feed as a current-state
+display. A replay or combat log would require retained events.
+
+These measurements exercise TAF with simulated application logic. They
+exclude real Nightline and DCC servers, databases, network links, terminal
+decoding and client paint. They establish neither a production capacity
+limit nor soak qualification. CI runs the same 200 callers with two cycles
+and think times removed to check correctness without a timing threshold.
