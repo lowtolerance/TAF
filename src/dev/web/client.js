@@ -15,6 +15,7 @@ const icons = {
   radio:'M5 4a11 11 0 0 0 0 16M19 4a11 11 0 0 1 0 16M8 7a7 7 0 0 0 0 10M16 7a7 7 0 0 1 0 10M14 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0',
   book:'M6 3h13v18H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2M4 19a2 2 0 0 1 2-2h13M8 8h7M8 12h4',
   check:'M20 12v8H4V4h12M8 11l4 4 9-10', code:'M8 6l-6 6 6 6M16 6l6 6-6 6M14 3l-4 18',
+  pulse:'M3 12h4l3-8 4 16 3-8h4',
   close:'M6 6l12 12M18 6L6 18',
 };
 function icon(name) {
@@ -151,6 +152,7 @@ const shortcuts = {
   book:[['↑','up'],['↓','down'],['←','left'],['→','right'],['Space',' ','Sort'],['N','n','New'],['Enter','enter','Edit'],['Tab','tab'],['Ctrl+S','ctrl-s','Save'],['F2','f2'],['Esc','escape']],
   check:[['↑','up'],['↓','down'],['←','left'],['→','right'],['Tab','tab','Focus'],['Space',' '],['Enter','enter','Select'],['Esc','escape','Back']],
   gallery:[['↑','up'],['↓','down'],['←','left'],['→','right'],['Enter','enter','Play'],['Space',' ','Pause'],['S','s','Source'],['Esc','escape','Back']],
+  pulse:[['↑','up'],['↓','down'],['Enter','enter','Incident'],['A','a','Take it'],['R','r','Check now'],['I','i','History'],['U','u','Updates'],['Esc','escape','Back']],
   code:[['↑','up'],['↓','down'],['←','left'],['→','right'],['Tab','tab','Focus'],['Space',' '],['Enter','enter','Select'],['Esc','escape','Back']],
 };
 let config, current = 0, connection, session, dimensions;
