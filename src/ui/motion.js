@@ -1,4 +1,5 @@
 import { createTimeline } from './timeline.js';
+import { isTransition } from './transition-kind.js';
 import { applyMotion } from './motion-layout.js';
 
 function checkMode(mode) {
@@ -8,10 +9,11 @@ function checkMode(mode) {
 
 // One registry for both JSX and play(). Only the owning view can schedule
 // a redraw. Players never read input, retain screen buffers or start timers.
-export function viewMotion({mode = 'full', fps = 20, maxTracks = 64} = {}, clock, wake, output) {
+export function viewMotion({mode = 'full', fps = 20, maxTracks = 64, maxCompositeCells = 262144} = {}, clock, wake, output) {
   checkMode(mode);
   if (!Number.isInteger(fps) || fps < 1 || fps > 60 ||
-      !Number.isInteger(maxTracks) || maxTracks < 1 || maxTracks > 64)
+      !Number.isInteger(maxTracks) || maxTracks < 1 || maxTracks > 64 ||
+      !Number.isInteger(maxCompositeCells) || maxCompositeCells < 0 || maxCompositeCells > 262144)
     throw RangeError('Invalid motion budget');
   let entries = new Map(), disposed = false, deadline = Infinity;
   let frameTime, suspended, elapsed = 0, pending = [];
@@ -66,9 +68,14 @@ export function viewMotion({mode = 'full', fps = 20, maxTracks = 64} = {}, clock
     for (const [id, entry] of old) {
       const replacement = next.get(id);
       if (replacement === entry) continue;
-      // Only carry the last composite across a direct interruption.
-      if (replacement && entry.player.status !== 'cancelled')
-        replacement.previous = entry.last;
+      // Several requests can arrive before one coalesced draw. An undrawn
+      // replacement must forward the original blend, never a pending scene.
+      if (replacement && entry.player.status !== 'cancelled') {
+        const previous = entry.sampled ? entry.last : entry.previous;
+        if (previous) for (const id of previous.keys())
+          if (!replacement.targets.includes(id)) previous.delete(id);
+        replacement.previous = previous;
+      }
       entry.previous = entry.last = entry.onMarker = undefined;
       entry.player.cancel();
     }
@@ -110,16 +117,23 @@ export function viewMotion({mode = 'full', fps = 20, maxTracks = 64} = {}, clock
       if (mode !== 'full') return;
       const effects = new Map();
       const {left,right,top,bottom} = frame.root;
-      const limit = Math.min(262144,Math.max(0,right-left)*Math.max(0,bottom-top));
+      const limit = Math.min(maxCompositeCells,Math.max(0,right-left)*Math.max(0,bottom-top));
       let held = 0;
       for (const entry of entries.values()) {
         if (entry.static) continue;
+        entry.sampled = true;
         entry.last = undefined;
         // Bound carry-over even across staggered interruptions and resizes.
-        if (entry.previous) for (const [key,frame] of entry.previous) {
-          const size = frame.cols*frame.rows;
-          if (held+size > limit) entry.previous.delete(key);
-          else held += size;
+        if (entry.previous) for (const [key,snapshot] of entry.previous) {
+          if (!mounted.get(key)?.props.continueTransition) {
+            entry.previous.delete(key);
+            continue;
+          }
+          const size = snapshot.cols*snapshot.rows;
+          if (held+size > limit) {
+            entry.previous.delete(key);
+            (entry.cuts ??= new Set()).add(key);
+          } else held += size;
         }
         if (!entry.targets.some(id => mounted.get(id)?.visible)) {
           entry.hiddenAt ??= frameTime;
@@ -133,7 +147,10 @@ export function viewMotion({mode = 'full', fps = 20, maxTracks = 64} = {}, clock
           if (!effects.has(target)) effects.set(target,{});
           const effect = effects.get(target);
           effect[property] = value;
-          if (['slide','wipe','cut'].includes(property)) effect.owner = entry;
+          if (isTransition(property)) {
+            effect.owner = entry;
+            effect.transition = property;
+          }
         }
         if (['finished','cancelled'].includes(entry.player.status)) entry.previous = undefined;
         const delay = entry.player.nextUpdateIn(cadence());

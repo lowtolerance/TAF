@@ -49,12 +49,14 @@ export interface MotionOptions {
   fps?: number;
   /** Total registered tracks per view, 1–64. */
   maxTracks?: number;
+  /** Lower the per-draw replacement budget, 0–262144 cells. Zero always cuts. */
+  maxCompositeCells?: number;
 }
 export type Playback = Omit<TimelinePlayer, 'sample' | 'nextUpdateIn'>;
 export interface MotionController {
   readonly mode: MotionMode;
   readonly fps: number;
-  /** Snapshot cells composed and transitions cut for budget on the last draw. */
+  /** Snapshot cells composed and transitions cut for size or budget on the last draw. */
   stats(): {cells:number;cuts:number};
   setMode(mode: MotionMode): void;
   play(spec: TimelineSpec, options?: {onMarker?(name: string): void}): Playback;

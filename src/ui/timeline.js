@@ -1,5 +1,6 @@
 import { isRGB, lerpColor } from '../term/screen.js';
 import { checkStyle } from './theme.js';
+import { isTransition } from './transition-kind.js';
 
 const easings = new Map([
   ['linear', t => t],
@@ -31,7 +32,7 @@ function compileTrack({target, atMs=0, durationMs, easing='linear', property, tr
   if (!validName(target) || !validTime(atMs) || !validTime(durationMs) || !validTime(end) || !ease)
     throw RangeError('Invalid timeline track');
   if (transition !== undefined) {
-    if (!['wipe','slide','cut'].includes(transition) || [property,from,to,keyframes].some(v=>v !== undefined))
+    if (!isTransition(transition) || [property,from,to,keyframes].some(v=>v !== undefined))
       throw TypeError('Invalid transition');
     return {target, atMs, end, property:transition, channel:'transition',
       value:ms => ms < atMs ? 0 : ms >= end || transition === 'cut' ? 1 : ease((ms-atMs)/durationMs)};

@@ -1,5 +1,5 @@
 export type TimelineProperty = 'x' | 'y' | 'fg' | 'bg' | 'frame';
-export type TransitionKind = 'wipe' | 'slide' | 'cut';
+export type TransitionKind = 'wipe' | 'slide' | 'wipeDown' | 'slideDown' | 'cut';
 
 export type TimelineTrack = {
   target: string;

@@ -226,11 +226,13 @@ For an imperative equivalent, render the same named targets without the wrapper.
 | `atMs`, `durationMs` | Nonnegative integer milliseconds. Start defaults to zero. Equal offsets run in parallel. Use a prior end time to sequence tracks. Each channel holds its initial and final values outside its interval. |
 | `property` | `x` and `y` add whole-cell offsets. `fg` and `bg` interpolate RGB or step palette colors. `frame` selects an index in a surface's `frames` array. Its required `frame` supplies static content and intrinsic size. |
 | `from`, `to` or `keyframes` | Provide two endpoints or 2–128 increasing `{atMs, value}` points spanning local time zero through the duration. Easing applies per segment. Choose `linear`, `easeIn`, `easeOut` or `easeInOut`. |
-| `transition` | Choose `wipe`, `slide` or `cut` in place of a property. Wipe reveals from left to right. Slide enters from the left. Cut reveals at the offset. Earlier layers show through. For two-scene replacement on a surface, supply an outgoing snapshot. |
+| `transition` | Choose `wipe`, `slide`, `wipeDown`, `slideDown` or `cut` in place of a property. Wipes reveal stationary content. Slides move it into place. Both enter from the left by default or from the top with the downward variant. Cut reveals at the offset. Earlier layers show through. For two-scene replacement on a surface, supply an outgoing snapshot. |
 | `repeat` or `loop` | Use a count of additional passes or `loop:true`. A zero-length timeline cannot repeat. Reverse motion wraps across zero on loops. |
 | `markers` | Up to 256 named positive offsets per pass. Use a synchronous `onMarker(name)` on the wrapper or as a playback option. Forward crossings fire once per pass in time and declaration order. Seeking is silent. A large jump delivers at most 16 cues per sample and the view caps delivery at 16 per draw. |
 
 ### Replace a scene
+
+Import `createReveal` and `createPulse` from `@lowtolerance/taf/ui/effects` for reusable timeline specs. For example, `createReveal({id:'open',targets:['pane'],transition:'slideDown'},motion)` picks a downward wipe at five frames per second or less. It cuts immediately if no intermediate frame fits. `createPulse({id:'ping',targets:['notice'],base:7,accent:11},motion)` briefly highlights a label before restoring its color. Pass the current motion controller when creating each spec to respect the effective cadence and mode.
 
 Keep a detached snapshot of the outgoing panel and render the new scene into a separate screen. Use a single surface to avoid mounting both sets of controls. The same track works with `motion.play(spec)`.
 
@@ -266,7 +268,7 @@ Motion follows ancestor clipping and sibling paint order. The focused control an
 
 Set `motion.mode` at construction or call `motion.setMode('reduced')` or `motion.setMode('off')`. Both settle current playback, show static view content and suppress automatic marquee movement. Returning to `'full'` allows new playback. Provide a way to read important overflow text without scrolling.
 
-`motion.fps` defaults to 20 (range 1–60). Built-in sessions cap the requested cadence at 5 for CP437 and scale cell sessions by a target of 40,000 snapshot cells per second. Input, final endpoints and required redraws can occur sooner. `motion.maxTracks` defaults to 64 (range 1–64) across registered players. Overlapping tracks on the same channel and competing timelines writing the same target property are rejected. These controls limit scheduled work. Enforced byte and CPU budgets, automatic scene capture and live-generation integration remain open for later increments.
+`motion.fps` defaults to 20 (range 1–60). Built-in sessions cap the requested cadence at 5 for CP437 and scale cell sessions by a target of 40,000 snapshot cells per second. Input, final endpoints and required redraws can occur sooner. `motion.maxTracks` defaults to 64 (range 1–64) across registered players. Overlapping tracks on the same channel and competing timelines writing the same target property are rejected. Use `motion.maxCompositeCells` to lower the snapshot budget below one visible viewport. Zero cuts all replacements. A resize mismatch or budget cut leaves the destination visible until its timeline is replaced. Other tracks, timing and markers continue. These controls limit scheduled work. Enforced byte and CPU budgets, automatic scene capture and live-generation integration remain open for later increments.
 
 ## Manual loops and tests
 
