@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "id": "nightline.bulletin",
+  "label": "Bulletin",
+  "version": "1.0.0",
+  "taf": "^1.3.0",
+  "entry": "bulletin",
+  "optional": [
+    "audio"
+  ]
+}

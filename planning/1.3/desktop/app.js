@@ -1,6 +1,8 @@
 import { createElement as h, runView, themes, Timeline } from '@lowtolerance/taf';
 import { Screen } from '@lowtolerance/taf/term/screen';
 import { createPanels } from '@lowtolerance/taf/ui/panels';
+import { desktopCatalog } from './apps.js';
+import { createAudio } from '../audio/index.js';
 import { createHub } from '../interop/index.js';
 
 // The two scenes are decorative. Room names and commands remain outside the
@@ -35,7 +37,7 @@ function banner(width, joined, revision, motion) {
   const frame = mural(width,joined);
   if (motion.mode !== 'full' || !revision) return h('surface',{frame});
   return h(Timeline,{spec:animation(motion.fps <= 5 ? 'wipe' : 'slide'),revision},
-    h('surface',{id:'skyline',frame,outgoingFrame:mural(width,!joined)}));
+    h('surface',{id:'skyline',frame,continueTransition:true,outgoingFrame:mural(width,!joined)}));
 }
 
 function card(panel, width) {
@@ -47,14 +49,39 @@ function card(panel, width) {
     h('column',{},lines.map((line,i) => h('text',{x:1,fg:i ? 7 : 15},line))));
 }
 
-export default async function desktop(ui, {now} = {}) {
-  const hub = createHub({now,leaseMs:3600000,canSee:(viewer,subject) => viewer === 'Me' && subject === 'Finch'});
+export default async function desktop(ui, {now, allowed = () => true} = {}) {
+  const audio = createAudio({signal:ui.signal});
+  const topic = 'desktop.notice.v1';
+  const hub = createHub({now,leaseMs:3600000,canSee:(viewer,subject) => viewer === 'Me' && ['Finch','Me'].includes(subject)});
   const dcc = hub.open({user:'Finch',app:'dcc',grants:['presence','offer']});
-  const board = hub.open({user:'Me',app:'nightline',grants:['watch','join']});
+  const board = hub.open({user:'Me',app:'nightline',subscribe:[topic],grants:['watch','join']});
+  const tally = hub.open({user:'Me',app:'tally',publish:[topic]});
+  const catalog = desktopCatalog(audio,allowed,text=>tally.notify(topic,text));
   const panels = createPanels([
+    {id:'apps',label:'Applications'},
     {id:'activity',label:'Activity',lines:[]},
     {id:'friends',label:'Friends',lines:[],actions:[{id:'simulate',key:'s',label:'Toggle Finch'}]},
   ]);
+  panels.setVisible('apps',false);
+  let browsing = false, restoreFocus;
+  function browse() {
+    if (browsing) {
+      panels.setVisible('activity',true);
+      panels.setVisible('friends',true);
+      panels.setVisible('apps',false);
+      panels.focus(restoreFocus);
+    } else {
+      restoreFocus = panels.focused;
+      const apps = catalog.discover();
+      panels.update('apps',{lines:apps.length ? ['Choose a number'] : ['No apps available'],
+        actions:apps.map(({id,label},i)=>({id,label,key:String(i+1)}))});
+      panels.setVisible('apps',true);
+      panels.setVisible('activity',false);
+      panels.setVisible('friends',false);
+      panels.focus('apps');
+    }
+    browsing = !browsing;
+  }
   let plain = false, reduced = false, joined = false, revision = 0;
   let notice = 'Press S to bring Finch online.';
   let invite, invalidate, seenRevision;
@@ -74,6 +101,12 @@ export default async function desktop(ui, {now} = {}) {
     });
     invalidate?.();
   }
+  let pendingNotice;
+  board.subscribe(topic,event=>{
+    if (event.kind === 'notice') {
+      pendingNotice = event;
+    }
+  });
   board.watch(() => {
     if (board.revision !== seenRevision) refresh();
   });
@@ -85,7 +118,7 @@ export default async function desktop(ui, {now} = {}) {
     if (width < 40 || ctx.rows < 20)
       return h('text',{},'Resize to 40x20 or Q to quit');
     const commands = [
-      'S Simulate  F Friends  Tab Next panel',
+      browsing ? 'A or Esc   Close applications' : 'A Apps  S Simulate  F Friends  Tab Next',
       'Enter Action  P '+(plain ? 'Graphics' : 'Plain')+'  Q Quit',
       plain ? 'Motion off' : 'M Motion '+ctx.motion.mode,
     ];
@@ -100,14 +133,30 @@ export default async function desktop(ui, {now} = {}) {
       banner(width,joined,revision,ctx.motion),
       h('text',{h:1,fg:0,bg:14,align:'center'},notice),
       h('text',{h:1},''),
-      h('row',{h:6},card(activity,left),card(friends,width-left)),
+      browsing ? card(activity,width) : h('row',{h:6},card(activity,left),card(friends,width-left)),
       commands.map((line,i) => h('text',{fg:i === 2 ? 8 : 15,align:'center'},line)));
   }
 
-  function onKey({key}, {exit,motion,cols,rows}) {
+  async function onKey({key}, {exit,motion,cols,rows}) {
     const ch = key.ch?.toLowerCase();
+    if (key.name === 'escape' && browsing) return browse();
     if (key.name === 'escape' || ch === 'q') return exit();
     if (cols < 40 || rows < 20) return;
+    if (ch === 'a') return browse();
+    if (browsing && ch !== 'p' && ch !== 'm') {
+      const action = key.name === 'enter' ? panels.snapshot()[0].actions[0]?.id : panels.command(ch);
+      if (!action) return;
+      try {
+        pendingNotice = undefined;
+        await catalog.launch(action,(app,services)=>ui.push(app,services));
+        notice = pendingNotice && pendingNotice.expiresAt > (now?.() ?? performance.now())
+          ? pendingNotice.text : 'Returned to applications.';
+      } catch {
+        ui.signal.throwIfAborted();
+        notice = 'App unavailable. Reopen the list.';
+      }
+      return;
+    }
     if (key.name === 'tab') return panels.next();
     if (ch === 'f') return panels.toggle('friends');
     if (ch === 'p' || ch === 'm') {
@@ -147,6 +196,8 @@ export default async function desktop(ui, {now} = {}) {
     return await runView(ui,render,{now,theme:themes.ocean,onKey});
   } finally {
     invalidate = undefined;
+    audio.dispose();
+    tally.close();
     board.close();
     dcc.close();
   }

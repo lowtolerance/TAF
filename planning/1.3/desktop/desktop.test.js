@@ -8,13 +8,13 @@ import { decodeCP437, encodeCP437 } from '@lowtolerance/taf/term/cp437';
 import { makeCaps } from "@lowtolerance/taf/term/caps";
 import desktop from './app.js';
 
-function launch(t) {
+function launch(t, options = {}) {
   t.mock.timers.enable({apis:['setTimeout']});
   const transport = new MemoryTransport({cells:true});
   const session = new TerminalSession(transport);
   t.after(() => session.close());
   let now = 0;
-  const done = runApp(session, ui => desktop(ui,{now:() => now}));
+  const done = runApp(session, ui => desktop(ui,{...options,now:() => now}));
   let text;
   function read() {
     const frame = transport.take().at(-1);
@@ -119,4 +119,38 @@ test('CP437 byte session uses a low-cadence wipe and accepts commands mid-frame'
   transport.send(Buffer.from('q'));
   await done;
   assert.equal(session.reading,false);
+});
+
+test('discover independent apps and restore the caller, focus and invite',async t=>{
+  const {key,quit} = launch(t);
+  await key('s');
+  await key('tab');
+  assert.match(await key('a'),/Bulletin.*Tally/);
+  assert.match(await key('1'),/ANSI art jam/);
+  assert.match(await key('enter'),/Open mic/);
+  assert.match(await key('escape'),/Applications/);
+  assert.match(await key('2'),/Count +0/);
+  assert.match(await key('enter'),/Count +1/);
+  await turn();
+  assert.match(await key('b'),/Tally updated to 1/);
+  assert.match(await key('2'),/Count +1/);
+  await key('b');
+  await key('a');
+  assert.match(await key('p'),/> Friends/);
+  assert.match(await key('j'),/Party joined/);
+  await quit();
+});
+
+test('discovery filters denied apps and launch rechecks changing policy',async t=>{
+  let permitted = true;
+  const {key,quit} = launch(t,{allowed:id=>permitted && id==='nightline.tally'});
+  await key('p');
+  const menu = await key('a');
+  assert.doesNotMatch(menu,/Bulletin/);
+  assert.match(menu,/1 Tally/);
+  permitted = false;
+  assert.match(await key('1'),/App unavailable/);
+  await key('escape');
+  assert.match(await key('a'),/No apps available/);
+  await quit();
 });

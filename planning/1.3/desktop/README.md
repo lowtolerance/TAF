@@ -34,3 +34,11 @@ Run the memory transport checks from the repository root.
 ```sh
 node --test planning/1.3/desktop/desktop.test.js
 ```
+
+## Launch local apps
+
+Press **A** to open Applications. Press **1** for Bulletin and **Enter** to page through listings. Press **B** or **Escape** to return. Choose **2** for Tally, use **Enter** to increment, and return to see the recent update notice. Open Tally again to see the same session count. Close Applications with **A** or **Escape** to restore the previous panel. An unused Finch invitation remains available until it expires.
+
+The two-slot preview scans local JSON descriptors under `catalog/` at module startup. The host pins two trusted functions in `apps.js`. Only authorized entries appear. Discovery and launch both check service grants. The existing child view API runs each app with its own input scope. The counter lives for this desktop session. The optional effects service defaults to silence. Tally can send short-lived notices through a host callback. Only the latest notice delivered during an app is eligible on return.
+
+This checkout has no external installer or live reload. Restart to rescan the trusted directory. No 1.2 runtime integration is required.
