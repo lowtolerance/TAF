@@ -13,7 +13,7 @@ let server, survey;
 try {
   server = await startServer({apps:[examples.find(app=>app.name==='Checklist')],port:0,watch:false});
   const path = 'examples/surface/app.js';
-  survey = await startServer({apps:[{name:'Survey',path,entry:resolve(root,path),exportName:'default'}],port:0,watch:false});
+  survey = await startServer({apps:[{name:'Survey',icon:'code',path,entry:resolve(root,path),exportName:'default'}],port:0,watch:false});
   for (const touch of [false,true]) {
     const page = await browser.newPage({
       viewport:touch ? {width:412,height:860} : {width:1366,height:900},
@@ -94,7 +94,7 @@ try {
       assert.deepEqual(errors,[]);
       console.log('Chrome',browser.version(),touch?'emulated touch':'mouse and wheel','passed cancel, resize, Escape, confirm and surface coordinates');
     } catch (err) {
-      console.error(errors,await page.evaluate(()=>window.lastFrame?.ch.join('').trim()));
+      console.error(errors,await page.evaluate(()=>window.lastFrame?.ch.join('').trim() ?? document.body.innerText));
       throw err;
     } finally { await page.close(); }
   }
