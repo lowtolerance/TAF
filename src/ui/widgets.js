@@ -1,5 +1,7 @@
 import { DIM, REVERSE, UNDERLINE } from '../term/screen.js';
 import { charWidth, strWidth } from '../term/width.js';
+import { editUnits } from './edit-units.js';
+import { measure } from '../term/measure.js';
 import { ListState } from './list.js';
 import { initTable, measureTable, paintTable, tableKey } from './table.js';
 import { editText, initEditor, paintEditor } from './editor.js';
@@ -35,7 +37,9 @@ export function measureWidget(node) {
     if (p.maxLength !== undefined && (!Number.isSafeInteger(p.maxLength) || p.maxLength < 0))
       throw new RangeError('Invalid maxLength');
     node.placeholder = label(p.placeholder ?? '');
-    return {w:Math.max(16, strWidth(node.placeholder)), h:type === 'editor' ? 4 : 1};
+    if (p.textProfile!==undefined) node.hintRuns = measure(node.placeholder,p.textProfile);
+    const width = node.hintRuns?.reduce((n,run)=>n+run.cells,0) ?? strWidth(node.placeholder);
+    return {w:Math.max(16, width), h:type === 'editor' ? 4 : 1};
   }
 
   if (!Array.isArray(p.items)) throw new TypeError('Expected an array of items');
@@ -62,9 +66,15 @@ export function initWidget(node, previous) {
     const value = p.value ?? previous?.value ?? p.defaultValue ?? '';
     if (typeof value !== 'string' || /[\x00-\x1f\x7f-\x9f\ud800-\udfff]/u.test(value))
       throw new TypeError('Expected single-line input text');
-    const chars = [...value].slice(0, p.maxLength);
-    const cursor = previous?.value === value ? Math.min(previous.cursor, chars.length) : chars.length;
-    node.state = {value:chars.join(''), cursor};
+    const same = previous?.value===value && previous.units?.encoding===p.textProfile?.encoding;
+    if (same && previous.limit===p.maxLength) {
+      node.state = previous;
+      return;
+    }
+    const units = p.textProfile && editUnits(value,p.textProfile,p.maxLength);
+    const chars = units?.chars ?? [...value].slice(0, p.maxLength);
+    const cursor = same ? Math.min(previous.cursor, chars.length) : chars.length;
+    node.state = {value:chars.join(''),cursor,units,limit:p.maxLength};
   } else if (type === 'checkbox') {
     node.state = {checked:p.checked ?? previous?.checked ?? p.defaultChecked ?? false};
   } else if (items) {
@@ -139,18 +149,22 @@ export function widgetKey(node, key) {
 
 function paintInput(node, focused, write) {
   const {state, props, area, style} = node;
-  const chars = [...state.value];
-  if (props.password) chars.fill('*');
+  const chars = state.units?.chars ?? [...state.value];
+  const cellWidth = i=>props.password ? 1 : state.units?.runs[i].cells ?? charWidth(chars[i]);
   const width = area.right - area.left;
   let start = 0, col = 0;
   if (focused) {
     // Reserve a cell for the insertion point, even at the end of a full line.
     start = state.cursor;
-    while (start > 0 && col + charWidth(chars[start-1]) < width) col += charWidth(chars[--start]);
+    const reserve = !props.password && state.units ? state.units.runs[start]?.cells ?? 1 : 1;
+    while (start > 0 && col + cellWidth(start-1) <= width-reserve) col += cellWidth(--start);
   }
   node.inputStart = start;
-  const value = chars.length ? chars.slice(start).join('') : node.placeholder;
-  write(value, {x:area.left-area.x, w:width, style:chars.length ? {} : node.theme.placeholder ?? {at:style.at|DIM}});
+  const runs = chars.length ? !props.password && state.units?.runs : node.hintRuns;
+  const value = !chars.length ? node.placeholder : props.password ? '*'.repeat(Math.min(width,chars.length-start)) :
+    runs ? '' : chars.slice(start).join('');
+  write(value, {x:area.left-area.x, w:width, runs, from:start,
+    style:chars.length ? {} : node.theme.placeholder ?? {at:style.at|DIM}});
   if (focused && area.y === area.top) return {x:area.left+col, y:area.y};
 }
 

@@ -55,6 +55,9 @@ function sameRegion(a, b, atRest = false) {
   // A reorder or viewport change may place a different command in the same cell.
   if (a.itemTop !== b.itemTop || a.firstColumn !== b.firstColumn || a.header !== b.header ||
       (a.interactive && a.label !== b.label) || a.items?.length !== b.items?.length) return false;
+  if ((a.type==='input' || a.type==='editor') &&
+      (a.state.units?.encoding!==b.state.units?.encoding || a.props.password!==b.props.password ||
+       a.inputStart!==b.inputStart || a.state.value!==b.state.value)) return false;
   if (a.items) {
     const count = a.type === 'tabs' ? a.area.right-a.area.left : a.area.bottom-a.area.top;
     for (let i = a.itemTop; i < a.itemTop+count && i < a.items.length; i++) {

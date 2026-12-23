@@ -2,7 +2,8 @@
 // Apps draw into the back buffer; render() emits only what changed since the
 // last frame, using the cheapest escapes the client's capability profile allows.
 
-import { setCell } from './cell.js';
+import { setCell, glyphWidth } from './cell.js';
+import { measure } from './measure.js';
 import { sgr, sameColor, colorSgr } from './caps.js';
 import { charWidth, strWidth } from './width.js';
 
@@ -155,7 +156,7 @@ export class Screen {
         const i = y * cols + x;
         // A saved or externally supplied grid can contain orphan continuations.
         // Diff those as spaces so the terminal clears any previous content.
-        const glyph = this.ch[i] === '' && (x === 0 || charWidth(this.ch[i-1]) !== 2)
+        const glyph = this.ch[i] === '' && (x === 0 || glyphWidth(this.ch[i-1],true) !== 2)
           ? ' ' : this.ch[i];
         if (
           glyph === this.pch[i] &&
@@ -185,13 +186,17 @@ export class Screen {
           if (!sameColor(bg, sBg, caps)) { parts.push(colorSgr(bg, true, caps)); sBg = bg; }
           if (parts.length) out += `\x1b[${parts.join(';')}m`;
         }
-        // classic clients have no wide glyphs: '?' + a space keeps the grid aligned
-        out += glyph === '' ? ' ' : glyph;
+        // A UTF-8 snapshot restored into a classic terminal still owes
+        // exactly one display byte for its lead, plus any continuation.
+        if (!utf8 && glyph.length>1)
+          out += measure(glyph,{width:'grapheme',encoding:'cp437'})[0].display;
+        else out += glyph === '' ? ' ' : glyph;
         this.pch[i] = glyph;
         this.pfg[i] = fg;
         this.pbg[i] = bg;
         this.pat[i] = at;
-        cx = x + (utf8 && glyph !== '' && charWidth(glyph) === 2 ? 2 : 1);
+        const pair = x+1<cols && this.ch[i+1]==='';
+        cx = x + (utf8 && (charWidth(glyph)===2 || pair && glyphWidth(glyph,true)===2) ? 2 : 1);
         if (utf8 && cx === x + 2 && x + 1 < cols) {
           // we just painted the continuation cell too; keep the front buffer in sync
           const j = i + 1;
