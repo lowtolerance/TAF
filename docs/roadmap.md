@@ -1,5 +1,5 @@
 # TAF | consolidated release roadmap
-**Read-only architecture audit and proposed release plan · 23 December 2026 · Revised to include first-class animation and optional audio**
+**Architecture audit and proposed release plan · 23 December 2026 · Revised for cross-app interaction and 1.2 integration**
 
 ## Decision summary
 
@@ -7,9 +7,11 @@ Keep 1.2 focused on recovery and the live runtime, with Windows qualification an
 
 **Make animation a core 1.3 capability alongside layout, rendering and input.** Both JSX and imperative apps should be able to schedule a timeline, transition between views and animate a clipped panel without running a private frame loop. The new primitives must preserve interaction when motion is disabled. See [First-class animation](#first-class-animation) for the audit, proposed behavior and test profiles.
 
-Keep 1.3 compatible and additive. It also defines the optional audio service with capability-aware browser and local adapters. Build reusable components, trusted packages, advanced choreography, effects, asset tools and enhanced audio delivery on those contracts in 1.4. Leave further platform expansion for 1.5+.
+**Prove 1.3 with two callers and two apps.** When a friend enters DCC, Nightline can show “Finch entered DCC. Press J to join.” The caller can act without waiting for motion or sound. This requires input, accessible panels, animation and [host-mediated delivery](#cross-app-interaction) working together. Identity, grants, scoped settings and a minimal manifest support that path.
 
-Release assignments, API names and thresholds are proposals for review. The original 1.3/1.4 plan drew on prior discussions and a repository audit. This revision adds animation to the consolidated plan in draft PR #9. It leaves the 1.2 candidate and other PRs unchanged.
+Keep the optional audio contract, silent fallback and a working test adapter in 1.3. Target opt-in browser playback in a separate increment. Its absence cannot hold up the core release. Schedule local native playback and SSH public-key authentication for 1.4. Keep existing password authentication and host identity providers working.
+
+These are proposed release decisions. The RC1 audit below is historical. The 1.3 prototypes and the new integration gate are tracked separately.
 
 ## 1. Audit baseline and PR disposition
 
@@ -29,7 +31,7 @@ The RC1 verification run 51222397143 recorded success on Node 22.5.0, 22.x, 24.x
 
 Examples are not framework contracts. Lookout's shared SSH password does not authenticate individual incident authors. Taillight's Windows audio subprocess is untested per PR #7. Neither should block RC1 unless deliberately included in its candidate artifact. Do not merge either automatically.
 
-## 2. Eleven proposals: evidence, gaps and definition of done
+## 2. Twelve proposals: evidence, gaps and definition of done
 
 Priority: P0 = foundational/retrofit-sensitive, P1 = useful and bounded, P2 = optional expansion. Status refers to audited RC1 and distinguishes partial building blocks from end-user completeness.
 
@@ -41,11 +43,12 @@ Priority: P0 = foundational/retrofit-sensitive, P1 = useful and bounded, P2 = op
 | A4 Per-user settings/data | AppView.services is host-granted and typed, migration schemas describe transient application checkpoints. No durable scoped storage or principal contract. | P0 1.3 | Stable app-scoped and principal-scoped keys; preferences, saved data and session state distinct; transactions/atomicity, versioned schemas, quotas, isolation, adapter test including memory and durable reference adapter; failed or interrupted migration does not corrupt existing data. Existing host databases remain authoritative. |
 | A5 Translations | src/term/width.js implements per-code-point width, not full grapheme segmentation; caps uses locale as encoding hint; labels allowed but confirm/fallback strings are hardcoded. No catalog/locale service. | P0 1.3 contracts + built-in strings; 1.4 tooling/language packs | Catalog namespaces, interpolation/plural rules, fallback, locale vs encoding independent, Intl format dates/numbers with time zone; full grapheme-safe measurement/truncation/editor cursor, CP437 degradation explicit, pseudolocale test with expanded strings and CJK/combining/ZWJ fixtures; RTL capability explicitly unsupported until proven. |
 | A6 Components kit | Built-in JSX row/column/menu/list/tabs/forms/table/editor exist. Component functions return existing primitives; IntrinsicElements and normalization currently enumerate built-ins. Advanced components need public primitives, not internals. | P0 1.3 extension API; P1 1.4 kit | Independently packed library imports only documented exports, uses same layout/input/focus/semantic APIs, menu bar with configurable shortcut, lazy tree view and keyboard/pointer resizable split pane; works in plain mode; no new core runtime dependencies. |
-| A7 SSH keys | src/transport/ssh.js accepts password/keyboard-interactive only, with host auth callback and opaque principal. Existing shell/attempt/timeout limits. | P1 1.3 | Optional public-key auth verifies signed proof of possession via provider (unsigned offer is not proof); authorized-key mapping to host principal; invalid signature, unlisted/revoked key, malformed inputs, wrong account, repeated attempts and cancellation tested. Keep password behavior and host auth policy. |
+| A7 SSH keys | src/transport/ssh.js accepts password/keyboard-interactive only, with host auth callback and opaque principal. Existing shell/attempt/timeout limits. | P1 1.4 (W8a) | Optional public-key auth verifies signed proof of possession via provider (unsigned offer is not proof); authorized-key mapping to host principal; invalid signature, unlisted/revoked key, malformed inputs, wrong account, repeated attempts and cancellation tested. Keep password behavior and host auth policy. |
 | A8 Manifest | package.json is npm metadata; CLI uses entry configuration; createAppRegistry names apps and generations; no unified app descriptor. | P0 1.3 schema/validator, 1.4 package management | Versioned JSON schema, namespaced stable app IDs, actions/events/panels, compatibility range, lifecycle/schema versions, capability grants, dependencies, locales and accessibility metadata. Unknown required fields/version fail closed; package uses same descriptor, no parallel manifest. Host validates declarations and grants; no claim of sandbox. |
 | A9 Windows CI | The original four Ubuntu jobs now have Windows counterparts in draft #6. Downstream Windows jobs pass. PRs #7/#8 explicitly note Windows limitations. | P0 1.2 gate; ongoing | Native Windows npm ci, npm run verify, exact archive offline TypeScript and migration tests, SSH/Telnet/WebSocket loopback, path spaces/non-ASCII, watcher/atomic rename, process signals/child cleanup, SQLite authorizer full on modern Node, clean teardown; manual real terminal tests. Retain the portable SQLite capability check. |
-| A10 Audio (added after initial audit) | Taillight PR #7 demonstrates app-owned synthesis/playback, not a shared session-aware audio API. Windows playback is unverified; host-local playback is not remote caller playback. | P0 1.3 capability/service contract; P1 1.3 optional browser/local adapters; 1.4 expanded engines and remote enhanced-client delivery | Existing applications and legacy clients work with no audio adapter; supported clients receive session-scoped music/effects/ambience, negotiated capabilities and preferences; silent degradation, bounded playback and teardown; no audio bytes injected into unsupported terminal streams. |
+| A10 Audio (added after initial audit) | Taillight PR #7 demonstrates app-owned synthesis/playback, not a shared session-aware audio API. Windows playback is unverified; host-local playback is not remote caller playback. | P0 1.3 capability/service contract; P1 1.3 browser preview if qualified, 1.4 native playback and expanded engines | Existing applications and legacy clients work with no audio adapter; supported clients receive session-scoped music/effects/ambience, negotiated capabilities and preferences; silent degradation, bounded playback and teardown; no audio bytes injected into unsupported terminal streams. |
 | A11 First-class animation | The existing clock, marquee deadline, clipped drawing, browser coalescing and session backpressure support motion. Applications still coordinate their own sequences and transitions. See [audit and design](#first-class-animation). | P0 1.3 core timelines, transitions, scheduler, layers, sprites and both APIs. P1 1.4 choreography, assets and tools. | Exercise simultaneous panels, interrupted navigation, deterministic playback and static equivalents under input load and constrained output. See §6. |
+| A12 Cross-app interaction | Host grants and lifecycle hooks exist. Manifest declarations alone cannot deliver a notification or invoke a join action. | P0 1.3 W5c | Two apps and two authorized callers exchange scoped events and presence. One accessible prompt routes an explicit action. Private, revoked, expired or duplicate requests cannot open another session. See [W6 tests](#cross-app-interaction). |
 
 ## 3. Additional recommendations: keep, extend or defer
 
@@ -61,7 +64,7 @@ Priority: P0 = foundational/retrofit-sensitive, P1 = useful and bounded, P2 = op
 | Semantic theming | ui/theme.js role palettes, ocean/amber/mono | 1.3 extend current roles and preference binding; add high contrast and reduced motion; avoid new parallel theme engine. |
 | Clipboard/paste | browser client bounded paste; worker posts app-specific paste | 1.3 normalize bounded bracketed paste and web paste; do not turn pasted bytes into commands. Clipboard read/write is optional and host/client dependent; no automatic OSC clipboard access. |
 | Logging and diagnostics | session diagnostics, runView onFrame and migration/process events | 1.3 structured opt-in metadata, bounded logs with correlation and version; redact secrets/user text. 1.4 inspect UI optional. |
-| Background work/notifications | existing supervised process, trusted services and live resources | 1.4 optional adapters, bounded/cancellable tasks and accessible announcements. Defer generalized distributed scheduling. |
+| Notifications and background work | Host services and live resources | 1.3 foreground, session-scoped notices and actions through W5c. 1.4 optional inbox, offline delivery and bounded background adapters. Distributed scheduling stays deferred. |
 | Undo/redo | widget-local edit state | 1.4+ optional component history for reversible edits, not universal transactional undo for arbitrary app actions. |
 | Application registry | registry is a runtime lifecycle tool, not package distribution | 1.4 local installation/catalog; remote registry 1.5+ with signing, revocation and threat review. |
 | Documentation/product builder | CLI templates, browser preview/gallery, JSX precompile | 1.3 enhance existing scaffold/preview/inspector; 1.4 kit/package docs and compatibility examples; standalone maker 1.5+. |
@@ -83,28 +86,38 @@ Windows gate is independent and can be done without altering any public feature.
 Existing PR #6 only: release verification, Windows upstream CI, complete review of extended soak and fault results, archive provenance, downstream compatibility. Scope creep prohibited. Optional Lookout qualification must not silently change RC1 exact pinned artifact. If anything changes runtime/package content, reissue/pin the candidate and repeat gates. No production deployment or stable promotion under this audit.
 
 ### 1.3 Foundation (W1-W6, merge in reviewable increments)
+
+**Integration gate before further runtime changes.** [W2](https://github.com/lowtolerance/TAF/commit/e400881ab85a08e10c2ef7364f1d2b207312b24d) and [animation #10](https://github.com/lowtolerance/TAF/pull/10) share the 1.1 base `1d3bb92` with [1.2 #6](https://github.com/lowtolerance/TAF/pull/6). At `08c9945`, the [animation stack](https://github.com/lowtolerance/TAF/compare/61344a5e82651ad50b6f84416926c0b7dad29333...08c9945c63686249932ec71722f9c1d6ed20d31e) is six commits ahead and eleven behind RC1. W2 changes UI code. The animation commit also changes `src/runtime/index.js`, where 1.2 adds checkpoint eligibility. Green prototype CI does not cover their combination.
+
+Until approval, continue isolated UI and fixture work. Once 1.2 is approved, pin its exact commit and archive, create a fresh 1.3 integration branch there and replay planning, W2, then the animation delta in order. Preserve review history and compare each diff before moving dependent work. Reconcile child suspension, input ownership, transfer and checkpoint rules explicitly. Run W1 with **both** legacy and live fixtures enabled against the combined package, plus migration, rollback, disposal, backpressure and Windows/Unix verification. Stop runtime expansion on failure. Keep fixes on the integration branch.
+
 1. **W1 contract freeze and test harness.** Inventory documented exports, fixture tests for 1.1/1.2 compatibility, cross-platform matrix; define additive event, semantic and capability contract proposals before code. Define time, playback, cancellation and presentation contracts here. Start with a fake clock and deterministic frame fixtures.
 2. **W2 input + geometry + Unicode.** Typed incremental decoder/events, capability profile, hit-testing, focus, lossless queue integration, paste and grapheme-safe measurement/constraints. Extend existing view controller, not alternate loop. Depends W1.
 3. **W3 semantic rendering + accessibility.** Build semantics from normalized tree, independent no-motion plain renderer, focus and live announcements, imperative provider API, command registry/keybindings and high-contrast theme. Depends W1/W2.
-4. **W4 identity + storage + lifecycle.** Host principal and grants; auth provider extension incl. SSH public key; settings, app-user scoped storage and migrations; cancellation scopes using RC1 generation/disposal; secure audit. Can develop in parallel with W2/W3 once W1 contracts are agreed.
+4. **W4 identity, storage and lifecycle.** Host-issued principals, scoped grants, preferences and app data, migrations, cancellation and generation disposal. Build on the approved 1.2 runtime and W1. W5c needs identity and disposal only. It must work with in-memory state and existing host authentication.
 5. **W5 manifest and extension primitives.** Stable descriptor/validator and command/event/region registration, component extension surface (geometry, focus, events, semantics, rendering), document model anchors and viewport. Depends W2/W3/W4. A draft manifest schema can be designed alongside W1.
 
-   **W5a optional audio foundation (1.3 release scope).** Typed optional AppView audio service, silent adapter, client capability negotiation and per-user audio preferences; optional browser and explicitly local native playback adapters. Depends W2 capability profiles, W3 accessibility/announcements, W4 host grants/settings/lifecycle, W5 manifest and extension primitives. Can develop adapters in parallel once the contract is reviewed. Use Taillight as a reference, not a dependency.
+   **W5a optional audio foundation.** Require capability negotiation, scoped preferences, silent fallback and a deterministic test backend. Qualify browser playback independently. Depends on W2 capabilities, W3 semantics, W4 grants and W5 descriptors. Use Taillight as a reference only.
 
    **W5b first-class animation (1.3).** Build the timeline evaluator and transition player on W1. Integrate scheduling with W2 input and geometry, W3 semantics and motion preferences, W4 lifetime scopes and W5 panel primitives. Expose equivalent JSX and imperative controls, keyframes, easing, sprite playback and clipped composition under session budgets. W5a and W5b can proceed independently.
 
-6. **W6 ecosystem readiness.** Improve existing CLI/preview, headless tests/consumer fixtures, minimal external sample built only against packed public APIs, migration guides, validate Nightline and DCC existing 1.2 behavior. Depends W2-W5, W5a and W5b. 1.3 ships primitives and working examples, not a full package ecosystem.
+   **W5c cross-app interaction.** Build event delivery, presence, actionable notices and command routing on W1 contracts, W2 input, W3 semantics, W4 grants and lifetimes, and W5 declarations. Prove the static path first. Add W5b presentation in W6. No audio, SSH keys, persistent inbox or external broker required.
+
+6. **W6 ecosystem readiness.** Improve existing CLI/preview, headless tests/consumer fixtures, minimal external sample built only against packed public APIs, migration guides, validate Nightline and DCC existing 1.2 behavior. Depends W2-W5, the W5a contract, W5b and W5c. 1.3 ships primitives and working examples, not a full package ecosystem.
 
 ### 1.4 components and ecosystem (W7-W10)
 7. **W7 kit and document view.** Separate optional package; first ship menu bar, tree, split panes and DocumentView. Depends W2/W3/W5. Reuse built-in tables/tabs rather than duplicate.
 8. **W8 packages.** Local trusted installation from exact verified archives; manifest validation, compatibility/dependency checks, permissions review/grant, dry-run, staged install and rollback, immutable dependencies. Preserve current GitHub tarball distribution: package.json private:true is intentional. Public npm or remote marketplace requires separate decision. Never run arbitrary installer scripts from unknown packages. Depends W4/W5/W6.
+
+   **W8a optional SSH keys.** Implement A7 against the W4 principal contract, with independent provider tests and unchanged password fallback.
+
 9. **W9 localization/accessibility adoption.** Catalog tooling, translation packs, app integration, Nightline expert-mode coexistence with plain-mode preference; use DCC as harder exemplar, not promise automatic conversion. Depends W3/W4/W5.
 
-   **W9a optional audio expansion (1.4).** Optional package for tracker playback (candidate MOD, XM, S3M and IT formats), synthesis/sampled playback, bounded mixing/fades, reusable audio components, synchronized cues and dynamic soundtrack tooling; design an authenticated enhanced-client playback channel with explicit opt-in and graceful fallback. Validate specific codecs/clients and scope the first supported format set before promising all formats. Depends W5a, W7/W8/W9.
+   **W9a optional audio expansion (1.4).** Complete browser playback if deferred and qualify an explicitly local native adapter. Optional package for tracker playback (candidate MOD, XM, S3M and IT formats), synthesis/sampled playback, bounded mixing/fades, reusable audio components, synchronized cues and dynamic soundtrack tooling; design an authenticated enhanced-client playback channel with explicit opt-in and graceful fallback. Validate specific codecs/clients and scope the first supported format set before promising all formats. Depends W5a, W7/W8/W9.
 
    **W9b animation toolkit (1.4).** Extend W5b with nested timelines, reusable transitions, procedural effects, asset playback and an inspector. Use W7 for widgets, W8 for trusted assets and W9 for accessible examples. Only synchronized audio cues depend on W9a.
 
-10. **W10 release quality.** Independent packaged sample, documented migration, OS/transport matrix, component accessibility, storage isolation, adversarial package inputs and rollback. Depends W7-W9, W9a and W9b.
+10. **W10 release quality.** Independent packaged sample, documented migration, OS/transport matrix, component accessibility, storage isolation, adversarial package inputs and rollback. Depends W7-W9, W8a, W9a and W9b.
 
 ### 1.5+ (W11)
 Remote registry and untrusted-code execution isolation, standalone Product Builder/Game Maker, advanced editing/history, further multimedia adapters beyond the 1.3/1.4 audio scope, optional navigation/deep linking, distributed work, RTL/bidi only after real-client tests. Keep optional and demand-driven. Do not announce marketplace support until trust, compatibility, publisher verification and revocation are established.
@@ -127,12 +140,32 @@ These are design constraints; API spelling below is illustrative.
 
 11. **Animation contract.** Specify one session time source and presentation path for declarative and imperative motion. Keep existing clocks, marquee, `draw`, `createRegions`, manual loops and `tickMs` compatible. Document stable track identity, timeline boundaries, transition interruption and scope disposal. Keep the core independent of audio and external animation engines.
 
+### Cross-app interaction
+
+The [1.2 runtime](https://github.com/lowtolerance/TAF/blob/61344a5e82651ad50b6f84416926c0b7dad29333/src/runtime/index.js) grants services to each app and suspends a parent during `push`. Its [registry events](https://github.com/lowtolerance/TAF/blob/61344a5e82651ad50b6f84416926c0b7dad29333/src/runtime/index.d.ts) describe deployments. W5c adds a small, optional in-process service under `AppView.services` shared across sessions on one host. TAF supplies delivery and lifecycle rules. The host owns relationships and policy. DCC owns admission and party state. A remote DCC server needs a trusted host adapter. The local fixture makes no network interoperability claim.
+
+| Proposed operation | 1.3 contract |
+| --- | --- |
+| Publish and subscribe | W5 declares versioned, namespaced topics, payload schemas and actions. Grant publish, subscribe, presence read/write and invocation separately. Derive tenant, sender, app and generation from the host. Validate payloads and recipient grants before delivery. No global subscriptions by default. |
+| Observe presence | Subscribe with a filtered snapshot and revision, then ordered changes. Track expiring leases per session and app. Aggregate across devices so one disconnect cannot mark a still-active caller offline. Clear on exit, expiry or generation disposal. Apply friendship, visibility, blocks and tenant boundaries to snapshots and changes alike. |
+| Notify | Route a short text notice and optional action reference to the active view. Announce once through W3. Respect mute and dismissal. Never steal focus, inject keys, write into a transfer or start another input reader. During child ownership, refresh state on return and discard expired prompts. |
+| Invoke | Only an explicit command can invoke an allowlisted host action. Bind a short-lived opaque reference to the intended caller, session, destination and generation. Recheck authorization, availability and capacity on use. Deduplicate by request ID through expiry and cap outstanding requests. Return success, denied, expired, busy or unavailable. A notice cannot launch code or supply an executable path. |
+
+**Delivery limits for review.** Start with 4 KiB per event and 64 pending events per subscribing session, with bounded subscriptions and publisher quotas. Deliver asynchronously in order per subscription, best effort with no durable replay. Coalesce superseded presence changes by subject. On overflow flag a resnapshot, reject excess actions explicitly and count drops without logging payloads. Isolate failing listeners. Abort subscriptions and invalidate outstanding references on disconnect, grant revocation or generation replacement. Reconnect from a fresh authorized snapshot. No delayed action executes automatically.
+
+**W6 acceptance scenario**
+
+1. Run two fixture apps against the packed public API with two independent caller sessions. Finch enters DCC. Only a permitted friend sees the presence change and one “Finch entered DCC. Press J to join” notice. A blocked or unrelated observer sees neither. Test a second device and a missed heartbeat.
+2. In a command context, J asks the host to join. In an editor J remains text. Provide a discoverable alternative through the command list. Check modal ownership, raw transfer, reduced motion, silent audio, plain text, CP437 and cell output. Verify one admission on repeated activation, then return with focus and input intact.
+3. Revoke friendship, leave the game, fill the party or reload the target between announcement and activation. Reject stale requests with safe feedback and no state change. Reject forged sender and cross-tenant payloads. With the service absent, ordinary app navigation still works.
+4. Stall a subscriber and send 1,000 presence updates alongside the 128-key fixture. Check queue bounds, final snapshot convergence, input order and unaffected delivery to a second subscriber. After disconnect and replacement, assert zero retired subscriptions, leases, pending callbacks or usable old references.
+
 ### Optional audio delivery and compatibility matrix
 
 | Client/connection | 1.3 behavior | 1.4 extension |
 |---|---|---|
-| TAF web client | Browser Web Audio adapter (user gesture required where autoplay is restricted); independent session audio and mute | Trackers, synthesis, sample assets, mixing, scheduled cues |
-| Local interactive terminal | Explicit local adapter for machine running the app; optional verified platform implementation | More backends and supported formats |
+| TAF web client | Silent by default. Optional preview after user consent and qualification | Complete browser adapter if needed, then mixing and scheduled cues |
+| Local interactive terminal | Silent or opted-in supported bell | Explicitly local native adapter on verified platforms |
 | Standard SSH or Telnet | Silent by default; optional bell only with caller preference and supported terminal | Remains silent/bell unless explicitly negotiated enhanced client protocol |
 | SyncTERM | Standard silent/bell fallback; any richer extension requires verified client/version/configuration support | Evaluate documented compatible extensions; no assumed tracker or sampled playback |
 | Enhanced/native client | Silent unless capability explicitly negotiated | Versioned opt-in audio channel; authenticate and bind to same caller/session; bounded events/assets and independent flow control |
@@ -254,18 +287,21 @@ These are proposed go/no-go criteria, not measurements claimed by this audit.
 - [ ] Explicit operator approval for promotion after independent staging; no production use of test credentials.
 
 ### 1.3
+- [ ] Verify W1 integration against the approved 1.2 revision. Exercise animation during child entry, migration, rollback and disconnect. No stale frames, leaked subscriptions or second reader.
 - [ ] Every 1.1/1.2 stable documented consumer fixture builds and runs unmodified against new candidate. Add deliberate tests for legacy adapters, no pointer on old client, no semantic provider on imperative app, existing password and settings absent.
 - [ ] Real OpenSSH, SyncTERM (record version/configuration and actual capability result), a local terminal and web/cell preview, on Windows and Unix where applicable. Test mixed/fragmented pointer/paste/key input, resize and 128-key burst; no loss/duplication/ordering regressions or stuck terminal modes.
 - [ ] Screen reader review: navigation, menu, form validation, dialogs, reader text and one app scenario; focus announces once, no visual-only action, no secrets, reduced motion works. Plain mode with manual application fallback clearly labeled; do not claim universal accessibility.
 - [ ] International text fixture corpus; no partial grapheme display/edit/delete, no overflow into adjacent cell, deterministic CP437 fallback.
-- [ ] Host-scoped principal/key authentication and storage adapter adversarial fixture; cross-user/namespace isolation, rollback preserves writes, untrusted strings and markup cannot trigger terminal control, old grants and pending reviews revoked on generation change.
+- [ ] Host-scoped principal, grants and storage adapter adversarial fixture; cross-user/namespace isolation, rollback preserves writes, untrusted strings and markup cannot trigger terminal control, old grants and pending reviews revoked on generation change.
 - [ ] Headless and strict TypeScript external application example consumes published public APIs only; same fixture runs in byte and cell sessions.
 - [ ] Compare latency, allocation, and resource cleanup on identical hardware with 1.2 pinned baseline. Proposed investigation threshold >10% repeated p95 regression in matched workload; reject input loss or monotonic resource leaks regardless of latency. Record raw samples, p50/p95/p99, dimensions, simultaneous callers and terminal renderer vs host timing. No absolute SLA without measured baseline.
-- [ ] Audio: prove no-audio install, old apps unchanged, silent/bell fallback, web playback after consent, local Windows/Unix adapter where supported, per-user preferences, concurrent session isolation, bounded queue/voices, reconnect/reload cleanup, autoplay refusal, unexpected backend loss and no input-latency regression with audio enabled. Run against stock SSH/Telnet and supported SyncTERM; never assume an extension.
+- [ ] **Cross-app interaction.** Pass all four [W6 scenarios](#cross-app-interaction) with and without animated presentation. Record delivery, overflow, duplicate rejection and cleanup results.
+- [ ] **Audio contract.** Verify an install without audio, unchanged legacy clients, capability negotiation, preferences, silent fallback, isolation, bounded playback and cleanup with a test adapter. Before enabling a browser preview, verify consent, autoplay denial, backend loss, input latency and reconnect behavior. Defer the adapter if these checks fail.
 - [ ] **Animation.** Pass the [W6 timing, navigation, isolation and performance fixtures](#performance-budgets-and-acceptance-tests) through both public APIs. Include real terminals, browser preview and headless snapshots. Verify useful static output and uninterrupted input during a transition.
 - [ ] Document all public contracts, feature flags, compatibility matrix (including audio and animation), manifest schema, host responsibilities and trust model.
 
 ### 1.4
+- [ ] Pass A7 proof, revocation and password compatibility tests. Verify browser consent and local native audio on supported Windows and Unix platforms. Ensure remote callers cannot activate host speakers.
 - [ ] Install kit and external application from offline archive via local trusted staging; uninstall/reinstall/upgrade/rollback preserve app/user settings.
 - [ ] Menu bar, tree, split pane and document viewer pass keyboard, pointer, no-mouse, CP437 and semantic scenarios. Reader handles a proposed 100k-line fixture with viewport-bounded rendering; record memory/time, search and logical bookmark restoration. Unsafe links/markup refused.
 - [ ] App manifest invalid versions, missing capabilities, dependency conflicts, stale grants, tampered archive/path traversal and partial install rejected safely; no claim of hostile-code containment.
