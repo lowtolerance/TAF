@@ -1,6 +1,6 @@
 # Composable panels · 1.3.0 candidate
 
-Use one group per view. Supply public text only. The group describes ordered regions, their available commands and which region has command focus.
+Use one group per view. In JSX, place `{panelTree(panel, {h:4, kind:'double', fg:14})}` inside a row or column. The snapshot supplies the ID, heading and content. Supply public text only. The group describes ordered regions, their available commands and which region has command focus.
 
 ```js
 import { createPanels, panelTree } from '@lowtolerance/taf/ui/panels';

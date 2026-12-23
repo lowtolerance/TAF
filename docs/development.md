@@ -10,11 +10,11 @@ For an explicit terminal protocol, run `node src/dev/cli.js start examples/reade
 
 ## Start a project
 
-From the checkout, choose one of these commands. Each creates a new directory under an existing parent and installs the project. An existing destination is left untouched.
+For a new component-based UI, start with the JSX counter. From the checkout, choose one of these commands. Each creates a new directory under an existing parent and installs the project. An existing destination is left untouched.
 
 ```sh
-npm run create -- ../counter
 npm run create -- ../counter-jsx --template jsx
+npm run create -- ../counter
 npm run create -- ../landscape --template horizon
 npm run create -- ../bulletins --template reader
 ```
@@ -31,6 +31,14 @@ In the new project, run `npm run dev` for the browser or `npm start` in an inter
 The project includes a copy of this TAF version in `vendor/`. Keep that archive and `package-lock.json` with your source. After moving the folder, use `npm ci`. Changes to the original checkout do not update your copy. The framework has no runtime dependencies and npm registry publishing is disabled.
 
 To use a local build in an existing project, run `npm install ../TAF` or install the [release archive](release.md#install-the-release). Run `npx --no-install taf --help` there or use `taf` directly inside npm scripts.
+
+## Compose a JSX app
+
+Open `src/app.jsx` in the generated JSX project. Keep the counter in the exported application function so every session owns its state. Move the repeated view into a function component that receives values and callbacks as props. For an example with multiple components, see [the friends panel](../examples/animation/app.jsx). A `Friend` renders one row and `FriendsPanel` groups the rows inside a timeline. The toggle sits outside the timeline and stays usable during a wipe.
+
+Run `npm run animation` from the framework checkout to try the compiled example. Press Enter or click the toggle, switch motion with M, and shrink the view below 48 columns. The compact version keeps the handles and online status. Use `npm run build:jsx` after editing the example. CI checks that the generated JavaScript matches its source.
+
+For your own app, keep the entry point in JSX or TSX when using the live loader. Use the [automatic JSX transform](views.md#try-a-view) to compile source for distribution. Start the generated entry with `npx --no-install taf start dist/app.js`. The runtime needs no JSX compiler. For a JavaScript host that imports a JSX component, precompile the components before loading the host.
 
 ## Build from the reader starter
 

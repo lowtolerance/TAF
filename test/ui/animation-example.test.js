@@ -60,3 +60,28 @@ test('friends panel replays independently of focus and presence survives disabli
   await advance(1000);
   assert.equal(transport.take().length, 0);
 });
+
+test('the JSX toggle accepts a click during the wipe and Enter after resize', async t => {
+  const transport = new MemoryTransport({cells:true,cols:80,rows:24});
+  const session = new TerminalSession(transport,{mouse:true});
+  t.after(() => session.close());
+  const done = runApp(session, ui => friends(ui,{now:()=>0}));
+  const frame = transport.take().at(-1);
+  const index = frame.ch.join('').indexOf('Toggle Finch');
+  assert.ok(index >= 0);
+  for (const action of ['press','release']) {
+    transport.send({kind:'pointer', action, revision:frame.pointerRevision,
+      row:Math.floor(index/frame.cols), col:index%frame.cols, button:0, deltaRows:0,
+      shift:false, ctrl:false, alt:false});
+  }
+  await turn();
+  assert.match(transport.take().at(-1).ch.join(''), /1 of 3 online/);
+  transport.resize(40,14);
+  await turn();
+  transport.send({name:'enter'});
+  await turn();
+  assert.match(transport.take().at(-1).ch.join(''), /2 of 3 online/);
+  transport.send({name:'escape'});
+  await done;
+  assert.equal(session.reading,false);
+});

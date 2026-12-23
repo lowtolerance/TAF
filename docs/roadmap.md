@@ -17,6 +17,19 @@ These are proposed release decisions. The RC1 audit below is historical. The 1.3
 
 The 1.3 integration supplied the standalone SGR decoder and widget hit testing. The 1.3.0 release candidate [connects both to the live session](widgets.md#enable-mouse-input) and adds legacy reports, the preview canvas and a manual reader. Qualify physical clients separately, especially SyncTERM and Windows Terminal. Keep drag gestures in the 1.4 plan.
 
+### 1.3.1 · JSX-first application development
+
+Start new interactive examples with JSX and synchronous function components. Keep state, command authorization and input ownership in the existing application loop. A component can combine ordinary controls with a described `surface` from an imperative renderer. Preserve the plain JavaScript starter for offline use and the same widget tree for both APIs.
+
+| Area | Acceptance |
+| --- | --- |
+| First app | Lead with the JSX starter. Demonstrate component boundaries, local preview and a precompiled JavaScript entry point that runs without a compiler. |
+| Panels and input | Exercise a styled panel, command menu, modal scope and an animated region. Enter and a mouse click must invoke the same action exactly once. Keep controls usable during transitions and after resize. |
+| Compatibility | Compile strict TSX against the packed install with both automatic transforms and no DOM declarations. Retain the existing JavaScript, byte, cell, CP437 and keyboard-only paths. |
+| Application rehearsal | Exercise text entry, delayed spectator views and an exclusive child session on compact and wide layouts. Preserve the draft and focus on return. Retain plain output and reduced motion. Keep application-specific code in the application repositories. |
+
+Validate against the final 1.3.0 base before promoting a patch. Keep major widget additions, new layout behavior and drag gestures in the 1.4 plan.
+
 ## 1. Audit baseline and PR disposition
 
 | Ref | Exact revision | Status / disposition |
