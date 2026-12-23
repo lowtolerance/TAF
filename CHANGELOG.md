@@ -1,5 +1,9 @@
 # TAF changelog
 
+## Unreleased
+
+- Added [Lookout](docs/lookout.md), a service monitor example whose screens, checker process and history writer can be updated while it runs.
+
 ## 1.2.0-rc.1
 
 - Review text is copied once before validation. A failed application review now consumes its revision just like a failed service review. Refresh the review before retrying.

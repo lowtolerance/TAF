@@ -90,6 +90,18 @@ Run `npm run demo:jsx` to try Signal Atlas with a JSX receiver. Both examples in
 
 [Write a view, add a sketch and run the development checks](docs/views.md).
 
+## Watch your services with Lookout
+
+**Lookout** is a monitor for web pages, ports, certificates and disk space, and a working host for [live updates](docs/live.md). Its board, incident form, checker process and history writer can each be replaced from the Updates screen while checks keep running and people stay connected.
+
+```sh
+npm run lookout -- --demo   # practice services on this computer
+npm run lookout             # creates .lookout/lookout.json, then watches it for edits
+LOOKOUT_PASSWORD='a long passphrase' npm run lookout -- --ssh 2222
+```
+
+It needs Node.js 22.13 or newer for `node:sqlite`. Read [how it is put together](docs/lookout.md) before adapting it.
+
 ## Draw a screen
 
 ```js

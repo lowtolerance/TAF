@@ -2,6 +2,8 @@
 
 This is a development preview. The feature is opt-in. Install the host integration during a normal maintenance window first. Updating an installed application on disk does not change code already running in memory.
 
+For a complete host that uses every API on this page, run `npm run lookout -- --demo` and read [Lookout](lookout.md).
+
 ## Delivery plan
 
 | Milestone | Implementation and acceptance criteria |
