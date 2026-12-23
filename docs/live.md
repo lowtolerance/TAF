@@ -13,7 +13,7 @@ This is a development preview. The feature is opt-in. Install the host integrati
 | 5. Stateful services | Apply presentation assets separately from rules. Changes to simulation code or storage require an explicit compatibility check, durable checkpoint and single-writer handoff. |
 | 6. Release qualification | Rehearse health checks, compatible database upgrades, failure injection, downgrade and restore. Keep incompatible changes behind a maintenance window. |
 
-Alpha 2 completes the first two milestones and starts host adoption with a named registry and per-caller checkpoints. Alpha 3 adds operator review and one-step rollback. Worker replacement remains separate work. A host still owns schema validation, authorization, source trust and the point at which a change becomes visible. There is no in-place transfer of an active JavaScript stack, network socket or database handle.
+Alpha 2 completes the first two milestones and starts host adoption with a named registry and per-caller checkpoints. Alpha 3 adds operator review and one-step rollback. Alpha 4 introduces cooperating application processes with a stable session owner. A host still owns schema validation, authorization, source trust and the point at which a change becomes visible. There is no in-place transfer of an active JavaScript stack, network socket or database handle.
 
 ## Change presentation data
 
@@ -140,3 +140,40 @@ Show the operator the current and pending descriptions, policy, caller count and
 Each registration returns its own `open` and `app` interfaces. A publish changes admissions immediately. Active calls resume only at eligible checkpoints or drain according to registration policy. `rollback(review.revision)` requires no pending update and re-prepares the previous source as a fresh version, consuming that rollback point on success. An unsuccessful rollback leaves the current application and rollback point intact. Review, approval and history are process-local. Persist approved configuration separately if it should survive restarts.
 
 The default source limit is 64 KiB, configurable with `sourceBytes` up to 1 MiB, with the same structural limits as checkpoints. The manager emits only names, event types and version numbers. Host logs should identify the responsible operator separately. Close the manager on shutdown. Never give callers direct access to management methods.
+
+## Replace an application process in Node (alpha 4)
+
+A persistent host owns each transport, decoder, input queue, session, authorization check and write to storage. A supervised child runs a trusted part of the application, such as computing a view from public data. Give the worker a bounded request with a complete checkpoint. It has no affinity to a particular caller. The host renders its validated result. No caller reconnect or socket transfer is needed when that child changes.
+
+Install a trusted module in a private, read-only application directory. For example, in `view-worker.js` write
+
+```js
+import { serveWorker } from '@lowtolerance/taf/runtime/process';
+serveWorker(({prefix}) => {
+  if (!['A','B'].includes(prefix)) throw Error('Unsupported view');
+  return ({position}) => ({label:prefix + position});
+});
+```
+
+Create one supervisor for the application in the host.
+
+```js
+import { createProcessHost } from '@lowtolerance/taf/runtime/process';
+const workers = createProcessHost(new URL('./view-worker.js', import.meta.url), {
+  probe: () => ({position:0}),
+  validate: (result, input, source) => result?.label === source.prefix + input.position,
+});
+workers.commit(await workers.stage({prefix:'A'}));
+const candidate = await workers.stage({prefix:'B'});
+// Await operator review, recheck authority and verify the exact ticket.
+if (candidate.ready) workers.commit(candidate);
+else workers.discard(candidate);
+const view = await workers.current.request({position:3});
+await workers.close();
+```
+
+- A candidate is a fresh OS process with a protocol handshake and a validated probe. Keep the reviewed ticket, including its process ID and entry-file digest. Commit only that ticket at the application's safe point. The old child drains accepted requests while new requests go to the replacement. A handle from a previous release cannot submit new work. Bound overlap to three children per supervisor. Discard superseded proposals.
+- Use `stagePrevious()` to prepare the previous source again before rollback. Automatic recovery and rollback check that the trusted entry file still matches the original digest. Dependencies must also be held immutable by the host. The digest only checks consistency. Verify the source separately. Never accept executable paths, module text or commands from JSON, clients or update forms. A child runs with the host account’s permissions.
+- Keep actions, credentials, raw keys and private prompts in the host. Process one request at a time per child with a bounded FIFO (64 outstanding by default). Request and response values are limited to 64 KiB each by default, with the checkpoint structural limits. The host does not resend a backpressured write or replay an ambiguous request. Use `request(input,{signal})` to release a disconnected caller's wait. Reject stale results after a resize, disconnect or application change. Prefer local rendering during typeahead.
+- Startup and probe each have a 5 s deadline. Requests including queue time default to 500 ms, and retiring children have 1500 ms to drain before forced termination. Set `startMs`, `timeoutMs`, `drainMs`, `capacity` and `maxBytes` to fit the host. A bad reply, missed in-flight deadline or worker failure rejects outstanding work. A live generation gets one automatic restart with its original source and another probe. Retain a safe local view or return to a parent menu on failure. A failed candidate cannot evict the live generation.
+- Use `onEvent` for lifecycle metadata, and await `close()` on shutdown. Restarting the persistent owner itself, handing over a database writer and resuming an arbitrary JavaScript call stack are outside this protocol.

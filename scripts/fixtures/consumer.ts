@@ -118,3 +118,10 @@ const review: UpdateReview = demo.stage({value:2}, demo.inspect().revision);
 assert.equal(demo.apply(review.revision).version, 2);
 assert.equal(typeof readJsonFile, 'function');
 updates.close();
+
+import { createProcessHost, serveWorker } from '@lowtolerance/taf/runtime/process';
+const host = createProcessHost<string,number,number>(new URL('./entry.js',import.meta.url), {
+  probe:()=>0, validate:value=>typeof value === 'number',
+});
+assert.equal(typeof serveWorker,'function');
+await host.close();

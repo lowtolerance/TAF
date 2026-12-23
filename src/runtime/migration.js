@@ -2,7 +2,7 @@ import { createLiveResource } from './live.js';
 
 // Only a bounded tree of ordinary JSON data crosses the boundary. Reject
 // accessors, cycles and lossy conversions instead of invoking toJSON.
-function snapshot(value, limit) {
+export function snapshot(value, limit) {
   let nodes = 0, chars = 0;
   function copy(x, depth) {
     if (++nodes > 4096 || depth > 32) throw RangeError('Checkpoint too complex');
