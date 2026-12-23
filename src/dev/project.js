@@ -103,6 +103,7 @@ export const examples = [
   ['Signal Atlas','signal-atlas.js','atlas','radio'],
   ['Logbook','logbook/app.js','logbook','book'],
   ['Checklist','checklist/app.js','checklist','check'],
+  ['Studio','studio/app.js','default','code'],
   ['TinyCode','tinycode/gallery.js','gallery','code'],
 ].map(([name,path,exportName,icon]) => ({
   name, entry:join(root,'examples',path), path:'examples/'+path, exportName, icon,

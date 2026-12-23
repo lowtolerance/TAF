@@ -88,6 +88,8 @@ Use `runView(ui, render)` inside an existing TAF application. For manual loops, 
 
 ## Try JSX and TinyCode
 
+Run `npm run studio` to draw a textmode animation, preview it with TAF's own timeline and export it as a JSX component. See [Studio](docs/views.md#studio).
+
 Run `npm run tinycode` on a 66×22 or larger terminal. Use the arrows to choose a textmode sketch, Enter to play it, Space to pause and **S** to inspect its source. The two bundled sketches fit in 140 UTF-8 bytes each. They run as trusted local JavaScript.
 
 Run `npm run demo:jsx` to try Signal Atlas with a JSX receiver. Both examples include compiled JavaScript and run without installing dependencies. TAF supports function components, fragments, boxes, literal text and single-cell surfaces through the automatic JSX transform or a plain JS factory.

@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import ts from 'typescript';
 
 const check = process.argv.includes('--check');
-const sources = ['atlas-jsx/pilot.jsx', 'tinycode/gallery.jsx', 'checklist/app.jsx', 'logbook/app.jsx', 'surface/app.jsx'];
+const sources = ['atlas-jsx/pilot.jsx', 'tinycode/gallery.jsx', 'checklist/app.jsx', 'logbook/app.jsx', 'surface/app.jsx', 'studio/app.jsx'];
 for (const name of sources) {
   const input = new URL('../examples/' + name, import.meta.url);
   const output = new URL(input.href.replace(/\.jsx$/, '.js'));
