@@ -152,3 +152,40 @@ test('one terminal owns queued input, resize and blocked output across a real ha
   assert.match(wire.take()[0].ch.join(''),/^Abefore/);
   assert.match(wire.take()[0].ch.join(''),/^B256/);
 });
+
+import { mkdtemp, writeFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+test('two installed entry files support a real code change and pinned rollback', async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'taf-process-'));
+  t.after(()=>rm(dir,{force:true,recursive:true,maxRetries:3}));
+  const primary=pathToFileURL(join(dir,'primary.mjs'));
+  const alternate=pathToFileURL(join(dir,'alternate.mjs'));
+  const install=(url,version)=>writeFile(url,
+    'import {serveWorker} from '+JSON.stringify(new URL('../../src/runtime/process.js',import.meta.url).href)+
+    '; serveWorker(config=>n=>[config.title,n,'+version+']);');
+  await install(primary,1);
+  await install(alternate,2);
+  const host=createProcessHost(primary,{alternate,probe:()=>0,validate:(out,n)=>out[1]===n});
+  try {
+    const source={title:'screen'};
+    host.commit(await host.stage(source));
+    const old=host.current;
+    assert.deepEqual(await old.request(1),['screen',1,1]);
+    await assert.rejects(host.stage(source,'../unknown'),/Unknown/);
+    const candidate=await host.stage(source,'alternate');
+    assert.notEqual(candidate.build,old.build);
+    host.commit(candidate);
+    assert.deepEqual(await host.current.request(2),['screen',2,2]);
+    await install(primary,3);
+    await assert.rejects(host.stagePrevious(),/changed/);
+    assert.equal(host.current,candidate);
+    await install(primary,1);
+    host.commit(await host.stagePrevious());
+    assert.equal(host.current.release,'primary');
+    assert.equal(host.current.build,old.build);
+    assert.deepEqual(await host.current.request(3),['screen',3,1]);
+  } finally { await host.close(); }
+});

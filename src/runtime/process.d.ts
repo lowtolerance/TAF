@@ -6,19 +6,21 @@ export interface AppProcess<I,O> {
   readonly ready:boolean;
   readonly load:number;
   readonly build:string;
+  readonly release:'primary' | 'alternate';
   request(input:I, options?:{signal?:AbortSignal}):Promise<O>;
 }
 export interface ProcessHost<S,I,O> {
   readonly current:AppProcess<I,O> | undefined;
   readonly pending:AppProcess<I,O> | undefined;
   readonly version:number;
-  stage(source:S):Promise<AppProcess<I,O>>;
+  stage(source:S,release?:'primary' | 'alternate'):Promise<AppProcess<I,O>>;
   stagePrevious():Promise<AppProcess<I,O>>;
   discard(ticket:AppProcess<I,O>):void;
   commit(ticket:AppProcess<I,O>):void;
   close():Promise<void>;
 }
 export function createProcessHost<S,I,O>(entry:URL,options:{
+  alternate?:URL;
   probe(source:S):I;
   validate(output:unknown,input:I,source:S):boolean;
   onEvent?(event:Readonly<{type:'staged'|'published'|'failed'|'recovered'|'unavailable';version:number;pid:number|null}>):void;

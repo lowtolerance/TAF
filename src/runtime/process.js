@@ -2,12 +2,15 @@
 // state and all side effects. Workers receive one pure JSON request at a time.
 import { fork } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
+import { lstat, readFile } from 'node:fs/promises';
 import { snapshot } from './migration.js';
 
 const protocol = 1;
 const maximum = 1 << 20;
-const checksum = async url => createHash('sha256').update(await readFile(url)).digest('hex');
+async function checksum(url) {
+  if (!(await lstat(url)).isFile()) throw Error('Expected regular installed worker file');
+  return createHash('sha256').update(await readFile(url)).digest('hex');
+}
 function limit(value, max) {
   if (!Number.isSafeInteger(value) || value < 1 || value > max) throw RangeError('Invalid process limit');
   return value;
@@ -145,12 +148,19 @@ function channel(entry, opts, lost) {
 // Exactly one live slot, one staged candidate and bounded retiring children.
 // A slot follows its single recovery attempt but never a different release.
 export function createProcessHost(entry, {
-  probe, validate, onEvent = ()=>{}, maxBytes=65536, capacity=64,
+  probe, validate, alternate, onEvent = ()=>{}, maxBytes=65536, capacity=64,
   startMs=5000, timeoutMs=500, drainMs=1500,
 } = {}) {
   if (!(entry instanceof URL) || entry.protocol !== 'file:' || typeof probe !== 'function' ||
       typeof validate !== 'function') throw TypeError('Expected installed worker, probe and validator');
-  const url = new URL(entry.href);
+  // Both module paths come from the installing host. Never resolve a path
+  // from an operator document or an IPC message.
+  const releases = new Map([['primary',new URL(entry.href)]]);
+  if (alternate !== undefined) {
+    if (!(alternate instanceof URL) || alternate.protocol !== 'file:' || alternate.href === entry.href)
+      throw TypeError('Expected a distinct installed alternate');
+    releases.set('alternate',new URL(alternate.href));
+  }
   const opts = {maxBytes:limit(maxBytes,maximum),capacity:limit(capacity,1024),
     drainMs:limit(drainMs,60000)};
   limit(startMs,60000);
@@ -162,6 +172,7 @@ export function createProcessHost(entry, {
   }
   const valid = slot => !closed && (pending === slot || active === slot);
   async function launch(slot) {
+    const url = releases.get(slot.release);
     const digest = await checksum(url);
     if (!valid(slot) || children.size >= 3 || (slot.digest && digest !== slot.digest))
       throw Error('Worker unavailable or changed');
@@ -191,9 +202,10 @@ export function createProcessHost(entry, {
       slot.ready = true;
     } catch (error) { io.stop(); throw error; }
   }
-  async function prepare(source,digest) {
+  async function prepare(source,release,digest) {
+    if (!releases.has(release)) throw Error('Unknown installed worker');
     if (closed || pending) throw Error('Process host closed or candidate already staged');
-    const slot = {source:snapshot(source,maxBytes),digest,ready:false,retried:false};
+    const slot = {source:snapshot(source,maxBytes),release,digest,ready:false,retried:false};
     slot.validate = (data,input)=>{
       const ok = validate(data,input,snapshot(slot.source,maxBytes));
       if (typeof ok?.then === 'function') Promise.resolve(ok).catch(()=>{});
@@ -204,6 +216,7 @@ export function createProcessHost(entry, {
       get pid() { return slot.io?.pid ?? null; },
       get load() { return slot.io?.load ?? 0; },
       get build() { return slot.digest; },
+      release,
       async request(input,{signal}={}) {
         if (active !== slot || !slot.handle.ready) throw Error('Worker unavailable');
         return slot.io.send(input,timeoutMs,slot.validate,signal);
@@ -225,10 +238,12 @@ export function createProcessHost(entry, {
     get current() { return active?.handle; },
     get pending() { return pending?.handle; },
     get version() { return version; },
-    stage:source=>prepare(source),
+    stage(source,release=active?.release ?? 'primary') {
+      return prepare(source,release,active?.release === release ? active.digest : undefined);
+    },
     async stagePrevious() {
       if (!previous) throw Error('No previous worker');
-      return prepare(previous.source,previous.digest);
+      return prepare(previous.source,previous.release,previous.digest);
     },
     discard(ticket) {
       if (!pending || pending.handle !== ticket) throw Error('Stale worker');
@@ -239,7 +254,7 @@ export function createProcessHost(entry, {
     commit(ticket) {
       if (closed || !pending || pending.handle !== ticket || !ticket.ready) throw Error('Stale worker');
       const old = active;
-      previous = old && {source:old.source,digest:old.digest};
+      previous = old && {source:old.source,release:old.release,digest:old.digest};
       active = pending;
       pending = undefined;
       version++;
