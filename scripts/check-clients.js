@@ -147,9 +147,15 @@ test('ssh2 client opens one PTY and sees the exit status', {timeout:15000}, asyn
   });
   const term = terminal(t);
   stream.on('data', term.write);
+  // The channel exit status arrives before the SSH connection has finished
+  // closing. Wait for both so fixture cleanup cannot reset the connection.
   const exit = once(stream, 'exit');
-  await term.exercise(d => stream.write(d), () => stream.setWindow(21, 76, 0, 0));
-  assert.equal((await exit)[0], 0);
+  const closed = once(client, 'close');
+  const [, status] = await Promise.all([
+    term.exercise(d => stream.write(d), () => stream.setWindow(21, 76, 0, 0)),
+    exit, closed,
+  ]);
+  assert.equal(status[0], 0);
 });
 
 test('Telnet over TCP negotiates CP437 and NAWS', {timeout:15000}, async t => {
