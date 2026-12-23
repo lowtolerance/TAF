@@ -10,18 +10,32 @@ test('read a post by menu and by shortcut, then leave the app',async()=>{
   const terminal = new MemoryTransport({cells:true,cols:32,rows:12});
   const session = new TerminalSession(terminal);
   const done = runApp(session,reader);
-  const read = ()=>terminal.take().at(-1).ch.join('');
+  // Reading resumes after the handler, redraw and any fairness yield.
+  async function read() {
+    for (let i=0; i<64 && (!session.reading || session.queue.length); i++) await turn();
+    assert.ok(session.reading && !session.queue.length,'App did not return to input');
+    const frame = terminal.take().at(-1);
+    assert.ok(frame,'Expected an updated screen');
+    return frame.ch.join('');
+  }
   try {
-    assert.match(read(),/Print swap/);
+    assert.match(await read(),/Print swap/);
     terminal.send({name:'enter'});
-    await turn();
-    assert.match(read(),/Apple harvest/);
+    assert.match(await read(),/Apple harvest/);
     terminal.send({name:'char',ch:'p'});
-    await turn();
-    assert.doesNotMatch(read(),/Community board/);
+    assert.doesNotMatch(await read(),/Community board/);
     terminal.send({name:'char',ch:'n'});
-    await turn();
-    assert.match(read(),/Radio workshop/);
+    assert.match(await read(),/Radio workshop/);
+    terminal.resize(20,8);
+    assert.match(await read(),/Resize/);
+    terminal.send({name:'char',ch:'n'});
+    assert.match(await read(),/Resize/);
+    terminal.send({name:'char',ch:'q',ctrl:true});
+    assert.match(await read(),/Resize/);
+    terminal.resize(32,12);
+    const restored = await read();
+    assert.match(restored,/Radio workshop/);
+    assert.doesNotMatch(restored,/Community board/);
     terminal.send({name:'char',ch:'q'});
     assert.equal(await done,2);
     assert.equal(session.reading,false);

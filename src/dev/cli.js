@@ -34,7 +34,8 @@ async function main() {
   if (command === 'check') {
     if (Object.keys(flags).length) throw Error(usage);
     const path = arg ?? 'taf.json';
-    const info = statSync(path);
+    const info = statSync(path,{throwIfNoEntry:false});
+    if (!info) throw Error('Missing manifest. Run taf check from the project folder or supply a file path');
     if (!info.isFile() || info.size>8192) throw Error('Expected a manifest file of up to 8 KiB');
     const bytes = readFileSync(path);
     let descriptor;
@@ -43,6 +44,8 @@ async function main() {
     } catch (error) {
       // JSON.parse errors can echo arbitrary descriptor text to the terminal.
       if (error instanceof SyntaxError) throw Error('Malformed manifest JSON');
+      if (error.code==='ERR_ENCODING_INVALID_ENCODED_DATA') throw Error('Save the manifest as UTF-8');
+      if (error instanceof TypeError) throw Error('TAF 1.3.0 manifest check failed. '+error.message);
       throw error;
     }
     const {id,version,requires} = descriptor;
@@ -50,7 +53,8 @@ async function main() {
   }
   if (command === 'create') {
     const dir = scaffold(arg,flags.template);
-    return console.log('Created '+dir+'\n  cd '+JSON.stringify(dir)+'\n  npm run dev\n\nFor a terminal session, run npm start.');
+    const check = flags.template==='reader' ? '\n  npm test' : '';
+    return console.log('Created '+dir+'\n  cd '+JSON.stringify(dir)+check+'\n  npm run dev\n\nFor a terminal session, run npm start.');
   }
   const sqlite = command === 'sqlite';
   let gallery = examples;

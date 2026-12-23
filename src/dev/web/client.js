@@ -400,7 +400,9 @@ document.addEventListener('keydown',event => {
   if (!name && [...k].length === 1) name = k;
   if (name) {
     event.preventDefault();
-    input({type:'keys',keys:[key(name)]});
+    const eventKey = key(name);
+    if (eventKey.name==='char' && event.ctrlKey) eventKey.ctrl = true;
+    input({type:'keys',keys:[eventKey]});
   }
 });
 $('mobile').oninput = e => {

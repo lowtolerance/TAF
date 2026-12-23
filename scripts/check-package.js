@@ -66,11 +66,17 @@ try {
   });
   assert.equal(cli('--version').trim(),manifest.version);
   assert.match(cli('--help'),/taf sqlite/);
-  cli('create','reader project','--template','reader');
+  assert.match(cli('create','reader project','--template','reader'),/npm test/);
   const reader = join(dir,'reader project');
   assert.match(cli('check',join(reader,'taf.json')),/example[.]reader@0[.]1[.]0/);
   npm(reader,'ci');
-  execFileSync(process.execPath,['--test','src/check.mjs'],{cwd:reader,stdio:'inherit',timeout:10000});
+  assert.match(npm(reader,'test'),/example[.]reader@0[.]1[.]0/);
+  // Check the exact files delivered to a new developer, including the
+  // exported result, command callbacks and headless transport fixture.
+  const starterProgram = ts.createProgram(['app.js','check.mjs'].map(name=>join(reader,'src',name)), {
+    ...program.getCompilerOptions(), allowJs:true, checkJs:true, noEmit:true,
+  });
+  assert.equal(ts.formatDiagnostics(ts.getPreEmitDiagnostics(starterProgram),host), '');
   cli('create','generated');
   // Move the project and reinstall from its lockfile and vendored archive.
   const starter = join(dir,'moved');

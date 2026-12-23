@@ -57,6 +57,7 @@ const commands = createCommands([{id:'post.open',label:'Show',key:'o',run(){}}],
   {signal:scope.identity.signal});
 view.draw(new Screen(30,6),h(CommandMenu,{commands,id:'posts'}));
 assert.deepEqual(commandHints(commands),['[O] Show']);
+assert.equal(await commands.dispatch({name:'char',ch:'O',alt:true}),false);
 assert.ok(await commands.dispatch({name:'char',ch:'O'}));
 scope.dispose();
 assert.equal(await commands.invoke('post.open'),false);

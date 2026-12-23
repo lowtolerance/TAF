@@ -1,3 +1,4 @@
+import { character } from './character.js';
 import { presentation } from './presentation.js';
 import { byteMode } from '../modes/bytes.js';
 import { Screen } from '../term/screen.js';
@@ -63,8 +64,9 @@ export class TerminalSession {
         // without retaining unbounded data or arbitrary host object references.
         if (typeof key?.name !== 'string' || !/^[a-z][a-z0-9]{0,31}$/.test(key.name)) return this.close();
         if (key.name === 'char') {
-          if (typeof key.ch !== 'string' || !/^.$/u.test(key.ch)) return this.close();
-          this.#push({name:'char',ch:key.ch});
+          const {ch} = key;
+          if (typeof ch !== 'string' || !/^.$/u.test(ch)) return this.close();
+          this.#push(character(ch,key));
         } else if (key.name === 'tab' && key.shift === true) {
           this.#push({name:'backtab'});
         } else {

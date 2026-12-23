@@ -23,11 +23,16 @@ function compatible(range, host) {
 export function parseManifest(json, {target='1.3.0'}={}) {
   if (typeof json !== 'string' || Buffer.byteLength(json)>8192) throw TypeError('Expected up to 8 KiB of JSON');
   const m = JSON.parse(json);
-  if (!record(m) || m.schema !== 1 || !compatible(m.taf,target) ||
-      Object.keys(m).some(key=>!fields.has(key)) || !namespaced(m.id) ||
-      !valid(m.entry,simple) || !valid(m.version,version) ||
-      !valid(m.label,/^[ -~]{1,32}$/) || !m.label.trim())
-    throw TypeError('Invalid or incompatible app descriptor');
+  // CLI diagnostics must never reproduce arbitrary field names or values.
+  if (!record(m)) throw TypeError('Expected an app descriptor object');
+  if (m.schema !== 1) throw TypeError('Invalid schema. Use the number 1');
+  if (Object.keys(m).some(key=>!fields.has(key))) throw TypeError('Unknown descriptor field');
+  if (!compatible(m.taf,target)) throw TypeError('Incompatible taf range. Check the host target version');
+  if (!namespaced(m.id)) throw TypeError('Invalid id. Use a dotted lowercase name such as example.reader');
+  if (!valid(m.entry,simple)) throw TypeError('Invalid entry. Use a symbolic name such as reader');
+  if (!valid(m.version,version)) throw TypeError('Invalid version. Use three numbers such as 0.1.0');
+  if (!valid(m.label,/^[ -~]{1,32}$/) || !m.label.trim())
+    throw TypeError('Invalid label. Use 1 to 32 printable ASCII characters with visible text');
 
   function list(field, check) {
     if (!Object.hasOwn(m,field)) m[field] = [];
