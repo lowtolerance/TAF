@@ -1,18 +1,24 @@
-# TAF 1.1 release guide
+# TAF 1.2 release guide
 
 ## Install the release
 
-Build the archive from the verified 1.1.0 checkout with `npm pack --ignore-scripts` or select version 1.1.0 on the [GitHub releases page](https://github.com/lowtolerance/TAF/releases) when available. Choose `lowtolerance-taf-1.1.0.tgz` for an existing application or `TAF-1.1.0.zip` for the full source, tests and examples. Put the archive and checksum file in the same directory. On Linux, run `sha256sum --check --ignore-missing TAF-1.1.0-SHA256SUMS.txt` there and check that each downloaded archive reports `OK`.
+Build the archive from the verified 1.2.0 checkout with `npm pack --ignore-scripts` or select version 1.2.0 on the [GitHub releases page](https://github.com/lowtolerance/TAF/releases) when available. Choose `lowtolerance-taf-1.2.0.tgz` for an existing application or `TAF-1.2.0.zip` for the full source, tests and examples. Put the archive and checksum file in the same directory. On Linux, run `sha256sum --check --ignore-missing TAF-1.2.0-SHA256SUMS.txt` there and check that each downloaded archive reports `OK`.
 
 In an ESM project next to the downloaded package, run the following commands. The package has no runtime dependencies and works offline.
 
 ```sh
-npm install --offline ../lowtolerance-taf-1.1.0.tgz
+npm install --offline ../lowtolerance-taf-1.2.0.tgz
 npx --no-install taf --version
 npx --no-install taf sqlite --web
 ```
 
-The CLI prints `1.1.0`. Open the URL it prints to try the [SQLite Browser](sqlite.md). For a starter app, see [development](development.md). The package manifest keeps `private: true` to prevent accidental npm registry publication. The GitHub release is the distribution channel.
+The CLI prints `1.2.0`. Open the URL it prints to try the [SQLite Browser](sqlite.md). For a starter app, see [development](development.md). The package manifest keeps `private: true` to prevent accidental npm registry publication. The GitHub release is the distribution channel.
+
+## Upgrade from 1.1
+
+Install the 1.2.0 archive and update your lockfile. Existing applications can continue to use their current session and view loops. [Live updates](live.md) are opt-in. Start with a validated presentation change and test rollback on disposable data before enabling service handoffs.
+
+Keep the connection and input queue in the host. Let active callers finish on the old generation by default. To move a caller, explicitly validate and restore their state at a safe checkpoint. Refresh an operator review after a failed action. Only activate trusted, preinstalled builds. If writer ownership or the durable commit is uncertain, stop the service and verify storage offline.
 
 ## Upgrade from 1.0
 
@@ -20,7 +26,7 @@ The default view loop now yields after 16 events or 8 ms of work. Await the resu
 
 ## Upgrade from 0.5 or the release candidate
 
-Install the stable tarball over the old package. Existing application imports, CLI command names and widget props carry forward. For generated projects, put the new archive in `vendor/`, run `npm install ./vendor/lowtolerance-taf-1.1.0.tgz`, and commit the updated manifest, lockfile and vendored archive together. Test the application with `npm start` and `npm run dev`.
+Install the stable tarball over the old package. Existing application imports, CLI command names and widget props carry forward. For generated projects, put the new archive in `vendor/`, run `npm install ./vendor/lowtolerance-taf-1.2.0.tgz`, and commit the updated manifest, lockfile and vendored archive together. Test the application with `npm start` and `npm run dev`.
 
 Byte transports now decode the standard F11 and F12 sequences as `f11` and `f12`. Offscreen artwork clips partial wide glyphs to blanks and preserves neighboring cells. A typed memory transport that receives key objects needs `new MemoryTransport({cells:true})`. The default constructor accepts strings and bytes. The [changelog](../CHANGELOG.md) covers the other fixes.
 
@@ -48,6 +54,7 @@ Use the package name `@lowtolerance/taf` plus the suffix below. The public API c
 | `/term/painter`, `/term/ansi`, `/term/mci` | Cursor-based drawing and trusted artwork |
 | `/term/input`, `/term/decoder` | Complete and incremental key decoding |
 | `/session`, `/runtime` | TerminalSession, Disconnected, runApp, app views and explicit services |
+| `/runtime/process` | Supervision and replacement of trusted Node workers |
 | `/transport/memory`, `/transport/stdio` | In-process testing and locally owned streams |
 | `/transport/web`, `/transport/ssh`, `/transport/telnet` | Adapters for host-supplied connections |
 | `/sqlite` | Read-only database browser application and its service types |

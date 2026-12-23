@@ -119,8 +119,19 @@ test('ws server and client exchange binary frames, keys and resizes', {timeout:1
 });
 
 test('ssh2 client opens one PTY and sees the exit status', {timeout:15000}, async t => {
-  const key = ssh2.utils.generateKeyPairSync('ed25519');
-  const publicKey = ssh2.utils.parseKey(key.public).getPublicSSH();
+  // Occasionally ssh2 cannot parse its own generated fixture. Retry only
+  // fixture creation. The client still pins the exact key on its first dial.
+  let key, publicKey;
+  for (let attempt=0; attempt<8; attempt++) {
+    key = ssh2.utils.generateKeyPairSync('ed25519');
+    const pub = ssh2.utils.parseKey(key.public);
+    const priv = ssh2.utils.parseKey(key.private);
+    if (pub instanceof Error || priv instanceof Error) continue;
+    publicKey = pub.getPublicSSH();
+    assert.deepEqual(priv.getPublicSSH(),publicKey);
+    break;
+  }
+  assert.ok(publicKey,'Could not prepare a temporary SSH host key');
   const port = await listen(t, tcpServer(socket => sshTransport(socket, {
     Server:ssh2.Server, hostKeys:[key.private],
     authenticate:({username, method, remote}) =>
@@ -136,9 +147,15 @@ test('ssh2 client opens one PTY and sees the exit status', {timeout:15000}, asyn
   });
   const term = terminal(t);
   stream.on('data', term.write);
+  // The channel exit status arrives before the SSH connection has finished
+  // closing. Wait for both so fixture cleanup cannot reset the connection.
   const exit = once(stream, 'exit');
-  await term.exercise(d => stream.write(d), () => stream.setWindow(21, 76, 0, 0));
-  assert.equal((await exit)[0], 0);
+  const closed = once(client, 'close');
+  const [, status] = await Promise.all([
+    term.exercise(d => stream.write(d), () => stream.setWindow(21, 76, 0, 0)),
+    exit, closed,
+  ]);
+  assert.equal(status[0], 0);
 });
 
 test('Telnet over TCP negotiates CP437 and NAWS', {timeout:15000}, async t => {

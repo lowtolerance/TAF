@@ -79,3 +79,58 @@ export async function checkTypes() {
   // @ts-expect-error a cell transport requires a normalized event
   cells.send('a');
 }
+
+import { createLiveResource, createLiveApp, watchJsonFile } from '@lowtolerance/taf/runtime';
+const label = createLiveResource('initial', {prepare: (raw, signal) => ({text:raw, signal})});
+label.stage('next');
+assert.equal(label.commit(), true);
+assert.equal(label.current.text, 'next');
+label.close();
+const live = createLiveApp(async ui => ui.cols);
+const screen = new TerminalSession(new MemoryTransport({cols:52}));
+try {
+  const size: number = await runApp(screen, live.app);
+  assert.equal(size, 52);
+  assert.equal(typeof watchJsonFile, 'function');
+} finally { live.close(); screen.close(); }
+
+import { createAppRegistry, type AppView, type Generation } from '@lowtolerance/taf/runtime';
+const registry = createAppRegistry();
+const generation: Generation<AppView, number, number> = {
+  schema:1, start:() => 0, validate:Number.isInteger,
+  save:n=>n, restore:raw=>Number(raw),
+  async step(ui, n) { return {done:true, value:ui.canCheckpoint ? n : -1}; },
+};
+const counter = registry.register('counter', generation, {policy:'resume'});
+const counterSession = new TerminalSession(new MemoryTransport());
+try {
+  const result: number = await runApp(counterSession, counter.app);
+  assert.equal(result, 0);
+} finally { counterSession.close(); registry.close(); }
+
+import { createUpdateManager, readJsonFile, type UpdateReview } from '@lowtolerance/taf/runtime';
+const updates = createUpdateManager();
+const demo = updates.register('demo', {value:1}, {
+  describe:raw => [String(raw.value)],
+  prepare:() => generation,
+});
+const review: UpdateReview = demo.stage({value:2}, demo.inspect().revision);
+assert.equal(demo.apply(review.revision).version, 2);
+assert.equal(typeof readJsonFile, 'function');
+const stateful = updates.registerService('storage', {format:1}, {
+  describe:v=>[String(v.format)], compatible:(a,b)=>a.format===b.format, canCommit:()=>true,
+  checkpoint:()=>'snapshot-1', release:()=>true, acquire:()=>true,
+  healthy:(source,id,recovering)=>source.format===1 && !!id && !recovering,
+  commit:(source,id)=>source.format===1 && !!id,
+});
+const pendingService = stateful.stage({format:1},stateful.inspect().revision);
+assert.equal(stateful.apply(pendingService.revision).receipt,'snapshot-1');
+assert.equal(stateful.inspect().health,'healthy');
+updates.close();
+
+import { createProcessHost, serveWorker } from '@lowtolerance/taf/runtime/process';
+const host = createProcessHost<string,number,number>(new URL('./entry.js',import.meta.url), {
+  probe:()=>0, validate:value=>typeof value === 'number',
+});
+assert.equal(typeof serveWorker,'function');
+await host.close();
