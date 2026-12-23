@@ -39,6 +39,7 @@ export function createPanels(specs) {
   const data = new Map();
   for (const spec of specs) {
     const panel = normalize(spec);
+    if (panel.id.startsWith('@')) throw TypeError('Panel IDs cannot start with @');
     if (data.has(panel.id)) throw RangeError('Duplicate panel');
     data.set(panel.id,panel);
   }

@@ -55,6 +55,51 @@ export function drawGreeting(screen, name) {
 }
 ```
 
+## Compose a panel with keyboard and mouse actions
+
+Use a function component for repeated layouts. Here the panel displays public presence text and the command menu stays available while the panel animates. Enter and a click run the same command. The application returns the selection to its host, which can check whether joining is still allowed.
+
+```jsx
+import {runView, Timeline} from '@lowtolerance/taf'
+import {createPanels, panelTree} from '@lowtolerance/taf/ui/panels'
+import {createCommands} from '@lowtolerance/taf/ui/commands'
+import {CommandMenu} from '@lowtolerance/taf/ui/command-menu'
+
+const arrival = {id:'arrival', tracks:[
+  {target:'friends', transition:'wipe', durationMs:200}
+]}
+
+function Friends({group, commands}) {
+  return <column>
+    <Timeline spec={arrival}>
+      {panelTree(group.snapshot()[0], {h:3})}
+    </Timeline>
+    <CommandMenu commands={commands} accessibleLabel="Friend actions" h={2} />
+  </column>
+}
+
+export default function lobby(ui) {
+  const group = createPanels([{id:'friends', label:'Friends', lines:['Finch']}])
+  let finish
+  const commands = createCommands([
+    {id:'friends.join', label:'Join Finch', key:'j', run:() => finish('join')},
+    {id:'friends.back', label:'Back', key:'b', run:() => finish('back')}
+  ], {signal:ui.signal})
+  return runView(ui, ({exit}) => {
+    finish = exit
+    return <Friends group={group} commands={commands} />
+  }, {
+    pointer:true,
+    async onKey({key}, {exit}) {
+      if (key.name === 'escape') return exit('back')
+      await commands.dispatch(key)
+    }
+  })
+}
+```
+
+Keep subscriptions, command state and permission checks outside the component. Each render gets a fresh [panel snapshot](panels.md). See [mouse input](widgets.md#enable-mouse-input) for host settings.
+
 ## Drawing contract
 
 - Components are trusted synchronous functions. They receive props with the original children. Their return values can include elements, fragments, arrays, text and numbers. TAF ignores null, undefined and boolean children, preserves zero, and flattens arrays in order. Keys are metadata. Each draw resolves the tree anew.

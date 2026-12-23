@@ -1,4 +1,7 @@
-import { createElement, Fragment, type Frame, type TextProps } from '@lowtolerance/taf';
+import { createElement, Fragment, Timeline, type Frame, type TextProps } from '@lowtolerance/taf';
+import { createPanels, panelTree } from '@lowtolerance/taf/ui/panels';
+import { createCommands } from '@lowtolerance/taf/ui/commands';
+import { CommandMenu } from '@lowtolerance/taf/ui/command-menu';
 
 const Title = ({ name }: { name: string }) => <text>{name}</text>;
 
@@ -15,6 +18,17 @@ export const picture = (frame: Frame) => (
   </Fragment>
 );
 export const plain = () => createElement(Title, { name: 'Signal', key: 0 });
+
+export function lobby(join: () => void) {
+  const group = createPanels([{id:'friends', label:'Friends', lines:['Finch']}]);
+  const commands = createCommands([{id:'friends.join', key:'j', label:'Join', run:join}]);
+  return <column>
+    <Timeline spec={{id:'arrival', tracks:[{target:'friends', transition:'wipe', durationMs:200}]}}>
+      {panelTree(group.snapshot()[0], {h:3})}
+    </Timeline>
+    <CommandMenu id="actions" accessibleLabel="Friend actions" commands={commands} h={1} />
+  </column>;
+}
 
 function Broken(): never { throw new Error('broken'); }
 export const invalid = () => <Broken />;

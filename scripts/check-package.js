@@ -1,5 +1,6 @@
 // Check package exports from outside the checkout, with no runtime dependencies.
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, mkdtempSync, rmSync, writeFileSync, readFileSync, renameSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -42,11 +43,23 @@ try {
 
   // Resolve TAF exclusively from the packed install. Borrow the compiler
   // and ambient Node and provider declarations from the checkout.
-  const fixtures = ['consumer.ts','providers.ts','foundations.ts','combined.ts'].map(name => {
+  const fixtures = ['providers.ts','foundations.ts','combined.ts','motion-pointer.ts'].map(name => {
     const file = join(dir,name);
     copyFileSync(join(root,'scripts/fixtures',name), file);
     return file;
   });
+  // 1.2 (a7997d0) only appended live-update checks to the 1.1 consumer
+  // (1d3bb92). Run each exact snapshot without Git history or a second copy.
+  const stable = readFileSync(join(root,'scripts/fixtures/consumer.ts'),'utf8').replaceAll('\r\n','\n');
+  for (const [version,source,digest] of [
+    ['1.1', stable.split('\nimport { createLiveResource,')[0], '4d78e850166312cd5599a87f5f0554b7acab8508d1449444860885e486347c58'],
+    ['1.2', stable, '5c873e3a95bdd81cb98edadba09d2cd655a08eda894811769a3ea3934e118279'],
+  ]) {
+    assert.equal(createHash('sha256').update(source).digest('hex'),digest,'Changed '+version+' consumer');
+    const file = join(dir,'consumer-'+version+'.ts');
+    writeFileSync(file,source);
+    fixtures.push(file);
+  }
   const program = ts.createProgram(fixtures, {
     target:ts.ScriptTarget.ES2022, module:ts.ModuleKind.NodeNext, verbatimModuleSyntax:true,
     lib:['lib.es2022.d.ts'], types:['node'], typeRoots:[join(root,'node_modules/@types')],
@@ -56,9 +69,9 @@ try {
   const host = ts.createCompilerHost(program.getCompilerOptions());
   assert.equal(ts.formatDiagnostics(emitted.diagnostics,host), '');
   assert.equal(emitted.emitSkipped, false);
-  execFileSync(process.execPath,['consumer.js'],{cwd:dir,stdio:'inherit',timeout:10000});
-
-  execFileSync(process.execPath,['foundations.js'],{cwd:dir,stdio:'inherit',timeout:10000});
+  for (const script of ['consumer-1.1.js','consumer-1.2.js','foundations.js','motion-pointer.js'])
+    execFileSync(process.execPath,[script],{cwd:dir,stdio:'inherit',timeout:10000});
+  console.log('Verified unmodified TAF 1.1 and 1.2 consumers and the 1.3 byte and cell application.');
 
   const cli = (...args) => execFileSync(process.execPath,[join(installed,manifest.bin.taf),...args], {
     cwd:dir, encoding:'utf8', timeout:30000,
@@ -173,6 +186,8 @@ try {
   `);
   const run = (...args) => execFileSync(process.execPath, args, { cwd:dir, stdio:'inherit', timeout:20000 });
   run('check.mjs');
+  copyFileSync(join(root,'test/services/interop-input.test.js'),join(dir,'interop-input.test.js'));
+  run('--test','interop-input.test.js');
   run(join(installed,'examples','run.js'), '--check');
   run(join(installed,'examples','run.js'), '--jsx', '--check');
   console.log(`Verified ${files.size} files in ${pkg.filename} with an offline install.`);

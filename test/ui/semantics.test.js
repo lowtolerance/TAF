@@ -20,6 +20,15 @@ test('on-demand reading order, focus, hidden controls, masked text and modal iso
   v.draw(s,[fields,h('box',{id:'top',modal:true},h('button',{},'Continue'))]);
   assert.equal(renderPlain(v.describe()),'> button Continue');
 });
+test('read-only fields expose their text without offering an edit action',()=>{
+  const v = createView();
+  v.draw(new Screen(40,12),h('column',{},
+    h('input',{readOnly:true,value:'Title'}),
+    h('editor',{readOnly:true,value:'Body'}),
+    h('input',{value:'Draft'})));
+  assert.deepEqual(v.describe().map(({value,actions})=>[value,actions]),
+    [['Title',[]],['Body',[]],['Draft',['edit']]]);
+});
 test('announcements coalesce without disclosing edits or repeating decorative frames',()=>{
   let time = 0;
   const v = createView(), s = new Screen(30,10);

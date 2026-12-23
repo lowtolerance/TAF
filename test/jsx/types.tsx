@@ -35,6 +35,10 @@ import { Column, Row, Panel, Input, List, Menu, Button, Tabs, Checkbox, Progress
   createView, createElement, runView, confirm, type ViewHost } from '@lowtolerance/taf';
 
 const controller = createView({initialFocus:'edit'});
+declare const hasMouse: boolean;
+createView({pointer:hasMouse});
+// @ts-expect-error A keyboard-only view has no pointer reader.
+createView({pointer:false}).dispatchPointer;
 const widgetTree = <Panel center title="Test">
   <Column padding={1} gap={1} onKeyCapture={e => e.stopPropagation()}>
     <Tabs items={['A', 'B']} />

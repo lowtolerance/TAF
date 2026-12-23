@@ -71,6 +71,8 @@ export interface MotionScope {
 }
 
 export interface ViewOptions {
+  /** Set to true to expose pointer dispatch on this controller. */
+  pointer?: boolean;
   motion?: MotionOptions;
   initialFocus?: string;
   theme?: Theme;

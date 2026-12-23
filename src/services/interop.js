@@ -36,14 +36,6 @@ export function createHub({canSee = () => false, canView = () => false, now = ()
     }
   }
 
-  function notify(fn, ...args) {
-    try {
-      Promise.resolve(fn(...args)).catch(() => { failures++; });
-    } catch {
-      failures++;
-    }
-  }
-
   // One row per user and application. If two devices are present, prefer
   // one that offers an action. Disconnecting either invalidates its tokens.
   function refresh(p) {
@@ -70,12 +62,23 @@ export function createHub({canSee = () => false, canView = () => false, now = ()
 
   function changed(p) {
     p.revision++;
+    wake(p);
+  }
+
+  // Keep one callback in flight. The revision tracks changes while it runs.
+  function wake(p) {
     const watch = p.watch;
     if (!watch || watch.pending) return;
     watch.pending = true;
-    queueMicrotask(() => {
+    queueMicrotask(async () => {
+      if (p.watch !== watch) return;
+      const {fn} = watch, {revision} = p;
+      try {
+        const result = fn(revision);
+        if (typeof result?.then === 'function') await result;
+      } catch { failures++; }
       watch.pending = false;
-      if (p.watch===watch) notify(watch.fn,p.revision);
+      if (p.watch === watch && p.revision !== revision) wake(p);
     });
   }
 

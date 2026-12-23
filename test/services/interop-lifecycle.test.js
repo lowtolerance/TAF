@@ -31,6 +31,61 @@ test('stopping and reusing a watch callback does not transfer a pending wake or 
   assert.deepEqual(revisions,[board.revision]);
 });
 
+test('a stalled presence watcher catches up once after rejection without delaying peers',async t=>{
+  let allowed = true;
+  const {hub,game,board} = pair(t,{canSee:()=>allowed});
+  const peer = hub.open({...reader,user:'peer'});
+  t.after(()=>peer.close());
+  const gate = Promise.withResolvers(), revisions = [];
+  let fast = 0;
+  peer.watch(()=>fast++);
+  board.watch(revision=>{
+    revisions.push(revision);
+    if (revisions.length===1) return gate.promise;
+  });
+  for (let i=0;i<1000;i++) {
+    game.enter();
+    await Promise.resolve();
+  }
+  assert.equal(fast,1000);
+  assert.deepEqual(revisions,[1]);
+  allowed=false;
+  hub.sweep();
+  gate.reject(Error('watch failed'));
+  await turn();
+  assert.equal(hub.stats().failures,1);
+  assert.deepEqual(revisions,[1,1001]);
+  assert.deepEqual(board.snapshot(),[]);
+  allowed=true;
+  hub.sweep();
+  await turn();
+  assert.deepEqual(revisions,[1,1001,1002]);
+});
+
+test('unsubscribing or closing a port discards changes during an async presence callback',async t=>{
+  const {game,board} = pair(t);
+  const revisions = [];
+  let gate = Promise.withResolvers();
+  const record = revision=>{ revisions.push(revision); return gate.promise; };
+  const stop = board.watch(record);
+  game.enter();
+  await turn();
+  game.leave();
+  stop();
+  board.watch(record);
+  gate.resolve();
+  await turn();
+  assert.deepEqual(revisions,[1]);
+  gate = Promise.withResolvers();
+  game.enter();
+  await turn();
+  game.leave();
+  board.close();
+  gate.resolve();
+  await turn();
+  assert.deepEqual(revisions,[1,3]);
+});
+
 test('retired listeners and 1,000 superseded broadcasts release queue slots before drain',async t=>{
   const {hub,game,board} = pair(t);
   game.enter();

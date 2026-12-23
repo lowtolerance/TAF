@@ -37,7 +37,7 @@ jobs:
 
   archives:
     name: Verify release archives
-    if: github.event_name == 'pull_request' && (github.head_ref == 'integration/taf-1.3-alpha.1' || github.head_ref == 'feature/taf-1.3.1-mouse')
+    if: github.event_name == 'pull_request' && github.head_ref == 'integration/taf-1.3-alpha.1'
     runs-on: ubuntu-latest
     needs: verify
     timeout-minutes: 10
@@ -68,7 +68,10 @@ jobs:
           diff -qr --exclude=.git "$GITHUB_WORKSPACE" .
           npm ci --ignore-scripts --no-audit --no-fund
           npm run verify
-          node scripts/bench-mixed.js --seed 42
+          node scripts/bench-mixed.js --seed 42 | tee "$out/TAF-$version-mixed.json"
+          cd "$out"
+          sha256sum "TAF-$version-mixed.json" >> "TAF-$version-SHA256SUMS.txt"
+          sha256sum -c "TAF-$version-SHA256SUMS.txt"
           cd "$RUNNER_TEMP/consumer"
           echo '{"private":true,"type":"module"}' > package.json
           npm install --offline --cache "$RUNNER_TEMP/empty-cache" --ignore-scripts --no-audit --no-fund "$out/lowtolerance-taf-$version.tgz"

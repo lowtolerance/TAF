@@ -3,7 +3,7 @@
 
 ## Decision summary
 
-TAF 1.2.0 shipped after Windows qualification and soak review. This document records the original plan. The alpha combines the framework drafts, with application adoption still pending. Preserve existing APIs and keep process isolation distinct from a security sandbox.
+TAF 1.2.0 shipped after Windows qualification and soak review. This document records the original plan. The [1.3.0 candidate](release.md) combines the framework drafts and mouse support. Application deployment remains separate. Preserve existing APIs and keep process isolation distinct from a security sandbox.
 
 **Make animation a core 1.3 capability alongside layout, rendering and input.** Both JSX and imperative apps should be able to schedule a timeline, transition between views and animate a clipped panel without running a private frame loop. The new primitives must preserve interaction when motion is disabled. See [First-class animation](#first-class-animation) for the audit, proposed behavior and test profiles.
 

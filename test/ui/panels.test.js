@@ -60,6 +60,7 @@ test('bad edits are atomic and caller objects cannot change registered commands'
   const group = createPanels([{...friends,actions:[action]}]);
   action.key = 'x';
   assert.throws(()=>createPanels([friends,friends]));
+  assert.throws(()=>createPanels([{...friends,id:'@home'}]),/cannot start with @/);
   assert.throws(()=>group.update('f',{id:'x'}));
   assert.throws(()=>group.update('f',{actions:[action,{...action,id:'other',key:'X'}]}));
   assert.throws(()=>group.update('f',{label:'bad\nlabel'}));

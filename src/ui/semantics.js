@@ -35,7 +35,7 @@ export function describeView(nodes,modal,active) {
     if (item.value!==undefined) item.value = clean(item.value);
     if (node.stop) {
       if (type==='checkbox') item.actions.push('toggle');
-      else if (type==='input' || type==='editor') item.actions.push('edit');
+      else if ((type==='input' || type==='editor') && !props.readOnly) item.actions.push('edit');
       else if (node.items || type==='table') item.actions.push('select','activate');
       else if (type==='button') item.actions.push('activate');
     }

@@ -6,6 +6,9 @@
 - Add SGR and legacy terminal reporting, cell frame revisions and browser preview clicks and scrolling. Keep stale reports out of resized screens and nested dialogs.
 - Suspend reporting around doors and binary transfers. Release tracking on exit and local Ctrl+C. Wait for SSH channel closure so OpenSSH receives the final reset and exit status.
 - Try the Checklist, reader or counter starter. The manifest checker targets 1.3.0. Mouse input is included in the 1.3.0 release line.
+- Limit each presence watcher to one callback at a time. A slow watcher catches up to the latest revision without delaying other callers.
+- Accept a boolean mouse preference in TypeScript views, validate panel IDs before drawing and omit edit actions for read-only fields.
+- Verify unchanged 1.1 and 1.2 consumers, byte and cell sessions, and concurrent editor input with the offline package.
 
 ## 1.3.0-alpha.1 (integration preview)
 
