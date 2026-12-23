@@ -1,6 +1,6 @@
 # TAF 1.3 application and host APIs
 
-The 1.3.0 release candidate includes optional mouse input and the 1.2 live runtime. Hosts grant capabilities independently to each caller.
+TAF 1.3.0 includes optional mouse input and the 1.2 live runtime. Hosts grant capabilities independently to each caller.
 
 ## A host and two callers
 

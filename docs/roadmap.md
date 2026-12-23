@@ -3,19 +3,19 @@
 
 ## Decision summary
 
-TAF 1.2.0 shipped after Windows qualification and soak review. This document records the original plan. The [1.3.0 candidate](release.md) combines the framework drafts and mouse support. Application deployment remains separate. Preserve existing APIs and keep process isolation distinct from a security sandbox.
+TAF 1.2.0 shipped after Windows qualification and soak review. This document records the original plan. [TAF 1.3.0](release.md) combines the framework drafts and mouse support. Application deployment remains separate. Preserve existing APIs and keep process isolation distinct from a security sandbox.
 
 **Make animation a core 1.3 capability alongside layout, rendering and input.** Both JSX and imperative apps should be able to schedule a timeline, transition between views and animate a clipped panel without running a private frame loop. The new primitives must preserve interaction when motion is disabled. See [First-class animation](#first-class-animation) for the audit, proposed behavior and test profiles.
 
 **Prove 1.3 with two callers and two apps.** When a friend enters DCC, Nightline can show “Finch entered DCC. Press J to join.” The caller can act without waiting for motion or sound. This requires input, accessible panels, animation and [host-mediated delivery](#cross-app-interaction) working together. Identity, grants, scoped settings and a minimal manifest support that path.
 
-Keep the optional audio contract, silent fallback and a working test adapter in 1.3. Target opt-in browser playback in a separate increment. Its absence cannot hold up the core release. Schedule local native playback and SSH public-key authentication for 1.4. Keep existing password authentication and host identity providers working.
+Keep the optional audio contract, silent fallback and a working test adapter in 1.3. Target opt-in browser playback in 1.3.1 if independently qualified. Its absence cannot hold up the core release. Schedule local native playback and SSH public-key authentication for 1.4. Keep existing password authentication and host identity providers working.
 
 These are proposed release decisions. The RC1 audit below is historical. The 1.3 prototypes and the new integration gate are tracked separately.
 
 ### A1 follow-up · Mouse input in 1.3.0
 
-The 1.3 integration supplied the standalone SGR decoder and widget hit testing. The 1.3.0 release candidate [connects both to the live session](widgets.md#enable-mouse-input) and adds legacy reports, the preview canvas and a manual reader. Qualify physical clients separately, especially SyncTERM and Windows Terminal. Keep drag gestures in the 1.4 plan.
+The 1.3 integration supplied the standalone SGR decoder and widget hit testing. TAF 1.3.0 [connects both to the live session](widgets.md#enable-mouse-input) and adds legacy reports, the preview canvas and a manual reader. Qualify physical clients separately, especially SyncTERM and Windows Terminal. Keep drag gestures in the 1.4 plan.
 
 ### 1.3.1 · JSX-first application development
 
@@ -28,7 +28,16 @@ Start new interactive examples with JSX and synchronous function components. Kee
 | Compatibility | Compile strict TSX against the packed install with both automatic transforms and no DOM declarations. Retain the existing JavaScript, byte, cell, CP437 and keyboard-only paths. |
 | Application rehearsal | Exercise text entry, delayed spectator views and an exclusive child session on compact and wide layouts. Preserve the draft and focus on return. Retain plain output and reduced motion. Keep application-specific code in the application repositories. |
 
-Validate against the final 1.3.0 base before promoting a patch. Keep major widget additions, new layout behavior and drag gestures in the 1.4 plan.
+The development branch is based on the integrated 1.3.0 candidate, including `surface.onPointer`. Treat this as a scoped patch roadmap.
+
+| Planned work | Acceptance |
+| --- | --- |
+| JSX-first onboarding and reusable components | Retain the animation example and strict packed consumers from #30. Offer reusable function components and recipes with no new runtime dependency. |
+| Interactive surfaces | Use `onPointer` for local map coordinates, keyboard navigation and selection. Provide a standalone reference application through documented public APIs only. |
+| Embedded applications and diagnostics | Demonstrate parent/child input ownership, cancellation, focus and draft restoration. Use bounded lifecycle and frame diagnostics without recording caller text. |
+| Optional browser audio | Prototype a session-scoped playback adapter with explicit opt-in, capability grants, mute, teardown and silent fallback. Verify actual playback and isolation before adding support claims. Keep native playback, tracker engines and expanded audio in 1.4. |
+
+Preserve the default JavaScript starter and 1.3.0 manifest compatibility target. Keep drag, pointer capture, major widget additions and new layout behavior in 1.4. Keep application-specific work and production changes separate. Do not publish this development build.
 
 ## 1. Audit baseline and PR disposition
 

@@ -116,6 +116,28 @@ Keep subscriptions, command state and permission checks outside the component. E
 
 A surface expects positive `cols` and `rows` with equally sized row-major arrays `ch`, `fg`, `bg` and `at` of length `cols * rows`. Each visible glyph must be one printable code point of width one or a width-two code point followed by an empty continuation cell with identical styling. A clip through a wide pair shows a styled blank. See [scene replacement](widgets.md#replace-a-scene) for transitions between snapshots. The source is borrowed during the call. For an example, see [the TinyCode player](../examples/tinycode/gallery.jsx).
 
+## Pick a surface cell
+
+Run `node src/dev/cli.js dev examples/surface/app.js` in the checkout. Click the X in the [Survey example](../examples/surface/app.jsx). The centered 17 by 7 map reports `(8,3)`. Press Right and Enter to select `(9,3)`. One surface handles every cell.
+
+Enable [pointer input](widgets.md#enable-mouse-input) on the host and pass `{pointer:true}` to `runView`. In the render callback, pass your frame and handlers to the surface.
+
+```jsx
+<surface id="map" frame={frame} focusable onKey={navigate}
+  onPointer={event => {
+    if (event.action === 'wheel') return false
+    selectCell(event.col, event.row)
+  }} />
+```
+
+The handler receives a `SurfacePointerEvent` exported by `@lowtolerance/taf`. Its `col` and `row` are zero-based offsets from the frame origin, even if the top or left edge is clipped. For example, screen cell (14,9) on a frame starting at (10,6) selects (4,3). A wide glyph occupies two addressable cells. Hidden cells and layout space beyond the frame cannot be picked.
+
+- `action:'click'` requires a primary press and release on the same cell. It carries `button:0` and `deltaRows:0`.
+- `action:'wheel'` carries `button:null` and `deltaRows:-1` for up or `1` for down. The wheel leaves focus in place.
+- Both include `type:'pointer'`, the surface ID in `target`, zero-based `screenCol` and `screenRow`, and boolean `shift`, `ctrl` and `alt`.
+
+TAF awaits the handler. Returning nothing or `true` handles the gesture. Returning `false` declines a click or lets a wheel step reach `onScroll`. A surface with `onPointer` receives gestures directly without a synthetic Enter. Add `focusable` and an `onKey` handler for keyboard access. A surface without `onPointer` keeps its existing behavior. Right-click and drag have no default action.
+
 ## TinyCode
 
 Run `npm run tinycode` in a terminal at least 66 columns by 22 rows. The gallery shows a still from each sketch. The player draws one 64×18 surface inside a JSX frame.

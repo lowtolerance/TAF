@@ -1,35 +1,35 @@
-# TAF 1.3.0 release candidate guide
+# TAF 1.3.0 release guide
 
 ## Install the release
 
-Use **1.3.0-rc.1** in a disposable project. **1.2.0** remains the stable release. For RC1, select the archive artifact for the exact integration commit in [GitHub Actions](https://github.com/lowtolerance/TAF/actions/workflows/verify.yml). Extract the artifact and keep the package, source ZIP and checksum file together. On Linux, run the following from the extracted directory.
+Use [GitHub Releases](https://github.com/lowtolerance/TAF/releases) for published builds. For qualification, select the archive for the exact commit in [GitHub Actions](https://github.com/lowtolerance/TAF/actions/workflows/verify.yml) and install it in a disposable project. Keep the package, source ZIP, mixed workload report and checksum file together. On Linux, run the following from the extracted directory.
 
 ```sh
-sha256sum --check TAF-1.3.0-rc.1-SHA256SUMS.txt
+sha256sum --check TAF-1.3.0-SHA256SUMS.txt
 ```
 
 Expect an `OK` for each listed file. For a local build, run `npm pack --ignore-scripts` from a verified checkout. In an ESM project alongside the archive directory, install the selected tarball and check the CLI.
 
 ```sh
-npm install --offline --ignore-scripts ../dist/lowtolerance-taf-1.3.0-rc.1.tgz
+npm install --offline --ignore-scripts ../dist/lowtolerance-taf-1.3.0.tgz
 npx --no-install taf --version
 npx --no-install taf sqlite --web
 ```
 
-Replace `../dist` with the extraction directory. The CLI should print `1.3.0-rc.1`. Open the URL it prints to try the [SQLite Browser](sqlite.md). The package has no runtime dependencies and keeps `private: true` to prevent registry publication. For stable builds see [GitHub releases](https://github.com/lowtolerance/TAF/releases).
+Replace `../dist` with the extraction directory. The CLI should print `1.3.0`. Open the URL it prints to try the [SQLite Browser](sqlite.md). The package has no runtime dependencies and keeps `private: true` to prevent registry publication.
 
 ## Upgrade from 1.2
 
-Keep a copy of the working application, package archive and lockfile. Start the candidate with the same keyboard-only configuration and verify ordinary input before enabling features per caller.
+Keep a copy of the working application, package archive and lockfile. Start TAF 1.3.0 with the same keyboard-only configuration and verify ordinary input before enabling features per caller.
 
 - For [mouse support](widgets.md#enable-mouse-input), set `pointer:true` on participating views. Grant a compatible protocol explicitly for remote sessions. Local terminals can override detection with `--mouse none`, `sgr` or `legacy`. Keep keyboard alternatives for clicks and scrolling.
-- For [motion](widgets.md#timelines-and-transitions-13-development), choose `full`, `reduced` or `off` per view. Keep actionable controls outside animated decoration. [Audio](foundations.md) defaults to silence and requires a host adapter, capability and consent.
-- Use [trusted host services](foundations.md) to grant access per user, tenant, app and generation. Start with an empty grant set. Expire old leases and revoke services on replacement. Descriptors name preinstalled code and do not isolate it. Run `taf check taf.json` against the 1.3.0 API target even when testing this prerelease.
-- Verify the packed application before changing a deployment pin. To roll back, drain the candidate, restore the previous application and lockfile with the matching 1.2.0 package, then test a fresh connection. Confirm storage compatibility before resuming writers. Follow the [live recovery procedure](live.md) for any service handoff.
+- For [motion](widgets.md#timelines-and-transitions), choose `full`, `reduced` or `off` per view. Keep actionable controls outside animated decoration. [Audio](foundations.md) defaults to silence and requires a host adapter, capability and consent.
+- Use [trusted host services](foundations.md) to grant access per user, tenant, app and generation. Start with an empty grant set. Expire old leases and revoke services on replacement. Descriptors name preinstalled code and do not isolate it. Run `taf check taf.json` against the 1.3.0 API target in your project.
+- Verify the packed application before changing a deployment pin. To roll back, drain the new sessions, restore the previous application and lockfile with the matching 1.2.0 package, then test a fresh connection. Confirm storage compatibility before resuming writers. Follow the [live recovery procedure](live.md) for any service handoff.
 
 ## Upgrade from 1.1
 
-Install the 1.2.0 archive and update your lockfile. Existing applications can continue to use their current session and view loops. [Live updates](live.md) are opt-in. Start with a validated presentation change and test rollback on disposable data before enabling service handoffs.
+Install the 1.3.0 archive and update your lockfile. Existing applications can continue to use their current session and view loops. [Live updates](live.md) are opt-in. Start with a validated presentation change and test rollback on disposable data before enabling service handoffs.
 
 Keep the connection and input queue in the host. Let active callers finish on the old generation by default. To move a caller, explicitly validate and restore their state at a safe checkpoint. Refresh an operator review after a failed action. Only activate trusted, preinstalled builds. If writer ownership or the durable commit is uncertain, stop the service and verify storage offline.
 
@@ -39,7 +39,7 @@ The default view loop now yields after 16 events or 8 ms of work. Await the resu
 
 ## Upgrade from 0.5 or a pre-1.0 build
 
-Install the stable tarball over the old package. Existing application imports, CLI command names and widget props carry forward. For generated projects, put the new archive in `vendor/`, run `npm install ./vendor/lowtolerance-taf-1.2.0.tgz`, and commit the updated manifest, lockfile and vendored archive together. Test the application with `npm start` and `npm run dev`.
+Install the stable tarball over the old package. Existing application imports, CLI command names and widget props carry forward. For generated projects, put the new archive in `vendor/`, run `npm install ./vendor/lowtolerance-taf-1.3.0.tgz`, and commit the updated manifest, lockfile and vendored archive together. Test the application with `npm start` and `npm run dev`.
 
 Byte transports now decode the standard F11 and F12 sequences as `f11` and `f12`. Offscreen artwork clips partial wide glyphs to blanks and preserves neighboring cells. A typed memory transport that receives key objects needs `new MemoryTransport({cells:true})`. The default constructor accepts strings and bytes. The [changelog](../CHANGELOG.md) covers the other fixes.
 
@@ -93,9 +93,22 @@ The [checks](development.md#verify-a-checkout) use ephemeral loopback ports. The
 
 Before tagging an update, verify the minimum Node version and the supported release lines. Include a run with all SQLite checks active. Exercise a previous-version app with a real terminal, OpenSSH and a CP437 client. Check browser keyboard and touch input, resize, dialog focus, query plans, CSV export and write rejection against a disposable database. Confirm a clean offline install of the exact archive, match the CLI version to the tag and verify the release checksums.
 
+## Check terminal recovery
+
+Use a fresh connection to a disposable test host. Run the keyboard-only check first, then repeat with a supported mouse protocol. After a normal exit, type at the shell prompt. The cursor should be visible and scrolling should no longer send reports to the shell. TAF 1.3.0 restores a cursor it hid on a writable connection. A dropped connection or blocked writer can prevent delivery of a final reset. An active raw or binary transfer owns its byte stream until it finishes.
+
+| Client | Try | Record |
+| --- | --- | --- |
+| Windows Terminal and Unix terminal | Run `npm run checklist` from source. Toggle an item by keyboard and mouse, cancel a delete, resize, quit and repeat with Ctrl+C. | Version, reporting mode, restored typing and cursor |
+| OpenSSH and SyncTERM | Connect through the test host, try legacy CP437 and a supported modern profile, return from a raw door and exit. | Version, encoding, fallback, box glyphs, mouse and cursor state |
+| Browser preview | Run `npm run dev`, open Checklist, scroll over tasks, click a tab and cancel a dialog. Resize, repeat and check touch controls on a touch device. In [Survey](views.md#pick-a-surface-cell), click X for (8,3) and use Right and Enter for (9,3). | Browser, device, focus, selected row and any stray activation |
+| Screen reader | Run the intended host's text presentation with speech enabled. Check a menu, failed form, dialog, protected field and reader with reduced motion. | Client and version, duplicate announcements, any missing action or private text exposure |
+
+Use synthetic data. Keep the client and result in the review record and omit transcripts containing private text.
+
 ## Qualify 1.3.0 before promotion
 
 1. Record the commit, OS, client version, encoding and mouse settings. Try Windows Terminal, an interactive Unix terminal, OpenSSH, a CP437 client such as SyncTERM and the web preview. Record unsupported modes as keyboard fallback. Check a click, wheel, dialog, resize, burst of keys, transfer handoff, interrupted exit and terminal mode restoration.
 2. Check a menu, invalid form, dialog, reader and one application flow with a screen reader. Verify focus announcements, password masking and useful output with motion off and audio absent.
 3. Inspect the mixed workload results and compare matched latency and cleanup against 1.2. Exercise two callers, delayed updates, replacement and rollback on isolated data. A memory transport measures host behavior only.
-4. After approval, update the package, lockfile and archive job to the final version. Rebuild and verify the exact stable commit and its checksums before distributing it. Keep RC archives separate.
+4. Check that the package, lockfile and archive job agree on the version. After approval, rebuild and verify the exact stable commit and its checksums before distributing it. Keep RC archives separate.

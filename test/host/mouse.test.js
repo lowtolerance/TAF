@@ -7,6 +7,7 @@ import { createElement as h, runView } from '@lowtolerance/taf';
 import { runApp } from '@lowtolerance/taf/runtime';
 import { TerminalSession, Disconnected } from '@lowtolerance/taf/session';
 import { makeCaps } from '@lowtolerance/taf/term/caps';
+import { Screen } from '@lowtolerance/taf/term/screen';
 import { MemoryTransport } from '@lowtolerance/taf/transport/memory';
 import { stdioTransport } from '@lowtolerance/taf/transport/stdio';
 import { checklist } from '../../examples/checklist/app.js';
@@ -25,6 +26,27 @@ function pair(t, options = {}, settings = {}) {
   return {wire,session,output};
 }
 const button = ({exit}) => h('button',{onActivate:()=>exit('done')},'OK');
+
+test('SGR and classic byte clients click the same local surface cell, with Enter on every host', async t => {
+  // Both wire formats below address screen cell (6,3) in zero-based coordinates.
+  const legacy = code => Buffer.of(27,91,77,32+code,33+6,33+3);
+  for (const [mouse,bytes] of [
+    ['sgr',Buffer.from('\x1b[<0;7;4M\x1b[<0;7;4m')],
+    ['legacy',Buffer.concat([legacy(0),legacy(3)])],
+    [false,Buffer.alloc(0)],
+  ]) {
+    const {session,wire} = pair(t,{}, {mouse});
+    const events = [], frame = new Screen(4,2);
+    const result = runApp(session,ui => runView(ui,({exit}) => h('surface',{
+      id:'map', x:4, y:2, frame:frame.snapshot(), focusable:true,
+      onPointer:e => { events.push([e.action,e.col,e.row]); },
+      onKey:({key}) => { if (key.name === 'enter') exit(events); },
+    }),{pointer:true}));
+    for (const byte of bytes) wire.send(Buffer.of(byte));
+    wire.send('\r');
+    assert.deepEqual(await result,mouse ? [['click',2,1]] : []);
+  }
+});
 
 test('host and view must both opt in, with a keyboard fallback on unknown terminals', async t => {
   for (const [mouse,pointer] of [[false,true],['none',true],['sgr',false]]) {
@@ -111,7 +133,19 @@ test('a changed or unpresented layout rejects stale clicks but preserves keyboar
 test('parent and confirmation use distinct hit maps, including across queued clicks', async t => {
   const {wire,session} = pair(t,{cells:true});
   const result = runApp(session,checklist);
+  // A failed assertion closes the session during teardown; retain the original
+  // result for the final assertion without creating an unhandled rejection.
+  result.catch(()=>{});
   const latest = () => wire.take().at(-1);
+  async function frameUntil(predicate) {
+    const end = performance.now()+5000;
+    while (performance.now()<end) {
+      const frame = latest();
+      if (frame && predicate(frame)) return frame;
+      await turn();
+    }
+    assert.fail('Timed out waiting for a changed pointer frame');
+  }
   function click(frame, text) {
     const index = frame.ch.join('').indexOf(text);
     assert.ok(index >= 0,text);
@@ -121,21 +155,23 @@ test('parent and confirmation use distinct hit maps, including across queued cli
   const parent = latest();
   click(parent,'Delete');
   click(parent,'Toggle');
-  await turn();
-  const dialog = latest();
+  const dialog = await frameUntil(frame=>frame.pointerRevision!==parent.pointerRevision &&
+    frame.ch.join('').includes('Delete the selected task'));
   assert.notEqual(dialog.pointerRevision,parent.pointerRevision);
   assert.match(dialog.ch.join(''),/Delete the selected task/);
   click(parent,'Delete');
   click(dialog,'Cancel');
-  await turn();
-  const restored = latest();
+  const restored = await frameUntil(frame=>frame.pointerRevision!==dialog.pointerRevision &&
+    !frame.ch.join('').includes('Delete the selected task'));
   assert.notEqual(restored.pointerRevision,dialog.pointerRevision);
   assert.notEqual(restored.pointerRevision,parent.pointerRevision);
   assert.doesNotMatch(restored.ch.join(''),/Delete the selected task/);
   click(restored,'Delete');
-  await turn();
-  click(latest(),'OK');
-  await turn();
+  const reopened = await frameUntil(frame=>frame.pointerRevision!==restored.pointerRevision &&
+    frame.ch.join('').includes('Delete the selected task'));
+  click(reopened,'OK');
+  await frameUntil(frame=>frame.pointerRevision!==reopened.pointerRevision &&
+    frame.ch.join('').includes(' / 3 complete'));
   wire.send({name:'escape'});
   const tasks = await result;
   assert.equal(tasks.length,3);

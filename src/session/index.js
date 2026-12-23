@@ -23,6 +23,7 @@ export class TerminalSession {
   #decoder;
   #mouse;
   #mode;
+  #cursorHidden = false;
   #listeners = [];
   #queue = [];
   #pending;
@@ -240,6 +241,8 @@ export class TerminalSession {
     this.#mouse?.pause();
     this.signal.throwIfAborted();
     this.#mode = mode;
+    // A completed raw handoff hides the cursor again, even without a redraw.
+    if (raw) this.#cursorHidden = true;
     this.#decoder.reset();
     const resize = this.#queue.some(k => k.name === 'resize');
     this.#queue.length = 0;
@@ -330,6 +333,7 @@ export class TerminalSession {
       const text = s.render(t.caps);
       if (!text) return;
       output = t.caps.encode(text);
+      this.#cursorHidden = !s.cursor.visible;
     }
     this.#send(output);
   }
@@ -343,7 +347,7 @@ export class TerminalSession {
     } catch (error) {
       // This may be a drain callback outside the app's call stack. Report the
       // failure through the same cancellation and read path as a line drop.
-      this.close(error);
+      this.#disconnect(error);
     }
   }
 
@@ -365,10 +369,23 @@ export class TerminalSession {
     }
   }
 
+  // A write failure must never retry terminal controls on the broken writer.
+  #disconnect(cause) {
+    if (this.closed) return;
+    try { this.#finish(cause); }
+    finally { if (!this.#transport.closed) this.#transport.close(); }
+  }
+
   close(cause) {
     if (this.closed) return;
-    this.#mouse?.pause();
-    try { this.#finish(cause); }
-    finally { this.#transport.close(); }
+    if (!this.#transport.closed && !this.transferring && this.#blocked === undefined) {
+      this.#mouse?.pause();
+      // stdio restores its own cursor when leaving the alternate screen.
+      if (this.#cursorHidden && this.#transport.kind !== 'stdio') {
+        this.#cursorHidden = false;
+        this.control(Buffer.from('\x1b[?25h'));
+      }
+    }
+    this.#disconnect(cause);
   }
 }
