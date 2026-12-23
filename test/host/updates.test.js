@@ -48,7 +48,7 @@ test('operator review is per app, immutable and single use, including rollback',
   assert.equal(caller.implementation.schema, 1);
   assert.throws(()=>a.rollback(a.inspect().revision));
   assert.deepEqual(manager.inspect().map(x=>[x.active,x.version]), [[1,3],[1,2]]);
-  assert.deepEqual(events.map(e=>e.type), ['staged','staged','published','published','migrated','rolledBack','migrated']);
+  assert.deepEqual(events.map(e=>e.type), ['staged','staged','published','published','migrated','rolledBack','migrated','invalid']);
   assert.ok(events.every(e=>Object.keys(e).sort().join() === 'from,name,to,type'));
   manager.close();
   assert.throws(()=>a.stage(first, a.inspect().revision),/closed/);
@@ -80,12 +80,13 @@ test('stale approvals, malformed replacements and failed rollback cannot publish
   const next = a.apply(a.stage(second, a.inspect().revision).revision);
   const pending = a.stage(first, next.revision);
   assert.throws(()=>a.rollback(pending.revision));
-  const req = a.discard(pending.revision);
+  const req = a.discard(a.inspect().revision);
   fail = true;
   assert.throws(()=>a.rollback(req.revision), /Unavailable/);
-  assert.deepEqual(a.inspect(), req);
+  assert.deepEqual(a.inspect().current, req.current);
+  assert.throws(()=>a.rollback(req.revision),/Stale/);
   fail = false;
-  assert.equal(a.rollback(req.revision).version, 3);
+  assert.equal(a.rollback(a.inspect().revision).version, 3);
   m.close();
 });
 
@@ -238,4 +239,14 @@ test('ambiguous health, unconfirmed release, failed recovery and commit faults f
       hooks.expectedRecovery ?? 0);
   }
   for (const key of ['healthy','commit']) assert.throws(()=>fixture(t,{[key]:async()=>true}),/synchronous/);
+});
+
+test('review lines must be data and never execute a getter',t=>{
+  const m=createUpdateManager();
+  t.after(m.close);
+  let reads=0;
+  const lines=['ok'];
+  Object.defineProperty(lines,0,{get(){reads++;return 'ok';}});
+  assert.throws(()=>m.register('review',first,{...demo,describe:()=>lines}),/fields/);
+  assert.equal(reads,0);
 });

@@ -187,11 +187,11 @@ export function createUpdateManager({onEvent = () => {}, maxBytes, sourceBytes =
   }
   function describeSource(raw, describe) {
     const source = snapshot(raw, sourceBytes);
-    const lines = sync(describe(snapshot(source, sourceBytes)));
+    const lines = snapshot(sync(describe(snapshot(source, sourceBytes))), 65536);
     if (!Array.isArray(lines) || !lines.length || lines.length > 128 ||
-        Array.from(lines).some(s => typeof s !== 'string' || s.length > 120 ||
+        lines.some(s => typeof s !== 'string' || s.length > 120 ||
           /[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/u.test(s))) throw TypeError('Invalid update description');
-    return {source, lines:Object.freeze([...lines])};
+    return {source, lines:Object.freeze(lines)};
   }
   // The host holds the external writer lock throughout. No await, callback
   // into the event loop or implicit retry between release and acquisition.
@@ -311,9 +311,12 @@ export function createUpdateManager({onEvent = () => {}, maxBytes, sourceBytes =
         return change(() => {
           if (revision !== expected) throw Error('Stale update review');
           const from = entry.version;
-          const type = action();
-          revision = ++serial;
-          notify({name, type, from, to:entry.version});
+          let type;
+          try { type = action(); }
+          finally {
+            revision = ++serial;
+            notify({name, type:type ?? 'invalid', from, to:entry.version});
+          }
           return inspect();
         });
       }
@@ -324,16 +327,10 @@ export function createUpdateManager({onEvent = () => {}, maxBytes, sourceBytes =
             // A failed replacement must never leave a prior approval usable.
             pending = undefined;
             entry.discard();
-            try {
-              const candidate = record(raw);
-              entry.stage(snapshot(candidate.source, sourceBytes));
-              pending = candidate;
-              return 'staged';
-            } catch (error) {
-              revision = ++serial;
-              notify({name, type:'invalid', from:entry.version, to:entry.version});
-              throw error;
-            }
+            const candidate = record(raw);
+            entry.stage(snapshot(candidate.source, sourceBytes));
+            pending = candidate;
+            return 'staged';
           });
         },
         discard(expected) {
