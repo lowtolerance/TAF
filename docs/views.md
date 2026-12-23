@@ -4,7 +4,7 @@ TAF draws a view into a `Screen`. With `draw()`, your application owns state, in
 
 ## Try a view
 
-The checkout includes runnable JavaScript for all examples. With Node 22.5 or newer, run `npm run demo:jsx` for the Signal Atlas receiver, `npm run tinycode` for the textmode gallery, `npm run checklist` for the widget demo or `npm run logbook` for [forms and tables](data-entry.md). None requires a compiler at runtime.
+The checkout includes runnable JavaScript for all examples. With Node 22.5 or newer, run `npm run demo:jsx` for the Signal Atlas receiver, `npm run tinycode` for the textmode gallery, `npm run checklist` for the widget demo, `npm run studio` for the [animation editor](#studio) or `npm run logbook` for [forms and tables](data-entry.md). None requires a compiler at runtime.
 
 For new JSX or TSX files, configure the automatic JSX transform with this TypeScript compiler configuration in an ESM project.
 
@@ -137,6 +137,38 @@ The handler receives a `SurfacePointerEvent` exported by `@lowtolerance/taf`. It
 - Both include `type:'pointer'`, the surface ID in `target`, zero-based `screenCol` and `screenRow`, and boolean `shift`, `ctrl` and `alt`.
 
 TAF awaits the handler. Returning nothing or `true` handles the gesture. Returning `false` declines a click or lets a wheel step reach `onScroll`. A surface with `onPointer` receives gestures directly without a synthetic Enter. Add `focusable` and an `onKey` handler for keyboard access. A surface without `onPointer` keeps its existing behavior. Right-click and drag have no default action.
+
+## Studio
+
+Run `npm run studio` in a terminal of at least 80 by 24, or open **Studio** from `npm run dev`. It is a small animation editor written in JSX. Every picker and the canvas are single surfaces with `onPointer`. The preview is an ordinary `Timeline`, so it plays exactly what the export will play. See [the source](../examples/studio/app.jsx).
+
+```sh
+npm run studio                              # an editable sample, saved to signal.json
+npm run studio -- intro.json                # open or start a 60x14 drawing
+npm run studio -- splash.json --size 80x25  # choose the size of a new drawing
+```
+
+| Input | Action |
+| --- | --- |
+| Click, or arrows and Space | Use the current tool. Choose one with 1 to 7 or a click. |
+| Wheel on the canvas or a picker | Change the brush character or that picker's value |
+| `c` `b` `g` | Next ink, paper or brush. Shift steps back. |
+| `v` | Keep the pen down while moving with the arrows |
+| `[` `]`, `n` `d` `x` | Change frame, add a blank, duplicate, delete |
+| `-` `=`, `{` `}` | Hold the frame for less or more time, move it earlier or later |
+| `p`, then Space | Preview, then pause. Click the frames or use Left and Right to scrub. |
+| `o` `l` `e` | Onion skin, loop, entry transition |
+| `z` `y`, `s`, `j`, `q` | Undo and redo, save, export JSX, quit |
+
+**Export.** Studio writes a `.jsx` file beside the project. It exports a component named after the drawing and a default app, so `node src/dev/cli.js start intro.jsx` plays it alone. The file imports only TAF. Without a file host, such as in the browser preview, Export shows the source instead and Save is unavailable.
+
+```jsx
+import { Intro } from './intro.jsx'
+
+<Intro x={10} y={2} revision={opening} />
+```
+
+A drawing has up to 64 frames and 160 by 60 cells. Holds run from 50 ms to 5 seconds, since TAF presents motion at up to 20 frames per second. A canvas larger than the window follows the cursor. An entry transition repeats on every pass of a looping drawing. Drag painting needs motion reports that TAF does not request yet, so use the Line tool or the pen. Some terminals reserve Shift and the mouse for selecting text. Where they do not, Shift-click in Draw also draws a line.
 
 ## TinyCode
 
