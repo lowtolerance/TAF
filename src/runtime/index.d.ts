@@ -118,6 +118,7 @@ export interface ServiceReview extends Omit<UpdateReview,'policy'> {
   readonly policy:'checkpoint';
   readonly receipt:string|null;
   readonly fenced:boolean;
+  readonly health:'unchecked'|'healthy'|'recovered'|'fenced';
 }
 export interface ManagedService<I> {
   inspect():ServiceReview;
@@ -134,6 +135,8 @@ export interface UpdateManager {
     checkpoint(current:I,next:I):string;
     release(receipt:string):boolean;
     acquire(source:I,receipt:string,recovering:boolean):boolean;
+    healthy?(source:I,receipt:string,recovering:boolean):boolean;
+    commit?(source:I,receipt:string):boolean;
     active?():number;
   }):ManagedService<I>;
   register<I,C,T,R = void>(name:string, initial:I, options:LiveOptions<Generation<C,T,R>> & {

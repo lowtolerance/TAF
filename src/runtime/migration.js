@@ -197,15 +197,17 @@ export function createUpdateManager({onEvent = () => {}, maxBytes, sourceBytes =
   // into the event loop or implicit retry between release and acquisition.
   function registerService(name, initial, {
     describe, compatible, canCommit, checkpoint, release, acquire, active = () => 0,
+    healthy, commit = () => true,
   }) {
     return change(() => {
       if (typeof name !== 'string' || !name || apps.has(name)) throw Error('Invalid or duplicate service');
-      for (const hook of [describe,compatible,canCommit,checkpoint,release,acquire,active]) {
+      for (const hook of [describe,compatible,canCommit,checkpoint,release,acquire,active,commit,
+        ...(healthy === undefined ? [] : [healthy])]) {
         if (typeof hook !== 'function' || Object.prototype.toString.call(hook) !== '[object Function]')
           throw TypeError('Expected synchronous service hooks');
       }
       let current = describeSource(initial,describe), pending, previous, receipt = null;
-      let revision = ++serial, version = 1, fenced = false;
+      let revision = ++serial, version = 1, fenced = false, health = 'unchecked';
       const copy = item => snapshot(item.source,sourceBytes);
       function validate(next) {
         if (sync(compatible(copy(current),copy(next))) !== true) throw Error('Incompatible service');
@@ -215,6 +217,7 @@ export function createUpdateManager({onEvent = () => {}, maxBytes, sourceBytes =
         const count = sync(active());
         if (!Number.isSafeInteger(count) || count < 0) throw Error('Invalid service count');
         return Object.freeze({name, policy:'checkpoint', revision, version, active:count, fenced, receipt,
+          health:fenced ? 'fenced' : health,
           current:current.lines, pending:pending?.lines ?? null, previous:previous?.lines ?? null});
       }
       function review(expected, action) {
@@ -231,6 +234,15 @@ export function createUpdateManager({onEvent = () => {}, maxBytes, sourceBytes =
           return inspect();
         });
       }
+      // A probe may read the acquired writer but must never mutate it or
+      // schedule work. A thenable violates that contract, so leave it fenced.
+      function probe(item,id,recovering) {
+        if (!healthy) return true;
+        let result;
+        try { result = healthy(copy(item),id,recovering); }
+        catch { return false; }
+        return sync(result) === true;
+      }
       function publish(rollback) {
         const next = rollback ? previous : pending;
         if (!next || (rollback && pending)) throw Error('No eligible service update');
@@ -244,12 +256,20 @@ export function createUpdateManager({onEvent = () => {}, maxBytes, sourceBytes =
         fenced = true;
         if (sync(release(id)) !== true) throw Error('Unconfirmed writer release');
         const acquired = sync(acquire(copy(next),id,false));
-        if (acquired === false) {
-          if (sync(acquire(copy(current),id,true)) !== true) throw Error('Writer recovery failed');
+        if (acquired !== true && acquired !== false) throw Error('Unconfirmed writer acquisition');
+        if (!acquired || !probe(next,id,false)) {
+          // If we got far enough to probe, there IS an open candidate.
+          // Never reopen the old writer until release is confirmed.
+          if (acquired && sync(release(id)) !== true) throw Error('Unconfirmed candidate release');
+          if (sync(acquire(copy(current),id,true)) !== true || !probe(current,id,true))
+            throw Error('Writer recovery failed');
+          health = 'recovered';
           fenced = false;
           throw Error('Candidate failed, previous writer recovered');
         }
-        if (acquired !== true) throw Error('Unconfirmed writer acquisition');
+        // An uncertain durable commit cannot be undone by a blind reopen.
+        if (sync(commit(copy(next),id)) !== true) throw Error('Unconfirmed service commit');
+        health = healthy ? 'healthy' : 'unchecked';
         fenced = false;
         previous = rollback ? undefined : current;
         current = next;

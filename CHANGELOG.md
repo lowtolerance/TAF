@@ -1,5 +1,9 @@
 # TAF changelog
 
+## 1.2.0-alpha.6 (development preview)
+
+- Added read-only writer probes, automatic recovery after a failed probe, a durable commit hook and service health in Update Manager reviews. See [live update qualification](docs/live.md#release-qualification-in-alpha-6).
+
 ## 1.2.0-alpha.5 (development preview)
 
 - Added stateful service review and single-writer handover with verified checkpoints, recovery and forward-preserving rollback. See [live updates](docs/live.md).

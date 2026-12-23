@@ -190,3 +190,14 @@ The host supplies synchronous hooks. A release change runs in one turn with no a
 4. Return false from acquisition only when the attempt made no changes and left no writer. TAF attempts the previous release once with `recovering=true`. An ambiguous release, exception during acquisition or failed recovery sets `fenced`. Stop writes and require host recovery. TAF never retries an ambiguous operation.
 
 Use the revision returned by `inspect()` for `stage(source,revision)`, `apply(revision)`, `discard(revision)` and `rollback(revision)`. Refresh after an error. Rollback takes a **new** checkpoint and switches code while preserving current data. Never restore an earlier image over intervening writes. The host handles durable release selection, restart, storage failures and lock cleanup. Bound the time spent inside these hooks to the transport budget. Incompatible schemas and long storage work need a maintenance window.
+
+## Release qualification in alpha 6
+
+A service can split writer acquisition from durable publication. Keep the existing release selection intact during acquisition. Use these optional synchronous hooks on both apply and rollback.
+
+- `healthy(source,receipt,recovering)` runs with the acquired writer open and before the first new action. Check the real connection, data and a representative operation without writing or queuing any work. Return true to pass. A false result or synchronous exception triggers confirmed release of the candidate and one attempt to reopen and probe the previous writer. The review revision changes even on failure.
+- `commit(source,receipt)` runs once after candidate acceptance. Atomically persist the release selection and any compatible additive changes, then return true. Recovery skips this hook. An unconfirmed commit, asynchronous probe, uncertain writer ownership or failed recovery fences the service. Stop serving it and check storage offline before restarting.
+
+`inspect().health` reports the last handoff outcome in this process. It starts as `unchecked`, remains unchecked on successful updates without a probe, becomes `healthy` after a probed commit, or `recovered` after reopening the previous writer. A `fenced` result takes priority. This is a checkpoint result, not continuous monitoring.
+
+Before enabling updates, test interruption on both sides of the durable transaction with disposable storage. Reopen with the committed selection, check that an older reader tolerates the new schema, and compare the latest data after a failed rollback and retry. Restore a verified backup to a separate directory and compare identifiers and balances. A backup only contains writes through its checkpoint. Require downtime for incompatible changes or uncertain recovery.

@@ -175,3 +175,67 @@ test('ambiguous writer outcomes fence the service without a blind retry',t=>{
   }
   assert.throws(()=>fixture(t,{release:async()=>true}),/synchronous/);
 });
+
+test('probe before durable commit and recover a failed downgrade without losing a write',t=>{
+  let fail = false;
+  const {service,log,stage,events,write}=fixture(t,{
+    healthy(next,id,recovering) {
+      log.push(['probe',next.name,id,recovering]);
+      return !fail || next.name!=='a';
+    },
+    commit(next,id) { log.push(['commit',next.name,id]); return true; },
+  });
+  assert.equal(service.inspect().health,'unchecked');
+  const changed=service.apply(stage('b').revision);
+  assert.equal(changed.health,'healthy');
+  assert.deepEqual(log.slice(-2),[['probe','b','copy-0',false],['commit','b','copy-0']]);
+  write();
+  fail=true;
+  assert.throws(()=>service.rollback(changed.revision),/previous writer recovered/);
+  const recovered=service.inspect();
+  assert.equal(recovered.health,'recovered');
+  assert.equal(recovered.version,changed.version);
+  assert.deepEqual(recovered.current,['b']);
+  assert.deepEqual(recovered.previous,['a']);
+  assert.equal(events.at(-1).type,'rejected');
+  assert.deepEqual(log.slice(-7),[['save','b',1],['release','b'],['open','a',false],
+    ['probe','a','copy-1',false],['release','a'],['open','b',true],['probe','b','copy-1',true]]);
+  assert.throws(()=>service.rollback(changed.revision),/Stale/);
+  fail=false;
+  write();
+  assert.equal(service.rollback(recovered.revision).health,'healthy');
+  assert.deepEqual(log.at(-1),['commit','a','copy-2']);
+});
+test('a throwing read-only probe rejects the candidate and rechecks the original',t=>{
+  const {service,stage,log,write}=fixture(t,{
+    healthy(next,id,recovering) {
+      if (!recovering) throw Error('private diagnostic');
+      return next.name==='a';
+    },
+    commit:()=>assert.fail('no durable selection on probe failure'),
+  });
+  assert.throws(()=>service.apply(stage('b').revision),/previous writer recovered/);
+  assert.equal(service.inspect().health,'recovered');
+  assert.deepEqual(log.slice(-2),[['release','b'],['open','a',true]]);
+  write();
+});
+test('ambiguous health, unconfirmed release, failed recovery and commit faults fence updates',t=>{
+  let releases=0;
+  for (const hooks of [
+    {healthy:()=>Promise.resolve(true)},
+    {healthy:()=>false, release:()=>++releases===1},
+    {healthy:()=>false, expectedRecovery:1},
+    {healthy:()=>true, commit:()=>false},
+    {healthy:()=>true, commit:()=>{ throw Error('storage failure'); }},
+    {commit:()=>Promise.reject(Error('async commit'))},
+  ]) {
+    const {service,stage,events,log}=fixture(t,hooks);
+    assert.throws(()=>service.apply(stage('b').revision));
+    assert.equal(service.inspect().health,'fenced');
+    assert.equal(events.at(-1).type,'fenced');
+    assert.throws(()=>stage('c'),/fenced/);
+    assert.equal(log.filter(e=>e[0]==='open' && e[2]).length,
+      hooks.expectedRecovery ?? 0);
+  }
+  for (const key of ['healthy','commit']) assert.throws(()=>fixture(t,{[key]:async()=>true}),/synchronous/);
+});

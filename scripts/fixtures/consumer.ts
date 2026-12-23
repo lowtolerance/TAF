@@ -120,9 +120,12 @@ assert.equal(typeof readJsonFile, 'function');
 const stateful = updates.registerService('storage', {format:1}, {
   describe:v=>[String(v.format)], compatible:(a,b)=>a.format===b.format, canCommit:()=>true,
   checkpoint:()=>'snapshot-1', release:()=>true, acquire:()=>true,
+  healthy:(source,id,recovering)=>source.format===1 && !!id && !recovering,
+  commit:(source,id)=>source.format===1 && !!id,
 });
 const pendingService = stateful.stage({format:1},stateful.inspect().revision);
 assert.equal(stateful.apply(pendingService.revision).receipt,'snapshot-1');
+assert.equal(stateful.inspect().health,'healthy');
 updates.close();
 
 import { createProcessHost, serveWorker } from '@lowtolerance/taf/runtime/process';
