@@ -22,9 +22,14 @@ function place(node, root, effect) {
   }
 
   let a = region(clip,{x:left+(effect?.x ?? 0), y:top+(effect?.y ?? 0), w,h});
+  const rows = Math.round(h * (effect?.wipeDown ?? effect?.slideDown ?? 1));
   const shown = Math.round(w * (effect?.wipe ?? effect?.slide ?? effect?.cut ?? 1));
-  if (shown < w) {
-    // Keep the destination as an input barrier while earlier layers show through.
+  // Keep the destination as an input barrier on either axis.
+  if (rows < h) {
+    node.transitionBounds = a;
+    if (effect.slideDown !== undefined) a = region(a,{y:rows-h,w,h});
+    else a = {...a, bottom:Math.min(a.bottom,a.y+rows)};
+  } else if (shown < w) {
     node.transitionBounds = a;
     if (effect.slide !== undefined) a = region(a,{x:shown-w, w,h});
     else a = {...a, right:Math.min(a.right,a.x+shown)};
@@ -42,7 +47,7 @@ export function applyMotion({nodes,root}, effects, focused, budget, limit) {
   const fixed = new Set();
   for (let node = focused; node; node = node.parent) fixed.add(node);
   for (const node of nodes) {
-    let effect = effects.get(node.id);
+    const effect = effects.get(node.id);
     if (effect) {
       const {props} = node;
       if (effect.fg !== undefined) props.fg = effect.fg;
@@ -53,29 +58,32 @@ export function applyMotion({nodes,root}, effects, focused, budget, limit) {
         if (!Object.hasOwn(props.frames,effect.frame)) throw new RangeError('Invalid sprite frame index');
         props.frame = surfaceFrame({...props,frame:props.frames[effect.frame]});
       }
-      if (node.type === 'surface' && props.outgoingFrame && node.visible && !fixed.has(node)) {
-        const {wipe, slide, cut, ...rest} = effect;
-        const progress = wipe ?? slide ?? cut;
-        if (progress !== undefined && progress < 1) {
-          const transition = slide !== undefined ? 'slide' : cut !== undefined ? 'cut' : 'wipe';
-          const owner = props.continueTransition ? effect.owner : undefined;
-          const prior = owner?.previous?.get(node.id);
-          // Compose at most a viewport per draw. Excess layers cut straight
-          // to their destination without allocating an intermediate frame.
-          const size = props.frame.cols*props.frame.rows;
-          if (budget.cells+size > limit) budget.cuts++;
-          else {
-            budget.cells += size;
-            props.frame = composeTransition(prior ?? props.outgoingFrame,props.frame,progress,{transition});
-            if (owner) (owner.last ??= new Map()).set(node.id,props.frame);
-          }
-          effect = rest;
+      const {owner,transition} = effect;
+      if (transition && effect[transition] < 1 && node.type === 'surface' &&
+          props.outgoingFrame && node.visible && !fixed.has(node)) {
+        const prior = owner.previous?.get(node.id) ?? props.outgoingFrame;
+        const {cols,rows} = surfaceFrame({frame:prior,children:[]});
+        const size = props.frame.cols*props.frame.rows;
+        // A resize or overload settles this target for the entire revision.
+        // Reintroducing the outgoing scene later would flash stale content.
+        if (owner.cuts?.has(node.id) || budget.cells+size > limit ||
+            cols !== props.frame.cols || rows !== props.frame.rows) {
+          budget.cuts++;
+          (owner.cuts ??= new Set()).add(node.id);
+          owner.previous?.delete(node.id);
+        } else {
+          budget.cells += size;
+          props.frame = composeTransition(prior,props.frame,effect[transition],{transition});
+          if (props.continueTransition) (owner.last ??= new Map()).set(node.id,props.frame);
         }
+        // Keep simultaneous position tracks. The frame owns the reveal.
+        effect[transition] = 1;
       }
     }
     if (fixed.has(node)) continue;
     if (node.parent?.displacement || effect?.x || effect?.y ||
-        effect?.wipe < 1 || effect?.slide < 1 || effect?.cut < 1)
+        effect?.wipe < 1 || effect?.slide < 1 || effect?.wipeDown < 1 ||
+        effect?.slideDown < 1 || effect?.cut < 1)
       place(node,root,effect);
   }
 }
