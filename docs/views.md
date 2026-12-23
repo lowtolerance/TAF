@@ -69,7 +69,7 @@ export function drawGreeting(screen, name) {
 | `text` | Concatenates text and numeric children. Set `align` to start, center or end. LF and CRLF start a new row. A clipped half of a wide glyph becomes a space. The renderer skips zero-width characters and replaces remaining C0/C1 controls, DEL and unpaired surrogates with question marks. Text never invokes ANSI or MCI parsing. |
 | `surface` | Copies an independent `Screen` or snapshot via `frame`. Each source cell supplies its own glyph and style, including blanks. Use `screen.snapshot()` for a copy of the destination. No children, scaling or alignment. |
 
-A surface expects positive `cols` and `rows` with equally sized row-major arrays `ch`, `fg`, `bg` and `at` of length `cols * rows`. Each visible glyph must be one printable code point of width one. Draw wide text with a text element. The source is borrowed during the call. For an example, see [the TinyCode player](../examples/tinycode/gallery.jsx).
+A surface expects positive `cols` and `rows` with equally sized row-major arrays `ch`, `fg`, `bg` and `at` of length `cols * rows`. Each visible glyph must be one printable code point of width one or a width-two code point followed by an empty continuation cell with identical styling. A clip through a wide pair shows a styled blank. See [scene replacement](widgets.md#replace-a-scene) for transitions between snapshots. The source is borrowed during the call. For an example, see [the TinyCode player](../examples/tinycode/gallery.jsx).
 
 ## TinyCode
 

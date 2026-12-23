@@ -1,0 +1,150 @@
+import { pointerPart, pointerCommand, scrollWidget } from './pointer-widget.js';
+
+// Paint order is also stacking order. Each modal starts a new input scope,
+// even when fully clipped or disabled. Never fall through to the background.
+export function scopeFrame(nodes) {
+  let modal;
+  for (const node of nodes) {
+    if (node.props.modal === true) {
+      if (!node.props.id || !['box','form','row','column'].includes(node.type))
+        throw TypeError('Expected a modal container with a stable id');
+      modal = node;
+      node.scope = node;
+    } else node.scope = node.parent?.scope;
+  }
+  return modal;
+}
+
+export function parentInScope(node) {
+  return node.scope === node ? undefined : node.parent;
+}
+
+export async function scroll(target, deltaRows, focused, stopped) {
+  const result = scrollWidget(target, deltaRows, focused);
+  if (result) return result;
+  for (let node = target; node; node = parentInScope(node)) {
+    const handler = node.props.onScroll;
+    if (handler && await handler({target:target.id, currentTarget:node.id, deltaRows}) === true)
+      return true;
+    if (stopped) break;
+  }
+  return false;
+}
+
+function valid(e) {
+  return e?.kind === 'pointer' && Number.isSafeInteger(e.col) && e.col >= 0 &&
+    Number.isSafeInteger(e.row) && e.row >= 0 &&
+    typeof e.ctrl === 'boolean' && typeof e.alt === 'boolean' && typeof e.shift === 'boolean' &&
+    (e.action === 'wheel' ? e.button === null && (e.deltaRows === -1 || e.deltaRows === 1)
+      : (e.action === 'press' || e.action === 'release') && e.button === 0 && e.deltaRows === 0);
+}
+
+function sameBounds(a, b) {
+  return a === b || (a && b && a.left === b.left && a.right === b.right &&
+    a.top === b.top && a.bottom === b.bottom);
+}
+
+function contains(a, col, row) {
+  return a && col >= a.left && col < a.right && row >= a.top && row < a.bottom;
+}
+
+function sameRegion(a, b, atRest = false) {
+  if (!b || a.id !== b.id || a.type !== b.type || a.disabled !== b.disabled ||
+      a.scope?.id !== b.scope?.id || a.parent?.id !== b.parent?.id || a.stop !== b.stop)
+    return false;
+  // A reorder or viewport change may place a different command in the same cell.
+  if (a.itemTop !== b.itemTop || a.firstColumn !== b.firstColumn || a.header !== b.header ||
+      (a.interactive && a.label !== b.label) || a.items?.length !== b.items?.length) return false;
+  if ((a.type==='input' || a.type==='editor') &&
+      (a.state.units?.encoding!==b.state.units?.encoding || a.props.password!==b.props.password ||
+       a.inputStart!==b.inputStart || a.state.value!==b.state.value)) return false;
+  if (a.items) {
+    const count = a.type === 'tabs' ? a.area.right-a.area.left : a.area.bottom-a.area.top;
+    for (let i = a.itemTop; i < a.itemTop+count && i < a.items.length; i++) {
+      if (a.items[i].text !== b.items[i].text || a.items[i].disabled !== b.items[i].disabled) return false;
+    }
+  }
+  if (a.type === 'table') {
+    if (a.props.rows.length !== b.props.rows.length || a.columns.length !== b.columns.length || a.columns.some((c,i) =>
+      c.size !== b.columns[i].size || c.key !== b.columns[i].key || c.sortable !== b.columns[i].sortable)) return false;
+    for (let i = a.itemTop; i < a.itemTop+a.page; i++)
+      if (a.paintedOrder?.[i] !== b.paintedOrder?.[i]) return false;
+  }
+  const x = (atRest && a.restArea) || a.area, y = (atRest && b.restArea) || b.area;
+  return sameBounds(x,y) && (atRest || sameBounds(a.transitionBounds,b.transitionBounds)) &&
+    x.x === y.x && x.y === y.y && x.w === y.w && x.h === y.h;
+}
+
+export function pointerRouter() {
+  let nodes = [], revision = 0, held, scope, screen, cols, rows;
+
+  function invalidate() {
+    revision++;
+    held = screen = undefined;
+  }
+
+  function mount(frame, surface, modal) {
+    if (screen !== surface || cols !== surface.cols || rows !== surface.rows ||
+        nodes.length !== frame.nodes.length || modal?.id !== scope?.id) {
+      invalidate();
+    } else if (frame.nodes.some((node,i) => !sameRegion(node,nodes[i]))) {
+      // Still reject old reports. An unrelated animation may change the
+      // revision between a valid press and a fresh release on a fixed button.
+      revision++;
+      if (held && frame.nodes.some((node,i) => !sameRegion(node,nodes[i]) &&
+          (node.id === held.id || !sameRegion(node,nodes[i],true)))) held = undefined;
+    }
+    screen = surface;
+    cols = screen.cols;
+    rows = screen.rows;
+    nodes = frame.nodes;
+    scope = modal;
+    if (held && hit(held.col,held.row)?.id !== held.hitId) held = undefined;
+  }
+
+  function hit(col, row) {
+    for (let i = nodes.length-1; i >= 0; i--) {
+      const node = nodes[i];
+      if (!contains(node.area,col,row)) {
+        if (contains(node.transitionBounds,col,row)) return;
+        continue;
+      }
+      // Disabled regions and opaque overlays occlude controls painted earlier.
+      return node.scope === scope && !node.disabled ? node : undefined;
+    }
+  }
+
+  async function dispatch(event, active, focus, perform) {
+    const press = held;
+    held = undefined;
+    if (!screen || screen.cols !== cols || screen.rows !== rows ||
+        !valid(event) || event.revision !== revision) return false;
+    const {action, col, row, deltaRows, revision:stamp} = event;
+    let target = hit(col,row);
+    const hitId = target?.id;
+    if (!target) return false;
+    if (action === 'wheel')
+      return perform(target, {key:{name:deltaRows < 0 ? 'up' : 'down'}, deltaRows, wheel:true},stamp);
+
+    while (target && !target.stop) {
+      if (target.widget) return false;
+      target = parentInScope(target);
+    }
+    if (!target) return false;
+    const part = pointerPart(target, col, row);
+    if (part === undefined) return false;
+    if (action === 'press') {
+      if (!focus(target.id) || stamp !== revision) return false;
+      // Place the caret before a focus redraw can shift the visible text.
+      if (target.type === 'input' || target.type === 'editor')
+        return perform(target, pointerCommand(target,part,col,row),stamp);
+      held = {id:target.id, hitId, part, col, row};
+      return true;
+    }
+    if (active !== target || press?.id !== target.id || press.part !== part) return false;
+    return perform(target, pointerCommand(target,part,col,row),stamp);
+  }
+
+  return {mount, dispatch, invalidate, cancel() { held = undefined; },
+    get revision() { return revision; }};
+}

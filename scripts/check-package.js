@@ -17,15 +17,16 @@ const npm = (cwd, ...args) => execFileSync(process.execPath, [
 try {
   const [pkg] = JSON.parse(npm(root, 'pack', '--json', '--pack-destination', dir));
   const files = new Set(pkg.files.map(entry => entry.path));
-  for (const name of ['LICENSE','CHANGELOG.md','docs/release.md','docs/live.md','src/runtime/live.js','src/runtime/process.js','src/runtime/process.d.ts','src/jsx-runtime.d.ts','src/jsx-dev-runtime.d.ts','src/index.d.ts',
-      'src/ui/view.d.ts','examples/checklist/app.js','docs/views.md','docs/widgets.md',
+  for (const name of ['LICENSE','CHANGELOG.md','docs/release.md','docs/live.md','src/runtime/live.js','src/runtime/process.js','src/runtime/process.d.ts','docs/foundations.md','docs/panels.md','src/jsx-runtime.d.ts','src/jsx-dev-runtime.d.ts','src/index.d.ts',
+      'src/ui/view.d.ts','src/ui/timeline.d.ts','src/ui/timeline.js','src/ui/motion.js','src/ui/motion-layout.js',
+      'src/session/presentation.js','examples/animation/app.js','examples/checklist/app.js','docs/views.md','docs/widgets.md',
       'src/ui/theme.d.ts','examples/logbook/app.js','docs/data-entry.md',
       'docs/development.md','examples/horizon/app.js','src/dev/cli.js','src/dev/worker.js',
       'docs/sqlite.md','examples/sqlite/app.js','src/sqlite/app.js','src/sqlite/app.d.ts','src/sqlite/runner.js','src/sqlite/database.js',
       'src/dev/web/index.html','src/dev/web/client.js','src/dev/web/style.css','src/dev/web/mark.svg'])
     assert.ok(files.has(name), name);
   for (const path of files)
-    assert.match(path, /^(src\/|examples\/|docs\/(views|widgets|data-entry|development|sqlite|release|live)\.md$|LICENSE$|CHANGELOG\.md$|README\.md$|package\.json$)/);
+    assert.match(path, /^(src\/|examples\/|docs\/(views|widgets|data-entry|development|sqlite|release|live|foundations|panels)\.md$|LICENSE$|CHANGELOG\.md$|README\.md$|package\.json$)/);
 
   writeFileSync(join(dir,'package.json'), '{"private":true,"type":"module"}');
   npm(dir, 'install', '--no-save', join(dir,pkg.filename));
@@ -41,7 +42,7 @@ try {
 
   // Resolve TAF exclusively from the packed install. Borrow the compiler
   // and ambient Node and provider declarations from the checkout.
-  const fixtures = ['consumer.ts','providers.ts'].map(name => {
+  const fixtures = ['consumer.ts','providers.ts','foundations.ts','combined.ts'].map(name => {
     const file = join(dir,name);
     copyFileSync(join(root,'scripts/fixtures',name), file);
     return file;
@@ -57,12 +58,25 @@ try {
   assert.equal(emitted.emitSkipped, false);
   execFileSync(process.execPath,['consumer.js'],{cwd:dir,stdio:'inherit',timeout:10000});
 
+  execFileSync(process.execPath,['foundations.js'],{cwd:dir,stdio:'inherit',timeout:10000});
+
   const cli = (...args) => execFileSync(process.execPath,[join(installed,manifest.bin.taf),...args], {
     cwd:dir, encoding:'utf8', timeout:30000,
     env:{...process.env, npm_config_cache:join(dir,'cache'), npm_config_offline:'true'},
   });
   assert.equal(cli('--version').trim(),manifest.version);
   assert.match(cli('--help'),/taf sqlite/);
+  assert.match(cli('create','reader project','--template','reader'),/npm test/);
+  const reader = join(dir,'reader project');
+  assert.match(cli('check',join(reader,'taf.json')),/example[.]reader@0[.]1[.]0/);
+  npm(reader,'ci');
+  assert.match(npm(reader,'test'),/example[.]reader@0[.]1[.]0/);
+  // Check the exact files delivered to a new developer, including the
+  // exported result, command callbacks and headless transport fixture.
+  const starterProgram = ts.createProgram(['app.js','check.mjs'].map(name=>join(reader,'src',name)), {
+    ...program.getCompilerOptions(), allowJs:true, checkJs:true, noEmit:true,
+  });
+  assert.equal(ts.formatDiagnostics(ts.getPreEmitDiagnostics(starterProgram),host), '');
   cli('create','generated');
   // Move the project and reinstall from its lockfile and vendored archive.
   const starter = join(dir,'moved');

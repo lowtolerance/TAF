@@ -1,0 +1,30 @@
+export type Channel = 'effects'|'music'|'ambience';
+export interface Cue {
+  readonly active:boolean;
+  readonly paused:boolean;
+  pause():void;
+  resume():void;
+  stop():void;
+}
+export interface AudioAdapter {
+  start(token:symbol,id:string,ended:()=>void,options:Readonly<{channel:Channel;level:number}>):void;
+  pause?(token:symbol):void;
+  resume?(token:symbol):void;
+  setLevel?(token:symbol,level:number):void;
+  stop(token:symbol):void;
+}
+export interface Audio {
+  readonly muted:boolean;
+  readonly supported:boolean;
+  mute(value?:boolean):void;
+  supports(channel:Channel):boolean;
+  setLevel(channel:Channel,level:number):boolean;
+  play(id:string,options?:{channel?:Channel}):Cue;
+  stopAll():void;
+  dispose():void;
+}
+export interface AudioOptions {
+  granted?:boolean; consent?:boolean; effects?:boolean; music?:boolean; ambience?:boolean;
+  adapter?:AudioAdapter; assets?:readonly string[]; limit?:number; signal?:AbortSignal;
+}
+export function createAudio(options?:AudioOptions):Audio;

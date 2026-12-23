@@ -1,5 +1,11 @@
 # TAF changelog
 
+## 1.3.0-alpha.1 (integration preview)
+
+- Combine optional audio, composable panels, scoped presence, spectator views and interruptible motion with the 1.2 live runtime.
+- Add grapheme editing, a reader starter, command menus and repeatable mixed caller checks.
+- Preserve the 1.2 checkpoint contract and process exports. Use this private build for isolated testing.
+
 ## 1.2.0
 
 - Hosts can stage validated JSON changes and publish them at a safe boundary. Existing sessions can finish on their current application generation or resume from an explicit checkpoint.

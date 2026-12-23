@@ -1,3 +1,4 @@
+import { character } from '../session/character.js';
 import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { readFileSync, watch as watchFiles } from 'node:fs';
@@ -24,7 +25,7 @@ function cleanKey(key) {
   if (keyNames.has(key.name)) return {name:key.name};
   if (key.ctrl === true && /^[a-z]$/.test(key.name)) return {name:key.name,ctrl:true};
   if (key.name === 'char' && typeof key.ch === 'string' && /^[^\x00-\x1f\x7f-\x9f\ud800-\udfff]$/u.test(key.ch))
-    return {name:'char',ch:key.ch};
+    return character(key.ch,key);
   return null;
 }
 

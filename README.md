@@ -6,14 +6,16 @@ Build keyboard-driven terminal applications in JavaScript. TAF handles ANSI and 
 
 **TAF 1.2.0** ships as an ES module package with TypeScript declarations and zero runtime dependencies. The framework supports Node.js 22.5 and newer. Use Node.js 24.22 or newer for the full SQLite Browser.
 
+**1.3 development preview.** Run `npm run animation` to try the [friends panel](examples/animation/app.js). See [timelines and transitions](docs/widgets.md#timelines-and-transitions-13-development) for JSX and imperative playback. The [foundation API guide](docs/foundations.md) covers host grants, storage, discovery, commands, accessibility and optional audio. This integration branch builds **1.3.0-alpha.1** on stable 1.2.0. Keep local test archives separate from release artifacts.
+
 ## Install TAF
 
-This checkout includes [responsive input and regions](docs/widgets.md#responsive-input-and-bounded-dispatch), [live redraws](docs/widgets.md#redraw-when-data-changes) and [terminal fixes](CHANGELOG.md). Run `npm pack --ignore-scripts` in the checkout and install the resulting `lowtolerance-taf-1.2.0.tgz` in your project to try the changes.
+This checkout includes [responsive input and regions](docs/widgets.md#responsive-input-and-bounded-dispatch), [live redraws](docs/widgets.md#redraw-when-data-changes) and [terminal fixes](CHANGELOG.md). Run `npm pack --ignore-scripts` in the checkout and install the resulting `lowtolerance-taf-1.3.0-alpha.1.tgz` in your project to try the changes.
 
 In an existing project, install the package from your local copy of the archive. Then start the sample music catalog in a terminal.
 
 ```sh
-npm install ./lowtolerance-taf-1.2.0.tgz
+npm install ./lowtolerance-taf-1.3.0-alpha.1.tgz
 npx --no-install taf sqlite
 ```
 
@@ -53,7 +55,7 @@ npm run dev
 
 Press Enter in the preview to increment the counter. Edit `src/app.js` and save. Each change restarts the app and clears its in-memory state. Run `npm start` in a terminal to try the same entry there.
 
-Use `--template jsx` for a JSX counter or `--template horizon` for a drawing loop. Read [the development guide](docs/development.md) for the CLI, live reload, shortcuts and package checks. The server executes local code with your permissions. Only run trusted projects.
+For a keyboard-driven starter with an offline test, try the [reader](docs/development.md#build-from-the-reader-starter) with `--template reader`. Use `--template jsx` for a JSX counter or `--template horizon` for a drawing loop. Read [the development guide](docs/development.md) for the CLI, live reload, shortcuts and package checks. The server executes local code with your permissions. Only run trusted projects.
 
 ## Explore the widgets
 

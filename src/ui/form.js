@@ -12,7 +12,7 @@ function fieldValue(node) {
 // Error messages survive a redraw when the same field and value are present.
 export function bindForm(node, previous) {
   const {type, props:p} = node;
-  const parent = node.parent?.form;
+  const parent = node.scope === node ? undefined : node.parent?.form;
   if (type === 'form') {
     if (parent) throw new TypeError('Forms cannot be nested');
     node.form = node;
@@ -47,10 +47,10 @@ function message(result) {
   return result;
 }
 
-function required(value,rule) {
+function required(value,rule,fallback='Required') {
   if (!rule) return;
   if (value === false || value === -1 || (typeof value === 'string' && !value.trim()))
-    return typeof rule === 'string' ? rule : 'Required';
+    return typeof rule === 'string' ? rule : fallback;
 }
 
 async function submit(form, key, focus, reset) {
@@ -69,7 +69,7 @@ async function submit(form, key, focus, reset) {
   const errors = new Map();
   for (const [name,{props}] of enabled) {
     const value = values[name];
-    const error = required(value,props.required) ?? message(await props.validate?.(value,values));
+    const error = required(value,props.required,form.props.messages?.required) ?? message(await props.validate?.(value,values));
     if (error) errors.set(name,error);
   }
   const extra = await form.props.validate?.(values);
@@ -81,6 +81,11 @@ async function submit(form, key, focus, reset) {
       if (error && !errors.has(name)) errors.set(name,error);
     }
   }
+  // A validator can echo its argument. Protect both named and summary errors
+  // before any repaint, semantic snapshot or invalid notification.
+  for (const [name,field] of enabled)
+    if (field.props.password && errors.has(name))
+      errors.set(name,form.props.messages?.protectedError || 'Invalid entry');
   // A form validator may return its messages in a different order.
   form.errors = new Map(enabled.filter(([name]) => errors.has(name)).map(([name]) => [name,errors.get(name)]));
   if (errors.size) {

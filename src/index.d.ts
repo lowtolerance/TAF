@@ -1,3 +1,4 @@
+export * from './ui/timeline.js';
 export * from './ui/node.js';
 export * from './ui/view.js';
 export { createRegions, draw } from './ui/draw.js';

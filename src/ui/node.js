@@ -3,6 +3,12 @@ export function Fragment({ children }) {
   return children;
 }
 
+// Transparent in stateless draw() and normalize(). The interactive layout
+// collects declarations during this same traversal, without another render.
+export function Timeline({children}) {
+  return children;
+}
+
 export function createElement(type, props, ...children) {
   const { key, ...rest } = props ?? {};
   if (children.length) rest.children = children.length === 1 ? children[0] : children;
@@ -14,14 +20,14 @@ const tags = new Set([
   'button', 'checkbox', 'input', 'menu', 'list', 'tabs', 'progress', 'status',
 ]);
 
-function append(value, output) {
+function append(value, output, timelines, owner) {
   if (value == null || typeof value === 'boolean') return;
   if (typeof value === 'string' || typeof value === 'number') {
     output.push(String(value));
     return;
   }
   if (Array.isArray(value)) {
-    for (const item of value) append(item, output);
+    for (const item of value) append(item, output, timelines, owner);
     return;
   }
   if (typeof value.then === 'function') {
@@ -36,11 +42,21 @@ function append(value, output) {
 
   const { type, props, key, source } = value;
   try {
-    if (typeof type === 'function') return append(type(props), output);
+    if (type === Timeline && timelines) {
+      if (timelines.length >= 64) throw RangeError('Too many timelines');
+      owner = {props, ids:new Set(), parent:owner};
+      timelines.push(owner);
+    }
+    if (typeof type === 'function') return append(type(props), output, timelines, owner);
     if (!tags.has(type)) {
       throw new TypeError(`Unsupported TAF element: ${String(type)}`);
     }
-    output.push({ type, props: { ...props, children: normalize(props.children) }, key });
+    if (props.id && owner) {
+      for (let scope = owner; scope; scope = scope.parent) scope.ids.add(props.id);
+    }
+    const children = [];
+    append(props.children, children, timelines, owner);
+    output.push({ type, props: { ...props, children }, key });
   } catch (error) {
     if (!source) throw error;
     const location = `${source.fileName}:${source.lineNumber}:${source.columnNumber}`;
@@ -48,8 +64,8 @@ function append(value, output) {
   }
 }
 
-export function normalize(tree) {
+export function normalize(tree, timelines) {
   const output = [];
-  append(tree, output);
+  append(tree, output, Array.isArray(timelines) ? timelines : undefined);
   return output;
 }

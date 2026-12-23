@@ -19,7 +19,8 @@ test('project creation rejects missing or occupied destinations and unknown temp
 });
 
 test('preview accepts only bounded, normalized browser events', () => {
-  const keys = [{name:'char',ch:'🌲'},{name:'backtab'},{name:'s',ctrl:true},{name:'f12'}];
+  const keys = [{name:'char',ch:'🌲'},{name:'backtab'},{name:'s',ctrl:true},{name:'f12'},
+    {name:'char',ch:'j',alt:true},{name:'char',ch:'7',ctrl:true}];
   const data = {type:'keys',keys};
   assert.deepEqual(cleanInput({...data,keys:keys.map(k => ({...k,extra:'ignored'})),id:'ignored'}),data);
   for (const size of [[20,8],[180,60]]) {
