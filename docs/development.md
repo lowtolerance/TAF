@@ -76,14 +76,14 @@ function actions(signal, next) {
 
 Supply `onKey` to the owning view. Plain hints include only commands with shortcuts. For virtual character events, send `{name:'char',ch:'n',alt:true}` or `ctrl:true` when the modifier is held. The registry ignores modified shortcuts. A plain `N` and `n` invoke the same command. Omit sensitive content from labels. Menu clicks require an opted-in pointer controller.
 
-Run `npx --no-install taf check [path]` against a local descriptor. The default is `taf.json`. The check parses up to 8 KiB of UTF-8, validates schema 1 against target 1.3.1 and prints the ID, version and required services. It never imports app code. It cannot confirm an installed entry, dependency graph or host grants. Choose your own app ID and bind the symbolic entry at the trusted host before deployment. See [host services](foundations.md).
+Run `npx --no-install taf check [path]` against a local descriptor. The default is `taf.json`. The check parses up to 8 KiB of UTF-8, validates schema 1 against target 1.3.0 and prints the ID, version and required services. It never imports app code. It cannot confirm an installed entry, dependency graph or host grants. Choose your own app ID and bind the symbolic entry at the trusted host before deployment. See [host services](foundations.md).
 
 | Check failure | What to change |
 | --- | --- |
 | Missing manifest | Run the check beside `taf.json` or pass its path explicitly. |
 | Invalid id | Use a namespaced lowercase ID such as `club.bulletins`. |
 | Invalid entry | Use a symbolic entry such as `reader`. Supply the file path to `taf dev` or `taf start` separately. |
-| Incompatible taf range | The development checker targets `1.3.1`. The development package is a prerelease. Set `taf` according to the APIs the app requires. |
+| Incompatible taf range | The development checker targets `1.3.0`. The development package is a prerelease. Set `taf` according to the APIs the app requires. |
 
 ## Write an entry
 

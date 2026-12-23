@@ -46,11 +46,11 @@ async function main() {
       // JSON.parse errors can echo arbitrary descriptor text to the terminal.
       if (error instanceof SyntaxError) throw Error('Malformed manifest JSON');
       if (error.code==='ERR_ENCODING_INVALID_ENCODED_DATA') throw Error('Save the manifest as UTF-8');
-      if (error instanceof TypeError) throw Error('TAF 1.3.1 manifest check failed. '+error.message);
+      if (error instanceof TypeError) throw Error('TAF 1.3.0 manifest check failed. '+error.message);
       throw error;
     }
     const {id,version,requires} = descriptor;
-    return console.log('Valid for TAF 1.3.1  '+id+'@'+version+'  required services '+(requires.join(', ')||'none'));
+    return console.log('Valid for TAF 1.3.0  '+id+'@'+version+'  required services '+(requires.join(', ')||'none'));
   }
   if (command === 'create') {
     const dir = scaffold(arg,flags.template);

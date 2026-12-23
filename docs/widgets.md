@@ -127,7 +127,7 @@ Use `fg`, `bg` and `at` on any element. `focusStyle` overrides the default rever
 
 ### Enable mouse input
 
-In the 1.3.1 preview, both the host and the application opt in. Keep keyboard commands available on every path.
+In 1.3.0, both the host and the application opt in. Keep keyboard commands available on every path.
 
 ```js
 import { createElement as h, runView } from '@lowtolerance/taf'

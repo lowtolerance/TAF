@@ -1,6 +1,6 @@
-# 1.3 API preview
+# TAF 1.3 application and host APIs
 
-These opt-in APIs are in a private development pack. The 1.3.1 mouse preview builds on the 1.3 integration of the 1.2 live runtime.
+The 1.3.0 release candidate includes optional mouse input and the 1.2 live runtime. Hosts grant capabilities independently to each caller.
 
 ## A host and two callers
 
