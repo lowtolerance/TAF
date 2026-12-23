@@ -264,3 +264,65 @@ test('one thousand mount, supersede and unmount cycles release handles and deadl
   }
   assert.ok((await Promise.all(handles)).every(status=>status==='cancelled'));
 });
+
+test('queued keys need no animation timers and idle input remains cancellable', async t => {
+  const tr = new MemoryTransport({cells:true});
+  const session = new TerminalSession(tr);
+  t.after(()=>session.close());
+  const timer = t.mock.method(globalThis,'setTimeout');
+  const drained = Promise.withResolvers();
+  for (const ch of 'abc') tr.send({name:'char',ch});
+  let ctx, seen = '';
+  const frames = [];
+  const done = runApp(session,ui=>runView(ui,c=>{
+    ctx = c;
+    return tree(0);
+  },{
+    now:()=>0, maxKeysPerTurn:8, coalesceFrames:true,
+    onKey:({key})=>{ seen += key.ch; },
+    onFrame:()=>{
+      frames.push([seen,timer.mock.callCount()]);
+      if (seen === 'abc') drained.resolve();
+    },
+  }));
+  await drained.promise;
+  assert.deepEqual(frames,[['',0],['a',0],['ab',0],['abc',0]]);
+  assert.equal(timer.mock.callCount(),1);
+  assert.equal(session.reading,true);
+  ctx.exit();
+  await done;
+  assert.equal(session.reading,false);
+  assert.equal(session.queue.length,0);
+});
+
+test('a burst advances every motion sample, marker and focused edit between flushes', async t => {
+  const tr = new MemoryTransport({cells:true,cols:16,rows:2});
+  const session = new TerminalSession(tr);
+  t.after(()=>session.close());
+  const spec = {id:'progress',tracks:[
+    {target:'dot',property:'x',from:0,to:8,durationMs:80},
+  ],markers:[{name:'early',atMs:20},{name:'late',atMs:70}]};
+  const samples = [], frames = [], cues = [];
+  let now = 0, value = '';
+  const done = runApp(session,ui=>runView(ui,()=>[
+    h(Timeline,{spec,onMarker:name=>cues.push([name,value])},
+      h('text',{id:'dot',w:1,h:1},'*')),
+    h('input',{id:'field',y:1,h:1,value,onChange:e=>{value=e.value; now+=10;}}),
+  ],{
+    now:()=>now, coalesceFrames:true, maxKeysPerTurn:4, maxTurnMs:1000,
+    onFrame:({coalesced})=>{
+      samples.push([ui.screen.ch.indexOf('*'),ui.screen.cursor.x]);
+      if (!coalesced) {
+        const [frame] = tr.take();
+        frames.push([frame.ch.indexOf('*'),frame.ch.slice(16).join('').trim()]);
+      }
+    },
+    onKey:({key},ctx)=>{ if (key.name==='escape') ctx.exit(); },
+  }));
+  for (const ch of 'abcdefgh') tr.send({name:'char',ch});
+  tr.send({name:'escape'});
+  await done;
+  assert.deepEqual(samples,Array.from({length:9},(_,i)=>[i,i]));
+  assert.deepEqual(frames,[[0,''],[4,'abcd'],[8,'abcdefgh']]);
+  assert.deepEqual(cues,[['early','ab'],['late','abcdefg']]);
+});

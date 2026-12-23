@@ -40,6 +40,12 @@ function offset(align, free) {
   throw new TypeError('Invalid layout alignment');
 }
 
+// Keep the same sanitized glyphs and cell count through alignment and paint.
+export function measureLine(text) {
+  const value = literal(text);
+  return {value, width:strWidth(value)};
+}
+
 // Measure once, bottom up. Adjacent literal children still form one text run.
 function measure(children) {
   const nodes = [];
@@ -74,10 +80,11 @@ function measure(children) {
     } else if (type === 'text') {
       if (props.children.some(item => typeof item !== 'string'))
         throw new TypeError('A text node must contain only text');
-      node.text = props.children.join('');
-      const lines = node.text.split(/\r?\n/);
-      for (const line of lines) w = Math.max(w, strWidth(literal(line)));
-      h = lines.length;
+      node.text = props.children.length === 1 ? props.children[0] : props.children.join('');
+      node.lines = node.text.includes('\n')
+        ? node.text.split(/\r?\n/).map(measureLine) : [measureLine(node.text)];
+      for (const line of node.lines) w = Math.max(w, line.width);
+      h = node.lines.length;
     } else {
       node.widget = true;
       ({w,h} = measureWidget(node));
@@ -128,7 +135,8 @@ export function layout(screen, tree, bounds, timelines) {
   const root = region({x:0, y:0, w, h, left:0, top:0, right:w, bottom:h}, bounds);
   const nodes = [];
   function visit(children, area, parent) {
-    for (const [i, node] of children.entries()) {
+    for (let i = 0; i < children.length; i++) {
+      const node = children[i];
       const {props, type} = node;
       node.parent = parent;
       node.path = parent ? parent.path + '.' + i : '@' + i;

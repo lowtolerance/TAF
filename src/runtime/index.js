@@ -13,6 +13,9 @@ export async function runApp(session, app, services = {}) {
   async function enter(fn, grants, parentSignal) {
     const scope = new AbortController();
     const signal = AbortSignal.any([parentSignal, scope.signal]);
+    // A view normally passes the same lifetime signal to every idle read.
+    // Share its composite only inside this app, without retaining old callers.
+    const readSignals = new WeakMap();
     let suspended = false;
     function active() {
       signal.throwIfAborted();
@@ -27,7 +30,13 @@ export async function runApp(session, app, services = {}) {
       flush() { active(); session.flush(); },
       key(ms, cancel) {
         active();
-        return session.key(ms, cancel ? AbortSignal.any([signal, cancel]) : signal);
+        if (!cancel) return session.key(ms, signal);
+        let combined = readSignals.get(cancel);
+        if (!combined) {
+          combined = AbortSignal.any([signal, cancel]);
+          readSignals.set(cancel, combined);
+        }
+        return session.key(ms, combined);
       },
       async push(child, childServices = {}) {
         active();

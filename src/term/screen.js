@@ -96,6 +96,19 @@ export class Screen {
 
   fill(x, y, w, h, ch = ' ', style = {}) {
     const { fg = DEFAULT, bg = DEFAULT, at = 0 } = style;
+    // Only a whole-screen blank erases every wide pair unconditionally.
+    // Keep partial fills and custom cell writers on the normal path.
+    if (ch === ' ' && x === 0 && y === 0 && w === this.cols && h === this.rows &&
+        this.set === Screen.prototype.set) {
+      // The glyph buffer is a dense JS array. A simple store loop avoids
+      // generic Array.fill overhead here. Colors and attributes are typed.
+      const glyphs = this.ch;
+      for (let i = 0; i < glyphs.length; i++) glyphs[i] = ' ';
+      this.fg.fill(fg);
+      this.bg.fill(bg);
+      this.at.fill(at);
+      return;
+    }
     const step = charWidth(ch) === 2 ? 2 : 1;
     for (let yy = y; yy < y + h; yy++)
       for (let xx = x; xx < x + w; xx += step) {
