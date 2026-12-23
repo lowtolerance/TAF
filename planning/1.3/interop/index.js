@@ -89,6 +89,10 @@ export function createHub({canSee = () => false, now = () => performance.now(), 
     setImmediate(() => {
       p.scheduled = false;
       for (const item of p.queue.splice(0)) {
+        if (item.event.expiresAt !== undefined && item.event.expiresAt <= now()) {
+          dropped++;
+          continue;
+        }
         if (p.listeners.get(item.event.topic) === item.handler && visible(p,item.source))
           notify(item.handler.fn,item.event);
       }
@@ -119,6 +123,15 @@ export function createHub({canSee = () => false, now = () => performance.now(), 
       p.queue.length = 0;
       for (const other of ports) other.queue = other.queue.filter(item => item.source !== p);
       sweep();
+    }
+    function deliver(topic, text, notice) {
+      requireGrant();
+      if (!p.publishes.has(topic)) throw Error('Missing publication grant');
+      if (typeof text !== 'string' || text.length > 4096 || /[\x00-\x1f\x7f-\x9f]/.test(text))
+        throw TypeError('Expected bounded printable text');
+      const event = Object.freeze({topic,user:p.user,app:p.app,text,...notice});
+      if (Buffer.byteLength(JSON.stringify(event)) > 4096) throw RangeError('Event exceeds 4 KiB');
+      for (const viewer of ports) enqueue(viewer,p,event);
     }
     ports.add(p);
     signal?.addEventListener('abort',close,{once:true});
@@ -187,14 +200,13 @@ export function createHub({canSee = () => false, now = () => performance.now(), 
         p.listeners.set(topic,entry);
         return () => { if (p.listeners.get(topic) === entry) p.listeners.delete(topic); };
       },
-      publish(topic, text) {
-        requireGrant();
-        if (!p.publishes.has(topic)) throw Error('Missing publication grant');
-        if (typeof text !== 'string' || text.length > 4096 || /[\x00-\x1f\x7f-\x9f]/.test(text))
-          throw TypeError('Expected bounded printable text');
-        const event = Object.freeze({topic,user:p.user,app:p.app,text});
-        if (Buffer.byteLength(JSON.stringify(event)) > 4096) throw RangeError('Event exceeds 4 KiB');
-        for (const viewer of ports) enqueue(viewer,p,event);
+      publish(topic, text) { deliver(topic,text); },
+      notify(topic, text, {level='info', ttlMs=5000}={}) {
+        if (!['info','warning'].includes(level) || !Number.isInteger(ttlMs) ||
+            ttlMs < 1 || ttlMs > 60000 || typeof text !== 'string' ||
+            !text.trim() || text.length > 256)
+          throw TypeError('Invalid notice');
+        deliver(topic,text,{kind:'notice',level,expiresAt:now()+ttlMs});
       },
     });
   }

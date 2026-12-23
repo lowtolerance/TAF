@@ -58,7 +58,10 @@ export function applyMotion({nodes,root}, effects, focused) {
         const progress = wipe ?? slide ?? cut;
         if (progress !== undefined && progress < 1) {
           const transition = slide !== undefined ? 'slide' : cut !== undefined ? 'cut' : 'wipe';
-          props.frame = composeTransition(props.outgoingFrame,props.frame,progress,{transition});
+          const owner = props.continueTransition ? effect.owner : undefined;
+          const prior = owner?.previous?.get(node.id);
+          props.frame = composeTransition(prior ?? props.outgoingFrame,props.frame,progress,{transition});
+          if (owner) owner.last.set(node.id,props.frame);
           effect = rest; // The snapshot already contains both layers.
         }
       }

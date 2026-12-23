@@ -18,6 +18,7 @@ export interface PanelSnapshot extends Required<PanelSpec> {
 }
 export interface PanelGroup {
   readonly focused: string;
+  setVisible(id: string, show: boolean): void;
   focus(id: string): void;
   next(): void;
   toggle(id: string): void;

@@ -66,3 +66,23 @@ test('bad edits are atomic and caller objects cannot change registered commands'
   assert.equal(group.command('j'),'join');
   assert.equal(group.command('x'),undefined);
 });
+
+test('hidden regions relinquish command focus and reannounce once on return',()=>{
+  const group = createPanels([friends,news]);
+  group.plain();
+  group.setVisible('f',false);
+  assert.equal(group.focused,'n');
+  assert.equal(group.command('j'),undefined);
+  assert.deepEqual(group.snapshot().map(p=>p.id),['n']);
+  assert.throws(()=>group.focus('f'));
+  assert.throws(()=>group.setVisible('n',false));
+  group.next();
+  assert.equal(group.plain(delta),'> News\nHello');
+  group.update('f',{lines:['Returned']});
+  assert.equal(group.plain(delta),'');
+  group.setVisible('f',true);
+  assert.match(group.plain(delta),/Returned/);
+  assert.equal(group.plain(delta),'');
+  group.next();
+  assert.equal(group.command('j'),'join');
+});

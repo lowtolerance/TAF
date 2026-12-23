@@ -45,6 +45,19 @@ export function createPanels(specs) {
   if (!data.size) throw RangeError('At least one panel is required');
   const order = [...data.keys()], announced = new Map();
   let focused = order[0];
+  const hidden = new Set();
+  function visible() { return order.filter(id => !hidden.has(id)); }
+  function setVisible(id, show) {
+    get(id);
+    if (typeof show !== 'boolean') throw TypeError('Expected boolean visibility');
+    if (show) hidden.delete(id);
+    else {
+      if (!hidden.has(id) && visible().length === 1) throw RangeError('Keep one visible region');
+      hidden.add(id);
+      announced.delete(id);
+      if (focused === id) focused = visible()[0];
+    }
+  }
   function get(id) {
     if (!data.has(id)) throw RangeError('Unknown panel');
     return data.get(id);
@@ -55,7 +68,7 @@ export function createPanels(specs) {
     data.set(id, normalize({...before, ...patch}));
   }
   function snapshot() {
-    return order.map(id => {
+    return visible().map(id => {
       const {label,collapsed,lines,actions} = get(id);
       return {id, role:'region', label, focused:id === focused, collapsed,
         lines:collapsed ? [] : lines, actions:collapsed ? [] : actions};
@@ -63,8 +76,15 @@ export function createPanels(specs) {
   }
   return {
     get focused() { return focused; },
-    focus(id) { focused = get(id).id; },
-    next() { focused = order[(order.indexOf(focused)+1)%order.length]; },
+    setVisible,
+    focus(id) {
+      if (hidden.has(id)) throw RangeError('Hidden panel');
+      focused = get(id).id;
+    },
+    next() {
+      const ids = visible();
+      focused = ids[(ids.indexOf(focused)+1)%ids.length];
+    },
     toggle(id) { update(id,{collapsed:!get(id).collapsed}); },
     update, snapshot,
     command(key) {
