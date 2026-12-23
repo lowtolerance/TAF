@@ -28,7 +28,26 @@ To use a local build in an existing project, run `npm install ../TAF` or install
 
 ## Build from the reader starter
 
-In the generated directory run `npm test`. It validates the descriptor and exercises the app in a 32×12 memory terminal. Run `npm start` in a terminal or `npm run dev` for preview. Try the arrow keys and Enter, **N** to advance, **P** for text mode, and **Q** to exit. Use the included `src/check.mjs` as a starting point for tests. All imports work outside the TAF repository.
+From a 1.3 development checkout, choose a new project directory and run the generated test before editing the app.
+
+```sh
+npm run create -- ../bulletins --template reader
+cd ../bulletins
+npm test
+npm run dev
+```
+
+The test prints `example.reader@0.1.0` and checks menu navigation, shortcuts, plain mode and resize recovery in memory. Open the printed preview URL or use `npm start` in an interactive terminal. Try the arrow keys and Enter, **N** to advance, **P** for text mode, and **Q** to exit. Below 32×12, resize to continue or press Q to quit.
+
+Edit `posts` in `src/app.js`. When changing titles, update the matching expectations in `src/check.mjs` and run `npm test` again. The test waits for the session to finish dispatching queued keys before inspecting the screen. This keeps it reliable when a view yields between events.
+
+The JavaScript entry and test carry types through JSDoc and the installed package declarations. If your project already has TypeScript and Node type declarations, you can run a strict check in the generated folder.
+
+```sh
+npx --no-install tsc --allowJs --checkJs --strict --noEmit --target ES2022 --module NodeNext --types node src/app.js src/check.mjs
+```
+
+This check is optional. The generated `npm test` works offline without a compiler. The framework's `npm run check:package` also typechecks the generated files against a freshly installed archive.
 
 The menu and hints use one command registry. Let the view handle editing and dialogs before shortcuts. Build the registry once per invocation and supply the current abort signal. The menu binds IDs at render time and checks availability again before running an action.
 
@@ -49,9 +68,16 @@ function actions(signal, next) {
 }
 ```
 
-Supply `onKey` to the owning view. Plain hints include only commands with shortcuts. Omit sensitive content from labels. Menu clicks require an opted-in pointer controller.
+Supply `onKey` to the owning view. Plain hints include only commands with shortcuts. For virtual character events, send `{name:'char',ch:'n',alt:true}` or `ctrl:true` when the modifier is held. The registry ignores modified shortcuts. A plain `N` and `n` invoke the same command. Omit sensitive content from labels. Menu clicks require an opted-in pointer controller.
 
 Run `npx --no-install taf check [path]` against a local descriptor. The default is `taf.json`. The check parses up to 8 KiB of UTF-8, validates schema 1 against target 1.3.0 and prints the ID, version and required services. It never imports app code. It cannot confirm an installed entry, dependency graph or host grants. Choose your own app ID and bind the symbolic entry at the trusted host before deployment. See [host services](foundations.md).
+
+| Check failure | What to change |
+| --- | --- |
+| Missing manifest | Run the check beside `taf.json` or pass its path explicitly. |
+| Invalid id | Use a namespaced lowercase ID such as `club.bulletins`. |
+| Invalid entry | Use a symbolic entry such as `reader`. Supply the file path to `taf dev` or `taf start` separately. |
+| Incompatible taf range | The development checker targets `1.3.0`. The package still reports its baseline version. Set `taf` according to the APIs the app requires. |
 
 ## Write an entry
 

@@ -11,6 +11,8 @@ export interface KeyInput {
   row?: number;
   col?: number;
   ctrl?: boolean;
+  /** Present for virtual character events carrying the Alt modifier. */
+  alt?: boolean;
   shift?: boolean;
   seq?: string;
 }

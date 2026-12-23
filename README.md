@@ -53,7 +53,7 @@ npm run dev
 
 Press Enter in the preview to increment the counter. Edit `src/app.js` and save. Each change restarts the app and clears its in-memory state. Run `npm start` in a terminal to try the same entry there.
 
-Use `--template jsx` for a JSX counter or `--template horizon` for a drawing loop. Read [the development guide](docs/development.md) for the CLI, live reload, shortcuts and package checks. The server executes local code with your permissions. Only run trusted projects.
+For a keyboard-driven starter with an offline test, try the [reader](docs/development.md#build-from-the-reader-starter) with `--template reader`. Use `--template jsx` for a JSX counter or `--template horizon` for a drawing loop. Read [the development guide](docs/development.md) for the CLI, live reload, shortcuts and package checks. The server executes local code with your permissions. Only run trusted projects.
 
 ## Explore the widgets
 
