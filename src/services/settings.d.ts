@@ -6,7 +6,7 @@ export interface SettingsAdapter {
 }
 export interface Settings {
   read(): {schema:number; revision:number; data:Json};
-  update(schema:number, change:(data:Json, previousSchema:number)=>Json): number;
+  update(schema:number, change:(data:Json, previousSchema:number)=>Json, options?:{expectedRevision?:number}): number;
 }
 export function memorySettings(): SettingsAdapter;
 export function sqliteSettings(db: DatabaseSync): SettingsAdapter;

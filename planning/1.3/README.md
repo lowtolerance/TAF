@@ -1,8 +1,8 @@
-# TAF 1.3 · W1 compatibility and W2 prototypes
+# TAF 1.3 · Foundation review
 
-**Feature branch preview.** This branch adds the [W2 view controller](../../docs/widgets.md#pointer-and-modal-input-13-development) to the 1.1-based planning checkout. Its package metadata still identifies the baseline. Keep test archives local and separate from stable artifacts. The [optional checkpoint patch](checkpoint/README.md) remains independent of this controller.
+**Feature branch preview.** Use the [current foundation API guide](../../docs/foundations.md) and [packed consumer](../../scripts/fixtures/foundations.ts) alongside the [W2 view controller](../../docs/widgets.md#pointer-and-modal-input-13-development). The earlier ADR sketches here describe goals and can differ from the tested APIs. Its package metadata still identifies the baseline. Keep test archives local and separate from stable artifacts. The [optional checkpoint patch](checkpoint/README.md) remains independent of this controller.
 
-**Planning baseline.** This branch starts at the [roadmap commit](https://github.com/lowtolerance/TAF/commit/75a570f598d19930e03b09545073a0e452695f21) on top of stable 1.1. The files under `planning/` stay outside the package file list and the default test discovery paths. RC1 is a read-only reference. Its soak review, certification and release approval remain independent.
+**Planning baseline.** This branch starts at the [roadmap commit](https://github.com/lowtolerance/TAF/commit/75a570f598d19930e03b09545073a0e452695f21) on top of stable 1.1. The files under `planning/` stay outside the package. The checkout runs the service tests and W2 checks as part of `npm run verify`. RC1 is a read-only reference. Its soak review, certification and release approval remain independent.
 
 [The compatibility review](compatibility.md#review-finding--structural-appview-implementations) reproduces the 1.1 host break and tests a proposed declaration change. [The W2 experiments](w2/README.md) cover fragmented pointer reports, paste and grapheme measurement. The controller is available for development on this branch only.
 

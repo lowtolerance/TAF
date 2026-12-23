@@ -49,6 +49,11 @@ export const themes = Object.freeze({
     selected:{fg:0,bg:3}, header:{fg:3,at:BOLD}, error:{fg:15,bg:1}, disabled:{fg:8},
     placeholder:{fg:3},
   }),
+  contrast:createTheme({
+    base:{fg:15,bg:0}, title:{fg:11,at:BOLD}, header:{fg:11,at:UNDERLINE},
+    focus:{fg:0,bg:11,at:BOLD}, selected:{fg:0,bg:15}, status:{fg:0,bg:15},
+    error:{fg:11,at:BOLD|UNDERLINE}, disabled:{fg:7}, placeholder:{fg:7},
+  }),
   mono:createTheme({
     base:{fg:DEFAULT,bg:DEFAULT}, title:{at:BOLD}, status:{at:REVERSE},
     focus:{at:REVERSE}, selected:{at:UNDERLINE}, header:{at:BOLD},

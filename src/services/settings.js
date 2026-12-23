@@ -81,8 +81,10 @@ export function createSettings({adapter=memorySettings(),maxBytes=16384}={}) {
       }
       return Object.freeze({
         read:()=>load().record,
-        update(schema,change) {
+        update(schema,change,{expectedRevision}={}) {
           const {raw,record} = load();
+          if (expectedRevision!==undefined && expectedRevision!==record.revision)
+            throw Error('Settings conflict');
           if (!Number.isSafeInteger(schema) || schema<1 || schema<record.schema)
             throw RangeError('Invalid schema or downgrade');
           const revision = record.revision+1;

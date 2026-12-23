@@ -44,7 +44,7 @@ Check authorization, revision, schema and byte quota atomically with the write. 
   "requires": ["settings"],
   "optional": ["audio"],
   "actions": ["find"],
-  "events": ["opened"],
+  "events": ["reader.opened.v1"],
   "panels": ["contents"],
   "locales": ["en"],
   "accessibility": { "plain": true },

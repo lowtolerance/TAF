@@ -129,6 +129,13 @@ export function createAnimationClock(options?: {quietMs?: number; now?: () => nu
   remaining(): number;
 };
 
+export interface ConfirmOptions {
+  title?:string;
+  theme?:Theme;
+  accept?:string;
+  cancel?:string;
+  resize?:string;
+}
 export interface ViewContext<T> {
   /** Elapsed decorative time, excluding input quiet periods. */
   readonly animationMs: number;
@@ -139,7 +146,7 @@ export interface ViewContext<T> {
   /** Request a redraw after the current frame. Synchronous requests coalesce. */
   invalidate(): void;
   exit(value: T): void;
-  confirm(message: string, options?: {title?: string; theme?: Theme}): Promise<boolean>;
+  confirm(message: string, options?: ConfirmOptions): Promise<boolean>;
 }
 export interface DispatchOptions {
   maxKeysPerTurn?: number;
@@ -167,4 +174,4 @@ export type Render<T> = (context: ViewContext<T>) => Tree;
 export type MotionRender<T> = (context: ViewContext<T> & MotionScope) => Tree;
 export function runView<T = void>(ui: ViewHost, render: MotionRender<T>, options?: RunOptions<T>): Promise<T>;
 export function run<T = void>(render: MotionRender<T>, options?: RunOptions<T>): Promise<T | undefined>;
-export function confirm(ui: ViewHost, message: string, options?: {title?: string; theme?: Theme}): Promise<boolean>;
+export function confirm(ui: ViewHost, message: string, options?: ConfirmOptions): Promise<boolean>;
