@@ -70,11 +70,12 @@ export function createHub({canSee = () => false, canView = () => false, now = ()
 
   function changed(p) {
     p.revision++;
-    if (!p.watch || p.pending) return;
-    p.pending = true;
+    const watch = p.watch;
+    if (!watch || watch.pending) return;
+    watch.pending = true;
     queueMicrotask(() => {
-      p.pending = false;
-      if (p.watch) notify(p.watch,p.revision);
+      watch.pending = false;
+      if (p.watch===watch) notify(watch.fn,p.revision);
     });
   }
 
@@ -89,6 +90,9 @@ export function createHub({canSee = () => false, canView = () => false, now = ()
     for (const p of ports) {
       if (p.grants.has('watch')) refresh(p);
       views.reconcile(p);
+      // Revocation wins even if policy is restored before delivery.
+      if (p.queue.length) p.queue = p.queue.filter(item=>item.offer
+        ? views.retain(p,item.offer) : visible(p,item.source));
     }
   }
 
@@ -100,20 +104,25 @@ export function createHub({canSee = () => false, canView = () => false, now = ()
   }
 
   function enqueue(p, source, event, feed) {
+    // A replacement retires the previous broadcast even across topics.
+    // Release obsolete invitations before applying the queue capacity.
+    if (feed && p.queue.length)
+      p.queue = p.queue.filter(item=>!item.offer || item.source!==source);
     const handler = p.listeners.get(event.topic);
     if (!handler) return;
     const offer = feed && views.prepare(p,feed,handler,event.expiresAt);
     if (feed ? !offer : !visible(p,source)) return;
     if (p.queue.length + p.inFlight >= 64) { dropped++; return; }
-    p.queue.push({source,event,handler,offer});
+    // Keep waiting work visible to sweep and unsubscribe during callbacks.
+    // A listener can enqueue again, but that always belongs to a later turn.
+    const batch = p.scheduled ?? {};
+    p.queue.push({source,event,handler,offer,batch});
     if (p.scheduled) return;
-    p.scheduled = true;
+    p.scheduled = batch;
     setImmediate(() => {
-      p.scheduled = false;
-      const batch = p.queue.splice(0);
-      p.inFlight += batch.length;
-      for (const item of batch) {
-        p.inFlight--;
+      p.scheduled = undefined;
+      while (p.queue[0]?.batch===batch) {
+        const item = p.queue.shift();
         if (item.event.expiresAt !== undefined && item.event.expiresAt <= now()) {
           dropped++;
           continue;
@@ -124,7 +133,8 @@ export function createHub({canSee = () => false, canView = () => false, now = ()
         if (!event) continue;
         p.inFlight++;
         try {
-          const result = item.handler.fn(event);
+          const {fn} = item.handler;
+          const result = fn(event);
           if (typeof result?.then === 'function') {
             Promise.resolve(result).then(
               () => { p.inFlight--; },
@@ -160,7 +170,6 @@ export function createHub({canSee = () => false, canView = () => false, now = ()
       p.rows.clear();
       p.listeners.clear();
       p.queue.length = 0;
-      for (const other of ports) other.queue = other.queue.filter(item => item.source !== p);
       sweep();
     }
     function deliver(topic, text, notice, feed) {
@@ -208,8 +217,9 @@ export function createHub({canSee = () => false, canView = () => false, now = ()
         requireGrant('watch');
         if (p.watch || typeof fn !== 'function') throw Error('Expected one watcher');
         readPresence(p);
-        p.watch = fn;
-        return () => { if (p.watch === fn) p.watch = undefined; };
+        const watch = {fn};
+        p.watch = watch;
+        return () => { if (p.watch === watch) p.watch = undefined; };
       },
       get revision() {
         requireGrant('watch');
@@ -231,7 +241,8 @@ export function createHub({canSee = () => false, canView = () => false, now = ()
         row.used = true; // Reserve before calling even a reentrant handler.
         changed(p);
         try {
-          const result = row.lease.offer(Object.freeze({user:p.user,app:p.app}));
+          const {offer} = row.lease;
+          const result = offer(Object.freeze({user:p.user,app:p.app}));
           if (result === true) return 'joined';
           if (result === false) return 'busy';
           Promise.resolve(result).catch(() => { failures++; });
@@ -247,6 +258,7 @@ export function createHub({canSee = () => false, canView = () => false, now = ()
         return () => {
           if (p.listeners.get(topic) !== entry) return;
           p.listeners.delete(topic);
+          p.queue = p.queue.filter(item=>item.handler!==entry);
           views.reconcile(p);
         };
       },

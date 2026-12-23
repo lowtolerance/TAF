@@ -109,3 +109,33 @@ This API handles in-process delivery. External game authorization, remote transp
 Run `node src/dev/cli.js start examples/spectator/app.js` in a 40×16 or larger terminal. The synthetic scoreboard and mail app use the same in-memory hub. No host configuration, external accounts or remote service are needed.
 
 Press **P** to watch in a small panel, **E** to edit a reply and **Esc** to hold it. The scoreboard keeps updating while you type. Press **F** for the full view, then **P** to shrink it or **Esc** to dismiss it. **R** issues another invitation and **Q** exits outside the editor. The unsent reply stays in memory until exit. Run `node --test test/ui/spectator.test.js` to exercise the handoff with a synthetic clock.
+
+### Revocation and delivery under pressure
+
+The 64-item limit applies to each port's waiting items plus callbacks that
+have started and have yet to settle. A callback can publish another notice,
+which waits until the next immediate turn. One blocked port cannot borrow
+another port's capacity. `hub.stats().dropped` counts overflow and notices
+that expire at dispatch. Cancelled work is removed separately.
+
+Call `hub.sweep()` when the host changes permissions, even if the change is
+temporary. It retires waiting events and notices that lose visibility and
+narrows pending view invitations to the modes still permitted. This includes
+later items in a batch already being delivered. Restoring permission cannot
+revive cancelled work. Unsubscribe releases the waiting slots for that
+listener. A replacement broadcast removes older queued invitations from
+that publisher before capacity is checked. A queue full of unrelated work
+can still reject the new invitation.
+
+Callbacks receive only their documented arguments. Capture application
+state explicitly or pass a bound method. Supply spectator lines in a dense
+array of strings. Accessor slots and sparse arrays are rejected. Iterators
+are ignored. The host still runs trusted code. A sweep cannot undo a
+callback that has already started. Check the invocation signal before
+committing work across an asynchronous boundary and dispose the invocation
+on exit.
+
+Run `node --test test/services/interop-lifecycle.test.js` to exercise a
+200-subscriber storm, stalled and failing handlers, policy changes during
+dispatch, repeated broadcast replacement and 100 invocation retirements.
+The checks use a fixed clock and explicit event-loop turns.
