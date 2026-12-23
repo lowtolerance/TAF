@@ -1,5 +1,10 @@
 # TAF changelog
 
+## 1.3.0-rc.2
+
+- Restore the cursor when closing a writable byte session that hid it. RC1 could leave a caller with an invisible cursor after leaving an SSH or Telnet app.
+- Keep terminal controls out of active raw and binary transfers. Close a failed writer without retrying it. Verify cursor state after WebSocket, SSH and Telnet sessions.
+
 ## 1.3.0-rc.1
 
 - Connect `runView(ui, render, {pointer:true})` widgets to the session input queue. Manual applications can use `ui.openPointer()`. Existing key readers keep their original return types.

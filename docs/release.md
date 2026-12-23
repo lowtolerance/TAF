@@ -2,21 +2,21 @@
 
 ## Install the release
 
-Use **1.3.0-rc.1** in a disposable project. **1.2.0** remains the stable release. For RC1, select the archive artifact for the exact integration commit in [GitHub Actions](https://github.com/lowtolerance/TAF/actions/workflows/verify.yml). Extract the artifact and keep the package, source ZIP and checksum file together. On Linux, run the following from the extracted directory.
+Use **1.3.0-rc.2** in a disposable project. **1.2.0** remains the stable release. For RC2, select the archive artifact for the exact candidate commit in [GitHub Actions](https://github.com/lowtolerance/TAF/actions/workflows/verify.yml). Extract the artifact and keep the package, source ZIP and checksum file together. On Linux, run the following from the extracted directory.
 
 ```sh
-sha256sum --check TAF-1.3.0-rc.1-SHA256SUMS.txt
+sha256sum --check TAF-1.3.0-rc.2-SHA256SUMS.txt
 ```
 
 Expect an `OK` for each listed file. For a local build, run `npm pack --ignore-scripts` from a verified checkout. In an ESM project alongside the archive directory, install the selected tarball and check the CLI.
 
 ```sh
-npm install --offline --ignore-scripts ../dist/lowtolerance-taf-1.3.0-rc.1.tgz
+npm install --offline --ignore-scripts ../dist/lowtolerance-taf-1.3.0-rc.2.tgz
 npx --no-install taf --version
 npx --no-install taf sqlite --web
 ```
 
-Replace `../dist` with the extraction directory. The CLI should print `1.3.0-rc.1`. Open the URL it prints to try the [SQLite Browser](sqlite.md). The package has no runtime dependencies and keeps `private: true` to prevent registry publication. For stable builds see [GitHub releases](https://github.com/lowtolerance/TAF/releases).
+Replace `../dist` with the extraction directory. The CLI should print `1.3.0-rc.2`. Open the URL it prints to try the [SQLite Browser](sqlite.md). The package has no runtime dependencies and keeps `private: true` to prevent registry publication. For stable builds see [GitHub releases](https://github.com/lowtolerance/TAF/releases).
 
 ## Upgrade from 1.2
 
@@ -92,6 +92,19 @@ npm pack --ignore-scripts --pack-destination ..
 The [checks](development.md#verify-a-checkout) use ephemeral loopback ports. The client suite runs an SSH shell with an in-memory host key, exchanges WebSocket frames between a server and client, and negotiates a classic Telnet session. The Telnet test allows plaintext only on loopback. Reuse the [host transport guidance](../README.md#host-supplied-network-transports) for deployments. The test providers, interfaces and terminal emulator are development dependencies.
 
 Before tagging an update, verify the minimum Node version and the supported release lines. Include a run with all SQLite checks active. Exercise a previous-version app with a real terminal, OpenSSH and a CP437 client. Check browser keyboard and touch input, resize, dialog focus, query plans, CSV export and write rejection against a disposable database. Confirm a clean offline install of the exact archive, match the CLI version to the tag and verify the release checksums.
+
+## Check terminal recovery
+
+Use a fresh connection to a disposable test host. Run the keyboard-only check first, then repeat with a supported mouse protocol. After a normal exit, type at the shell prompt. The cursor should be visible and scrolling should no longer send reports to the shell. RC1 could leave the cursor hidden on remote sessions. RC2 restores it on a writable connection. A dropped connection or blocked writer can prevent delivery of a final reset. An active raw or binary transfer owns its byte stream until it finishes.
+
+| Client | Try | Record |
+| --- | --- | --- |
+| Windows Terminal and Unix terminal | Run `npm run checklist` from source. Toggle an item by keyboard and mouse, cancel a delete, resize, quit and repeat with Ctrl+C. | Version, reporting mode, restored typing and cursor |
+| OpenSSH and SyncTERM | Connect through the test host, try legacy CP437 and a supported modern profile, return from a raw door and exit. | Version, encoding, fallback, box glyphs, mouse and cursor state |
+| Browser preview | Run `npm run dev`, open Checklist, scroll over tasks, click a tab and cancel a dialog. Resize, repeat and check touch controls on a touch device. | Browser, device, focus, selected row and any stray activation |
+| Screen reader | Run the intended host's text presentation with speech enabled. Check a menu, failed form, dialog, protected field and reader with reduced motion. | Client and version, duplicate announcements, any missing action or private text exposure |
+
+Use synthetic data. Keep the client and result in the review record and omit transcripts containing private text.
 
 ## Qualify 1.3.0 before promotion
 
