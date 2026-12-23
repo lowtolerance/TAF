@@ -133,6 +133,8 @@ export interface CheckboxProps extends Labeled, Field<boolean> {
   onChange?: Change<boolean>;
 }
 export interface InputProps extends Bounds, Field<string> {
+  /** Opt in to whole-grapheme editing with this terminal's encoding. */
+  textProfile?: import('../term/measure.js').MeasureProfile;
   readOnly?: boolean;
   children?: never;
   value?: string;

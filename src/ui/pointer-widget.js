@@ -47,10 +47,10 @@ function selectItem({state,items,area}, index) {
 }
 
 function placeInput({state,props,inputStart}, col) {
-  const chars = [...state.value];
+  const chars = state.units?.chars ?? [...state.value];
   let cursor = inputStart;
   while (cursor < chars.length) {
-    col -= props.password ? 1 : charWidth(chars[cursor]);
+    col -= props.password ? 1 : state.units?.runs[cursor].cells ?? charWidth(chars[cursor]);
     if (col < 0) break;
     cursor++;
   }

@@ -145,12 +145,25 @@ export function paint(screen, {root,nodes}, focused, theme = {}, marquee) {
     } else if (type === 'box') {
       box(put, area, props, style, props.kind ?? screen.boxKindOf?.() ?? 'round', node.theme);
     } else if (node.widget) {
-      const write = (value, {x=0, y=0, w=area.w, align, style:patch, fill=' ', overflow='clip', scrollKey} = {}) => {
+      const write = (value, {x=0, y=0, w=area.w, align, style:patch, fill=' ', overflow='clip', scrollKey,
+        runs, from=0, to=runs?.length} = {}) => {
         const span = region(area, {x, y, w, h:1});
         if (span.top >= span.bottom || span.left >= span.right) return;
         const ink = inherit(style, patch ?? {});
         for (let col = span.left; col < span.right; col++)
           put(col, span.y, fill, ink.fg, ink.bg, ink.at);
+        // A measured run is atomic, including a joined emoji or a fallback.
+        // The blank fill above covers any clipped half at either edge.
+        if (runs) {
+          let col = span.x;
+          for (let i=from; i<to && col<span.right; i++) {
+            const {cells,display} = runs[i];
+            if (col>=span.left && col+cells<=span.right)
+              put(col,span.y,display,ink.fg,ink.bg,ink.at,cells);
+            col += cells;
+          }
+          return;
+        }
         overflowLine(put, span, span.y, value, ink, align,
           overflow === 'auto' ? (marquee ? 'scroll' : 'clip') : overflow, marquee,
           JSON.stringify([node.id, x, y, scrollKey]));

@@ -19,14 +19,25 @@ function utf8Width(cluster) {
   return charWidth(cluster) || 1;
 }
 
-/** ADR-03 prototype. Each run owns a half-open UTF-16 source span. */
+/** Each run owns a half-open UTF-16 source span. */
 export function measure(text, profile) {
   if (typeof text !== 'string') throw new TypeError('Expected a string');
   if (profile?.width !== 'grapheme' || !['utf8', 'cp437'].includes(profile.encoding)) {
     throw new TypeError('Expected a UTF-8 or CP437 grapheme profile');
   }
   const runs = [];
+  // Printable ASCII and isolated line feeds have identical one-cell runs
+  // under both encodings. CRLF and mixed text still use the segmenter.
+  if (!/[^\x20-\x7e\n]/.test(text)) {
+    for (let start=0; start<text.length; start++)
+      runs.push({start,end:start+1,display:text[start]==='\n'?'?':text[start],cells:1});
+    return runs;
+  }
   for (const {index: start, segment} of graphemes.segment(text)) {
+    if (segment.length===1 && segment>=' ' && segment<='~') {
+      runs.push({start,end:start+1,display:segment,cells:1});
+      continue;
+    }
     const display = displayText(segment, profile.encoding);
     const cells = profile.encoding === 'cp437' ? 1 : utf8Width(display);
     runs.push({start, end: start + segment.length, display, cells});
