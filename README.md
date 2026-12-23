@@ -88,6 +88,12 @@ Run `npm run demo:jsx` to try Signal Atlas with a JSX receiver. Both examples in
 
 [Write a view, add a sketch and run the development checks](docs/views.md).
 
+## Play Taillight
+
+Run `npm run taillight` in a truecolor terminal of 80×25 or larger. **Taillight** is an eight-channel music tracker with a plucked-string synth and a night drive that follows the notes. Press Enter to play, Space to edit, F7 for the fretboard and F1 for every key. It combines screen regions, bounded dispatch and the animation clock in one [manual loop](examples/taillight/taillight.js).
+
+Sound plays on the machine running the app, through PowerShell on Windows, `afplay` on macOS, or `pw-play`, `paplay`, `aplay` or `ffplay` on Linux. Edits are heard on the next play. Ctrl+S saves to `.taillight/song.json` and Ctrl+E writes `taillight.wav`. For remote callers, push the named `taillight` export. It is silent and stores nothing until the host grants `audio`, `store` or `exporter`.
+
 ## Draw a screen
 
 ```js

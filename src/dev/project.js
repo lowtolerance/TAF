@@ -98,6 +98,7 @@ export const examples = [
   ['Logbook','logbook/app.js','logbook','book'],
   ['Checklist','checklist/app.js','checklist','check'],
   ['TinyCode','tinycode/gallery.js','gallery','code'],
+  ['Taillight','taillight/app.js','default','music'],
 ].map(([name,path,exportName,icon]) => ({
   name, entry:join(root,'examples',path), path:'examples/'+path, exportName, icon,
 }));
