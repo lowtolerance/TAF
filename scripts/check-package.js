@@ -19,6 +19,10 @@ try {
   const [pkg] = JSON.parse(npm(root, 'pack', '--json', '--pack-destination', dir));
   const files = new Set(pkg.files.map(entry => entry.path));
   for (const name of ['LICENSE','CHANGELOG.md','docs/release.md','docs/live.md','src/runtime/live.js','src/runtime/process.js','src/runtime/process.d.ts','docs/foundations.md','docs/panels.md','src/jsx-runtime.d.ts','src/jsx-dev-runtime.d.ts','src/index.d.ts',
+      'src/ui/diagnostics.js','src/ui/diagnostics.d.ts','src/dev/web/percussion.js','src/dev/preview-audio.js',
+      'src/dev/templates/jsx/app.jsx','src/dev/templates/jsx/check.mjs','src/dev/templates/jsx/tsconfig.json',
+      'examples/stepdeck/app.js','examples/stepdeck/app.jsx','examples/stepdeck/clock.js',
+      'examples/components/cell-grid.js','examples/components/cell-grid.jsx','examples/surface/app.js',
       'src/ui/view.d.ts','src/ui/timeline.d.ts','src/ui/timeline.js','src/ui/motion.js','src/ui/motion-layout.js',
       'src/session/presentation.js','examples/animation/app.js','examples/animation/app.jsx','examples/checklist/app.js','docs/views.md','docs/widgets.md',
       'src/ui/theme.d.ts','examples/logbook/app.js','docs/data-entry.md',
@@ -154,6 +158,8 @@ try {
     import { createView, run, Menu, Panel, createElement as h } from '@lowtolerance/taf';
     import sqlite from '@lowtolerance/taf/sqlite';
     import { logbook } from './node_modules/@lowtolerance/taf/examples/logbook/app.js';
+    import stepdeck from './node_modules/@lowtolerance/taf/examples/stepdeck/app.js';
+    import { createViewDiagnostics } from '@lowtolerance/taf/ui/diagnostics';
     import { checklist } from './node_modules/@lowtolerance/taf/examples/checklist/app.js';
     import { gallery } from './node_modules/@lowtolerance/taf/examples/tinycode/gallery.js';
     for (const mode of ['ReactJSX','ReactJSXDev']) {
@@ -183,6 +189,14 @@ try {
       for (const name of ['down','enter','escape']) t.send({name});
       assert.equal((await tasks)[1].done,true);
       assert.ok(t.take().some(frame => frame.ch.join('').includes('2 / 4 complete')));
+      const stats = createViewDiagnostics();
+      const deck = runApp(session, stats.track(stepdeck));
+      for (const name of ['f2','down','enter','right','enter','escape']) t.send({name});
+      const beat = await deck;
+      assert.equal(beat.slot,1);
+      assert.equal(beat.bank[1].tracks[0][1],true);
+      assert.equal(stats.snapshot().completed,1);
+      assert.ok(t.take().some(frame => frame.ch.join('').includes('Pattern bank')));
       const book = runApp(session, logbook);
       for (const name of ['right','enter','tab','tab','tab','enter']) t.send({name});
       t.send({name:'char',ch:'!'});

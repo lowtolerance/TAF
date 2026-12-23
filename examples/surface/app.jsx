@@ -1,38 +1,46 @@
 import { runView } from '@lowtolerance/taf';
 import { Screen } from '@lowtolerance/taf/term/screen';
+import { CellGrid } from '../components/cell-grid.js';
 
-// A single focusable control for the entire map. Coordinates start at (0,0).
+const map = [
+  '...^^^..~~...^^^^',
+  '..C####..~~...^^.',
+  '...^^.#.~~.......',
+  '......##X####....',
+  '..^....~~...#..~~',
+  '.^^....~~...##D~~',
+  '^^^...~~......~~~',
+];
+const terrain = {
+  '.': {name:'Meadow', fg:8},
+  '^': {name:'Pines', fg:10},
+  '~': {name:'Water', fg:12},
+  '#': {name:'Trail', fg:7},
+  C: {name:'Pine Camp', fg:11},
+  X: {name:'Mill Bridge', fg:11},
+  D: {name:'East Dock', fg:11},
+};
+
+// Look up the terrain on the original map, even when the cursor covers it.
 export default function survey(ui) {
-  const frame = new Screen(17, 7);
+  const frame = new Screen(map[0].length, map.length);
   let x = 0, y = 0, selected = 'Pick a cell';
-  const pick = () => { selected = `Selected (${x},${y})`; };
-  function point(event) {
-    if (event.action !== 'click') return false;
-    x = event.col;
-    y = event.row;
-    pick();
+  const location = () => `(${x},${y})  ${terrain[map[y][x]].name}`;
+  const move = (col, row) => { x = col; y = row; };
+  function pick(col, row) {
+    move(col, row);
+    selected = `Selected ${location()}`;
   }
-  function navigate(event) {
-    switch (event.key.name) {
-      case 'left': x = Math.max(0, x - 1); break;
-      case 'right': x = Math.min(frame.cols - 1, x + 1); break;
-      case 'up': y = Math.max(0, y - 1); break;
-      case 'down': y = Math.min(frame.rows - 1, y + 1); break;
-      case 'enter': pick(); break;
-      default: return;
-    }
-    event.preventDefault();
-  }
+
   return runView(ui, () => {
-    for (let row = 0; row < frame.rows; row++)
-      frame.put(0, row, '.'.repeat(frame.cols), {fg:8});
-    frame.put(8, 3, 'X', {fg:11});
+    map.forEach((line, row) => frame.put(0, row, line, {fg:col => terrain[line[col]].fg}));
     frame.put(x, y, '@', {fg:14});
     return <box center w={34} h={13} title="Survey">
-      <surface id="map" x={7} y={1} frame={frame} focusable
-        onPointer={point} onKey={navigate}
-        describe={() => `Map 17 by 7. Landmark at 8,3. Cursor at ${x},${y}. ${selected}`} />
-      <text x={7} y={9}>{selected}</text>
+      <CellGrid id="map" x={7} y={1} frame={frame} col={x} row={y}
+        onMove={move} onActivate={pick}
+        describe={() => `Map 17 by 7. Pine Camp at 2,1. Mill Bridge at 8,3. East Dock at 14,5. Cursor ${location()}. ${selected}`} />
+      <text x={1} y={8} fg={14}>Cursor   {location()}</text>
+      <text x={1} y={9} fg={11}>{selected}</text>
       <text x={1} y={10}>Arrows + Enter / Click / Esc</text>
     </box>;
   }, {pointer:true, onKey({key}, {exit}) { if (key.name === 'escape') exit(); }});

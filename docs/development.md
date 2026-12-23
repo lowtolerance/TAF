@@ -1,6 +1,6 @@
 # Developing a TAF app
 
-Use Node.js 22.5 or newer and npm. Run `npm run dev` in a TAF checkout to explore [SQLite Browser](sqlite.md), Horizon, Signal Atlas, Logbook, Checklist and TinyCode. Open the URL printed by the command. The default is [http://127.0.0.1:3000](http://127.0.0.1:3000). Stop the server with Ctrl+C.
+Use Node.js 22.5 or newer and npm. Run `npm run dev` in a TAF checkout to explore [SQLite Browser](sqlite.md), Horizon, Signal Atlas, Logbook, Checklist, Stepdeck and TinyCode. Open the URL printed by the command. The default is [http://127.0.0.1:3000](http://127.0.0.1:3000). Stop the server with Ctrl+C.
 
 ### Try the mouse
 
@@ -34,11 +34,28 @@ To use a local build in an existing project, run `npm install ../TAF` or install
 
 ## Compose a JSX app
 
-Open `src/app.jsx` in the generated JSX project. Keep the counter in the exported application function so every session owns its state. Move the repeated view into a function component that receives values and callbacks as props. For an example with multiple components, see [the friends panel](../examples/animation/app.jsx). A `Friend` renders one row and `FriendsPanel` groups the rows inside a timeline. The toggle sits outside the timeline and stays usable during a wipe.
+Open `src/app.jsx` in the generated JSX project. Keep the counter in the exported application function so every session owns its state. The `Counter` component receives `value`, `onIncrement` and `onQuit` as props. To reuse it, pass a different pair of callbacks from the parent. Each instance gets its own place in the focus order.
+
+Run `npm test` in the generated project to build `dist/app.js` and run `src/check.mjs` against it. One session sends Enter and another clicks the rendered button in a compact view. Both start at zero and exit at one. Use `npm run build` for compilation alone.
+
+For an example with multiple components, see [the friends panel](../examples/animation/app.jsx). A `Friend` renders one row and `FriendsPanel` groups the rows inside a timeline. The toggle sits outside the timeline and stays usable during a wipe.
 
 Run `npm run animation` from the framework checkout to try the compiled example. Press Enter or click the toggle, switch motion with M, and shrink the view below 48 columns. The compact version keeps the handles and online status. Use `npm run build:jsx` after editing the example. CI checks that the generated JavaScript matches its source.
 
 For your own app, keep the entry point in JSX or TSX when using the live loader. Use the [automatic JSX transform](views.md#try-a-view) to compile source for distribution. Start the generated entry with `npx --no-install taf start dist/app.js`. The runtime needs no JSX compiler. For a JavaScript host that imports a JSX component, precompile the components before loading the host.
+
+## Stepdeck
+
+In the framework checkout, run `npm run stepdeck:web` and open the local URL. For a terminal, use `npm run stepdeck`. The [JSX app](../examples/stepdeck/app.jsx) runs on a 40×16 grid and enlarges pads on wider or taller screens. Its four patterns are private to the current visit.
+
+1. Choose **Play** or press P. The asterisk marks the current sixteenth note. Browser sound starts off. Use the toolbar's **Sound** button to opt into [preview effects](foundations.md#browser-preview-audio).
+2. Click a pad, or move with the arrows and press Enter. An `x` is a hit and a dot is a rest. Turn a hit on while stopped to audition it. Use M or **Mute** for the selected row. Use +, - or the wheel over the grid to adjust tempo from 40 to 200 BPM.
+3. Press Shift+Tab from the pads to edit the pattern name. F2 opens the bank even while typing. Escape cancels the chooser and returns to the same field. Enter in the field returns to the pads. Use **Bank** to pick a different pattern and **Clear** to erase the selected pattern's hits after confirmation.
+4. Choose **Stats** for the frame count, recent 95th percentile draw time and completed bank visits. Use **Exit** or Escape to return the bank, slot, tempo and mute flags to the host. The CLI discards the result.
+
+The parent stops the [clock](../examples/stepdeck/clock.js) before a confirmation or child visit, when the layout becomes too small and on exit. It stops only voices it owns. A late timer advances directly to the current step. Browser cues follow the host over the preview connection, so timing depends on the event loop and network latency.
+
+The pattern chooser receives a copy of the names and the selected index. `ui.push` gives it exclusive input and an empty service set. It returns the chosen index or `undefined` on cancellation. The parent keeps the editable patterns and grid cursor. See `test/ui/stepdeck.test.js` in the source checkout for cancellation, resize, teardown and per-session state.
 
 ## Build from the reader starter
 
@@ -158,3 +175,40 @@ To rerun a single stage, use the corresponding command.
 | `npm run check:dev` | Temporary loopback server, tab isolation, input, reload, error recovery and SQLite uploads where supported |
 | `npm run check:clients` | SSH, Telnet and WebSocket sessions on loopback, with rendering, input, nested dialogs and resize checked in xterm.js |
 | `npm run check:package` | Offline archive install, declared exports, strict TypeScript consumer, CLI and a portable generated starter |
+
+## Inspect frame times and app lifetimes
+
+Use `createViewDiagnostics` when a view feels slow or a child app appears to keep running after return. Create one monitor for each session under test. Wrap the entry functions you want to count with `track` and pass `onFrame` to the views you want to measure. Unwrapped children remain independent. The monitor never installs an input listener, opens a timer or logs a report.
+
+This example runs a child in memory. Save it as `inspect.mjs` beside your installed package and run `node inspect.mjs`.
+
+```js
+import { createElement as h, runView } from '@lowtolerance/taf'
+import { createViewDiagnostics } from '@lowtolerance/taf/ui/diagnostics'
+import { runApp } from '@lowtolerance/taf/runtime'
+import { TerminalSession } from '@lowtolerance/taf/session'
+import { MemoryTransport } from '@lowtolerance/taf/transport/memory'
+
+const stats = createViewDiagnostics({capacity:120})
+const wire = new MemoryTransport({cells:true})
+const session = new TerminalSession(wire)
+const child = stats.track(ui => runView(ui, ({exit}) =>
+  h('button', {onActivate:() => exit()}, 'Close'),
+  {onFrame:stats.onFrame}))
+const parent = stats.track(ui => ui.push(child))
+
+try {
+  const done = runApp(session, parent)
+  wire.send({name:'enter'})
+  await done
+  console.log(stats.snapshot())
+} finally {
+  session.close()
+}
+```
+
+Expect `started` and `completed` to equal 2 and `active` to return to 0. A parent waiting on a child still counts as active. If the app's signal is aborted when the wrapper settles, the exit counts as `cancelled`. Other thrown errors count as `failed` and propagate to the host. Each snapshot contains numbers only. The monitor discards keys, identifiers, screen contents, results and error messages.
+
+`frames` counts measured draws, including intermediate frames whose flush was skipped (`coalesced`). `yieldDue` counts frames where the dispatch budget called for a yield. These totals cover the monitor's lifetime. `sampled`, `p95Ms` and `maxMs` cover the most recent durations, up to `capacity` (1–4096, default 120). Both timings are zero before the first sample. Query snapshots outside the frame callback because each query sorts a copy of the recent samples.
+
+Frame duration includes synchronous layout, drawing and flush work. For queue depth, backpressure and input-to-flush measurements, use the separate [session diagnostics](widgets.md#measuring-responsiveness).

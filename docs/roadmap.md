@@ -30,12 +30,12 @@ Start new interactive examples with JSX and synchronous function components. Kee
 
 The development branch is based on the integrated 1.3.0 candidate, including `surface.onPointer`. Treat this as a scoped patch roadmap.
 
-| Planned work | Acceptance |
+| Track B on draft #30 | Implementation and checks |
 | --- | --- |
-| JSX-first onboarding and reusable components | Retain the animation example and strict packed consumers from #30. Offer reusable function components and recipes with no new runtime dependency. |
-| Interactive surfaces | Use `onPointer` for local map coordinates, keyboard navigation and selection. Provide a standalone reference application through documented public APIs only. |
-| Embedded applications and diagnostics | Demonstrate parent/child input ownership, cancellation, focus and draft restoration. Use bounded lifecycle and frame diagnostics without recording caller text. |
-| Optional browser audio | Prototype a session-scoped playback adapter with explicit opt-in, capability grants, mute, teardown and silent fallback. Verify actual playback and isolation before adding support claims. Keep native playback, tracker engines and expanded audio in 1.4. |
+| JSX-first onboarding and reusable components | The [starter](development.md#compose-a-jsx-app) compiles Counter to JavaScript and tests keyboard and click input. The Friends example and both strict automatic transforms remain covered. |
+| Interactive surfaces | Survey and [Stepdeck](development.md#stepdeck) share a grid for keyboard and local pointer selection. The offline package check runs the compiled sequencer. |
+| Embedded applications and diagnostics | Stepdeck calls a pattern picker and uses bounded [diagnostics](development.md#inspect-frame-times-and-app-lifetimes). The headless rehearsal delays a spectator notification during a child visit and checks focus, editing and plain output after resize. |
+| Optional browser audio | The [preview adapter](foundations.md#browser-preview-audio) supports four synthesized effects after caller consent. Worker tests check isolation. Browser automation checks rendered samples, mute and restart. Physical listening remains a separate check. Native playback and tracker engines stay in 1.4. |
 
 Preserve the default JavaScript starter and 1.3.0 manifest compatibility target. Keep drag, pointer capture, major widget additions and new layout behavior in 1.4. Keep application-specific work and production changes separate. Do not publish this development build.
 

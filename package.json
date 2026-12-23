@@ -1,6 +1,6 @@
 {
   "name": "@lowtolerance/taf",
-  "version": "1.3.1-dev.1",
+  "version": "1.3.1-dev.2",
   "description": "Textmode Application Framework",
   "private": true,
   "license": "MIT",
@@ -50,6 +50,8 @@
     "dev": "node src/dev/cli.js dev --examples",
     "desktop": "node src/dev/cli.js start planning/1.3/desktop/app.js",
     "animation": "node src/dev/cli.js start examples/animation/app.js",
+    "stepdeck": "node src/dev/cli.js start examples/stepdeck/app.js",
+    "stepdeck:web": "node src/dev/cli.js dev examples/stepdeck/app.js",
     "horizon": "node src/dev/cli.js start examples/horizon/app.js",
     "demo": "node examples/run.js",
     "demo:jsx": "node examples/run.js --jsx",

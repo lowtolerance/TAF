@@ -5,6 +5,11 @@ import { createPanels, panelTree, type PanelSnapshot } from '@lowtolerance/taf/u
 import { createCommands } from '@lowtolerance/taf/ui/commands';
 import { CommandMenu } from '@lowtolerance/taf/ui/command-menu';
 
+import { createViewDiagnostics } from '@lowtolerance/taf/ui/diagnostics';
+
+const stats = createViewDiagnostics();
+if (stats.snapshot().frames !== 0) throw Error('Unexpected initial diagnostics');
+
 function Indicator({frame}: {frame: Frame}) {
   return <surface frame={frame} h={1} describe={() => 'Signal ready'} />;
 }

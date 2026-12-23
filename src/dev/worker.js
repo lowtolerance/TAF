@@ -2,6 +2,7 @@ import { parentPort as port, workerData } from 'node:worker_threads';
 import { EventEmitter } from 'node:events';
 import { runApp } from '../runtime/index.js';
 import { Disconnected, TerminalSession } from '../session/index.js';
+import { previewAudio } from './preview-audio.js';
 import { loadApp } from './load.js';
 
 // A snapshot is already detached from the app. Encode changes of ink once
@@ -28,8 +29,11 @@ const transport = Object.assign(new EventEmitter(), {
   close() { transport.emit('close'); },
 });
 const session = new TerminalSession(transport,{mouse:true});
+const audio = workerData.app.icon === 'database' ? null : previewAudio(data => port.postMessage(data));
 port.on('message', message => {
-  if (message.type === 'close') session.close();
+  if (message.type === 'close') { audio?.dispose(); session.close(); }
+  if (message.type === 'audio') audio?.configure(message);
+  if (message.type === 'audioDrain') audio?.drain();
   if (message.type === 'drain') transport.emit('drain');
   if (message.type === 'resize') transport.emit('resize',message);
   if (message.type === 'keys') for (const key of message.keys) transport.emit('key',key);
@@ -43,13 +47,14 @@ try {
     database:workerData.app.database, title:workerData.app.title,
     download:(filename,csv)=>port.postMessage({type:'download',filename,csv}),
     opened:(title,error)=>port.postMessage({type:'database',title,error}),
-  } : {};
+  } : {audio:audio.service};
   await runApp(session,app,services);
   port.postMessage({type:'exit'});
 } catch (error) {
   if (!(error instanceof Disconnected) || !session.closed)
     port.postMessage({type:'failure',message:String(error?.stack ?? error).slice(0,4000)});
 } finally {
+  audio?.dispose();
   session.close();
   port.close();
 }
