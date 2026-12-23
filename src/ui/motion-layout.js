@@ -37,7 +37,7 @@ function place(node, root, effect) {
 
 // Each layout owns fresh nodes and props. Keep the active control and all its
 // ancestors at their destination so keyboard focus and the caret stay visible.
-export function applyMotion({nodes,root}, effects, focused) {
+export function applyMotion({nodes,root}, effects, focused, budget, limit) {
   if (!effects.size) return;
   const fixed = new Set();
   for (let node = focused; node; node = node.parent) fixed.add(node);
@@ -60,9 +60,16 @@ export function applyMotion({nodes,root}, effects, focused) {
           const transition = slide !== undefined ? 'slide' : cut !== undefined ? 'cut' : 'wipe';
           const owner = props.continueTransition ? effect.owner : undefined;
           const prior = owner?.previous?.get(node.id);
-          props.frame = composeTransition(prior ?? props.outgoingFrame,props.frame,progress,{transition});
-          if (owner) owner.last.set(node.id,props.frame);
-          effect = rest; // The snapshot already contains both layers.
+          // Compose at most a viewport per draw. Excess layers cut straight
+          // to their destination without allocating an intermediate frame.
+          const size = props.frame.cols*props.frame.rows;
+          if (budget.cells+size > limit) budget.cuts++;
+          else {
+            budget.cells += size;
+            props.frame = composeTransition(prior ?? props.outgoingFrame,props.frame,progress,{transition});
+            if (owner) (owner.last ??= new Map()).set(node.id,props.frame);
+          }
+          effect = rest;
         }
       }
     }

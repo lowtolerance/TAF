@@ -54,6 +54,8 @@ export type Playback = Omit<TimelinePlayer, 'sample' | 'nextUpdateIn'>;
 export interface MotionController {
   readonly mode: MotionMode;
   readonly fps: number;
+  /** Snapshot cells composed and transitions cut for budget on the last draw. */
+  stats(): {cells:number;cuts:number};
   setMode(mode: MotionMode): void;
   play(spec: TimelineSpec, options?: {onMarker?(name: string): void}): Playback;
   get(id: string): Playback | undefined;
@@ -102,8 +104,11 @@ export interface PointerViewController extends ViewController {
   dispatchPointer(event: PointerInput): Promise<boolean>;
 }
 
-export function createView(options: ViewOptions & {pointer:true}): PointerViewController & MotionScope;
-export function createView(options?: ViewOptions): ViewController & MotionScope;
+export interface SemanticView {
+  describe(): import('./semantics.js').SemanticItem[];
+}
+export function createView(options: ViewOptions & {pointer:true}): PointerViewController & MotionScope & SemanticView;
+export function createView(options?: ViewOptions): ViewController & MotionScope & SemanticView;
 
 // UI-only TypeScript projects can omit both Node and DOM declarations.
 type ReadSignal = typeof globalThis extends {AbortSignal: {prototype: infer S}} ? S : never;

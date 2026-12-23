@@ -1,7 +1,7 @@
 import {readdirSync, readFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {join} from 'node:path';
-import {createCatalog} from '../manifest/index.js';
+import {createCatalog} from '@lowtolerance/taf/manifest';
 
 // This local host pins trusted modules independently of the inventory.
 import {bulletin} from './bulletin.js';

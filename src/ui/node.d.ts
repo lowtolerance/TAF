@@ -23,6 +23,7 @@ export interface Style {
 }
 
 interface Bounds extends Style {
+  accessibleLabel?: string;
   grow?: number;
   theme?: Theme;
   center?: boolean;

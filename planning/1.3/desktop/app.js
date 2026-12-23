@@ -2,8 +2,8 @@ import { createElement as h, runView, themes, Timeline } from '@lowtolerance/taf
 import { Screen } from '@lowtolerance/taf/term/screen';
 import { createPanels } from '@lowtolerance/taf/ui/panels';
 import { desktopCatalog } from './apps.js';
-import { createAudio } from '../audio/index.js';
-import { createHub } from '../interop/index.js';
+import { createAudio } from '@lowtolerance/taf/audio';
+import { createHub } from '@lowtolerance/taf/interop';
 
 // The two scenes are decorative. Room names and commands remain outside the
 // moving surface so a caller can act even on the first frame of a transition.
