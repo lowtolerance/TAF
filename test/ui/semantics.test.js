@@ -35,3 +35,26 @@ test('announcements coalesce without disclosing edits or repeating decorative fr
   time = 1300;
   assert.equal(change('Three'),'');
 });
+
+test('summary errors, named errors and announcements never echo protected validator input',async()=>{
+  const view = createView(), screen = new Screen(32,8);
+  let errors;
+  const tree = h('form',{messages:{protectedError:'Check entry'},onInvalid:e=>{errors=e.errors;}},
+    h('input',{name:'pass',value:'private',password:true,validate:text=>'Invalid '+text}),
+    h('formError'),h('formError',{name:'pass'}));
+  view.draw(screen,tree);
+  await view.dispatch({name:'enter'});
+  view.draw(screen,tree);
+  assert.equal(errors.pass,'Check entry');
+  const report = createAnnouncer()(view.describe());
+  assert.equal(report,'formError Check entry\nformError Check entry');
+  assert.doesNotMatch(screen.ch.join('')+JSON.stringify(view.describe()),/private/);
+});
+test('a custom surface supplies text on demand, without reading canvas cells',()=>{
+  const v = createView(), s = new Screen(10,4);
+  let reads = 0;
+  v.draw(s,h('surface',{frame:new Screen(3,3),describe:()=>{reads++; return 'Exit north\x1b';}}));
+  assert.equal(reads,0);
+  assert.equal(renderPlain(v.describe()),'surface Exit north?');
+  assert.equal(reads,1);
+});

@@ -11,7 +11,9 @@ export function describeView(nodes,modal,active) {
     const {props,type,state} = node;
     const a = node.restArea ?? node.area;
     if (a.left>=a.right || a.top>=a.bottom) continue;
-    const name = props.accessibleLabel ?? node.label ?? node.text ?? props.title ?? '';
+    const description = type==='surface' ? props.describe?.() : undefined;
+    if (description!==undefined && typeof description!=='string') throw TypeError('Expected surface description');
+    const name = description ?? props.accessibleLabel ?? node.label ?? node.text ?? props.title ?? '';
     if (!name && !node.widget && !node.stop) continue;
     const item = {role:type,label:clean(name),focused:active===node,disabled:node.disabled,
       actions:[]};
@@ -25,9 +27,10 @@ export function describeView(nodes,modal,active) {
       const row = props.rows[state.sel];
       item.value = node.columns.map(({key,label})=>label+' '+(Object.hasOwn(row,key)?row[key]??'':'')).join(', ');
     } else if (type==='formError') {
-      const error = node.form.errors.get(props.name);
+      const key = props.name ?? node.form.errors.keys().next().value;
+      const error = node.form.errors.get(key);
       if (!error) continue;
-      item.value = node.form.fields.get(props.name)?.props.password ? 'Invalid entry' : error;
+      item.value = error;
     }
     if (item.value!==undefined) item.value = clean(item.value);
     if (node.stop) {
@@ -42,7 +45,7 @@ export function describeView(nodes,modal,active) {
 }
 
 export function renderPlain(items) {
-  return items.map(item=>[item.focused && '>',item.role,item.label,item.value,
+  return items.map(item=>[item.focused && '>',item.role,item.label,!item.masked && item.value,
     item.masked && 'protected',item.checked!==undefined && (item.checked?'checked':'unchecked'),
     item.disabled && 'disabled'].filter(Boolean).map(clean).join(' ')).join('\n');
 }

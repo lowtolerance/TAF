@@ -6,6 +6,9 @@ import {clip,measure} from '@lowtolerance/taf/term/measure';
 import {createAudio} from '@lowtolerance/taf/audio';
 import {createHub} from '@lowtolerance/taf/interop';
 import {createCatalog,parseManifest} from '@lowtolerance/taf/manifest';
+import {createInvocation} from '@lowtolerance/taf/host';
+import {createCommands} from '@lowtolerance/taf/ui/commands';
+import {createDocument} from '@lowtolerance/taf/ui/document';
 import {createSettings} from '@lowtolerance/taf/settings';
 import {createLocale} from '@lowtolerance/taf/locale';
 import {createPanels,panelTree} from '@lowtolerance/taf/ui/panels';
@@ -42,3 +45,15 @@ createEventDecoder(()=>{},()=>({cols:32,rows:6,revision:0}));
 peer.close();
 caller.close();
 assert.equal(hub.stats().ports,0);
+
+const scope = createInvocation({tenant,user,app,generation:1},{preferences:createSettings(),audio:{}});
+assert.equal(scope.services.preferences?.read().revision,0);
+assert.equal(scope.services.audio?.supports('ambience'),false);
+const doc = createDocument([{id:'post',text:message}]);
+const sheet = doc.viewport({width:12,height:1,profile:{encoding:'utf8',width:'grapheme'},anchor:doc.find('peer')});
+assert.equal(sheet.lines[0].text,message);
+const commands = createCommands([{id:'post.open',label:'Show',key:'o',run(){}}],
+  {signal:scope.identity.signal});
+assert.ok(await commands.dispatch({name:'char',ch:'O'}));
+scope.dispose();
+assert.equal(await commands.invoke('post.open'),false);

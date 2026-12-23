@@ -35,3 +35,28 @@ test('plural rules follow the message language and encoding follows the terminal
   assert.throws(()=>createLocale({timeZone:'bad-zone'}));
   assert.match(locale.date(0),/1970/);
 });
+
+test('channels share a pool, pause is idempotent and muted channels release voices',()=>{
+  const calls = [];
+  const adapter = {
+    start(token,id,end,{channel,level}){calls.push([channel,level]);},
+    pause(){calls.push('pause');},resume(){calls.push('resume');},
+    setLevel(token,n){calls.push(n);},stop(){calls.push('stop');},
+  };
+  const a = createAudio({adapter,music:true,effects:true,granted:true,consent:true,assets:['bell'],limit:1});
+  assert.equal(a.supports('ambience'),false);
+  assert.equal(a.play('bell',{channel:'ambience'}).active,false);
+  a.setLevel('music',0.3);
+  const first = a.play('bell',{channel:'music'});
+  first.pause();
+  first.pause();
+  assert.ok(first.paused);
+  assert.equal(a.play('bell').active,false);
+  a.setLevel('music',0.5);
+  first.resume();
+  a.setLevel('music',0);
+  assert.equal(first.active,false);
+  assert.equal(a.play('bell').active,true);
+  a.dispose();
+  assert.deepEqual(calls,[['music',0.3],'pause',0.5,'resume','stop',['effects',1],'stop']);
+});

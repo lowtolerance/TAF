@@ -17,7 +17,8 @@ function check(host) {
     peer.update(1,()=>42);
     return 'stale';
   }),/conflict/);
-  assert.equal(handle.update(2,(data,prior)=>({prior,data})),3);
+  assert.throws(()=>handle.update(2,()=>null,{expectedRevision:1}),/conflict/);
+  assert.equal(handle.update(2,(data,prior)=>({prior,data}),{expectedRevision:2}),3);
   assert.throws(()=>handle.update(1,()=>null),/downgrade/);
   assert.deepEqual(peer.read(),{schema:2,revision:3,data:{prior:1,data:42}});
 }

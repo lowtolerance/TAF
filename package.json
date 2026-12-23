@@ -34,6 +34,7 @@
     "./transport/*": "./src/transport/*.js",
     "./ui/*": "./src/ui/*.js",
     "./sqlite": "./src/sqlite/app.js",
+    "./host": "./src/services/host.js",
     "./audio": "./src/services/audio.js",
     "./manifest": "./src/services/manifest.js",
     "./interop": "./src/services/interop.js",

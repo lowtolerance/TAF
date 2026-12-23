@@ -78,6 +78,8 @@ export interface TextProps extends CustomProps {
   children?: Tree;
 }
 export interface SurfaceProps extends CustomProps {
+  /** Read on demand. Describe the content, independent of animation frames. */
+  describe?(): string;
   frame: Frame;
   /** Independent prior scene for a wipe, slide or cut on this surface. */
   outgoingFrame?: Frame;
@@ -109,6 +111,7 @@ interface Field<T> {
   errorStyle?: Style;
 }
 export interface FormProps extends LayoutProps {
+  messages?: {required?:string; protectedError?:string};
   validate?(values: FormValues): Validation<FormErrors> | Promise<Validation<FormErrors>>;
   onSubmit?: Handler<FormEvent<'submit'>>;
   onInvalid?: Handler<FormEvent<'invalid'> & {readonly errors: FormErrors}>;
