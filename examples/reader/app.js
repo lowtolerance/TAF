@@ -50,7 +50,7 @@ export default function reader(ui) {
       h(CommandMenu,{commands,id:'actions',accessibleLabel:'Actions',h:3}),
       h('text',{h:1},'Arrows select, Enter opens'));
   },{
-    theme:themes.contrast,
+    pointer:true, theme:themes.contrast,
     async onKey({key},ctx) {
       if (key.name==='escape') return ctx.exit(index);
       await commands.dispatch(key);

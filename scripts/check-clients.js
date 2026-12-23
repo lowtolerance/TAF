@@ -9,7 +9,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import xterm from '@xterm/headless';
 import ssh2 from 'ssh2';
 import { WebSocketServer, WebSocket } from 'ws';
-import { confirm } from '@lowtolerance/taf';
+import { confirm, createElement as h, runView } from '@lowtolerance/taf';
 import { runApp } from '@lowtolerance/taf/runtime';
 import { TerminalSession, Disconnected } from '@lowtolerance/taf/session';
 import { decodeCP437 } from '@lowtolerance/taf/term/cp437';
@@ -34,7 +34,9 @@ async function listen(t, server) {
 }
 
 async function connected(transport) {
-  const session = new TerminalSession(transport);
+  // These fixtures explicitly speak the specified protocol. A host cannot
+  // infer mouse support from a connection type or an encoding alone.
+  const session = new TerminalSession(transport, {mouse:transport.kind === 'telnet' ? 'legacy' : 'sgr'});
   try {
     await runApp(session, async ui => {
       let status = 'Ready';
@@ -46,7 +48,14 @@ async function connected(transport) {
         const key = await ui.key();
         if (key.ch === 'q') return;
         if (key.name === 'resize') continue;
-        if (key.name === 'enter') status = await confirm(ui, 'Continue?') ? 'Accepted' : 'Canceled';
+        if (key.ch === 'm') {
+          const changes = [];
+          status = await runView(ui, ({exit}) => h('menu', {
+            items:['Alpha','Beta','Gamma'],
+            onChange:e => changes.push(e.value),
+            onActivate:e => exit('Picked ' + changes.join(',') + ' -> ' + e.value),
+          }), {pointer:true});
+        } else if (key.name === 'enter') status = await confirm(ui, 'Continue?') ? 'Accepted' : 'Canceled';
         else status = 'Key ' + (key.ch ?? key.name);
       }
     });
@@ -58,15 +67,22 @@ async function connected(transport) {
 function terminal(t) {
   const term = new xterm.Terminal({cols:90, rows:24, allowProposedApi:true});
   t.after(() => term.dispose());
-  async function expect(text) {
+  // xterm exposes the tracking mode directly, but not the SGR encoding.
+  let sgr = false;
+  for (const final of ['h','l']) term.parser.registerCsiHandler({prefix:'?',final}, params => {
+    if (params.includes(1006)) sgr = final === 'h';
+    return false; // Let xterm apply the control too.
+  });
+  async function expect(text, mode, encoded = false) {
     let visible;
     for (let attempt = 0; attempt < 300; attempt++) {
       visible = Array.from({length:term.rows}, (_, i) =>
         term.buffer.active.getLine(i).translateToString(true)).join('\n');
-      if (visible.includes(text)) return;
+      // Mode controls and the screen update can arrive in separate packets.
+      if (visible.includes(text) && (!mode || (term.modes.mouseTrackingMode === mode && sgr === encoded))) return;
       await delay(10);
     }
-    assert.fail('Missing ' + text + ' on screen:\n' + visible);
+    assert.fail(`Expected ${text} with mode ${mode ?? 'any'}, got ${term.modes.mouseTrackingMode} (SGR ${sgr}):\n${visible}`);
   }
   async function exercise(send, resize, classic = false) {
     await expect('90x24 Café │ ' + (classic ? '? !' : '界!'));
@@ -87,15 +103,33 @@ function terminal(t) {
     send('\t\r');
     await expect('Accepted');
     term.resize(76, 21);
-    resize();
+    resize(76, 21);
     await expect('76x21 Café');
-    await expect('Accepted');
+    await expect('Accepted', 'none');
+    if (classic) {
+      term.resize(223, 21);
+      resize(223, 21);
+      await expect('223x21 Café');
+    }
+    send('m');
+    await expect('Gamma', 'vt200', !classic);
+    // Wheel down to Beta, then press and release on Gamma. A keyboard-only
+    // fallback or a mouse click without the wheel cannot produce both changes.
+    // The last encodable column (223 + 32) is Telnet's IAC. Double it
+    // on the wire and verify the decoder sees exactly one coordinate byte.
+    const legacy = (code, row) => [27,91,77,32+code,255,255,32+row];
+    send(classic
+      ? Buffer.from([...legacy(65,1), ...legacy(0,3), ...legacy(3,3)])
+      : '\x1b[<65;2;1M\x1b[<0;2;3M\x1b[<0;2;3m');
+    await expect('Picked 1,2 -> 2', 'none');
+    send('k');
+    await expect('Key k');
     send('q');
   }
   return {write:bytes => term.write(bytes), exercise};
 }
 
-test('ws server and client exchange binary frames, keys and resizes', {timeout:15000}, async t => {
+test('ws server and client exchange binary frames, keys, resizes and SGR mouse reports', {timeout:15000}, async t => {
   const server = httpServer();
   const origin = 'https://test.invalid';
   const wss = attachWebTransport({
@@ -114,11 +148,11 @@ test('ws server and client exchange binary frames, keys and resizes', {timeout:1
   const closed = once(client, 'close');
   const send = msg => client.send(JSON.stringify(msg));
   send({t:'hello', cols:90, rows:24});
-  await term.exercise(d => send({t:'d', d}), () => send({t:'r', cols:76, rows:21}));
+  await term.exercise(d => send({t:'d', d}), (cols,rows) => send({t:'r', cols,rows}));
   await closed;
 });
 
-test('ssh2 client opens one PTY and sees the exit status', {timeout:15000}, async t => {
+test('ssh2 client opens one PTY, sends SGR mouse reports and sees the exit status', {timeout:15000}, async t => {
   // Occasionally ssh2 cannot parse its own generated fixture. Retry only
   // fixture creation. The client still pins the exact key on its first dial.
   let key, publicKey;
@@ -152,13 +186,13 @@ test('ssh2 client opens one PTY and sees the exit status', {timeout:15000}, asyn
   const exit = once(stream, 'exit');
   const closed = once(client, 'close');
   const [, status] = await Promise.all([
-    term.exercise(d => stream.write(d), () => stream.setWindow(21, 76, 0, 0)),
+    term.exercise(d => stream.write(d), (cols,rows) => stream.setWindow(rows, cols, 0, 0)),
     exit, closed,
   ]);
   assert.equal(status[0], 0);
 });
 
-test('Telnet over TCP negotiates CP437 and NAWS', {timeout:15000}, async t => {
+test('Telnet over TCP negotiates CP437 and NAWS and carries legacy mouse reports', {timeout:15000}, async t => {
   const port = await listen(t, tcpServer(socket => telnetTransport(socket, {allowPlaintext:true}, connected)));
   const term = terminal(t);
   const socket = connect(port, host);
@@ -176,6 +210,6 @@ test('Telnet over TCP negotiates CP437 and NAWS', {timeout:15000}, async t => {
   });
   socket.on('data', chunk => parser.feed(chunk));
   const closed = once(socket, 'close');
-  await term.exercise(d => socket.write(d), () => size(76, 21), true);
+  await term.exercise(d => socket.write(d), size, true);
   await closed;
 });

@@ -1,5 +1,7 @@
 import { character } from './character.js';
 import { presentation } from './presentation.js';
+import { mouseInput } from './mouse.js';
+import { createEventDecoder } from '../term/events.js';
 import { byteMode } from '../modes/bytes.js';
 import { Screen } from '../term/screen.js';
 import { createKeyDecoder } from '../term/decoder.js';
@@ -19,6 +21,7 @@ export class TerminalSession {
   #transport;
   #clock;
   #decoder;
+  #mouse;
   #mode;
   #listeners = [];
   #queue = [];
@@ -35,11 +38,19 @@ export class TerminalSession {
   #arrivals;
   #oldest;
 
-  constructor(transport, {clock = globalThis, maxKeys = 1024, diagnostics = false, beforeClose, createDecoder = createKeyDecoder} = {}) {
+  constructor(transport, {clock = globalThis, maxKeys = 1024, diagnostics = false, beforeClose,
+    createDecoder = createKeyDecoder,
+    mouse = transport.cells || createDecoder !== createKeyDecoder ? false : transport.caps?.mouse ?? false} = {}) {
     const {cols, rows} = transport;
     if (!validSize(cols, rows)) throw new RangeError('Invalid terminal dimensions');
     if (!Number.isSafeInteger(maxKeys) || maxKeys < 1) throw new RangeError('Invalid input capacity');
     if (transport.closed) throw new Disconnected();
+    if (mouse === true && !transport.cells) mouse = 'sgr';
+    if (mouse === 'none') mouse = false;
+    if (mouse !== false && (transport.cells ? mouse !== true : !['sgr','legacy'].includes(mouse)))
+      throw TypeError('Invalid session mouse protocol');
+    if (mouse && !transport.cells && createDecoder !== createKeyDecoder)
+      throw TypeError('Mouse reporting requires the built-in decoder');
     this.#transport = transport;
     this.#clock = clock;
     this.#maxKeys = maxKeys;
@@ -56,9 +67,18 @@ export class TerminalSession {
       fps:() => transport.cells ? Math.max(1,Math.floor(40000/(this.cols*this.rows)))
         : transport.caps.encoding === 'cp437' ? 5 : 60,
     };
+    if (mouse) {
+      this.#mouse = mouseInput(this, {
+        protocol:mouse, transport,
+        enqueue:event => this.#push(event),
+        read:(ms, signal) => this.#read(ms, signal),
+      });
+      output.mouse = this.#mouse;
+    }
     presentation.set(this,output);
 
     if (transport.cells) {
+      if (mouse) this.#listen('pointer',this.#mouse.receive);
       this.#listen('key', key => {
         // Virtual input is normalized by the host. Reject malformed events
         // without retaining unbounded data or arbitrary host object references.
@@ -74,7 +94,12 @@ export class TerminalSession {
         }
       });
     } else {
-      this.#decoder = createDecoder(key => this.#push(key), {encoding:transport.caps.encoding, clock});
+      const options = {encoding:transport.caps.encoding, clock};
+      this.#decoder = mouse ? createEventDecoder(event => {
+        if (event.kind === 'key') this.#push(event.key);
+        else if (event.kind === 'pointer') this.#mouse.receive(event);
+      }, () => ({cols:this.cols, rows:this.rows, revision:this.#mouse.revision}),
+      {...options,pointer:mouse}) : createDecoder(key => this.#push(key), options);
       this.#listen('data', data => {
         if ((typeof data !== 'string' && !(data instanceof Uint8Array)) || data.length > 65536) return this.close();
         if (this.#mode) return this.#mode.input(data);
@@ -84,6 +109,7 @@ export class TerminalSession {
     }
     this.#listen('resize', ({cols, rows}) => {
       if (!validSize(cols, rows)) return this.close();
+      this.#mouse?.reset();
       this.screen.resize(cols, rows);
       this.#push({name:'resize'});
     });
@@ -169,6 +195,11 @@ export class TerminalSession {
   // One active reader. Timeout, cancellation, data and close settle the same
   // waiter and synchronously release it before another input can arrive.
   key(ms, signal) {
+    if (!this.closed && this.#mouse?.active) return Promise.reject(new Error('Input already in use'));
+    return this.#read(ms, signal);
+  }
+
+  #read(ms, signal) {
     if (this.closed) return Promise.reject(new Disconnected());
     if (signal?.aborted) return Promise.reject(signal.reason);
     if (this.reading || this.transferring) return Promise.reject(new Error('Input already in use'));
@@ -201,10 +232,14 @@ export class TerminalSession {
     if (this.reading || this.transferring) throw new Error('Input already in use');
     const t = this.#transport;
     if (t.cells || (!raw && t.binary === false)) throw new Error('Unsupported transfer mode');
-    this.#mode = byteMode({
+    const mode = byteMode({
       raw, backspace, observe, encoding:t.caps.encoding, signal:this.signal,
       blocked:() => this.#blocked !== undefined, send:buf => this.#send(buf), close:err => this.close(err),
     });
+    // Queue the reset ahead of all raw/binary output, including a blocked writer.
+    this.#mouse?.pause();
+    this.signal.throwIfAborted();
+    this.#mode = mode;
     this.#decoder.reset();
     const resize = this.#queue.some(k => k.name === 'resize');
     this.#queue.length = 0;
@@ -286,9 +321,11 @@ export class TerminalSession {
     this.#dirty = false;
     const t = this.#transport;
     const s = this.screen;
+    const revision = this.#mouse?.present();
     let output;
     if (t.cells) {
       output = {...s.snapshot(), cursor:{...s.cursor}};
+      if (revision) output.pointerRevision = revision;
     } else {
       const text = s.render(t.caps);
       if (!text) return;
@@ -330,6 +367,7 @@ export class TerminalSession {
 
   close(cause) {
     if (this.closed) return;
+    this.#mouse?.pause();
     try { this.#finish(cause); }
     finally { this.#transport.close(); }
   }

@@ -48,6 +48,16 @@ function contains(a, col, row) {
   return a && col >= a.left && col < a.right && row >= a.top && row < a.bottom;
 }
 
+// A reveal on a decorative node occludes its entire destination even when
+// partly hidden. It cannot change a hit until a control or handler can see it.
+function decorative(node) {
+  for (; node; node = parentInScope(node)) {
+    if (node.stop || node.widget || node.props.onScroll ||
+        node.props.onKey || node.props.onKeyCapture) return false;
+  }
+  return true;
+}
+
 function sameRegion(a, b, atRest = false) {
   if (!b || a.id !== b.id || a.type !== b.type || a.disabled !== b.disabled ||
       a.scope?.id !== b.scope?.id || a.parent?.id !== b.parent?.id || a.stop !== b.stop)
@@ -70,6 +80,8 @@ function sameRegion(a, b, atRest = false) {
     for (let i = a.itemTop; i < a.itemTop+a.page; i++)
       if (a.paintedOrder?.[i] !== b.paintedOrder?.[i]) return false;
   }
+  if (!atRest && (a.transitionBounds || b.transitionBounds) && decorative(a) && decorative(b))
+    return sameBounds(a.transitionBounds ?? a.area,b.transitionBounds ?? b.area);
   const x = (atRest && a.restArea) || a.area, y = (atRest && b.restArea) || b.area;
   return sameBounds(x,y) && (atRest || sameBounds(a.transitionBounds,b.transitionBounds)) &&
     x.x === y.x && x.y === y.y && x.w === y.w && x.h === y.h;

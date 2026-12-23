@@ -1,5 +1,5 @@
-import type { DecoderOptions, KeyDecoder } from '@lowtolerance/taf/term/decoder';
-import type { KeyInput } from '@lowtolerance/taf/term/input';
+import type { DecoderOptions, KeyDecoder } from './decoder.js';
+import type { KeyInput } from './input.js';
 
 export interface Layout {
   cols: number;
@@ -25,7 +25,8 @@ export type DecodedEvent =
   | PointerEvent;
 
 export interface EventOptions extends DecoderOptions {
-  pointer?: 'none' | 'sgr';
+  /** Normal tracking (1000). SGR (1006) also accepts legacy three-byte replies. */
+  pointer?: 'none' | 'sgr' | 'legacy';
   bracketedPaste?: boolean;
   /** Maximum UTF-8 bytes of decoded literal text. Default 16 KiB, hard limit 64 KiB. */
   maxPasteBytes?: number;

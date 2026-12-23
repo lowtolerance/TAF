@@ -307,6 +307,7 @@ export async function runView(ui, render, options = {}) {
   const invalidate = () => { dirty = true; wake?.(); };
   const output = presentation.get(ui);
   const {controller:view,motion} = buildView({
+    pointer:options.pointer,
     motion:options.motion,
     now:options.now,
     initialFocus:options.initialFocus,
@@ -332,10 +333,15 @@ export async function runView(ui, render, options = {}) {
   // Keep one read and one settlement handler across any number of repaints.
   // Racing the same read on every frame would retain a listener per update.
   const lifetime = new AbortController();
-  let read, ready = false, delayedWake;
+  let read, ready = false, delayedWake, pointer;
+  const input = cancel => pointer ? pointer.read(tickMs,cancel) : ui.key(tickMs,cancel);
   const settled = () => { ready = true; invalidate(); };
   activeMotion.set(ui,motion);
   try {
+    if (options.pointer === true) {
+      pointer = ui.openPointer?.();
+      if (pointer) output?.mouse?.bind(view);
+    }
     while (!done) {
       // Capture invalidations from render and focus callbacks now, but
       // finish flushing this frame before drawing the next one.
@@ -349,7 +355,10 @@ export async function runView(ui, render, options = {}) {
       // transitions are current. Only intermediate presentation is optional.
       const queued = ui.inputPending === true;
       const coalesced = !!(options.coalesceFrames && batching && queued && !yieldDue && !done);
-      if (!coalesced) ui.flush();
+      if (!coalesced) {
+        if (pointer) pointer.flush(view.revision);
+        else ui.flush();
+      }
       options.onFrame?.({durationMs:performance.now()-started, coalesced, yieldDue});
       if (done) break;
       if (yieldDue) {
@@ -364,13 +373,13 @@ export async function runView(ui, render, options = {}) {
       // after onFrame and any yield. The app signal still covers this read,
       // but there is no pending waiter to cancel or wake for animation.
       if (output && pending === true && !read && !dirty) {
-        key = await ui.key(tickMs);
+        key = await input();
         dirty = true;
       } else {
         const update = Promise.withResolvers();
         wake = update.resolve;
         if (!read) {
-          read = Promise.resolve(ui.key(tickMs, lifetime.signal));
+          read = Promise.resolve(input(lifetime.signal));
           read.then(settled, settled);
         }
         // A marquee may appear or disappear during an external redraw.
@@ -401,10 +410,13 @@ export async function runView(ui, render, options = {}) {
         ready = false;
       }
       if (!done && key) {
+        const mouse = pointer && key.kind === 'pointer';
+        if (pointer && !mouse) key = key.key;
         if (key.name !== 'resize') animation.input();
         if (!batching) budget.begin();
         batching = true;
-        await view.dispatch(key);
+        if (mouse) await view.dispatchPointer(key);
+        else await view.dispatch(key);
         yieldDue = budget.spent();
       }
     }
@@ -416,6 +428,7 @@ export async function runView(ui, render, options = {}) {
     if (output && output.afterDrain === delayedWake) output.afterDrain = undefined;
     if (activeMotion.get(ui) === motion) activeMotion.delete(ui);
     lifetime.abort();
+    pointer?.close();
     view.motion.dispose();
   }
 }
@@ -438,7 +451,7 @@ export async function run(render, options) {
 // A nested app supplies an independent focus order, input ownership and
 // cancellation. The runtime restores the caller's screen and cursor on return.
 export function confirm(ui, message, {title = 'Confirm', theme, accept = 'OK',
-  cancel = 'Cancel', resize = 'Resize or Esc'} = {}) {
+  cancel = 'Cancel', resize = 'Resize or Esc', pointer = presentation.get(ui)?.mouse?.active} = {}) {
   const text = literal(message);
   const buttons = strWidth(accept)+strWidth(cancel)+12;
   const width = Math.max(24,buttons,strWidth(text)+4,strWidth(title)+6);
@@ -465,7 +478,7 @@ export function confirm(ui, message, {title = 'Confirm', theme, accept = 'OK',
           h('button', {id:'no', onActivate:() => exit(false)}, cancel),
           h('button', {id:'yes', onActivate:() => exit(true)}, accept))));
   }, {
-    clear:false, theme,
+    clear:false, theme, pointer,
     onKey({key}, {exit}) { if (key.name === 'escape') exit(false); },
   }));
 }

@@ -13,7 +13,7 @@ import { stdioTransport } from '../transport/stdio.js';
 const usage = `TAF ${manifest.version}
   taf create <new-directory> [--template basic|jsx|horizon|reader]
   taf check [taf.json]
-  taf start [src/app.js] [--export name]
+  taf start [src/app.js] [--export name] [--mouse sgr|legacy|none]
   taf dev [src/app.js] [--export name] [--port 3000] [--host 127.0.0.1] [--no-watch]
   taf dev --examples
   taf sqlite [database.sqlite] [--csv new-file.csv]
@@ -25,12 +25,13 @@ async function main() {
   const {positionals:[command,arg,...rest],values:flags} = parseArgs({allowPositionals:true,options:{
     help:{type:'boolean',short:'h'},version:{type:'boolean',short:'v'},
     examples:{type:'boolean'},template:{type:'string'},export:{type:'string'},
-    web:{type:'boolean'},csv:{type:'string'},
+    web:{type:'boolean'},mouse:{type:'string'},csv:{type:'string'},
     port:{type:'string'},host:{type:'string'},'no-watch':{type:'boolean'},
   }});
   if (flags.version) return console.log(manifest.version);
   if (flags.help || !command) return console.log(usage);
-  if (rest.length) throw new Error(usage);
+  if (rest.length || (flags.mouse !== undefined &&
+      (command !== 'start' || !['sgr','legacy','none'].includes(flags.mouse)))) throw new Error(usage);
   if (command === 'check') {
     if (Object.keys(flags).length) throw Error(usage);
     const path = arg ?? 'taf.json';
@@ -45,11 +46,11 @@ async function main() {
       // JSON.parse errors can echo arbitrary descriptor text to the terminal.
       if (error instanceof SyntaxError) throw Error('Malformed manifest JSON');
       if (error.code==='ERR_ENCODING_INVALID_ENCODED_DATA') throw Error('Save the manifest as UTF-8');
-      if (error instanceof TypeError) throw Error('TAF 1.3.0 manifest check failed. '+error.message);
+      if (error instanceof TypeError) throw Error('TAF 1.3.1 manifest check failed. '+error.message);
       throw error;
     }
     const {id,version,requires} = descriptor;
-    return console.log('Valid for TAF 1.3.0  '+id+'@'+version+'  required services '+(requires.join(', ')||'none'));
+    return console.log('Valid for TAF 1.3.1  '+id+'@'+version+'  required services '+(requires.join(', ')||'none'));
   }
   if (command === 'create') {
     const dir = scaffold(arg,flags.template);
@@ -85,7 +86,7 @@ async function main() {
     const terminal = stdioTransport();
     const services = sqlite ? {database:app.database,title:app.title} : {};
     if (flags.csv) services.download=(_,csv)=>writeFileSync(flags.csv,csv,{flag:'wx',mode:0o600});
-    try { await runApp(new TerminalSession(terminal),fn,services); }
+    try { await runApp(new TerminalSession(terminal,{mouse:flags.mouse}),fn,services); }
     catch (error) { if (!(error instanceof Disconnected)) throw error; }
     finally { terminal.close(); }
     return;

@@ -10,7 +10,9 @@ test('validate immutable capability and migration metadata before binding code',
     lifecycle:{policy:'resume',checkpointSchema:1},accessibility:{plain:true}}));
   assert.throws(()=>m.lifecycle.policy='drain');
   assert.throws(()=>m.events.push('x'));
-  for (const patch of [{taf:'^1.3.1'},{taf:'^2.0.0'},{dependencies:[]},{events:['bad']},
+  assert.equal(parseManifest(json({taf:'^1.3.1'})).taf,'^1.3.1');
+  assert.throws(()=>parseManifest(json({taf:'^1.3.1'}),{target:'1.3.0'}));
+  for (const patch of [{taf:'^1.3.2'},{taf:'^2.0.0'},{dependencies:[]},{events:['bad']},
       {lifecycle:{policy:'resume'}},{storageSchema:-1},{accessibility:{plain:1}}])
     assert.throws(()=>parseManifest(json(patch)));
 });

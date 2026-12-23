@@ -1,4 +1,5 @@
 import { character } from '../session/character.js';
+import { normalizePointer } from '../session/mouse.js';
 import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { readFileSync, watch as watchFiles } from 'node:fs';
@@ -31,6 +32,10 @@ function cleanKey(key) {
 
 export function cleanInput(data) {
   if (data?.type === 'export') return {type:'export'};
+  if (data?.type === 'mouse') {
+    const event = normalizePointer(data.event,180,60);
+    return event ? {type:'mouse',event} : null;
+  }
   if (data?.type === 'pointer' && Number.isInteger(data.x) && Number.isInteger(data.y) &&
       data.x>=0 && data.x<180 && data.y>=0 && data.y<60)
     return {type:'pointer',x:data.x,y:data.y,double:data.double===true};
@@ -74,7 +79,7 @@ export async function startServer({apps, project, host='127.0.0.1', port=3000, w
 
   function connect(res, app, cols, rows) {
     const id = randomUUID();
-    let worker, timer, pulse, uploading, generation = 0;
+    let worker, timer, pulse, uploading, pointerRevision, generation = 0;
     res.writeHead(200,{'Content-Type':'text/event-stream','X-Accel-Buffering':'no'});
     const send = message => res.write('data: '+JSON.stringify(message)+'\n\n');
     function stop() {
@@ -89,6 +94,7 @@ export async function startServer({apps, project, host='127.0.0.1', port=3000, w
     function start() {
       stop();
       uploading=false;
+      pointerRevision = undefined;
       send({type:'ready',id,revision,generation:++generation});
       const current = worker = new Worker(new URL('./worker.js',import.meta.url),{
         workerData:{app,cols,rows}, execArgv:[],
@@ -109,6 +115,7 @@ export async function startServer({apps, project, host='127.0.0.1', port=3000, w
         }
         const ready = send(data);
         if (data.type !== 'frame') return stop();
+        pointerRevision = data.cols === cols && data.rows === rows ? data.pointerRevision : undefined;
         const ack = () => {
           if (worker === current) timer = setTimeout(() => current.postMessage({type:'drain'}),16);
         };
@@ -124,7 +131,12 @@ export async function startServer({apps, project, host='127.0.0.1', port=3000, w
         if (data.type==='database') uploading=true;
         if (data.type==='export' && app.icon!=='database') return false;
         if (data.type==='pointer' && (app.icon!=='database' || data.x>=cols || data.y>=rows)) return false;
-        if (data.type === 'resize') ({cols,rows} = data);
+        if (data.type === 'mouse' && (data.event.revision !== pointerRevision ||
+            data.event.col >= cols || data.event.row >= rows)) return false;
+        if (data.type === 'resize') {
+          pointerRevision = undefined;
+          ({cols,rows} = data);
+        }
         worker.postMessage(data);
         return true;
       },

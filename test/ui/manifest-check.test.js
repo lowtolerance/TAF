@@ -24,7 +24,7 @@ test('taf check validates data only and rejects bad or oversized descriptors',t=
   for (const [value,reason] of [
     ['bad\x1b[31m',/Malformed manifest JSON/], ['x'.repeat(8193),/8 KiB/], [Buffer.from([0xff]),/UTF-8/],
     [JSON.stringify({...m,entry:'../reader'}),/entry.*symbolic/],
-    [JSON.stringify({...m,taf:'^1.4.0'}),/1\.3\.0.*taf range/],
+    [JSON.stringify({...m,taf:'^1.4.0'}),/1\.3\.1.*taf range/],
     [JSON.stringify({...m,id:'sensitive\x1b[31m'}),/id.*example.reader/],
     [JSON.stringify({...m,'sensitive\x1b[32m':true}),/Unknown descriptor field/],
   ]) {

@@ -21,14 +21,22 @@ export async function runApp(session, app, services = {}) {
       signal.throwIfAborted();
       if (suspended) throw new Error('Application suspended');
     }
+    const output = presentation.get(session);
     const view = Object.freeze({
       signal, services:Object.freeze({...grants}),
       get screen() { active(); return session.screen; },
       get cols() { return session.cols; },
       get rows() { return session.rows; },
       get inputPending() { active(); return session.queue.length > 0; },
-      get canCheckpoint() { return !signal.aborted && !suspended && !session.reading && !session.transferring && !session.queue.length; },
+      get canCheckpoint() {
+        return !signal.aborted && !suspended && !session.reading && !session.transferring &&
+          !output?.mouse?.active && !session.queue.length;
+      },
       flush() { active(); session.flush(); },
+      openPointer() {
+        active();
+        return output?.mouse?.open(signal, active);
+      },
       key(ms, cancel) {
         active();
         if (!cancel) return session.key(ms, signal);
@@ -46,6 +54,7 @@ export async function runApp(session, app, services = {}) {
         const saved = s.snapshot(), cursor = {...s.cursor};
         const motion = activeMotion.get(view);
         motion?.suspend();
+        const resumePointer = output?.mouse?.suspend();
         suspended = true;
         try {
           return await enter(child, childServices, signal);
@@ -60,12 +69,13 @@ export async function runApp(session, app, services = {}) {
               s.hideCursor();
             }
             s.invalidate();
+            resumePointer?.();
             motion?.resume();
           }
         }
       },
     });
-    presentation.set(view,presentation.get(session));
+    presentation.set(view,output);
     try {
       const result = await fn(view);
       active();

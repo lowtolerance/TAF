@@ -5,8 +5,14 @@ import { makeCaps } from '../term/caps.js';
 // Redirected input/output requires an explicit profile (useful in fixtures).
 export function stdioTransport({input = process.stdin, output = process.stdout, caps} = {}) {
   if (!caps && (!input.isTTY || !output.isTTY)) throw new Error('A terminal or explicit caps are required');
+  // Only infer support for an interactive local terminal. A remote TERM
+  // string or generic ANSI profile does not grant mouse input.
+  const localMouse = /^(xterm|screen|tmux|kitty|alacritty|wezterm)(-|$)/i.test(process.env.TERM ?? '')
+    || !!process.env.WT_SESSION;
+  let mouseReset;
   const t = Object.assign(new EventEmitter(), {
-    kind:'stdio', binary:!input.isTTY, caps:caps ?? makeCaps('modern'), closed:false,
+    kind:'stdio', binary:!input.isTTY, caps:caps ?? makeCaps('modern', {mouse:localMouse ? 'sgr' : 'none'}), closed:false,
+    setMouseReset(bytes) { mouseReset = bytes; },
     write(bytes) { return !t.closed && output.write(bytes); },
     close,
   });
@@ -33,7 +39,10 @@ export function stdioTransport({input = process.stdin, output = process.stdout, 
     try {
       if (!wasFlowing) input.pause();
       if (input.isTTY && !wasRaw && !input.destroyed) input.setRawMode(false);
-      if (output.isTTY && output.writable) output.write('\x1b[0m\x1b[?25h\x1b[?1049l');
+      if (output.isTTY && output.writable) {
+        if (mouseReset) output.write(mouseReset);
+        output.write('\x1b[0m\x1b[?25h\x1b[?1049l');
+      }
     } finally {
       t.emit('close');
     }

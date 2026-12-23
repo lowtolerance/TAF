@@ -117,7 +117,17 @@ export function createView(options?: ViewOptions): ViewController & MotionScope 
 // UI-only TypeScript projects can omit both Node and DOM declarations.
 type ReadSignal = typeof globalThis extends {AbortSignal: {prototype: infer S}} ? S : never;
 
+export type ViewInput = {kind:'key'; key:KeyInput} | PointerInput;
+export interface PointerReader {
+  /** Present the current layout. Advance the revision whenever hit targets change. */
+  flush(revision:number): void;
+  /** Null on timeout or a superseded layout. This owns the same read slot as key(). */
+  read(ms?:number, cancel?:ReadSignal): Promise<ViewInput | null>;
+  close(): void;
+}
+
 export interface ViewHost {
+  openPointer?(): PointerReader | undefined;
   readonly inputPending?: boolean;
   readonly screen: Screen;
   readonly cols: number;
@@ -134,6 +144,7 @@ export function createAnimationClock(options?: {quietMs?: number; now?: () => nu
 };
 
 export interface ConfirmOptions {
+  pointer?: boolean;
   title?:string;
   theme?:Theme;
   accept?:string;
@@ -159,6 +170,8 @@ export interface DispatchOptions {
 }
 export function createDispatchBudget(options?: DispatchOptions): {begin(): void; spent(): boolean};
 export interface RunOptions<T> extends DispatchOptions {
+  /** Enable clicks and vertical scroll when the host grants mouse input. */
+  pointer?: boolean;
   motion?: MotionOptions;
   coalesceFrames?: boolean;
   onFrame?(sample: {durationMs: number; coalesced: boolean; yieldDue: boolean}): void;

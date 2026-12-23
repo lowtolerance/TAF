@@ -1,5 +1,12 @@
 # TAF changelog
 
+## 1.3.1-alpha.1 (mouse preview)
+
+- Connect `runView(ui, render, {pointer:true})` widgets to the session input queue. Manual applications can use `ui.openPointer()`. Existing key readers keep their original return types.
+- Add SGR and legacy terminal reporting, cell frame revisions and browser preview clicks and scrolling. Keep stale reports out of resized screens and nested dialogs.
+- Suspend reporting around doors and binary transfers. Release tracking on exit and local Ctrl+C.
+- Try the Checklist, reader or counter starter. The manifest checker targets 1.3.1. This is a private preview on top of the 1.3 integration draft.
+
 ## 1.3.0-alpha.1 (integration preview)
 
 - Combine optional audio, composable panels, scoped presence, spectator views and interruptible motion with the 1.2 live runtime.

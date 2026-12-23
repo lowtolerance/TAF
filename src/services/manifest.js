@@ -20,7 +20,7 @@ function compatible(range, host) {
   return major === 1 && a === major && (b > minor || (b === minor && c >= patch));
 }
 
-export function parseManifest(json, {target='1.3.0'}={}) {
+export function parseManifest(json, {target='1.3.1'}={}) {
   if (typeof json !== 'string' || Buffer.byteLength(json)>8192) throw TypeError('Expected up to 8 KiB of JSON');
   const m = JSON.parse(json);
   // CLI diagnostics must never reproduce arbitrary field names or values.

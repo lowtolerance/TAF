@@ -13,6 +13,10 @@ Keep the optional audio contract, silent fallback and a working test adapter in 
 
 These are proposed release decisions. The RC1 audit below is historical. The 1.3 prototypes and the new integration gate are tracked separately.
 
+### A1 follow-up · 1.3.1 mouse preview
+
+The 1.3 integration supplied the standalone SGR decoder and widget hit testing. The 1.3.1 draft [connects both to the live session](widgets.md#enable-mouse-input) and adds legacy reports, the preview canvas and a manual reader. Qualify physical clients separately, especially SyncTERM and Windows Terminal. Keep drag gestures in the 1.4 plan.
+
 ## 1. Audit baseline and PR disposition
 
 | Ref | Exact revision | Status / disposition |

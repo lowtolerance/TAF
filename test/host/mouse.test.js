@@ -1,0 +1,286 @@
+import assert from 'node:assert/strict';
+import { PassThrough } from 'node:stream';
+import { setImmediate as turn } from 'node:timers/promises';
+import test from 'node:test';
+import { createElement as h, runView } from '@lowtolerance/taf';
+import { runApp } from '@lowtolerance/taf/runtime';
+import { TerminalSession, Disconnected } from '@lowtolerance/taf/session';
+import { makeCaps } from '@lowtolerance/taf/term/caps';
+import { MemoryTransport } from '@lowtolerance/taf/transport/memory';
+import { stdioTransport } from '@lowtolerance/taf/transport/stdio';
+import { checklist } from '../../examples/checklist/app.js';
+
+const enable = '\x1b[?1006h\x1b[?1000h', disable = '\x1b[?1000l\x1b[?1006l';
+const press = '\x1b[<0;1;1M', release = '\x1b[<0;1;1m';
+const sample = (revision, action = 'press', col = 0, row = 0) => ({
+  kind:'pointer', revision, action, col, row, button:0, deltaRows:0,
+  shift:false, ctrl:false, alt:false,
+});
+function pair(t, options = {}, settings = {}) {
+  const wire = new MemoryTransport({capacity:64,...options});
+  const session = new TerminalSession(wire,{mouse:true,...settings});
+  t.after(()=>session.close());
+  const output = () => Buffer.concat(wire.take()).toString();
+  return {wire,session,output};
+}
+const button = ({exit}) => h('button',{onActivate:()=>exit('done')},'OK');
+
+test('host and view must both opt in, with a keyboard fallback on unknown terminals', async t => {
+  for (const [mouse,pointer] of [[false,true],['none',true],['sgr',false]]) {
+    const {wire,session,output} = pair(t,{caps:makeCaps('ansi')},{mouse});
+    const result = runApp(session,ui=>runView(ui,button,{pointer}));
+    wire.send('\r');
+    assert.equal(await result,'done');
+    assert.doesNotMatch(output(),/\?100[06]/);
+  }
+  const wire = new MemoryTransport();
+  assert.throws(()=>new TerminalSession(wire,{mouse:'guess'}),/protocol/);
+  assert.throws(()=>new TerminalSession(wire,{mouse:'sgr',createDecoder(){}}),/built-in/);
+  const session = new TerminalSession(wire);
+  t.after(()=>session.close());
+  await runApp(session,ui=>assert.equal(ui.openPointer(),undefined));
+});
+
+test('one bounded queue preserves keys, clicks, wheel and host posts without widening key()', async t => {
+  const {wire,session,output} = pair(t,{caps:makeCaps('modern',{mouse:'sgr'})},{mouse:undefined});
+  await runApp(session,async ui=>{
+    const reader = ui.openPointer();
+    reader.flush(7);
+    assert.equal(ui.canCheckpoint,false);
+    assert.ok(output().startsWith(enable));
+    assert.throws(()=>ui.openPointer(),/already in use/);
+    await assert.rejects(ui.key(),/already in use/);
+    assert.throws(()=>reader.flush(-1),/revision/);
+    const pending = reader.read();
+    await assert.rejects(reader.read(),/already in use/);
+    for (const byte of Buffer.from('a'+press+release+'\x1b[<93;2;3M\x1b[B')) wire.send(Buffer.of(byte));
+    const custom = {name:'pointer', x:5};
+    session.post(custom);
+    assert.deepEqual(await pending,{kind:'key',key:{name:'char',ch:'a'}});
+    assert.deepEqual(await reader.read(),sample(7));
+    assert.deepEqual(await reader.read(),sample(7,'release'));
+    assert.deepEqual(await reader.read(),{...sample(7,'wheel',1,2),
+      button:null,deltaRows:1,ctrl:true,alt:true,shift:true});
+    assert.deepEqual(await reader.read(),{kind:'key',key:{name:'down'}});
+    assert.equal((await reader.read()).key,custom);
+    assert.equal(await reader.read(0),null);
+    wire.send(press+'b');
+    reader.close();
+    assert.equal(output(),disable);
+    assert.equal((await ui.key()).ch,'b');
+    assert.equal(ui.canCheckpoint,true);
+    wire.send(release+'c');
+    assert.equal((await ui.key()).ch,'c');
+    assert.equal(session.queue.length,0);
+  });
+});
+
+test('a changed or unpresented layout rejects stale clicks but preserves keyboard typeahead', async t => {
+  const {wire,session} = pair(t,{cells:true,capacity:1});
+  await runApp(session,async ui=>{
+    const reader = ui.openPointer();
+    reader.flush(1);
+    wire.send(sample(1));
+    wire.send({name:'left'});
+    reader.flush(2); // blocked, still showing the old grid
+    wire.send(sample(1,'release'));
+    wire.send(sample(2));
+    assert.equal(session.queue.length,1);
+    assert.equal(wire.take()[0].pointerRevision,1);
+    const {pointerRevision:revision} = wire.take()[0];
+    assert.equal(revision,2);
+    const actual = {...sample(revision),name:'escape',extra:'ignore'};
+    for (const bad of [{col:80},{row:-1},{row:25},{action:'drag'},{shift:'yes'},{revision:1}])
+      wire.send({...actual,...bad});
+    wire.send(actual);
+    actual.col = 8;
+    assert.deepEqual(await reader.read(),{kind:'key',key:{name:'left'}});
+    assert.deepEqual(await reader.read(),sample(2));
+    const pending = reader.read();
+    wire.send(sample(revision,'release'));
+    wire.resize(70,25);
+    assert.equal(await pending,null);
+    assert.equal((await reader.read()).key.name,'resize');
+    reader.flush(2);
+    assert.notEqual(wire.take()[0].pointerRevision,revision);
+    assert.equal(session.queue.length,0);
+  });
+});
+
+test('parent and confirmation use distinct hit maps, including across queued clicks', async t => {
+  const {wire,session} = pair(t,{cells:true});
+  const result = runApp(session,checklist);
+  const latest = () => wire.take().at(-1);
+  function click(frame, text) {
+    const index = frame.ch.join('').indexOf(text);
+    assert.ok(index >= 0,text);
+    for (const action of ['press','release'])
+      wire.send(sample(frame.pointerRevision,action,index%frame.cols,Math.floor(index/frame.cols)));
+  }
+  const parent = latest();
+  click(parent,'Delete');
+  click(parent,'Toggle');
+  await turn();
+  const dialog = latest();
+  assert.notEqual(dialog.pointerRevision,parent.pointerRevision);
+  assert.match(dialog.ch.join(''),/Delete the selected task/);
+  click(parent,'Delete');
+  click(dialog,'Cancel');
+  await turn();
+  const restored = latest();
+  assert.notEqual(restored.pointerRevision,dialog.pointerRevision);
+  assert.notEqual(restored.pointerRevision,parent.pointerRevision);
+  assert.doesNotMatch(restored.ch.join(''),/Delete the selected task/);
+  click(restored,'Delete');
+  await turn();
+  click(latest(),'OK');
+  await turn();
+  wire.send({name:'escape'});
+  const tasks = await result;
+  assert.equal(tasks.length,3);
+  assert.equal(tasks.some(task=>task.done),false);
+});
+
+test('keyboard child suspends tracking and old reports cannot activate the parent', async t => {
+  const {wire,session,output} = pair(t);
+  await runApp(session,async ui=>{
+    const reader = ui.openPointer();
+    reader.flush(1);
+    output();
+    wire.send(press+'x');
+    await ui.push(async child=>{
+      assert.equal(output(),disable);
+      assert.throws(()=>reader.flush(1),/suspended/);
+      wire.send(release+'y');
+      assert.equal((await child.key()).ch,'x');
+      assert.equal((await child.key()).ch,'y');
+    });
+    reader.flush(1);
+    assert.ok(output().startsWith(enable));
+    assert.equal(session.queue.length,0);
+    // runApp releases a forgotten reader when the app returns.
+  });
+  assert.equal(output(),disable);
+  wire.send('z');
+  assert.equal((await session.key()).ch,'z');
+});
+
+test('raw, openRaw and binary transfers reset reporting before bytes and resume on redraw', async t => {
+  const {wire,session,output} = pair(t);
+  await runApp(session,async ui=>{
+    const reader = ui.openPointer();
+    for (const method of ['raw','openRaw','binary']) {
+      reader.flush(4);
+      assert.ok(output().startsWith(enable));
+      wire.send(press.slice(0,5));
+      let received;
+      const listen = chunk=>{received=chunk;};
+      const exchange = io=>{
+        assert.throws(()=>reader.flush(4),/in use/);
+        io.write(Buffer.from('payload'));
+        wire.send(Buffer.from(press));
+      };
+      if (method==='openRaw') {
+        const handle = session.openRaw(listen);
+        exchange(handle);
+        await handle.close();
+      } else await session[method](io=>{io.onData(listen); exchange(io);});
+      assert.equal(received.toString(),press);
+      const sent = output();
+      assert.ok(sent.startsWith(disable));
+      assert.ok(sent.includes('payload'));
+      assert.ok(!sent.includes(enable));
+      wire.send('x');
+      assert.equal((await reader.read()).key.ch,'x');
+    }
+  });
+});
+
+test('blocked writer drains the reset before any transfer data', async t => {
+  const {wire,session,output} = pair(t,{capacity:1});
+  await runApp(session,async ui=>{
+    const reader = ui.openPointer();
+    reader.flush(1);
+    const transfer = session.binary(io=>io.write(Buffer.from('bytes')));
+    assert.equal(output(),enable);
+    assert.equal(output(),disable);
+    assert.equal(output(),'bytes');
+    await transfer;
+    assert.match(output(),/\x1b\[0m/);
+    reader.flush(2);
+    assert.equal(output(),enable);
+    output();
+  });
+  assert.equal(output(),disable);
+});
+
+test('disconnect, overflow and handler errors release the pointer reader', async t => {
+  const {session,wire,output} = pair(t,{}, {maxKeys:2,diagnostics:true});
+  const failing = runApp(session,ui=>runView(ui,()=>h('button',{
+    onActivate(){throw Error('handler failed');},
+  },'Fail'),{pointer:true}));
+  wire.send(press+release);
+  await assert.rejects(failing,/handler failed/);
+  assert.ok(output().endsWith(disable));
+  assert.equal(session.reading,false);
+  const result = runApp(session,ui=>runView(ui,button,{pointer:true}));
+  wire.send(press.repeat(5));
+  await assert.rejects(result,Disconnected);
+  assert.equal(session.diagnostics.overflows,1);
+  assert.equal(session.diagnostics.queueDepth,0);
+  assert.equal(session.reading,false);
+});
+
+test('Ctrl+C on a local TTY turns mouse reporting off before leaving the alternate screen', async () => {
+  const input = new PassThrough(), output = new PassThrough();
+  Object.assign(input,{isTTY:true,setRawMode(){}});
+  Object.assign(output,{isTTY:true});
+  const session = new TerminalSession(stdioTransport({input,output}),{mouse:'sgr'});
+  const result = runApp(session,ui=>runView(ui,button,{pointer:true}));
+  assert.ok(output.read().toString().includes(enable));
+  input.write('\x03');
+  await assert.rejects(result,Disconnected);
+  assert.ok(output.read().toString().startsWith(disable+'\x1b[0m\x1b[?25h\x1b[?1049l'));
+});
+
+test('128 keys interspersed with clicks survive coalesced redraws in exact order', async t => {
+  const {wire,session} = pair(t,{capacity:256});
+  const expected = [], seen = [];
+  const done = runApp(session,ui=>runView(ui,()=>h('button',{
+    onActivate:()=>seen.push('click'),
+  },'Test'),{
+    pointer:true,coalesceFrames:true,maxKeysPerTurn:7,
+    onKey({key},{exit}) { if (key.ch === '!') exit(); else seen.push(key.ch); },
+  }));
+  let batch = '';
+  for (let i=0;i<128;i++) {
+    const ch = String(i%10);
+    expected.push(ch);
+    batch += ch;
+    if (!(i%4)) {
+      expected.push('click');
+      batch += press+release;
+    }
+  }
+  wire.send(batch+'!');
+  await done;
+  assert.deepEqual(seen,expected);
+  assert.equal(session.queue.length,0);
+});
+
+test('a decorative wipe cannot swallow the release of a stationary button in the same packet', async t => {
+  const {wire,session} = pair(t);
+  let now = 0, clicks = 0;
+  const done = runApp(session,ui => runView(ui,ctx=> {
+    if (!ctx.motion.get('intro')) ctx.motion.play({id:'intro',tracks:[
+      {target:'rule',transition:'wipe',durationMs:200},
+    ]});
+    return h('column',null,
+      h('button',{onActivate:()=>clicks++},'Next'),
+      h('text',{id:'rule'},'---------------------'));
+  },{pointer:true, now:()=>now, onKey({key},ctx){if (key.ch==='q') ctx.exit();}}));
+  now = 100;
+  wire.send(press+release+'q');
+  await done;
+  assert.equal(clicks,1);
+});
