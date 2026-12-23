@@ -133,7 +133,19 @@ test('a changed or unpresented layout rejects stale clicks but preserves keyboar
 test('parent and confirmation use distinct hit maps, including across queued clicks', async t => {
   const {wire,session} = pair(t,{cells:true});
   const result = runApp(session,checklist);
+  // A failed assertion closes the session during teardown; retain the original
+  // result for the final assertion without creating an unhandled rejection.
+  result.catch(()=>{});
   const latest = () => wire.take().at(-1);
+  async function frameUntil(predicate) {
+    const end = performance.now()+5000;
+    while (performance.now()<end) {
+      const frame = latest();
+      if (frame && predicate(frame)) return frame;
+      await turn();
+    }
+    assert.fail('Timed out waiting for a changed pointer frame');
+  }
   function click(frame, text) {
     const index = frame.ch.join('').indexOf(text);
     assert.ok(index >= 0,text);
@@ -143,21 +155,23 @@ test('parent and confirmation use distinct hit maps, including across queued cli
   const parent = latest();
   click(parent,'Delete');
   click(parent,'Toggle');
-  await turn();
-  const dialog = latest();
+  const dialog = await frameUntil(frame=>frame.pointerRevision!==parent.pointerRevision &&
+    frame.ch.join('').includes('Delete the selected task'));
   assert.notEqual(dialog.pointerRevision,parent.pointerRevision);
   assert.match(dialog.ch.join(''),/Delete the selected task/);
   click(parent,'Delete');
   click(dialog,'Cancel');
-  await turn();
-  const restored = latest();
+  const restored = await frameUntil(frame=>frame.pointerRevision!==dialog.pointerRevision &&
+    !frame.ch.join('').includes('Delete the selected task'));
   assert.notEqual(restored.pointerRevision,dialog.pointerRevision);
   assert.notEqual(restored.pointerRevision,parent.pointerRevision);
   assert.doesNotMatch(restored.ch.join(''),/Delete the selected task/);
   click(restored,'Delete');
-  await turn();
-  click(latest(),'OK');
-  await turn();
+  const reopened = await frameUntil(frame=>frame.pointerRevision!==restored.pointerRevision &&
+    frame.ch.join('').includes('Delete the selected task'));
+  click(reopened,'OK');
+  await frameUntil(frame=>frame.pointerRevision!==reopened.pointerRevision &&
+    frame.ch.join('').includes(' / 3 complete'));
   wire.send({name:'escape'});
   const tasks = await result;
   assert.equal(tasks.length,3);
