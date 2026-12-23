@@ -217,7 +217,7 @@ test('external invalidations coalesce without consuming input or waking a second
   }, ctx => {
     context = ctx;
     return value;
-  }, {onKey:({key}) => { events.push(key.ch); }}));
+  }, {maxKeysPerTurn:1,onKey:({key}) => { events.push(key.ch); }}));
   const {invalidate, exit} = context;
   transport.take();
   value = 'incoming';
@@ -232,10 +232,10 @@ test('external invalidations coalesce without consuming input or waking a second
   // Exercise both orders when input and a redraw arrive in the same turn.
   invalidate();
   send(transport, 'a');
-  await tick();
+  await settled(session);
   send(transport, 'b');
   invalidate();
-  await tick();
+  await settled(session);
   assert.deepEqual(events, ['a','b']);
   assert.equal(reads, 3);
   exit('finished');
