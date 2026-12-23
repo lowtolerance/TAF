@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 import { parseArgs } from 'node:util';
 import { basename, relative, resolve } from 'node:path';
-import { existsSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { parseManifest } from '../services/manifest.js';
+import { readFileSync, existsSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { examples, manifest, root, scaffold } from './project.js';
 import { loadApp } from './load.js';
 import { startServer } from './server.js';
@@ -10,7 +11,8 @@ import { TerminalSession, Disconnected } from '../session/index.js';
 import { stdioTransport } from '../transport/stdio.js';
 
 const usage = `TAF ${manifest.version}
-  taf create <new-directory> [--template basic|jsx|horizon]
+  taf create <new-directory> [--template basic|jsx|horizon|reader]
+  taf check [taf.json]
   taf start [src/app.js] [--export name]
   taf dev [src/app.js] [--export name] [--port 3000] [--host 127.0.0.1] [--no-watch]
   taf dev --examples
@@ -29,6 +31,23 @@ async function main() {
   if (flags.version) return console.log(manifest.version);
   if (flags.help || !command) return console.log(usage);
   if (rest.length) throw new Error(usage);
+  if (command === 'check') {
+    if (Object.keys(flags).length) throw Error(usage);
+    const path = arg ?? 'taf.json';
+    const info = statSync(path);
+    if (!info.isFile() || info.size>8192) throw Error('Expected a manifest file of up to 8 KiB');
+    const bytes = readFileSync(path);
+    let descriptor;
+    try {
+      descriptor = parseManifest(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
+    } catch (error) {
+      // JSON.parse errors can echo arbitrary descriptor text to the terminal.
+      if (error instanceof SyntaxError) throw Error('Malformed manifest JSON');
+      throw error;
+    }
+    const {id,version,requires} = descriptor;
+    return console.log('Valid for TAF 1.3.0  '+id+'@'+version+'  required services '+(requires.join(', ')||'none'));
+  }
   if (command === 'create') {
     const dir = scaffold(arg,flags.template);
     return console.log('Created '+dir+'\n  cd '+JSON.stringify(dir)+'\n  npm run dev\n\nFor a terminal session, run npm start.');

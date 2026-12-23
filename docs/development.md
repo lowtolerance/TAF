@@ -10,6 +10,7 @@ From the checkout, choose one of these commands. Each creates a new directory un
 npm run create -- ../counter
 npm run create -- ../counter-jsx --template jsx
 npm run create -- ../landscape --template horizon
+npm run create -- ../bulletins --template reader
 ```
 
 In the new project, run `npm run dev` for the browser or `npm start` in an interactive terminal. Both call the same exported function. In the counter, press Enter to increment, then Tab and Enter to quit. In Horizon, try the arrow keys, Space and H.
@@ -19,10 +20,38 @@ In the new project, run `npm run dev` for the browser or `npm start` in an inter
 | `basic` (default) | `src/app.js` | Plain JavaScript, offline install |
 | `jsx` | `src/app.jsx` | TypeScript as a development dependency, downloaded if absent from the npm cache |
 | `horizon` | `src/app.js` | Animated cell drawing, offline install |
+| `reader` | `src/app.js` | Command menu, plain mode, an app descriptor and a headless test, offline install |
 
 The project includes a copy of this TAF version in `vendor/`. Keep that archive and `package-lock.json` with your source. After moving the folder, use `npm ci`. Changes to the original checkout do not update your copy. The framework has no runtime dependencies and npm registry publishing is disabled.
 
 To use a local build in an existing project, run `npm install ../TAF` or install the [release archive](release.md#install-the-release). Run `npx --no-install taf --help` there or use `taf` directly inside npm scripts.
+
+## Build from the reader starter
+
+In the generated directory run `npm test`. It validates the descriptor and exercises the app in a 32×12 memory terminal. Run `npm start` in a terminal or `npm run dev` for preview. Try the arrow keys and Enter, **N** to advance, **P** for text mode, and **Q** to exit. Use the included `src/check.mjs` as a starting point for tests. All imports work outside the TAF repository.
+
+The menu and hints use one command registry. Let the view handle editing and dialogs before shortcuts. Build the registry once per invocation and supply the current abort signal. The menu binds IDs at render time and checks availability again before running an action.
+
+```js
+import {createElement as h} from '@lowtolerance/taf';
+import {createCommands} from '@lowtolerance/taf/ui/commands';
+import {CommandMenu,commandHints} from '@lowtolerance/taf/ui/command-menu';
+
+function actions(signal, next) {
+  const commands = createCommands([
+    {id:'reader.next', key:'n', label:'Next post', run:next},
+  ], {signal});
+  return {
+    menu:()=>h(CommandMenu,{commands,id:'actions',accessibleLabel:'Actions'}),
+    hints:()=>commandHints(commands).join('  '),
+    onKey:async ({key})=>{ await commands.dispatch(key); },
+  };
+}
+```
+
+Supply `onKey` to the owning view. Plain hints include only commands with shortcuts. Omit sensitive content from labels. Menu clicks require an opted-in pointer controller.
+
+Run `npx --no-install taf check [path]` against a local descriptor. The default is `taf.json`. The check parses up to 8 KiB of UTF-8, validates schema 1 against target 1.3.0 and prints the ID, version and required services. It never imports app code. It cannot confirm an installed entry, dependency graph or host grants. Choose your own app ID and bind the symbolic entry at the trusted host before deployment. See [host services](foundations.md).
 
 ## Write an entry
 

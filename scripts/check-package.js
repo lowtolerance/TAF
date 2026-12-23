@@ -66,6 +66,11 @@ try {
   });
   assert.equal(cli('--version').trim(),manifest.version);
   assert.match(cli('--help'),/taf sqlite/);
+  cli('create','reader project','--template','reader');
+  const reader = join(dir,'reader project');
+  assert.match(cli('check',join(reader,'taf.json')),/example[.]reader@0[.]1[.]0/);
+  npm(reader,'ci');
+  execFileSync(process.execPath,['--test','src/check.mjs'],{cwd:reader,stdio:'inherit',timeout:10000});
   cli('create','generated');
   // Move the project and reinstall from its lockfile and vendored archive.
   const starter = join(dir,'moved');

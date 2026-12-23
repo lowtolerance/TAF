@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "id": "example.reader",
+  "version": "0.1.0",
+  "label": "Community board",
+  "entry": "reader",
+  "taf": "^1.3.0",
+  "actions": ["next", "plain", "quit"],
+  "accessibility": {"plain": true}
+}

@@ -7,6 +7,7 @@ import {createAudio} from '@lowtolerance/taf/audio';
 import {createHub} from '@lowtolerance/taf/interop';
 import {createCatalog,parseManifest} from '@lowtolerance/taf/manifest';
 import {createInvocation} from '@lowtolerance/taf/host';
+import {CommandMenu,commandHints} from '@lowtolerance/taf/ui/command-menu';
 import {createCommands} from '@lowtolerance/taf/ui/commands';
 import {createDocument} from '@lowtolerance/taf/ui/document';
 import {createSettings} from '@lowtolerance/taf/settings';
@@ -54,6 +55,8 @@ const sheet = doc.viewport({width:12,height:1,profile:{encoding:'utf8',width:'gr
 assert.equal(sheet.lines[0].text,message);
 const commands = createCommands([{id:'post.open',label:'Show',key:'o',run(){}}],
   {signal:scope.identity.signal});
+view.draw(new Screen(30,6),h(CommandMenu,{commands,id:'posts'}));
+assert.deepEqual(commandHints(commands),['[O] Show']);
 assert.ok(await commands.dispatch({name:'char',ch:'O'}));
 scope.dispose();
 assert.equal(await commands.invoke('post.open'),false);
