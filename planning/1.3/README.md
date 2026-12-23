@@ -1,6 +1,8 @@
-# TAF 1.3 · W1 compatibility review
+# TAF 1.3 · W1 compatibility and W2 prototypes
 
-**Status — proposed.** This branch starts at the [roadmap commit](https://github.com/lowtolerance/TAF/commit/75a570f598d19930e03b09545073a0e452695f21) on top of stable 1.1. Everything added here lives outside the package file list and the default test discovery paths. RC1 is a read-only reference. Its soak review, certification and release approval remain independent.
+**Status — W1 under review, W2 experiments isolated.** This branch starts at the [roadmap commit](https://github.com/lowtolerance/TAF/commit/75a570f598d19930e03b09545073a0e452695f21) on top of stable 1.1. Everything added here lives outside the package file list and the default test discovery paths. RC1 is a read-only reference. Its soak review, certification and release approval remain independent.
+
+[The compatibility review](compatibility.md#review-finding--structural-appview-implementations) reproduces the 1.1 host break and tests a proposed declaration change. [The W2 experiments](w2/README.md) cover fragmented pointer reports, paste and grapheme measurement. No 1.3 API is shipped here.
 
 Start with the decision about **who owns input**. A host can inspect the key queue while an app opens a child dialog and later resumes reading keys. A new pointer reader competing with it could steal a key or deliver a click to the wrong dialog. [ADR-01](interaction.md) proposes choosing one reader at construction. Review the transition between an event-aware parent and a legacy child before freezing that boundary.
 
@@ -33,10 +35,12 @@ node planning/1.3/check.mjs 1.2.0-rc.1 ../archives/lowtolerance-taf-1.2.0-rc.1.t
 - [Shared consumer](fixtures/consumer.ts) drives a menu through UTF-8, CP437 and cell sessions. It checks a child dialog, grant isolation, split keys, cancellation, resize, one pending read, backpressure, width and transfer boundaries.
 - [Candidate consumer](fixtures/live.ts) exercises a generation lease, disposal and checkpoint eligibility under typeahead and a child dialog. It runs for 1.2 and 1.3.
 - The [1.1](fixtures/surface.ts) and [candidate](fixtures/live-surface.ts) inventories check declared names and load runtime imports. The harness allows compatible additions. It samples behavior and signatures, so retain the full repository verification suite.
+- [Legacy view probe](probe.mjs) checks structural assignability and the effect of making the RC1 property optional. The [migration check](fixtures/checkpoint.mjs) tests missing and non-boolean values in JavaScript.
+- [W2 consumer](w2/consumer.ts) compiles and executes alongside the prototypes in the temporary directory. The harness also runs both W2 test files against the installed package.
 
 ## Evidence and remaining matrix
 
-Local Linux x64 results with TypeScript 5.9.3 and source-built tarballs. These checks establish a planning baseline only. The separate structural mock finding is tracked in [ADR-09](compatibility.md).
+Local Linux x64 results with TypeScript 5.9.3 and source-built tarballs. These checks establish a planning baseline only. All 14 W2 tests passed with both packages on each Node line below. The shared and live columns exclude the separately reported [RC1 structural incompatibility](compatibility.md). The probe reproduced the same TS2741 on all four lines and TS2322 for the unguarded reader in the compiler simulation.
 
 | Node | npm | 1.1 shared | RC1 shared + live | Native Windows W1 |
 | --- | --- | --- | --- | --- |
@@ -63,4 +67,4 @@ The planning checkout also passed `npm run verify` on Linux with Node 24.22.3, i
 | W5a optional audio | W2–W5 | A denied cue leaves the same input sequence, state and text as a silent session |
 | W6 release evidence | W5 and W5a | Run external consumers and rehearse Nightline and DCC with reviewed pins and rollback evidence |
 
-After certification, start implementation from the approved 1.2 revision. Carry forward the reviewed planning changes separately and compare with the [roadmap gates](../../docs/roadmap.md#6-release-gates). Keep the candidate branch, downstream pins and release artifacts untouched during W1.
+After certification, start runtime integration from the approved 1.2 revision. Carry forward the reviewed planning changes separately and compare with the [roadmap gates](../../docs/roadmap.md#6-release-gates). Keep the candidate branch, downstream pins and release artifacts untouched during W1.

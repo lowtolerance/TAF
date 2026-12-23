@@ -2,11 +2,12 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
+import { checkLegacyView } from './probe.mjs';
 
 const [, , version, archive] = process.argv;
 assert.ok(archive && /^1\.[123]\.\d+(-[\w.-]+)?$/.test(version),
@@ -47,6 +48,8 @@ try {
     copyFileSync(new URL('./fixtures/' + name + '.ts', import.meta.url), file);
     return file;
   });
+  cpSync(new URL('./w2/', import.meta.url), local('w2'), {recursive:true});
+  files.push(local('w2/consumer.ts'));
   // Borrow only the compiler and ambient Node declarations from the planning checkout.
   const program = ts.createProgram(files, {
     module:ts.ModuleKind.NodeNext, target:ts.ScriptTarget.ES2022, strict:true,
@@ -56,6 +59,24 @@ try {
   const result = program.emit();
   if (result.emitSkipped || result.diagnostics.length) {
     throw new Error(ts.formatDiagnostics(result.diagnostics, ts.createCompilerHost(program.getCompilerOptions())));
+  }
+  const probe = local('legacy-view.ts');
+  copyFileSync(new URL('./fixtures/legacy-view.ts', import.meta.url), probe);
+  let reader;
+  if (version === '1.2.0-rc.1') {
+    reader = local('rc-reader.ts');
+    copyFileSync(new URL('./fixtures/rc-reader.ts', import.meta.url), reader);
+  }
+  checkLegacyView(files, program.getCompilerOptions(), {
+    legacy:probe, reader, declaration:pkg('src/runtime/index.d.ts'),
+  });
+  run('w2/consumer.js');
+  run('--test', 'w2/events.check.mjs', 'w2/measure.check.mjs');
+  console.log('PASS W2 prototypes and strict consumer');
+  if (!version.startsWith('1.1.')) {
+    copyFileSync(new URL('./fixtures/checkpoint.mjs', import.meta.url), local('checkpoint.mjs'));
+    run('checkpoint.mjs');
+    console.log('PASS migration requires explicit true');
   }
   for (const name of cases) {
     run(name + '.js');

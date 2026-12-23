@@ -32,16 +32,25 @@ The manifest has nine export patterns in 1.1 and ten in RC1. Keep existing wildc
 
 ## Review finding · structural AppView implementations
 
-RC1 adds a required read-only `canCheckpoint: boolean` to [AppView](https://github.com/lowtolerance/TAF/blob/2d869383aaffdffa144e837db498645d1f4ef1f3/src/runtime/index.d.ts). The shared application receives its view from `runApp` and passes on both revisions. A third-party test double that implements the [1.1 shape](../../src/runtime/index.d.ts) can fail at compile time. This separate probe compiled on 1.1 and reproduced TS2741 on RC1 under strict TypeScript 5.9.3.
+**Confirmed source incompatibility, limited to particular consumers.** RC1 adds a required `readonly canCheckpoint: boolean` to [AppView](https://github.com/lowtolerance/TAF/blob/2d869383aaffdffa144e837db498645d1f4ef1f3/src/runtime/index.d.ts#L5-L13). A host supplying the old shape now fails type checking even when its app never migrates. A normal app receiving its view through `runApp` still works.
 
-```ts
-import type { AppView } from '@lowtolerance/taf/runtime'
-declare const supplied: Pick<AppView,
-  'signal' | 'services' | 'screen' | 'cols' | 'rows' | 'key' | 'flush' | 'push'>
-const mock: AppView = supplied
-```
+The [probe](probe.mjs) compiles a [1.1 view with typed child apps](fixtures/legacy-view.ts) and two [RC1 readers](fixtures/rc-reader.ts). It reruns the RC1 comparison with only the property made optional in the compiler's in-memory file reader. The installed files, runtime and archive stay untouched.
 
-**Review question.** Does the compatibility promise cover hosts constructing their own views? If yes, model future required capabilities on a separately narrowed view and treat missing checkpoint evidence as unsafe. If only framework-provided views are supported, document that boundary and show how to build test doubles with `runApp` and a memory transport. Keep this open for release review. No change to RC1 is implied.
+| Strict TypeScript 5.9.3 consumer | 1.1.0 | RC1 | Optional field simulation |
+| --- | --- | --- | --- |
+| Assign supplied 1.1 view to `AppView` | Compiles | TS2741 | Compiles |
+| Return `ui.canCheckpoint` as a boolean | Field absent | Compiles | TS2322 |
+| Return `ui.canCheckpoint === true` as a boolean | Field absent | Compiles | Compiles |
+
+The harness requires exactly the recorded diagnostic in the expected file for each RC1 comparison. It reports the incompatibility explicitly. Other versions must accept the old view. Rerun with the approved archive before closing W1.
+
+**Runtime consequence.** The [live getter](https://github.com/lowtolerance/TAF/blob/2d869383aaffdffa144e837db498645d1f4ef1f3/src/runtime/index.js#L26) changes as input, suspension and transfers change. Check it at the migration boundary. Spreading the view into a plain object snapshots the getter and can retain stale eligibility. The [registry](https://github.com/lowtolerance/TAF/blob/2d869383aaffdffa144e837db498645d1f4ef1f3/src/runtime/migration.js#L112) requires an explicit true. The [runtime fixture](fixtures/checkpoint.mjs) publishes a new generation during an active step. Missing, false and numeric 1 each keep the old generation. Boolean true permits the handoff.
+
+**Downstream scope.** Source review found no TypeScript implementations of `AppView` in either pinned application. [DCC](https://github.com/lowtolerance/Dungeon-Caller-Crawl/blob/e03d9a4de897f8102cf7d32f664591879f899015/src/service/application.js#L10) inherits the provided view and [compares the flag strictly](https://github.com/lowtolerance/Dungeon-Caller-Crawl/blob/e03d9a4de897f8102cf7d32f664591879f899015/src/games/dcc/door.js#L72). [Nightline](https://github.com/lowtolerance/Nightline/blob/1fd4b1dd3ae6849808ca5fea21f6b3d70034f1ff/bbs/src/live-lobby.js#L97-L109) supplies its own session predicate. This review covers those pins only.
+
+**Recommendation for release review.** Protect existing structural callers under the [1.x contract](../../docs/release.md#public-1x-api). Before the first stable 1.2 release, prefer an optional field on the general view and a strict true check where migration is requested. Document the RC reader adjustment. Changing shipped declarations requires a separately pinned and qualified candidate. No candidate change is part of this branch.
+
+If 1.2 ships with a required field, preserve its boolean guarantee in 1.3. Use an explicit legacy adapter for old hosts and document the outstanding structural break. A test double without migration support can supply `canCheckpoint: false` directly. For new 1.3 features, use a separate opt-in interface or service and test both providers and consumers before freezing a required member.
 
 ## Three independent checks
 
