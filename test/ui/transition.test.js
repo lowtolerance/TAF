@@ -103,3 +103,23 @@ test('transition controls, snapshot bounds and malformed cells fail early', () =
   a.ch[0] = '\x1b';
   assert.throws(()=>composeTransition(a,a,1),/glyph/);
 });
+
+test('opted-in interrupted replacement resumes the rendered blend, then releases it',()=>{
+  let now = 0;
+  const view = createView({now:()=>now});
+  const screen = new Screen(4,2);
+  const spec = {id:'swap',tracks:[{target:'body',transition:'wipe',durationMs:100}]};
+  function row(time,revision,from,to) {
+    now = time;
+    view.draw(screen,h(Timeline,{spec,revision},h('surface',{
+      id:'body',frame:scene(to),outgoingFrame:scene(from),continueTransition:true,
+    })));
+    return screen.ch.slice(0,4).join('');
+  }
+  assert.equal(row(0,1,'ABCD','WXYZ'),'ABCD');
+  assert.equal(row(50,1,'ABCD','WXYZ'),'WXCD');
+  assert.equal(row(50,2,'WXYZ','1234'),'WXCD');
+  assert.equal(row(75,2,'WXYZ','1234'),'1XCD');
+  assert.equal(row(150,2,'WXYZ','1234'),'1234');
+  assert.equal(row(151,3,'abcd','WXYZ'),'abcd');
+});

@@ -63,7 +63,12 @@ export function viewMotion({mode = 'full', fps = 20, maxTracks = 64} = {}, clock
     const old = entries;
     entries = next;
     for (const [id, entry] of old) {
-      if (next.get(id) !== entry) entry.player.cancel();
+      const replacement = next.get(id);
+      if (replacement === entry) continue;
+      // Only carry the last composite across a direct interruption.
+      if (replacement && entry.player.status !== 'cancelled')
+        replacement.previous = entry.last;
+      entry.player.cancel();
     }
   }
 
@@ -103,6 +108,7 @@ export function viewMotion({mode = 'full', fps = 20, maxTracks = 64} = {}, clock
       const effects = new Map();
       for (const entry of entries.values()) {
         if (entry.static) continue;
+        entry.last = new Map();
         if (!entry.targets.some(id => mounted.get(id)?.visible)) {
           entry.hiddenAt ??= frameTime;
           continue;
@@ -113,8 +119,11 @@ export function viewMotion({mode = 'full', fps = 20, maxTracks = 64} = {}, clock
         }
         for (const {target,property,value} of entry.player.sample(frameTime-entry.pausedMs)) {
           if (!effects.has(target)) effects.set(target,{});
-          effects.get(target)[property] = value;
+          const effect = effects.get(target);
+          effect[property] = value;
+          if (['slide','wipe','cut'].includes(property)) effect.owner = entry;
         }
+        if (['finished','cancelled'].includes(entry.player.status)) entry.previous = undefined;
         const delay = entry.player.nextUpdateIn(cadence());
         if (delay !== undefined) deadline = Math.min(deadline,frameTime+delay);
       }
@@ -177,6 +186,7 @@ export function viewMotion({mode = 'full', fps = 20, maxTracks = 64} = {}, clock
       if (mode !== 'full') {
         pending = [];
         for (const entry of entries.values()) {
+          entry.last = entry.previous = undefined;
           entry.static = true;
           entry.player.finish();
         }

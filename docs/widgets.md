@@ -432,3 +432,7 @@ events. Times run through the first animation-frame observation of the
 matching canvas fallback text, including the synchronous painting work.
 They exclude physical display and public network time. Investigate high
 percentiles over multiple runs. Test the real host separately.
+
+### Interrupting a scene replacement
+
+Set `continueTransition` on a surface with an explicit `outgoingFrame` to restart from its most recent composite when replacing a timeline directly. Keep both timeline and target IDs stable. Change the revision for each replacement. Each participating surface may retain the prior and current blended snapshots while playing. Unmount to clear history when ownership changes. Use only for non-sensitive decoration.
