@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { PassThrough } from 'node:stream';
+import { EventEmitter } from 'node:events';
 import { setImmediate as turn } from 'node:timers/promises';
 import test from 'node:test';
 import { createElement as h, runView } from '@lowtolerance/taf';
@@ -232,15 +233,20 @@ test('disconnect, overflow and handler errors release the pointer reader', async
 });
 
 test('Ctrl+C on a local TTY turns mouse reporting off before leaving the alternate screen', async () => {
-  const input = new PassThrough(), output = new PassThrough();
+  const input = new PassThrough();
+  const writes = [];
   Object.assign(input,{isTTY:true,setRawMode(){}});
-  Object.assign(output,{isTTY:true});
+  const output = Object.assign(new EventEmitter(),{
+    isTTY:true, writable:true,
+    write(chunk) { writes.push(chunk.toString()); return true; },
+  });
   const session = new TerminalSession(stdioTransport({input,output}),{mouse:'sgr'});
   const result = runApp(session,ui=>runView(ui,button,{pointer:true}));
-  assert.ok(output.read().toString().includes(enable));
+  assert.ok(writes.join('').includes(enable));
+  writes.length = 0;
   input.write('\x03');
   await assert.rejects(result,Disconnected);
-  assert.ok(output.read().toString().startsWith(disable+'\x1b[0m\x1b[?25h\x1b[?1049l'));
+  assert.ok(writes.join('').startsWith(disable+'\x1b[0m\x1b[?25h\x1b[?1049l'));
 });
 
 test('128 keys interspersed with clicks survive coalesced redraws in exact order', async t => {
