@@ -84,3 +84,28 @@ dcc.close();
 ## Transient notices
 
 Use `port.notify(topic, text, {level:'info',ttlMs:5000})` with the existing topic grants and subscription. Subscribers check `event.kind === 'notice'`. Info and warning notices allow 256 characters and 1–60,000 ms of queue lifetime. The hub rechecks policy and expiry before dispatch. The receiving app owns display and dismissal. Text never grants an action. Run `node --test planning/1.3/interop/notice.test.js` as well as the original checks.
+
+## Spectator views
+
+Try a synthetic race and mail app on one trusted host. With no arguments only the notice appears. Each argument supplies an explicit presentation choice.
+
+```sh
+node planning/1.3/interop/spectator.mjs
+node planning/1.3/interop/spectator.mjs pip full
+node planning/1.3/interop/spectator.mjs full
+node --test test/services/live-views.test.js
+```
+
+1. Host policy checks both `canSee` and `canView` within the same tenant. Both default to deny. Use synchronous, pure checks of the viewer, source, topic and selected mode. Include caller preferences and the source's permission to broadcast. A publisher needs presence, share and publication rights. A viewer needs watch, spectate and subscription rights.
+2. The source calls `enter()`, then `shareView(topic,text,{ttlMs})`. Give `feed.update(lines)` only public spectator content. Apply any game-specific filtering or delay before publication. All recipients see the same approved data. Limit each update to 1–24 literal lines of at most 256 UTF-16 units each, 4 KiB of serialized lines total. No input route, raw terminal bytes or game handles cross the boundary.
+3. A notice with `event.view` offers a receiver-specific token and permitted modes. Bind a command only after the caller sees the prompt and acts outside a text editor. Call `viewer.openView(token,mode,invalidate)` once. A failed attempt consumes the token too. Ignore missing or expired actions. The most recent 16 offers per receiver are retained at most. Ordinary `notify()` text cannot specify an action.
+4. Use `view.read()` on every repaint. It returns frozen public lines, revision and mode, or undefined after revocation. Draw the compact subset in a panel for `pip`, or give the same feed the whole view for `full`. Call `view.setMode(mode)` on the next explicit choice. The receiver owns the layout, clipping, overlay focus, plain text and return to its previous UI. Neither mode starts a new session or grants gameplay access.
+5. Each port can publish one feed and watch one feed at once. Replacement retires its predecessor. A feed stores the latest frame and coalesces invalidations, even with a delayed subscriber. Keep the invalidator short. An accepted view can outlast the notice TTL while the publisher renews its presence. Sweep periodically and on policy changes. Loss of permission, lease, subscription or invocation invalidates the view. Use `view.close()` to dismiss, `feed.close()` to stop broadcasting, and close the ports on teardown.
+
+This API handles in-process delivery. External game authorization, remote transport, spoiler delay and actual application rendering remain host responsibilities.
+
+### Try the terminal handoff
+
+Run `node src/dev/cli.js start examples/spectator/app.js` in a 40×16 or larger terminal. The synthetic scoreboard and mail app use the same in-memory hub. No host configuration, external accounts or remote service are needed.
+
+Press **P** to watch in a small panel, **E** to edit a reply and **Esc** to hold it. The scoreboard keeps updating while you type. Press **F** for the full view, then **P** to shrink it or **Esc** to dismiss it. **R** issues another invitation and **Q** exits outside the editor. The unsent reply stays in memory until exit. Run `node --test test/ui/spectator.test.js` to exercise the handoff with a synthetic clock.

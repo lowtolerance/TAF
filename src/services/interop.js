@@ -1,3 +1,4 @@
+import { liveViews } from './live-views.js';
 import { randomUUID } from 'node:crypto';
 
 function id(value) {
@@ -16,16 +17,20 @@ function topics(names) {
 
 // A trusted host owns this object. Each open() creates one revocable app
 // invocation. Grant only that port to the app, never the hub itself.
-export function createHub({canSee = () => false, now = () => performance.now(), leaseMs = 60000} = {}) {
-  if (typeof canSee !== 'function' || typeof now !== 'function' ||
+export function createHub({canSee = () => false, canView = () => false, now = () => performance.now(), leaseMs = 60000} = {}) {
+  if (typeof canSee !== 'function' || typeof canView !== 'function' || typeof now !== 'function' ||
       !Number.isSafeInteger(leaseMs) || leaseMs < 1) throw TypeError('Invalid policy');
   const ports = new Set();
   let dropped = 0, failures = 0, nextExpiry = Infinity;
 
+  const views = liveViews({now,canView,visible,failed:()=>{ failures++; }});
+
   function visible(viewer, source) {
     if (viewer.tenant !== source.tenant || !ports.has(source) || !ports.has(viewer)) return false;
     try {
-      return canSee(viewer.user, source.user, viewer.tenant) === true;
+      const result = canSee(viewer.user, source.user, viewer.tenant);
+      if (typeof result?.then==='function') Promise.resolve(result).catch(()=>{ failures++; });
+      return result===true;
     } catch {
       return false;
     }
@@ -81,7 +86,10 @@ export function createHub({canSee = () => false, now = () => performance.now(), 
       if (p.lease.until <= time) p.lease = undefined;
       else nextExpiry = Math.min(nextExpiry,p.lease.until);
     }
-    for (const p of ports) if (p.grants.has('watch')) refresh(p);
+    for (const p of ports) {
+      if (p.grants.has('watch')) refresh(p);
+      views.reconcile(p);
+    }
   }
 
   function readPresence(p) {
@@ -91,11 +99,13 @@ export function createHub({canSee = () => false, now = () => performance.now(), 
     else refresh(p);
   }
 
-  function enqueue(p, source, event) {
+  function enqueue(p, source, event, feed) {
     const handler = p.listeners.get(event.topic);
-    if (!handler || !visible(p,source)) return;
+    if (!handler) return;
+    const offer = feed && views.prepare(p,feed,handler,event.expiresAt);
+    if (feed ? !offer : !visible(p,source)) return;
     if (p.queue.length + p.inFlight >= 64) { dropped++; return; }
-    p.queue.push({source,event,handler});
+    p.queue.push({source,event,handler,offer});
     if (p.scheduled) return;
     p.scheduled = true;
     setImmediate(() => {
@@ -108,10 +118,13 @@ export function createHub({canSee = () => false, now = () => performance.now(), 
           dropped++;
           continue;
         }
-        if (p.listeners.get(item.event.topic) !== item.handler || !visible(p,item.source)) continue;
+        if (p.listeners.get(item.event.topic) !== item.handler ||
+            (!item.offer && !visible(p,item.source))) continue;
+        const event = item.offer ? views.notice(p,item.offer,item.event) : item.event;
+        if (!event) continue;
         p.inFlight++;
         try {
-          const result = item.handler.fn(item.event);
+          const result = item.handler.fn(event);
           if (typeof result?.then === 'function') {
             Promise.resolve(result).then(
               () => { p.inFlight--; },
@@ -126,7 +139,7 @@ export function createHub({canSee = () => false, now = () => performance.now(), 
 
   function open({tenant='local', user, app, signal, grants=[], publish=[], subscribe=[]}) {
     if (ports.size >= 256) throw RangeError('Port limit reached');
-    if (!Array.isArray(grants) || grants.some(g => !['watch','presence','offer','join'].includes(g)))
+    if (!Array.isArray(grants) || grants.some(g => !['watch','presence','offer','join','share','spectate'].includes(g)))
       throw TypeError('Unknown grant');
     if (signal !== undefined && !(signal instanceof AbortSignal)) throw TypeError('Invalid signal');
     signal?.throwIfAborted();
@@ -142,6 +155,7 @@ export function createHub({canSee = () => false, now = () => performance.now(), 
     function close() {
       if (!ports.delete(p)) return;
       signal?.removeEventListener('abort',close);
+      views.close(p);
       p.watch = p.lease = undefined;
       p.rows.clear();
       p.listeners.clear();
@@ -149,14 +163,21 @@ export function createHub({canSee = () => false, now = () => performance.now(), 
       for (const other of ports) other.queue = other.queue.filter(item => item.source !== p);
       sweep();
     }
-    function deliver(topic, text, notice) {
+    function deliver(topic, text, notice, feed) {
       requireGrant();
       if (!p.publishes.has(topic)) throw Error('Missing publication grant');
       if (typeof text !== 'string' || text.length > 4096 || /[\x00-\x1f\x7f-\x9f]/.test(text))
         throw TypeError('Expected bounded printable text');
       const event = Object.freeze({topic,user:p.user,app:p.app,text,...notice});
       if (Buffer.byteLength(JSON.stringify(event)) > 4096) throw RangeError('Event exceeds 4 KiB');
-      for (const viewer of ports) enqueue(viewer,p,event);
+      for (const viewer of ports) enqueue(viewer,p,event,feed);
+    }
+    function sendNotice(topic,text,{level='info',ttlMs=5000}={},feed) {
+      if (!['info','warning'].includes(level) || !Number.isInteger(ttlMs) ||
+          ttlMs < 1 || ttlMs > 60000 || typeof text !== 'string' ||
+          !text.trim() || text.length > 256 || /[\p{Cs}\p{Zl}\p{Zp}\p{Bidi_Control}]/u.test(text))
+        throw TypeError('Invalid notice');
+      deliver(topic,text,{kind:'notice',level,expiresAt:now()+ttlMs},feed);
     }
     ports.add(p);
     signal?.addEventListener('abort',close,{once:true});
@@ -223,15 +244,21 @@ export function createHub({canSee = () => false, now = () => performance.now(), 
         if (p.listeners.has(topic) || typeof fn !== 'function') throw Error('Expected one listener per topic');
         const entry = {fn};
         p.listeners.set(topic,entry);
-        return () => { if (p.listeners.get(topic) === entry) p.listeners.delete(topic); };
+        return () => {
+          if (p.listeners.get(topic) !== entry) return;
+          p.listeners.delete(topic);
+          views.reconcile(p);
+        };
       },
       publish(topic, text) { deliver(topic,text); },
-      notify(topic, text, {level='info', ttlMs=5000}={}) {
-        if (!['info','warning'].includes(level) || !Number.isInteger(ttlMs) ||
-            ttlMs < 1 || ttlMs > 60000 || typeof text !== 'string' ||
-            !text.trim() || text.length > 256)
-          throw TypeError('Invalid notice');
-        deliver(topic,text,{kind:'notice',level,expiresAt:now()+ttlMs});
+      notify(topic, text, options) { sendNotice(topic,text,options); },
+      shareView(topic,text,options) {
+        requireGrant('share');
+        return views.share(p,topic,feed=>sendNotice(topic,text,options,feed));
+      },
+      openView(token,mode,onChange) {
+        requireGrant('spectate');
+        return views.open(p,token,mode,onChange);
       },
     });
   }
