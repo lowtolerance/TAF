@@ -100,7 +100,10 @@ export class Screen {
     // Keep partial fills and custom cell writers on the normal path.
     if (ch === ' ' && x === 0 && y === 0 && w === this.cols && h === this.rows &&
         this.set === Screen.prototype.set) {
-      this.ch.fill(' ');
+      // The glyph buffer is a dense JS array. A simple store loop avoids
+      // generic Array.fill overhead here. Colors and attributes are typed.
+      const glyphs = this.ch;
+      for (let i = 0; i < glyphs.length; i++) glyphs[i] = ' ';
       this.fg.fill(fg);
       this.bg.fill(bg);
       this.at.fill(at);

@@ -166,3 +166,33 @@ test('stalled output expires, aborts a live transfer and closes exactly once', a
   assert.ok(transport.closed);
   assert.equal(closes, 1);
 });
+
+test('read cancellation is reused within one app and isolated across child scopes', async t => {
+  const {session,transport} = pair(t,{cells:true});
+  const read = t.mock.method(session,'key');
+  const controller = new AbortController();
+  const {signal} = controller;
+  await runApp(session,async ui=>{
+    const first = ui.key(undefined,signal);
+    transport.send({name:'enter'});
+    assert.equal((await first).name,'enter');
+    await ui.push(async child=>{
+      const next = child.key(undefined,signal);
+      transport.send({name:'tab'});
+      assert.equal((await next).name,'tab');
+    });
+    const pending = ui.key(undefined,signal);
+    const [parent,child,again] = read.mock.calls.map(call=>call.arguments[1]);
+    assert.equal(parent,again);
+    assert.notEqual(child,parent);
+    assert.equal(child.aborted,true);
+    assert.equal(parent.aborted,false);
+    assert.equal(session.reading,true);
+    controller.abort(new Error('stop reading'));
+    await assert.rejects(pending,/stop reading/);
+    assert.equal(session.reading,false);
+    transport.send({name:'escape'});
+    await assert.rejects(ui.key(undefined,signal),/stop reading/);
+    assert.equal((await ui.key(undefined,new AbortController().signal)).name,'escape');
+  });
+});

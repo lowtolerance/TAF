@@ -23,14 +23,19 @@ async function route(target, key) {
     preventDefault() { prevented = true; },
     stopPropagation() { stopped = true; },
   };
-  for (const [phase, nodes] of [['onKeyCapture',path.toReversed()], ['onKey',path]]) {
-    for (const node of nodes) {
-      if (stopped) break;
-      const handler = node.props[phase];
-      if (handler) {
-        event.currentTarget = node.id;
-        await handler(event);
-      }
+  // Walk the same snapshot in both directions without a reversed copy.
+  for (let i = path.length - 1; i >= 0 && !stopped; i--) {
+    const handler = path[i].props.onKeyCapture;
+    if (handler) {
+      event.currentTarget = path[i].id;
+      await handler(event);
+    }
+  }
+  for (let i = 0; i < path.length && !stopped; i++) {
+    const handler = path[i].props.onKey;
+    if (handler) {
+      event.currentTarget = path[i].id;
+      await handler(event);
     }
   }
   return {event, stopped};
@@ -60,7 +65,7 @@ function buildView({initialFocus, onKey, onResize, theme, pointer = false,
   let preferred = initialFocus, modal;
   const router = pointer === true ? pointerRouter() : undefined;
   const savedFocus = new Map();
-  let marquees = new Map(), deadline = Infinity;
+  let marquees, deadline = Infinity;
   const pause = 1000, interval = 150;
 
   function nextUpdateIn() {
@@ -147,10 +152,14 @@ function buildView({initialFocus, onKey, onResize, theme, pointer = false,
       : frame.nodes.find(node => !node.parent && node.visible && !node.disabled);
     change(order.find(node => node.id === preferred) ?? order[0]);
     motion.sample(frame,declarations,mounted,active);
-    const time = now(), current = new Map();
+    let time, current;
     deadline = Infinity;
     const marquee = (key, value, width, length) => {
-      const previous = marquees.get(key);
+      if (!current) {
+        time = now();
+        current = new Map();
+      }
+      const previous = marquees?.get(key);
       const start = previous?.value === value && previous.width === width ? previous.start : time;
       current.set(key, {value,width,start});
       const distance = length-width;

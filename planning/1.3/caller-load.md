@@ -47,3 +47,56 @@ without creating a second cancellation signal or scheduling a decorative
 wakeup per key. Idle reads and custom hosts retain cancellable waits.
 Each key still runs through layout, focus, motion and dispatch. Yield and
 flush decisions use the same budgets as before.
+
+## Second burst pass on PR #20
+
+The comparison starts at `fcac940b63`, which already includes the first
+burst optimization. Both revisions used Node v24.24.0 on the same shared
+Linux x64 host with exposed GC. The workload and regression check are
+unchanged. No budgets, animation modes or frame delivery rules were tuned.
+
+Run the two commands above with `--rounds 5` on each revision. Each side
+accounted for 456,000 inputs. Times below are medians of run percentiles
+in milliseconds. Both modes passed the sequential and burst checks.
+
+| Motion | Burst p95 before → after | Reduction | Burst p99 before → after | Sequential p95 before → after |
+| --- | ---: | ---: | ---: | ---: |
+| Full | 704.4 → 375.6 | 46.7% | 728.3 → 384.5 | 20.7 → 10.2 |
+| Off | 588.5 → 267.3 | 54.6% | 615.1 → 276.4 | 15.9 → 7.3 |
+
+Results varied by round. For example, the first motion-off candidate run
+reached 1,161.9 ms burst p95, above the slowest baseline round (726.8 ms).
+Treat the medians as host-specific estimates. A preliminary version also
+tripped the sequential check with motion off. Profiling showed repeated
+cancellation setup on the idle path. The final version reuses the combined
+signal for the same caller signal within a single app scope. Each read still
+owns its own timeout and listener, and child scopes are independent.
+
+### Alternating revisions
+
+To check for drift, a separate local run loaded both copies of
+`scripts/caller-load.js` into one process. Warm up each mode and revision
+with four callers, ten sequential keys and a 32-key burst. Then run eight
+rounds of `exercise({callers:200, sequential:100, burst:128, mode})` per
+revision and mode. Alternate the first mode each round. Within each mode,
+run the baseline first in rounds 1, 4, 5 and 8 and the candidate first
+otherwise. Run two event-loop turns with GC before each exercise.
+
+Each revision accounted for another 729,600 inputs. For each mode, burst p95
+improved in seven of eight pairs. Sequential p95 also improved in seven of
+eight pairs per mode. The same regression check passed. These smaller improvements are the better
+estimate given the variation between runs.
+
+| Motion | Burst p95 before → after | Reduction | Burst p99 before → after | Sequential p95 before → after |
+| --- | ---: | ---: | ---: | ---: |
+| Full | 623.7 → 463.6 | 25.7% | 650.2 → 479.4 | 19.9 → 14.7 |
+| Off | 422.5 → 305.1 | 27.8% | 434.5 → 314.2 | 14.4 → 9.7 |
+
+The renderer clears the dense glyph array with indexed stores, reuses
+sanitized text and cell widths from layout, and only creates scrolling
+state for overflowing text. Capture and bubbling walk one event path.
+The burst test in `test/ui/motion.test.js` checks each animation position
+and focused edit, including intermediate frames, plus marker delivery and
+flush boundaries. A local comparison also matched 500 steps per mode
+(full, reduced and off) for cell buffers, cursors, focus, accessibility
+descriptions, event handling and update deadlines.

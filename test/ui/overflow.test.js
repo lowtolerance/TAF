@@ -111,3 +111,17 @@ test('marquee state is view-local, and width changes/unmount restart the pause',
   assert.equal(row(first,0),'abcde   ');
   assert.equal(a.nextUpdateIn(),1000);
 });
+
+test('multiline alignment uses sanitized cell widths and resets on the next draw', () => {
+  const s = new Screen(6,3), view = createView();
+  const render = value => view.draw(s,h('text',{id:'lines',w:6,align:'end'},value));
+  render('A\x1b界\r\nB\rC\n😀');
+  assert.deepEqual(s.ch.slice(0,6),[' ',' ','A','?','界','']);
+  assert.equal(row(s,1),'   B?C');
+  assert.equal(row(s,2),'    😀');
+  s.clear();
+  render('D');
+  assert.equal(row(s,0),'     D');
+  assert.equal(row(s,1),'      ');
+  assert.equal(view.nextUpdateIn(),undefined);
+});
