@@ -1,6 +1,6 @@
 # W2 · Input and text experiments
 
-**Feature branch.** [Pointer dispatch and modal focus](../../../docs/widgets.md#pointer-and-modal-input-13-development) are integrated in the view controller on this branch. Run `node --test test/ui/pointer.test.js test/ui/pointer-widgets.test.js` for the controller and decoder integration tests. The planning baseline, RC1 and shipped packages remain separate.
+**Feature branch.** [Pointer dispatch and modal focus](../../../docs/widgets.md#pointer-and-modal-input) are integrated in the view controller on this branch. Run `node --test test/ui/pointer.test.js test/ui/pointer-widgets.test.js` for the controller and decoder integration tests. The planning baseline, RC1 and shipped packages remain separate.
 
 These modules run outside the package and use public TAF imports. Run from the planning checkout with Node 22.5 or newer.
 

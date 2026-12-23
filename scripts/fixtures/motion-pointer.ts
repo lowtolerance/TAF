@@ -3,7 +3,7 @@ import { runApp, type Application } from '@lowtolerance/taf/runtime';
 import { TerminalSession } from '@lowtolerance/taf/session';
 import { MemoryTransport } from '@lowtolerance/taf/transport/memory';
 import { runView } from '@lowtolerance/taf';
-import { createView, createElement, type PointerInput, Timeline, createTimeline, type TimelineSpec } from '@lowtolerance/taf';
+import { createView, createElement, type PointerInput, type SurfacePointerEvent, Timeline, createTimeline, type TimelineSpec } from '@lowtolerance/taf';
 import { Screen } from '@lowtolerance/taf/term/screen';
 import { composeTransition } from '@lowtolerance/taf/ui/transition';
 
@@ -38,6 +38,17 @@ const press: PointerInput = {kind:'pointer', action:'press', revision:pointer.re
 await pointer.dispatchPointer(press);
 await pointer.dispatchPointer({...press, action:'release'});
 assert.equal(clicked, 1);
+
+const gestures: SurfacePointerEvent[] = [];
+pointer.draw(new Screen(10,3), createElement('surface', {
+  id:'map', x:2, y:1, frame:grid.snapshot(),
+  onPointer:async event => { gestures.push(event); },
+}));
+const hit = {...press, revision:pointer.revision, col:4, row:1};
+await pointer.dispatchPointer(hit);
+await pointer.dispatchPointer({...hit, action:'release'});
+assert.deepEqual(gestures.map(e => [e.action,e.target,e.col,e.row,e.screenCol,e.screenRow]),
+  [['click','map',2,0,4,1]]);
 
 // Run the same external application through both host APIs. The standard
 // view must allow keyboard input even when the host has no mouse grant.

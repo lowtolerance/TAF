@@ -77,7 +77,27 @@ export interface TextProps extends CustomProps {
   align?: 'start' | 'center' | 'end';
   children?: Tree;
 }
+/** A completed primary click or vertical wheel step on a painted frame cell. */
+export type SurfacePointerEvent = {
+  readonly type: 'pointer';
+  readonly target: string;
+  /** Zero-based frame coordinates, including any cells clipped from the origin. */
+  readonly col: number;
+  readonly row: number;
+  /** Zero-based coordinates on the destination screen. */
+  readonly screenCol: number;
+  readonly screenRow: number;
+  readonly shift: boolean;
+  readonly alt: boolean;
+  readonly ctrl: boolean;
+} & (
+  | {readonly action: 'click'; readonly button: 0; readonly deltaRows: 0}
+  | {readonly action: 'wheel'; readonly button: null; readonly deltaRows: -1 | 1}
+);
+
 export interface SurfaceProps extends CustomProps {
+  /** Handles a gesture directly. Return false to allow normal wheel scrolling. */
+  onPointer?: (event: SurfacePointerEvent) => boolean | void | Promise<boolean | void>;
   /** Read on demand. Describe the content, independent of animation frames. */
   describe?(): string;
   frame: Frame;

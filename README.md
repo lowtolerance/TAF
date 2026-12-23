@@ -4,20 +4,20 @@ See the [1.2 live update guide](docs/live.md) for opt-in presentation reloads an
 
 Build keyboard-driven terminal applications with optional mouse input in JavaScript. TAF handles ANSI and CP437 rendering, input, resizing, sessions and nested applications. The same app can run on a local terminal, in memory or over a host-provided WebSocket, SSH or Telnet connection.
 
-**TAF 1.3.0-rc.2** is the second release candidate for 1.3.0. The stable release remains 1.2.0. TAF ships as an ES module package with TypeScript declarations and zero runtime dependencies. The framework supports Node.js 22.5 and newer. Use Node.js 24.22 or newer for the full SQLite Browser.
+**TAF 1.3.0** ships as an ES module package with TypeScript declarations and zero runtime dependencies. The framework supports Node.js 22.5 and newer. Use Node.js 24.22 or newer for the full SQLite Browser.
 
-**Try the mouse.** Run `npm run dev` and open **Checklist**, or try `npm run checklist` in a mouse-capable terminal. Scroll over the tasks, click Delete, then click Cancel. Tab, arrows, Enter and Escape still work. See [enabling mouse input](docs/widgets.md#enable-mouse-input) for terminal profiles and custom hosts.
+**Try the mouse.** Run `npm run dev` and open **Checklist**, or try `npm run checklist` in a mouse-capable terminal. Scroll over the tasks, click Delete, then click Cancel. Tab, arrows, Enter and Escape still work. For maps and game boards, [pick any cell with one JSX surface](docs/views.md#pick-a-surface-cell). See [enabling mouse input](docs/widgets.md#enable-mouse-input) for terminal profiles and custom hosts.
 
-**Animation and host services.** Run `npm run animation` to try the [friends panel](examples/animation/app.js). See [timelines and transitions](docs/widgets.md#timelines-and-transitions-13-development) for JSX and imperative playback. The [foundation API guide](docs/foundations.md) covers host grants, storage, discovery, commands, accessibility and optional audio. Mouse input ships alongside the other 1.3 features in this candidate.
+**Animation and host services.** Run `npm run animation` to try the [friends panel](examples/animation/app.js). See [timelines and transitions](docs/widgets.md#timelines-and-transitions) for JSX and imperative playback. The [foundation API guide](docs/foundations.md) covers host grants, storage, discovery, commands, accessibility and optional audio.
 
-## Install the release candidate
+## Install TAF 1.3.0
 
-This checkout includes [responsive input and regions](docs/widgets.md#responsive-input-and-bounded-dispatch), [live redraws](docs/widgets.md#redraw-when-data-changes) and [terminal fixes](CHANGELOG.md). Run `npm pack --ignore-scripts` in the checkout and install the resulting `lowtolerance-taf-1.3.0-rc.2.tgz` in your project to try the changes.
+This checkout includes [responsive input and regions](docs/widgets.md#responsive-input-and-bounded-dispatch), [live redraws](docs/widgets.md#redraw-when-data-changes) and [terminal fixes](CHANGELOG.md). Use a published archive from [GitHub Releases](https://github.com/lowtolerance/TAF/releases) or build the package locally with `npm pack --ignore-scripts` from a verified checkout.
 
-In an existing project, install the package from your local copy of the archive. Then start the sample music catalog in a terminal.
+In an existing project, install the package from your local copy of the [verified archive](docs/release.md#install-the-release). Then start the sample music catalog in a terminal.
 
 ```sh
-npm install ./lowtolerance-taf-1.3.0-rc.2.tgz
+npm install ./lowtolerance-taf-1.3.0.tgz
 npx --no-install taf sqlite
 ```
 

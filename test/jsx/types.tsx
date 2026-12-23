@@ -1,5 +1,6 @@
 import type { JSX } from '@lowtolerance/taf/jsx-runtime';
 import type { JSX as DevJSX } from '@lowtolerance/taf/jsx-dev-runtime';
+import type { SurfacePointerEvent } from '@lowtolerance/taf/ui/node';
 import { Screen, BOLD, rgb, type ScreenSnapshot } from '@lowtolerance/taf/term/screen';
 import { draw } from '@lowtolerance/taf/ui/draw';
 
@@ -9,6 +10,23 @@ const text: DevJSX.Element = <text {...props}>OK</text>;
 const stage = new Screen(8, 2);
 stage.put(0, 0, 'Demo', { fg: (i, x) => rgb(i, x, 255), at: BOLD });
 const frame: ScreenSnapshot = stage.snapshot();
+const map = <surface frame={frame} onPointer={async e => {
+  const event: SurfacePointerEvent = e;
+  if (e.action === 'wheel') {
+    const delta: -1 | 1 = e.deltaRows;
+    const none: null = e.button;
+    return false;
+  }
+  const primary: 0 = e.button;
+  const zero: 0 = e.deltaRows;
+  // @ts-expect-error Surface coordinates are numeric and read-only.
+  e.col = 1;
+  return true;
+}} />;
+// @ts-expect-error Only a surface has a local pointer handler.
+const notSurface = <text onPointer={() => {}}>Text</text>;
+// @ts-expect-error Pointer callbacks cannot return coordinates.
+const badPointer = <surface frame={frame} onPointer={e => e.row} />;
 const screen = new Screen();
 draw(screen, <box kind="double">{text}<surface y={1} frame={frame} /></box>, { w: 10, h: 5 });
 stage.restore(frame);

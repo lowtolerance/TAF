@@ -34,7 +34,7 @@ To use a local build in an existing project, run `npm install ../TAF` or install
 
 ## Build from the reader starter
 
-From a 1.3 development checkout, choose a new project directory and run the generated test before editing the app.
+From a TAF 1.3 checkout, choose a new project directory and run the generated test before editing the app.
 
 ```sh
 npm run create -- ../bulletins --template reader
@@ -83,7 +83,7 @@ Run `npx --no-install taf check [path]` against a local descriptor. The default 
 | Missing manifest | Run the check beside `taf.json` or pass its path explicitly. |
 | Invalid id | Use a namespaced lowercase ID such as `club.bulletins`. |
 | Invalid entry | Use a symbolic entry such as `reader`. Supply the file path to `taf dev` or `taf start` separately. |
-| Incompatible taf range | The development checker targets `1.3.0`. The development package is a prerelease. Set `taf` according to the APIs the app requires. |
+| Incompatible taf range | The checker targets `1.3.0`. Set `taf` according to the APIs the app requires. |
 
 ## Write an entry
 

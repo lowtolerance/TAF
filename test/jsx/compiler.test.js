@@ -61,6 +61,17 @@ for (const mode of ['ReactJSX', 'ReactJSXDev']) {
     assert.equal(joins, 1);
     await view.dispatch({name:'enter'});
     assert.equal(joins, 2);
+    const cells = [];
+    const grid = new Screen(7,3);
+    grid.put(3,1,'X');
+    const canvas = built.canvas(grid.snapshot(),(col,row) => cells.push([col,row]));
+    view.draw(screen,canvas);
+    assert.equal(screen.get(4,2).ch,'X');
+    for (const action of ['press','release'])
+      await view.dispatchPointer({kind:'pointer', action, revision:view.revision,
+        row:2, col:4, button:0, deltaRows:0, shift:false, ctrl:false, alt:false});
+    await view.dispatch({name:'enter'});
+    assert.deepEqual(cells,[[3,1],[0,0]]);
     assert.throws(() => normalize(built.invalid()),
       mode === 'ReactJSXDev' ? /broken at .*example\.tsx:\d+:\d+/ : /^Error: broken$/);
   });

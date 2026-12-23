@@ -3,7 +3,7 @@
 
 ## Decision summary
 
-TAF 1.2.0 shipped after Windows qualification and soak review. This document records the original plan. The [1.3.0 candidate](release.md) combines the framework drafts and mouse support. Application deployment remains separate. Preserve existing APIs and keep process isolation distinct from a security sandbox.
+TAF 1.2.0 shipped after Windows qualification and soak review. This document records the original plan. [TAF 1.3.0](release.md) combines the framework drafts and mouse support. Application deployment remains separate. Preserve existing APIs and keep process isolation distinct from a security sandbox.
 
 **Make animation a core 1.3 capability alongside layout, rendering and input.** Both JSX and imperative apps should be able to schedule a timeline, transition between views and animate a clipped panel without running a private frame loop. The new primitives must preserve interaction when motion is disabled. See [First-class animation](#first-class-animation) for the audit, proposed behavior and test profiles.
 
@@ -15,7 +15,7 @@ These are proposed release decisions. The RC1 audit below is historical. The 1.3
 
 ### A1 follow-up · Mouse input in 1.3.0
 
-The 1.3 integration supplied the standalone SGR decoder and widget hit testing. The 1.3.0 release candidate [connects both to the live session](widgets.md#enable-mouse-input) and adds legacy reports, the preview canvas and a manual reader. Qualify physical clients separately, especially SyncTERM and Windows Terminal. Keep drag gestures in the 1.4 plan.
+The 1.3 integration supplied the standalone SGR decoder and widget hit testing. TAF 1.3.0 [connects both to the live session](widgets.md#enable-mouse-input) and adds legacy reports, the preview canvas and a manual reader. Qualify physical clients separately, especially SyncTERM and Windows Terminal. Keep drag gestures in the 1.4 plan.
 
 ## 1. Audit baseline and PR disposition
 
