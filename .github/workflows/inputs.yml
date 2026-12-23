@@ -1,0 +1,21 @@
+name: Collect reviewed integration inputs
+on:
+  push:
+    branches: [prep/alpha-13-inputs]
+permissions:
+  contents: read
+jobs:
+  inputs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: |
+          for rev in a7997d026cd7eee58c8e0b826dc1c540606d6376 af2684a03ec62804e558c33060f7c088a966a966 564ddd787dab6d883778a36f5e3e2594f0272dbf 457ab36ff3eb52f732048fad4900fe9479acc2ae cea8add309369025e805a22a354eb0d7ce11a9d7 514ae11b00994faa56d08e0b5ee69afd55a456fe b7b64722de6c198fcf048244bd930a560be2b457 da0a5c785aef2f9ba9325a95e916a0b32b169bd6 fbcc6a80c13c55278c8e7eae43a6014dba5a7c4f 50851bdc0ebe29f7f06be8b52b1ec86254311046; do git branch input-$rev $rev; done
+          git bundle create inputs.bundle --branches='input-*'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          path: inputs.bundle
+          retention-days: 1
