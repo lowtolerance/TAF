@@ -1,12 +1,20 @@
 # TAF changelog
 
+## 1.2.0
+
+- Hosts can stage validated JSON changes and publish them at a safe boundary. Existing sessions can finish on their current application generation or resume from an explicit checkpoint.
+- Update Manager adds revision checks, review, discard and one-step rollback. Refresh the review after a failed action.
+- The Node process API supervises trusted workers while the host retains the caller connection. Stateful services support verified checkpoints, single-writer handoff, health checks and recovery.
+- Live updates remain disabled until a host integrates them. See the [upgrade guide](docs/release.md#upgrade-from-11) and [recovery requirements](docs/live.md).
+- The runtime matches RC1. Verification now covers Windows and Linux on Node 22.5.0, 22.x, 24.x and 26.x.
+
 ## 1.2.0-rc.1
 
 - Review text is copied once before validation. A failed application review now consumes its revision just like a failed service review. Refresh the review before retrying.
 
 ## 1.2.0-alpha.6 (development preview)
 
-- Added read-only writer probes, automatic recovery after a failed probe, a durable commit hook and service health in Update Manager reviews. See [live update qualification](docs/live.md#release-qualification-in-alpha-6).
+- Added read-only writer probes, automatic recovery after a failed probe, a durable commit hook and service health in Update Manager reviews. See [live update qualification](docs/live.md#release-qualification).
 
 ## 1.2.0-alpha.5 (development preview)
 

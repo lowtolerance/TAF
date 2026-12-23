@@ -1,8 +1,8 @@
-# TAF 1.2 plan and first live update APIs
+# TAF 1.2 live updates
 
-This is a development preview. The feature is opt-in. Install the host integration during a normal maintenance window first. Updating an installed application on disk does not change code already running in memory.
+Live updates are opt-in. Install the host integration during a normal maintenance window first. Updating an installed application on disk does not change code already running in memory.
 
-## Delivery plan
+## Host integration checklist
 
 | Milestone | Implementation and acceptance criteria |
 | --- | --- |
@@ -13,7 +13,7 @@ This is a development preview. The feature is opt-in. Install the host integrati
 | 5. Stateful services | Apply presentation assets separately from rules. Changes to simulation code or storage require an explicit compatibility check, durable checkpoint and single-writer handoff. |
 | 6. Release qualification | Rehearse health checks, compatible database upgrades, failure injection, downgrade and restore. Keep incompatible changes behind a maintenance window. |
 
-Alpha 2 completes the first two milestones and starts host adoption with a named registry and per-caller checkpoints. Alpha 3 adds operator review and one-step rollback. Alpha 4 introduces cooperating application processes with a stable session owner. A host still owns schema validation, authorization, source trust and the point at which a change becomes visible. There is no in-place transfer of an active JavaScript stack, network socket or database handle.
+A named registry tracks application generations and per-caller checkpoints. The update manager supports operator review and one-step rollback. Cooperating application processes can retain a stable session owner. A host still owns schema validation, authorization, source trust and the point at which a change becomes visible. There is no in-place transfer of an active JavaScript stack, network socket or database handle.
 
 ## Change presentation data
 
@@ -141,7 +141,7 @@ Each registration returns its own `open` and `app` interfaces. A publish changes
 
 The default source limit is 64 KiB, configurable with `sourceBytes` up to 1 MiB, with the same structural limits as checkpoints. The manager emits only names, event types and version numbers. Host logs should identify the responsible operator separately. Close the manager on shutdown. Never give callers direct access to management methods.
 
-## Replace an application process in Node (alpha 4)
+## Replace an application process in Node
 
 A persistent host owns each transport, decoder, input queue, session, authorization check and write to storage. A supervised child runs a trusted part of the application, such as computing a view from public data. Give the worker a bounded request with a complete checkpoint. It has no affinity to a particular caller. The host renders its validated result. No caller reconnect or socket transfer is needed when that child changes.
 
@@ -178,7 +178,7 @@ await workers.close();
 - Startup and probe each have a 5 s deadline. Requests including queue time default to 500 ms, and retiring children have 1500 ms to drain before forced termination. Set `startMs`, `timeoutMs`, `drainMs`, `capacity` and `maxBytes` to fit the host. A bad reply, missed in-flight deadline or worker failure rejects outstanding work. A live generation gets one automatic restart with its original source and another probe. Retain a safe local view or return to a parent menu on failure. A failed candidate cannot evict the live generation.
 - Use `onEvent` for lifecycle metadata, and await `close()` on shutdown. Restarting the persistent owner itself, handing over a database writer and resuming an arbitrary JavaScript call stack are outside this protocol.
 
-## Stateful services in alpha 5
+## Stateful services
 
 Use `createUpdateManager().registerService(name, initial, hooks)` for a trusted service that already owns a writer. It shares the manager's review list, revision checks, discard and one-step rollback controls. Keep the listener, caller queues, session identities and exclusive storage lock in the host. Stage small immutable descriptors of installed releases. Authenticate the operator before each action. Never interpret a descriptor as a command or an executable path.
 
@@ -191,7 +191,7 @@ The host supplies synchronous hooks. A release change runs in one turn with no a
 
 Use the revision returned by `inspect()` for `stage(source,revision)`, `apply(revision)`, `discard(revision)` and `rollback(revision)`. Refresh after an error. Rollback takes a **new** checkpoint and switches code while preserving current data. Never restore an earlier image over intervening writes. The host handles durable release selection, restart, storage failures and lock cleanup. Bound the time spent inside these hooks to the transport budget. Incompatible schemas and long storage work need a maintenance window.
 
-## Release qualification in alpha 6
+## Release qualification
 
 A service can split writer acquisition from durable publication. Keep the existing release selection intact during acquisition. Use these optional synchronous hooks on both apply and rollback.
 
