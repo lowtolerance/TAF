@@ -1,4 +1,4 @@
-import { inputQueue, frameScheduler, changedRows, bindMouse } from './responsive.js';
+import { inputQueue, frameScheduler, changedRows, bindMouse, blockRects } from './responsive.js';
 const $ = id => document.getElementById(id);
 const icons = {
   database:'M4 6a8 3 0 1 0 16 0a8 3 0 1 0-16 0M4 6v12c0 4 16 4 16 0V6M4 12c0 4 16 4 16 0',
@@ -108,12 +108,9 @@ function paint() {
     if (attr&16 && !blink) continue;
     ctx.fillStyle = fg;
     if (attr&2) ctx.globalAlpha = 0.54;
-    if ('▀▄█'.includes(glyph)) {
-      const mid = Math.round(h/2);
-      ctx.fillRect(x,glyph === '▄' ? y+mid : y,w,glyph === '▀' ? mid : glyph === '▄' ? h-mid : h);
-    } else if (glyph === '▌' || glyph === '▐') {
-      const mid = Math.round(w/2);
-      ctx.fillRect(glyph === '▌' ? x : x+mid,y,glyph === '▌' ? mid : w-mid,h);
+    const parts = blockRects(glyph,x,y,w,h);
+    if (parts) {
+      for (const part of parts) ctx.fillRect(...part);
     } else if (borders.has(glyph)) {
       border(borders.get(glyph),x,y,w,h,Math.min(cw/6,rh/10,dpr));
     } else if (glyph !== ' ') {

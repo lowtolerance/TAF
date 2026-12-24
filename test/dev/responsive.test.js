@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {setImmediate as turn} from 'node:timers/promises';
-import {inputQueue,frameScheduler,changedRows} from '../../src/dev/web/responsive.js';
+import {inputQueue,frameScheduler,changedRows, blockRects} from '../../src/dev/web/responsive.js';
 
 test('first key sends immediately; rapid keys batch without loss or crossing resize', async () => {
   const session = {}, sent = [], release = [];
@@ -62,4 +62,27 @@ test('wide preview skips static rows and invalidates inherited styles, blink and
   a.styles.push([640,1,0,16],[800,1,0,0]);
   a.cursor = {visible:true,x:0,y:6};
   assert.deepEqual(rows({...a,cursor:{visible:true,x:1,y:7}},true),[4,6,7]);
+});
+
+test('block glyphs fill exact parts of a cell without seams or overlap', () => {
+  assert.deepEqual(blockRects('█',3,4,9,19),[[3,4,9,19]]);
+  assert.deepEqual(blockRects('▀',3,4,9,19),[[3,4,9,10]]);
+  assert.deepEqual(blockRects('▄',3,4,9,19),[[3,14,9,9]]);
+  assert.deepEqual(blockRects('▌',3,4,9,19),[[3,4,5,19]]);
+  assert.deepEqual(blockRects('▐',3,4,9,19),[[8,4,4,19]]);
+  assert.deepEqual(blockRects('▚',0,0,10,20),[[0,0,5,10],[5,10,5,10]]);
+  assert.deepEqual(blockRects('\u{1fb00}',0,0,10,21),[[0,0,5,7]]);
+  assert.deepEqual(blockRects('\u{1fb3b}',0,0,10,21),[[5,0,5,7],[0,7,10,14]]);
+  for (const glyph of [' ','A','─','▒','\u{1fb3c}']) assert.equal(blockRects(glyph,0,0,10,20),undefined);
+
+  // Each pair of complements tiles an awkward cell size exactly once.
+  const sextants = Array.from({length:60},(_,i) => String.fromCodePoint(0x1fb00+i));
+  const pairs = [['▘','▟'],['▝','▙'],['▖','▜'],['▗','▛'],['▚','▞'],['▀','▄'],['▌','▐'],
+    ...sextants.map((glyph,i) => [glyph,sextants[59-i]])];
+  for (const pair of pairs) for (const [w,h] of [[7,17],[9,20],[1,3]]) {
+    const painted = new Uint8Array(w*h);
+    for (const [x,y,rw,rh] of pair.flatMap(glyph => blockRects(glyph,0,0,w,h)))
+      for (let j=y; j<y+rh; j++) for (let i=x; i<x+rw; i++) painted[j*w+i]++;
+    assert.ok(painted.every(n => n === 1),pair.join('')+' at '+w+'x'+h);
+  }
 });
