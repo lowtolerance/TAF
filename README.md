@@ -10,6 +10,8 @@ Build keyboard-driven terminal applications with optional mouse input in JavaScr
 
 **Animation and host services.** Run `npm run animation` to try the [friends panel](examples/animation/app.js). See [timelines and transitions](docs/widgets.md#timelines-and-transitions) for JSX and imperative playback. The [foundation API guide](docs/foundations.md) covers host grants, storage, discovery, commands, accessibility and optional audio.
 
+**See a full application.** [TAF-SCI](https://github.com/lowtolerance/TAF-SCI) plays 16-color SCI0 adventure games in the terminal or browser preview, with the picture drawn in block characters. It is a separate project with its own releases.
+
 ## Install TAF 1.3.0
 
 This checkout includes [responsive input and regions](docs/widgets.md#responsive-input-and-bounded-dispatch), [live redraws](docs/widgets.md#redraw-when-data-changes) and [terminal fixes](CHANGELOG.md). Use a published archive from [GitHub Releases](https://github.com/lowtolerance/TAF/releases) or build the package locally with `npm pack --ignore-scripts` from a verified checkout.
