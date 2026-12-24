@@ -5,6 +5,7 @@
 - Enable mouse input per view while keeping keyboard controls available. See the [mouse setup guide](docs/widgets.md#enable-mouse-input).
 - Use [surface onPointer](docs/views.md#pick-a-surface-cell) to read local and screen coordinates for a click or wheel step.
 - Compose panels, animate transitions and grant applications access to presence, notifications, spectator views and an optional audio API. Playback requires a host backend.
+- The browser preview draws quadrant (`▚`) and sextant (`🬗`) blocks as solid shapes, like half blocks, so fine cell graphics have no gaps.
 - Preserve the 1.2 live runtime and the RC2 cursor fix. See the [upgrade and rollback guide](docs/release.md#upgrade-from-12).
 
 ## 1.3.0-rc.2

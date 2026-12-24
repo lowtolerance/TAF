@@ -111,3 +111,29 @@ export function changedRows(before, after, blinkChanged) {
   if (after.cursor.visible) dirty[after.cursor.y] = 1;
   return dirty;
 }
+
+// Half, quadrant and sextant blocks as the parts of a cell they fill, two across
+// and two or three down. A font's own glyphs can leave gaps between cells.
+const blocks = new Map([...' ▘▝▀▖▌▞▛▗▚▐▜▄▙▟█'].map((glyph,mask) => [glyph,{down:2,mask}]).slice(1));
+for (let mask=1, code=0x1fb00; mask<63; mask++) {
+  // Unicode leaves out the two sextants that are the left and right half blocks.
+  if (mask !== 21 && mask !== 42) blocks.set(String.fromCodePoint(code++),{down:3,mask});
+}
+
+// Rectangles [x,y,w,h] in whole device pixels, or undefined for any other glyph.
+// Neighbouring parts share an exact boundary, so they never overlap or leave a seam.
+export function blockRects(glyph,x,y,w,h) {
+  const block = blocks.get(glyph);
+  if (!block) return;
+  const {down,mask} = block, mid = Math.round(w/2), rects = [];
+  for (let row=0; row<down; row++) {
+    const parts = mask>>(2*row)&3;
+    if (!parts) continue;
+    const top = Math.round(row*h/down), height = Math.round((row+1)*h/down)-top;
+    const left = parts&1 ? 0 : mid, right = parts&2 ? w : mid;
+    const above = rects.at(-1);
+    if (above && above[0] === x+left && above[2] === right-left && above[1]+above[3] === y+top) above[3] += height;
+    else rects.push([x+left,y+top,right-left,height]);
+  }
+  return rects;
+}
