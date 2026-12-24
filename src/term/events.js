@@ -187,7 +187,7 @@ export function createEventDecoder(emit, getLayout, {
           remaining = 3;
         } else if (seq.startsWith(SGR)) {
           if (/[@-~]/.test(ch)) finish();
-        } else if (!prefix && !/[0-9;]/.test(ch)) finish();
+        } else if (!prefix && !/[0-?$]/.test(ch)) finish();
       } else {
         afterCR = ch === '\r';
         for (const value of parseKeys(ch)) key(value);

@@ -1,5 +1,10 @@
 # TAF changelog
 
+## Unreleased
+
+- Add `detectClient()` from `@lowtolerance/taf/term/client`. A host can ask each terminal about its encoding, color depth, Sixel and mouse support, and apply a caller's saved choices. Nothing changes for hosts that do not call it. See [detect the caller's terminal](docs/foundations.md#detect-the-callers-terminal).
+- Treat an unrequested terminal reply such as `ESC [ ? 62 ; 4 c` as one unknown event. Its tail no longer arrives as typed text.
+
 ## 1.3.0
 
 - Enable mouse input per view while keeping keyboard controls available. See the [mouse setup guide](docs/widgets.md#enable-mouse-input).

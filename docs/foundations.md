@@ -52,3 +52,31 @@ Use a dotted lowercase ID, a symbolic entry, a visible ASCII label of up to 32 c
 ## Qualification
 
 Run npm run verify from the checkout. The package test compiles and executes an external TypeScript consumer against an offline tarball. Run node scripts/bench-presence.js and node scripts/bench-transition.js for local measurements. The deterministic tests enforce call and allocation limits independently of machine speed. Transport byte budgets, end-to-end latency, real screen readers, reconnect and transfer behavior require qualification against the approved runtime.
+
+## Detect the caller's terminal
+
+A terminal name is only a hint. SyncTERM can show 24-bit color and Sixel graphics, but its name alone gets 16 colors. Ask before creating the session:
+
+```js
+import { TerminalSession } from '@lowtolerance/taf/session';
+import { detectClient } from '@lowtolerance/taf/term/client';
+
+async function connected(transport) {
+  const caps = await detectClient(transport);
+  const session = new TerminalSession(transport);
+  // caps: encoding, color, blocks, sixel, mouse and, if it said, client.name
+}
+```
+
+| Setting | How it is found |
+| --- | --- |
+| `encoding` | Print `é` as UTF-8 and see how far the cursor moved |
+| `color` | Raised to `'truecolor'` if the terminal kept a 24-bit color, is known to support it, or is a SyncTERM with an extended palette. Never lowered |
+| `sixel` | `true` only if the terminal lists it |
+| `mouse` | `'sgr'` only if the terminal confirms it. The session then allows mouse input in views that ask for it |
+| `blocks` | `'quadrant'` for UTF-8, `'half'` for CP437. No terminal can report its font, so `'sextant'` is always a choice |
+
+- Detection takes one or two round trips. A terminal that never answers keeps its name-based profile after `timeoutMs` (1000 by default). A `dumb` terminal is not asked.
+- Pass `{choices}` for settings the caller picked. They win over detection. They are plain JSON, so a host can save them per device. Use `clientCaps(caps, choices)` to apply them without asking.
+- Anything typed during detection becomes the session's first input.
+- Call it once, before the session and before drawing. Encoding cannot change during a session. Applications do not see these values. Grant what an app needs as a service.

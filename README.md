@@ -114,6 +114,7 @@ Every surface has its own front buffer. Encode the string returned by render onc
 `makeCaps()` defaults to `ansi`. Choose `ansi`, `modern` or `web` explicitly for a known profile. In 1.0.1 an unknown name throws a `RangeError`. For a remote TERM or TTYPE value, use `capsForTerm(term, env)` instead.
 
 - `term/screen`, `term/painter`, `term/caps`, `term/cp437` and `term/width` make up the standalone rendering core.
+- `term/client` asks a connected terminal about its encoding, colors, Sixel and mouse support. See [detect the caller's terminal](docs/foundations.md#detect-the-callers-terminal).
 - `term/ansi` reads trusted ANSI artwork and SAUCE metadata. Hosts must bound sizes and vet art before rendering. For caller text use literal cells or `term/mci` with colors mode, no ANSI interpretation and no template callbacks. Only trusted system text gets full markup and injected token values.
 - `term/input` exposes the original parseKeys for complete strings. For a stream create one `createKeyDecoder(emit, {encoding})` from `term/decoder` per connection. Feed a consistent stream of either text or bytes to write. A lone Escape waits up to 50 ms by default. Incomplete or oversized terminal sequences become unknown events. Reset on teardown and before raw or binary input to discard incomplete text and cancel the timer.
 

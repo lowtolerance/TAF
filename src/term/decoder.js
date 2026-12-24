@@ -59,7 +59,8 @@ export function createKeyDecoder(emit, { encoding = 'utf8', escapeMs = 50, clock
         if (sequence.length + ch.length <= MAX_SEQUENCE) sequence += ch;
         else overflow = true;
         // Even after overflow, consume the parameter tail through its final byte.
-        if (!prefix && !/[0-9;]/.test(ch)) complete();
+        // Private markers and $ belong to late terminal replies. Never type their tail.
+        if (!prefix && !/[0-?$]/.test(ch)) complete();
       } else if (ch === ESC) {
         flush();
         sequence = ESC;
