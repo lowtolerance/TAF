@@ -25,7 +25,7 @@ export function parseKeys(str) {
       if (next === '[' || next === 'O') {
         // read params + final byte
         let j = i + 2;
-        while (j < str.length && /[0-9;]/.test(str[j])) j++;
+        while (j < str.length && /[0-?$]/.test(str[j])) j++;
         if (j < str.length && str[j] === '~') j++;
         else if (j < str.length) j++;
         const body = str.slice(i + 2, j);

@@ -12,6 +12,7 @@ import { WebSocketServer, WebSocket } from 'ws';
 import { confirm, createElement as h, runView } from '@lowtolerance/taf';
 import { runApp } from '@lowtolerance/taf/runtime';
 import { TerminalSession, Disconnected } from '@lowtolerance/taf/session';
+import { detectClient } from '@lowtolerance/taf/term/client';
 import { decodeCP437 } from '@lowtolerance/taf/term/cp437';
 import { sshTransport } from '@lowtolerance/taf/transport/ssh';
 import { telnetTransport, TelnetParser } from '@lowtolerance/taf/transport/telnet';
@@ -222,4 +223,40 @@ test('Telnet over TCP negotiates CP437 and NAWS and carries legacy mouse reports
   await term.exercise(d => socket.write(d), size, true);
   await closed;
   await term.checkExit();
+});
+
+test('detection over real Telnet upgrades a SyncTERM caller before the session starts', {timeout:10000}, async t => {
+  let detected;
+  const done = new Promise(resolve => { detected = resolve; });
+  const server = tcpServer(socket => telnetTransport(socket,{allowPlaintext:true},async transport => {
+    const caps = await detectClient(transport);
+    const session = new TerminalSession(transport);
+    detected({caps, key:await session.key(2000)});
+    session.close();
+  }));
+  const socket = connect(await listen(t,server),host);
+  t.after(() => socket.destroy());
+  let seen = '';
+  const parser = new TelnetParser({
+    option(command,option) {
+      if (command === 253 && option === 31) socket.write(Buffer.from([255,251,31,255,250,31,0,80,0,25,255,240]));
+      if (command === 253 && option === 24) socket.write(Buffer.from([255,251,24]));
+    },
+    subneg() { socket.write(Buffer.concat([Buffer.from([255,250,24,0]),Buffer.from('syncterm'),Buffer.from([255,240])])); },
+    data(bytes) {
+      seen += bytes.toString('latin1');
+      if (seen.includes('\x1b[c') && seen.includes('\x1b[6n')) {
+        seen = '';
+        socket.write('x\x1b[=67;84;101;114;109;1;332c\x1b[2;3R');
+      } else if (seen.includes('\x1b[<c') && seen.includes('\x1b[6n')) {
+        seen = '';
+        socket.write('\x1b[<0;4;6;7c\x1b[2;1R');
+      }
+    },
+  });
+  socket.on('data',bytes => parser.feed(bytes));
+  const {caps, key} = await done;
+  assert.deepEqual([caps.encoding,caps.color,caps.sixel,caps.mouse,caps.client.name],
+    ['cp437','truecolor',true,'sgr','SyncTERM']);
+  assert.equal(key.ch,'x');
 });

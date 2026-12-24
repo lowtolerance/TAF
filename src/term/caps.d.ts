@@ -6,6 +6,10 @@ export interface Profile extends RenderCaps {
   name: string;
   term?: string;
   mouse?: 'none' | 'sgr' | 'legacy';
+  /** Finest block characters to draw with. Set by term/client. */
+  blocks?: 'half' | 'quadrant' | 'sextant';
+  /** The terminal confirmed Sixel graphics. Set by term/client. */
+  sixel?: boolean;
   boldBright: boolean;
   avoidLastCell: boolean;
 }

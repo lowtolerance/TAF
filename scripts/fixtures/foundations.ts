@@ -85,3 +85,14 @@ try {
     assert.equal(await clicked,true);
   });
 } finally { session.close(); }
+
+// Client detection and saved choices, from an installed package.
+import {makeCaps} from '@lowtolerance/taf/term/caps';
+import {clientCaps,detectClient,type ClientChoices} from '@lowtolerance/taf/term/client';
+import {MemoryTransport as ClientTransport} from '@lowtolerance/taf/transport/memory';
+const saved: ClientChoices = {color:256,blocks:'sextant'};
+const line = new ClientTransport({caps:makeCaps('modern')});
+const detected = await detectClient(line,{choices:saved,timeoutMs:1});
+assert.deepEqual([detected.color,detected.blocks,detected.sixel],[256,'sextant',false]);
+assert.equal(clientCaps(makeCaps('ansi')).blocks,'half');
+line.close();
