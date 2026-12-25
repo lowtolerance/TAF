@@ -6,7 +6,7 @@ import {BOLD,DIM,ITALIC,UNDERLINE,BLINK} from '@lowtolerance/taf/term/screen';
 import {cells,length,CELL_W,CELL_H} from './style.js';
 import {split} from './css.js';
 import {blend,luminance,pack,readable} from './color.js';
-import {textContent} from './html.js';
+import {textContent,walk} from './html.js';
 import {fitPicture} from './picture.js';
 
 const CLEAR = -2;
@@ -125,6 +125,17 @@ export function layoutPage(doc,options) {
     linkIds.set(node,targets.length);
     return targets.length;
   }
+  // Things that only a script makes clickable. A listener on a large area is
+  // usually there for what is inside it, so only small, plain elements count.
+  function acts(node) {
+    if (!options.scripted || node.tag === 'body' || node.tag === 'html' || node.tag === 'label' || node.tag === 'form') return false;
+    const a = node.attrs, sure = node.acts || a.onclick !== undefined || /^(button|link|tab|menuitem|option|switch|checkbox|treeitem)$/.test(a.role ?? '') || (node.tag === 'a' && a.href === undefined);
+    if (!sure && !(node.style?.pointer && !node.parent?.style?.pointer)) return false;
+    if (textContent(node).length > 300) return false;
+    let inner = 0;
+    walk(node,n=>{ if (n !== node && ((n.tag === 'a' && n.attrs.href !== undefined) || /^(button|input|select|textarea)$/.test(n.tag ?? '') || n.acts)) inner++; });
+    return !inner;
+  }
   function touch(id,x,y,w,h = 1) {
     if (id) targets[id-1].rects.push({x,y,w,h});
   }
@@ -177,7 +188,7 @@ export function layoutPage(doc,options) {
     for (const node of nodes) {
       if (node.text !== undefined) {
         const s = node.parent.style ?? parent?.style;
-        if (s && s.visible && !s.hiddenText) words(node,s,link,bg,out);
+        if (s && s.visible && !s.hiddenText && s.size >= 2) words(node,s,link,bg,out);
         continue;
       }
       const s = node.style;
@@ -188,6 +199,7 @@ export function layoutPage(doc,options) {
       if (node.tag === 'blink') s.blink = true;
       let here = link;
       if (node.tag === 'a' && node.attrs.href !== undefined) here = target('link',node,{href:node.attrs.href});
+      else if (!link && node.tag !== 'summary' && !/^(button|input|select|textarea)$/.test(node.tag) && acts(node)) here = target('act',node);
       if (s.float && !tight) { out.push({type:'float',node,link:here}); continue; }
       const box = atom(node,here,out);
       if (box) { if (box !== true) out.push(box); continue; }
@@ -317,7 +329,7 @@ export function layoutPage(doc,options) {
       return simple(type === 'radio' ? (on ? '(•)' : '( )') : on ? '[x]' : '[ ]',CLEAR,BOLD);
     }
     if (tag === 'button' || label || type === 'button') {
-      const name = (tag === 'button' ? textContent(node) || a['aria-label'] || a.title || a.value : a.value ?? label) ?? '';
+      const name = (tag === 'button' ? [node.before,...node.children,node.after].filter(Boolean).map(textContent).join('') || a['aria-label'] || a.title || a.value : a.value ?? label) ?? '';
       const clean = name.replace(/\s+/g,' ').trim().slice(0,60);
       if (!clean) return true;
       const own = !theme && s.bg && s.bg[3] > .5 && !off;
@@ -614,6 +626,9 @@ export function layoutPage(doc,options) {
     for (const kid of kids(node)) {
       if (sheet.full) return;
       if (shut && kid.tag !== 'summary') continue;
+      // A box and its label belong on one line, however the page positions them.
+      const tick = kid.tag === 'label' && run.some(n=>n.tag) && run.every(n=>n.text !== undefined ? !/\S/.test(n.text) : n.style?.checkable && n.style.hidden === false);
+      if (tick && !kid.children.some(isBlock)) { run.push({text:' ',parent:node},kid); close(); continue; }
       if (!isBlock(kid)) { run.push(kid); continue; }
       close();
       if (kid.style.clear) {
@@ -633,6 +648,7 @@ export function layoutPage(doc,options) {
     const s = node.style, {tag} = node;
     if (s.hidden || spent()) return;
     if (tag === 'a' && node.attrs.href !== undefined) link = target('link',node,{href:node.attrs.href});
+    else if (!link && acts(node)) link = target('act',node);
     if (tag === 'summary') link = target('summary',node);
     const inlineish = !BLOCK.has(s.display) && s.display !== 'inline-block';
     const m = inlineish ? [0,0,0,0] : [lines(s.margin[0] === 'auto' ? {px:0,pct:0} : s.margin[0],w),0,lines(s.margin[2] === 'auto' ? {px:0,pct:0} : s.margin[2],w),0];

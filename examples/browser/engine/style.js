@@ -106,11 +106,11 @@ function substitute(value,vars,depth = 0) {
   }
 }
 
-function index(rules) {
+function index(rules,agent = false) {
   const map = {id:new Map(),class:new Map(),tag:new Map(),any:[]};
   let order = 0;
   for (const rule of rules) for (const selector of rule.selectors) {
-    const c = selector.parts[0], entry = {selector,rule,order:order++};
+    const c = selector.parts[0], entry = {selector,rule,agent,order:order++};
     const put = (m,key)=>{ if (!m.has(key)) m.set(key,[]); m.get(key).push(entry); };
     if (c.id) put(map.id,c.id);
     else if (c.classes) put(map.class,c.classes[0]);
@@ -241,7 +241,7 @@ function apply(s,name,value,parent,env) {
     case 'position': s.position = v; break;
     case 'overflow': case 'overflow-x': case 'overflow-y': s.overflow = v; break;
     case 'clip': case 'clip-path': s.clipped = /rect\(\s*[01](px)?[\s,]+[01](px)?[\s,]+[01](px)?|inset\((50|100)%/.test(v); break;
-    case 'left': case 'top': case 'right': case 'bottom': { const l = len(v); (s.inset ??= {})[name] = l && (l.px <= -500 || l.pct <= -100); break; }
+    case 'left': case 'top': case 'right': case 'bottom': { const l = len(v); (s.inset ??= {})[name] = l; break; }
     case 'vertical-align': s.valign = v; break;
     case 'content': s.content = value; break;
     case 'border-spacing': s.spacing = len(split(v,' ')[0]); break;
@@ -260,6 +260,7 @@ function apply(s,name,value,parent,env) {
       s.basis = basis === 'auto' ? undefined : basis ? len(basis) : p.length < 3 && /^[\d.]+$/.test(p[0]) ? ZERO : undefined;
       break;
     }
+    case 'cursor': s.pointer = v === 'pointer'; break;
     case 'order': s.order = +v || 0; break;
     case 'justify-content': case 'place-content': s.justify = v; break;
     case 'gap': case 'grid-gap': { const p = split(v,' '); s.rowGap = len(p[0]); s.colGap = len(p[1] ?? p[0]); break; }
@@ -316,11 +317,18 @@ function attributes(node,s) {
   if ((tag === 'ol' || tag === 'li') && a.type) s.list = {1:'decimal',a:'lower-alpha',A:'upper-alpha',i:'lower-roman',I:'upper-roman'}[a.type] ?? s.list;
 }
 
+// Parked outside the window: far away, or just past the edge by its own width.
+function away({inset = {},width}) {
+  const w = width && width !== 'fit' && !width.pct && width.px ? width.px : 500;
+  return ['left','right','top'].some(k=>inset[k] && (inset[k].px <= -(k === 'top' ? 500 : w) || inset[k].pct <= -100));
+}
 function hidden(s,tag) {
   if (s.display === 'none') return true;
   const tiny = v=>v && v !== 'fit' && !v.pct && v.px <= 1;
   const out = s.position === 'absolute' || s.position === 'fixed';
-  if (out && (s.clipped || (tiny(s.width) && tiny(s.height)) || s.inset?.left || s.inset?.top)) return true;
+  // Pages hide real checkboxes and draw their own. The real one works here.
+  if (tag === 'input' && s.checkable) return false;
+  if (out && (s.clipped || (tiny(s.width) && tiny(s.height)) || away(s))) return true;
   if (s.opacity < .05 && out) return true;
   return /hidden|clip/.test(s.overflow ?? '') && tag !== 'img' && ((s.height && s.height !== 'fit' && !s.height.pct && !s.height.px) || (s.maxHeight && !s.maxHeight.pct && !s.maxHeight.px));
 }
@@ -329,13 +337,13 @@ function hidden(s,tag) {
  * Set node.style on every element. sheets are results of parseCSS.
  * With author:false only the built-in sheet applies, for reader mode.
  */
-export function computeStyles(doc,sheets,env,{author = true,budgetMs = 1500} = {}) {
+export function computeStyles(doc,sheets,env,{author = true,scripted = false,budgetMs = 1500} = {}) {
   // Past the budget the rest of a page goes unstyled instead of holding everyone up.
   const late = performance.now()+budgetMs;
-  agent ??= index(parseCSS(UA,{width:640,height:400}).rules);
+  agent ??= index(parseCSS(UA,{width:640,height:400}).rules,true);
   const rules = [];
   // Unlayered rules win over layered ones, whatever their specificity.
-  if (author) for (const sheet of sheets) for (const rule of sheet.rules) rules.push(rule);
+  if (author) for (const sheet of sheets) for (const rule of sheet.rules) rules.push(sheet.scope === undefined ? rule : {...rule,scope:sheet.scope});
   const site = index(rules);
 
   walk(doc.root,node=>{
@@ -352,12 +360,17 @@ export function computeStyles(doc,sheets,env,{author = true,budgetMs = 1500} = {
 
   function gather(map,node) {
     const found = [], out = {before:[],after:[],main:[]};
-    const from = list=>{ if (list) for (const e of list) if (matches(node,e.selector)) found.push(e); };
+    const from = list=>{ if (list) for (const e of list) {
+      // Styles stay on their own side of a shadow root, except for :host.
+      if (e.agent || (e.selector.parts[0].host ? node.hosts : node.scope) === e.rule.scope) if (matches(node,e.selector)) found.push(e);
+    } };
     if (node.attrs.id) from(map.id.get(node.attrs.id));
     if (node.classes) for (const c of node.classes) from(map.class.get(c));
     from(map.tag.get(node.tag));
     from(map.any);
-    found.sort((a,b)=>(a.rule.layer ?? Infinity)-(b.rule.layer ?? Infinity) || a.selector.spec-b.selector.spec || a.order-b.order);
+    // The page outranks what a component says about itself.
+    const self = e=>e.rule.scope !== undefined && e.selector.parts[0].host ? 0 : 1;
+    found.sort((a,b)=>self(a)-self(b) || (a.rule.layer ?? Infinity)-(b.rule.layer ?? Infinity) || a.selector.spec-b.selector.spec || a.order-b.order);
     for (const e of found) out[e.selector.pseudo ?? 'main'].push(e.rule.declarations);
     return out;
   }
@@ -383,6 +396,7 @@ export function computeStyles(doc,sheets,env,{author = true,budgetMs = 1500} = {
     return vars;
   }
   function visit(node,parent,parentVars) {
+    if (scripted && node.tag === 'noscript') { node.style = {...fresh(parent),hidden:true}; return; }
     const s = fresh(parent), base = gather(agent,node), found = author && performance.now() < late ? gather(site,node) : undefined;
     // Font size comes first, since em lengths in the same rule depend on it.
     const inline = author && node.attrs.style ? parseDeclarations(node.attrs.style) : undefined;
@@ -404,7 +418,7 @@ export function computeStyles(doc,sheets,env,{author = true,budgetMs = 1500} = {
     if (s.float && s.display === 'inline') s.display = 'block';
     // Pages often hide everything until a script says otherwise.
     if (node.tag === 'html' || node.tag === 'body') { s.visible = true; if (s.display === 'none') s.display = 'block'; }
-    else s.hidden = hidden(s,node.tag);
+    else { s.checkable = /^(checkbox|radio)$/i.test(node.attrs.type ?? ''); s.hidden = hidden(s,node.tag); }
     if (s.color[3] < 1) s.color = blend(s.color,parent.under ?? [255,255,255,1]);
     s.under = s.bg && s.bg[3] > 0 ? blend(s.bg,parent.under ?? [255,255,255,1]) : parent.under;
     node.style = s;

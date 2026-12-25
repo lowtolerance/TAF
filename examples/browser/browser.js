@@ -5,6 +5,7 @@ import {parseCSS,mediaMatches} from './engine/css.js';
 import {computeStyles} from './engine/style.js';
 import {layoutPage,imageSource,selectOptions} from './engine/layout.js';
 import {createNet,decodeText,sameSite,NetError} from './engine/net.js';
+import {runPage,scriptPolicy} from './engine/page/host.js';
 import {createDecoder} from './engine/decoder.js';
 import {ART_EXT,renderArt} from '@lowtolerance/taf/term/ansi';
 import {PALETTE16} from '@lowtolerance/taf/term/caps';
@@ -55,6 +56,8 @@ export function createBrowser(options = {}) {
   const net = options.net ?? createNet({allowPrivate:options.allowPrivate,schemes});
   const decoder = createDecoder();
   const tabs = [], visited = [];
+  const stores = {local:new Map(),session:new Map()};
+  let scripts = options.scripts ?? true;
   let current = 0, serial = 0, closed = false, pictures = options.pictures ?? true, mode = 'page', notice = '';
   let bookmarks = [];
   try { bookmarks = (preferences?.read().data?.bookmarks ?? []).filter(b=>typeof b?.url === 'string').slice(0,500); } catch { /* start empty */ }
@@ -91,11 +94,11 @@ export function createBrowser(options = {}) {
     try { name = decodeURIComponent(response.url.pathname.split('/').pop()) || response.url.hostname; } catch { name = response.url.hostname; }
     name = (/filename="?([^";]+)/i.exec(response.disposition)?.[1] ?? name).replace(/[\\/\x00-\x1f\x7f<>:"|?*]/g,'_').replace(/^\.+/,'').slice(0,120) || 'file';
     const attached = /^\s*attachment/i.test(response.disposition), {data} = response;
-    const saved = {download:{name,type,data},status:response.status,cut:response.truncated};
+    const saved = {headers:response.headers,download:{name,type,data},status:response.status,cut:response.truncated};
     const looksHTML = !type && /^\s*<(!doctype|html|head|body|title|h1|p|a|table)/i.test(data.toString('latin1',0,512));
     if (!attached) {
       if (/^(text\/html|application\/xhtml\+xml)$/.test(type) || looksHTML)
-        return build(url,decodeText(data,response.type,{html:true}),{...saved,trusted:response.trusted});
+        return build(url,decodeText(data,response.type,{html:true}),{...saved,trusted:response.trusted,scriptable:true});
       if (ART_EXT.test(name) && data.length < 2e6 && !/^(image|audio|video)\//.test(type)) return art(url,name,data,saved);
       if (/^image\/(png|jpeg|jpg|gif|x-unknown)$/.test(type)) {
         const page = build(url,pages.picture(name,url),saved);
@@ -129,6 +132,7 @@ export function createBrowser(options = {}) {
   const env = (width,height)=>({width:width*8,height:height*16,dark:false});
 
   async function loadSheets(page,signal,size) {
+    page.fetched ??= new Map();
     const jobs = [], media = env(...size);
     walk(page.doc.root,n=>{
       if (n.tag === 'svg') return false;
@@ -142,20 +146,23 @@ export function createBrowser(options = {}) {
       if (text === undefined) {
         const url = part(job.href,base,page);
         if (!url || ++count > MAX_SHEETS) return [];
-        try {
+        const known = page.fetched.get(url.href);
+        if (known) ({text,from} = known);
+        else try {
           const r = await net.load(url,{signal:late,accept:'text/css,*/*;q=0.1',from:new URL(page.url),limit:1.5e6});
           if (r.status >= 400 || /html/.test(r.type)) return [];
           bytes += r.data.length;
           if (bytes > 4e6) return [];
           text = decodeText(r.data,r.type);
           from = r.url.href;
+          page.fetched.set(url.href,{text,from});
         } catch { return []; }
       }
       const css = {text,from};
       const imports = depth < 3 && /@import/i.test(text) ? (await Promise.all(parseCSS(text,media).imports.map(href=>sheet({href},from,depth+1)))).flat() : [];
       return [...imports,css];
     }
-    page.sheets = (await Promise.all(jobs.map(j=>sheet(j,page.base,0)))).flat();
+    return (await Promise.all(jobs.map(j=>sheet(j,page.base,0)))).flat();
   }
 
   // Parts of a page may come from the web or, on a host's own page, the host.
@@ -179,37 +186,140 @@ export function createBrowser(options = {}) {
     setTimeout(()=>{ relayout.delete(page); page.version++; change(); },page.painted ? 200 : 0).unref?.();
   }
   function loadImages(page) {
-    if (!pictures || page.art || page.imagesStarted) return;
-    page.imagesStarted = true;
-    const queue = [], signal = page.life.signal;
+    if (!pictures || page.art || page.imagesFor === page.doc) return;
+    page.imagesFor = page.doc;
+    // Scripts add pictures later. They join the same queue.
+    const queue = page.queue ??= [], signal = page.life.signal;
     walk(page.doc.body,n=>{
       if (n.style?.hidden || n.tag === 'svg') return false;
       if (n.tag !== 'img') return;
       const src = imageSource(n), tiny = v=>v !== undefined && parseInt(v) < 21;
       if (!src || (tiny(n.attrs.width) && tiny(n.attrs.height)) || n.style?.width?.px < 21 && n.style?.width?.px > 0) return;
       const url = part(src,page.base,page);
-      if (!url || page.images.has(url.href) || queue.length >= MAX_IMAGES || /\.svg([?#]|$)/i.test(url.pathname) || /^data:image\/svg/i.test(url.href)) return;
+      if (!url || page.images.has(url.href) || page.images.size >= MAX_IMAGES || /\.svg([?#]|$)/i.test(url.pathname) || /^data:image\/svg/i.test(url.href)) return;
       const image = {pending:true};
       page.images.set(url.href,image);
       queue.push([url,image]);
     });
-    let bytes = 0;
     async function pull() {
       for (;;) {
         const next = queue.shift();
-        if (!next || signal.aborted) return;
+        if (!next || signal.aborted) { page.pulling--; return; }
         const [url,image] = next;
         try {
-          if (bytes > 32e6) throw new Error('Enough pictures');
+          if ((page.weight ??= 0) > 32e6) throw new Error('Enough pictures');
           const data = page.given?.[url.href] ?? await net.load(url,{signal,accept:'image/png,image/jpeg,image/gif;q=0.9,*/*;q=0.1',from:new URL(page.url),limit:8e6}).then(r=>{ if (r.status >= 400) throw new Error('No picture'); return r.data; });
-          bytes += data.length;
+          page.weight += data.length;
           Object.assign(image,await decoder.decode(data,400),{pending:false});
         } catch (error) { image.pending = false; image.error = error.message; }
-        if (signal.aborted) return;
-        freshen(page);
+        if (!signal.aborted) freshen(page);
       }
     }
-    for (let i = 0; i < 4; i++) pull();
+    page.pulling ??= 0;
+    while (page.pulling < 4 && queue.length > 0) { page.pulling++; pull(); }
+  }
+
+  // ---- scripts ------------------------------------------------------------------
+
+  const runs = page=>!!page.run?.alive;
+  const recent = page=>Date.now()-(page.acted ?? 0) < 3000;
+  function startScripts(page,t) {
+    if (!scripts || !page.scriptable || page.art) return;
+    const urls = [], policies = [page.headers?.['content-security-policy']];
+    let any = false;
+    walk(page.doc.root,n=>{
+      if (n.tag === 'script' && /^$|module|javascript|ecmascript|importmap/i.test(n.attrs.type ?? '')) { any = true; if (n.attrs.src && n.attrs.nomodule === undefined) { const u = part(n.attrs.src,page.base,page); if (u) urls.push(u.href); } }
+      else if (n.tag === 'link' && /modulepreload/i.test(n.attrs.rel ?? '') && n.attrs.href) { const u = part(n.attrs.href,page.base,page); if (u) urls.push(u.href); }
+      else if (n.tag === 'meta' && /^content-security-policy$/i.test(n.attrs['http-equiv'] ?? '')) policies.push(n.attrs.content);
+      else if (n.attrs) for (const k in n.attrs) if (k.startsWith('on')) { any = true; break; }
+    });
+    if (!any) return;
+    const policy = scriptPolicy(policies.flat(),page.url);
+    page.scriptUrls = [...new Set(urls)].filter(url=>policy.allows({url})).slice(0,60);
+    // Each running page costs memory. Tabs further back rest until you return.
+    const live = tabs.filter(o=>o !== t).map(o=>o.history[o.at]).filter(p=>p && runs(p));
+    while (live.length > 3) live.shift().run.stop();
+    const {origin} = new URL(page.url), [w,h] = viewport;
+    page.scripted = true;
+    page.console = [];
+    page.styleKey = undefined;
+    page.run = runPage({net,page,source:page.source,policy,viewport:{width:w*8,height:h*16},agent:'Mozilla/5.0 (Linux; textmode) Carrier/0.2',limits:options.scriptLimits,shows:shows(page),
+      local:stores.local.get(origin),session:stores.session.get(t.id+origin),
+      onPage:next=>rewrite(page,next),
+      onGo(v) {
+        if (typeof v?.url !== 'string' || t.history[t.at] !== page) return;
+        const fresh = recent(page);
+        // A host's own pages, dialers and file savers answer to a person's click on
+        // a real link. A script may only move around the web.
+        let target;
+        try { target = new URL(v.url); } catch { return; }
+        if (!WEB.test(target.protocol) && !(page.trusted && target.protocol === new URL(page.url).protocol)) return say('A script on this page tried to open '+target.protocol+' and was refused.');
+        if (v.tab && !fresh) return say('This page tried to open a new tab.');
+        if (!fresh && (t.bounces = (t.bounces ?? []).filter(at=>Date.now()-at < 30000)).push(Date.now()) > 8) return say('This page keeps sending the browser elsewhere, so it was stopped.');
+        visit(v.url,page,{tab:t,replace:!!v.replace || !fresh,newTab:v.tab});
+      },
+      onEvent(name,v) {
+        const here = t.history[t.at] === page;
+        if (name === 'log') { if (page.console.length < 300 && Array.isArray(v)) page.console.push([String(v[0]),String(v[1]).slice(0,2000)]); }
+        else if (name === 'stopped' || name === 'say') { if (here && String(v).trim()) say(String(v).replace(/\s+/g,' ').slice(0,300)); }
+        else if (name === 'here') {
+          let url;
+          try { url = new URL(v.url); } catch { return; }
+          if (url.origin !== origin) return;
+          if (!v.replace) { (page.jumps ??= []).push([page.url,page.scroll,page.state]); if (page.jumps.length > 100) page.jumps.shift(); }
+          page.url = url.href;
+          page.state = typeof v.state === 'string' ? v.state.slice(0,1e6) : undefined;
+          if (v.jump) page.wanted = url.hash.slice(1);
+          change();
+        } else if (name === 'move') { if (here && recent(page)) api.move(v < 0 ? -1 : 1); }
+        else if (name === 'submit') { const find = id=>{ let hit; walk(page.doc.root,n=>{ if (n.id === id) hit = n; }); return hit; }; const form = find(v.form), by = v.by && find(v.by); if (here && form) submit(by ?? form,page,form); }
+        else if (name === 'scroll') { const m = page.laid?.marks.find(m=>m.node.id === v) ?? page.laid?.targets.filter(t=>t.node.id === v).map(t=>t.rects[0])[0]; if (m) { page.scroll = m.y; change(); } }
+        else if (name === 'storage') {
+          const [kind,data] = v, map = stores[kind === 'local' ? 'local' : 'session'], key = kind === 'local' ? origin : t.id+origin;
+          map.delete(key);
+          map.set(key,data);
+          if (map.size > 60) map.delete(map.keys().next().value);
+        }
+      }});
+  }
+  // What a script needs to know to tell if something is visible.
+  function shows(page) {
+    const out = [], media = env(...viewport);
+    for (const sheet of page.sheets) if (sheet.scope === undefined) for (const rule of parsed(page,sheet.text,media).rules) {
+      const values = {};
+      for (const [k,v,important] of rule.declarations) if (k === 'display' || k === 'visibility' || k === 'opacity' || k === 'position') values[k] = v+(important ? ' !' : '');
+      if (Object.keys(values).length) for (const s of rule.selectors) if (out.length < 6000 && !s.pseudo) out.push([s.text,values]);
+    }
+    return out;
+  }
+  const STYLES = n=>n.tag === 'style' || (n.tag === 'link' && /stylesheet/i.test(n.attrs.rel ?? ''));
+  function rewrite(page,{root,head,body,title,focus,sheets,fields,typed}) {
+    page.typed = typed;
+    page.doc = {root,head,body};
+    page.title = (title || page.url).slice(0,300);
+    page.fields = fields;
+    if (focus && focus !== page.lastFocus) page.focus = focus;
+    page.lastFocus = focus;
+    page.styleKey = undefined;
+    let mark = (sheets ?? []).map(s=>s.scope ? s.scope+':'+s.text : s).join('\n'), base;
+    walk(root,n=>{ if (n.children && STYLES(n)) mark += '\n'+(n.attrs.href ?? '')+'|'+(n.attrs.media ?? '')+'|'+n.children.map(c=>c.text).join(''); else if (n.tag === 'base') base ??= n.attrs.href; });
+    if (base) try { const u = new URL(base,page.url); if (WEB.test(u.protocol)) page.base = u.href; } catch { /* keep it */ } else page.base = page.url;
+    if (page.sheetMark !== mark) {
+      page.sheetMark = mark;
+      loadSheets(page,page.life.signal,viewport).then(list=>{
+        if (page.sheetMark !== mark) return;
+        page.sheets = [...list,...(sheets ?? []).map(s=>typeof s === 'string' ? {text:s,from:page.url} : {text:s.text,scope:s.scope,from:page.url})];
+        if (runs(page)) page.run.send('shows',shows(page));
+        page.parsedFor = page.styleKey = undefined;
+        page.version++;
+        change();
+      });
+      // Restyle in one go when the new sheets are in, not with half of them.
+      if (page.run?.shown) return;
+    }
+    if (page.run) page.run.shown = true;
+    page.version++;
+    change();
   }
 
   // ---- going places -----------------------------------------------------------
@@ -232,6 +342,8 @@ export function createBrowser(options = {}) {
   }
   function commit(t,page,{replace,reload}) {
     page.life = new AbortController();
+    page.life.signal.addEventListener('abort',()=>page.run?.stop());
+    t.history[t.at]?.run?.stop();
     const old = t.history[t.at];
     if (replace && t.at >= 0) {
       old.life?.abort();
@@ -282,7 +394,7 @@ export function createBrowser(options = {}) {
           ? build(response.url.href,pages.failure(new NetError('Page not available',response.url.host+' answered with error '+response.status+'.'),response.url.href),{internal:true})
           : render(response);
       }
-      if (!page.internal && !page.art) await loadSheets(page,signal,viewport);
+      if (!page.internal && !page.art) page.sheets = await loadSheets(page,signal,viewport);
       else if (!page.art) page.sheets = sheetsOf(page);
       if (!mine()) return;
     } catch (error) {
@@ -295,6 +407,7 @@ export function createBrowser(options = {}) {
     t.loading = undefined;
     page.wanted = page.url.split('#')[1];
     commit(t,page,how);
+    startScripts(page,t);
     if (how.scroll !== undefined) { page.scroll = how.scroll; page.wanted = undefined; }
     change();
     const jump = /^\s*([\d.]+)\s*[;,]\s*url\s*=\s*["']?([^"']+)/i.exec(page.refresh ?? '');
@@ -323,24 +436,26 @@ export function createBrowser(options = {}) {
       if (external?.(url) === true) return;
       return say('Not something this browser opens: '+url.slice(0,200));
     }
+    const {tab:t = tab()} = how;
     if (how.newTab) return api.newTab(url);
     const here = page.url.split('#')[0];
     if (url.split('#')[0] === here && url.includes('#') && !how.method) {
       // A place on this page. Back returns to where the link was.
-      (page.jumps ??= []).push([page.url,page.scroll]);
+      (page.jumps ??= []).push([page.url,page.scroll,page.state]);
       page.wanted = url.split('#')[1];
       page.url = url;
+      if (runs(page)) page.run.send('pop',{url,state:page.state});
       change();
       return;
     }
     return go(url,{from:page.url,...how});
   }
 
-  function submit(button,page) {
-    let form = button;
+  function submit(button,page,known) {
+    let form = known ?? button;
     while (form && form.tag !== 'form') form = form.parent;
     const id = button.attrs.form;
-    if (id) walk(page.doc.body,n=>{ if (n.tag === 'form' && n.attrs.id === id) form = n; });
+    if (id && !known) walk(page.doc.body,n=>{ if (n.tag === 'form' && n.attrs.id === id) form = n; });
     if (!form) return say('That button only works with scripts.');
     const data = [];
     walk(page.doc.body,n=>{
@@ -368,6 +483,13 @@ export function createBrowser(options = {}) {
     return go(url.href,{method:'POST',from:page.url,contentType:'application/x-www-form-urlencoded',body:new URLSearchParams(data).toString()});
   }
 
+  // Scripts change a page far more often than its styles.
+  function parsed(p,text,media) {
+    const key = media.width+'|'+text;
+    p.cssKnown ??= new Map();
+    if (!p.cssKnown.has(key)) { if (p.cssKnown.size > 60) p.cssKnown.clear(); p.cssKnown.set(key,parseCSS(text,media)); }
+    return p.cssKnown.get(key);
+  }
   function arrange(p,width,height) {
     if (p.art) { p.laid = p.art; return p.art; }
     const key = [width,p.version,mode,pictures].join();
@@ -375,15 +497,15 @@ export function createBrowser(options = {}) {
       const old = p.laid, media = env(width,height), author = mode === 'page' || p.internal;
       const styleKey = [width,author].join();
       if (p.styleKey !== styleKey) {
-        if (p.parsedFor !== width) { p.parsed = p.sheets.map(s=>parseCSS(s.text,media)); p.parsedFor = width; }
-        computeStyles(p.doc,p.parsed,media,{author});
+        if (p.parsedFor !== width) { p.parsed = p.sheets.map(s=>s.scope === undefined ? parsed(p,s.text,media) : {...parsed(p,s.text,media),scope:s.scope}); p.parsedFor = width; }
+        computeStyles(p.doc,p.parsed,media,{author,scripted:!!p.scripted});
         p.styleKey = styleKey;
       }
       const resolve = src=>part(src,p.base,p)?.href;
       // Remember which block was at the top, so a new layout stays put.
       let hold;
       if (old && p.scroll > 0) for (const m of old.marks) if (m.y <= p.scroll && (!hold || m.y >= hold.y)) hold = m;
-      p.laid = layoutPage(p.doc,{width,env:media,images:p.images,fields:p.fields,encoding,blocks,resolve,maxRows:Math.max(8,Math.min(60,height-2)),
+      p.laid = layoutPage(p.doc,{width,env:media,images:p.images,fields:p.fields,scripted:!!p.scripted && runs(p),encoding,blocks,resolve,maxRows:Math.max(8,Math.min(60,height-2)),
         theme:author ? undefined : dark,from:mode === 'reader' && !p.internal ? article(p.doc) : undefined});
       p.laidKey = key;
       if (hold) {
@@ -416,6 +538,8 @@ export function createBrowser(options = {}) {
     get notice() { return notice; },
     get mode() { return mode; },
     get pictures() { return pictures; },
+    get scripts() { return scripts; },
+    get running() { return !!entry() && runs(entry()); },
     get canGoBack() { return tab()?.at > 0 || !!entry()?.jumps?.length; },
     get canGoForward() { return tab() && tab().at < tab().history.length-1; },
     get bookmarked() { return bookmarks.some(b=>b.url === entry()?.url); },
@@ -440,18 +564,32 @@ export function createBrowser(options = {}) {
       change();
       return tabs.length;
     },
-    select(i) { if (tabs.length) { current = (i+tabs.length)%tabs.length; notice = ''; change(); } },
+    select(i) {
+      if (!tabs.length) return;
+      current = (i+tabs.length)%tabs.length;
+      notice = '';
+      const p = entry();
+      if (p?.run && !p.run.alive && !tab().loading) return go(p.url,{replace:true,scroll:p.scroll});
+      change();
+    },
     move(step) {
       const jump = step < 0 && entry()?.jumps?.pop();
-      if (jump) { [entry().url,entry().scroll] = jump; change(); return; }
+      if (jump) {
+        const p = entry();
+        [p.url,p.scroll,p.state] = jump;
+        if (runs(p)) p.run.send('pop',{url:p.url,state:p.state});
+        change();
+        return;
+      }
       const t = tab(), next = t && t.at+step;
       if (!t || next < 0 || next >= t.history.length) return say(step < 0 ? 'This is the first page in this tab.' : 'This is the newest page in this tab.');
       t.loading?.controller.abort();
       t.loading = undefined;
+      t.history[t.at]?.run?.stop();
       t.at = next;
       notice = '';
       const page = entry();
-      if (page.asleep) return go(page.url,{replace:true,scroll:page.scroll});
+      if (page.asleep || (page.run && !page.run.alive)) return go(page.url,{replace:true,scroll:page.scroll});
       change();
     },
     reload() { const p = entry(); if (p) return go(p.url,{replace:true,reload:true}); },
@@ -467,8 +605,31 @@ export function createBrowser(options = {}) {
     togglePictures() {
       pictures = !pictures;
       const p = entry();
-      if (p) { p.version++; if (!pictures) { p.imagesStarted = false; p.images = new Map(); } }
+      if (p) { p.version++; if (!pictures) { p.imagesFor = undefined; p.images = new Map(); p.queue = []; } }
       say(pictures ? 'Pictures are on.' : 'Pictures are off.');
+    },
+    toggleScripts() {
+      scripts = !scripts;
+      say(scripts ? 'Scripts are on.' : 'Scripts are off.');
+      const p = entry();
+      if (p?.scriptable) return go(p.url,{replace:true,scroll:p.scroll}).then(()=>say(scripts ? 'Scripts are on.' : 'Scripts are off.'));
+    },
+    /** Click something on a running page. Resolves once the page has reacted. */
+    async press(node,how) {
+      const p = entry();
+      p.acted = Date.now();
+      const said = await p.run.ask('click',{id:node.id});
+      if (entry() !== p || typeof said !== 'string') return;
+      if (said.startsWith('link:')) { let a; walk(p.doc.root,n=>{ if (n.id === +said.slice(5)) a = n; }); if (a) return visit(a.attrs.href,p,how); }
+    },
+    /** Tell a running page about typing. commit is true for Enter or 'blur'. */
+    type(node,value,commit) { const p = entry(); p.acted = Date.now(); p.sent = (p.sent ?? 0)+1; p.run.send('input',typeof value === 'number' ? {id:node.id,index:value,n:p.sent} : {id:node.id,value,commit,n:p.sent}); },
+    async enter(node) { const p = entry(); p.acted = Date.now(); await p.run.ask('key',{id:node.id,key:'Enter'}); return entry() === p && !tab().loading; },
+    showConsole() {
+      const p = entry(), page = build('about:console',pages.log(p?.title ?? '',p?.console,scripts),{internal:true});
+      page.sheets = sheetsOf(page);
+      commit(tab(),page,{});
+      change();
     },
     bookmark() {
       const p = entry();

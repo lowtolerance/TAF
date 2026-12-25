@@ -81,13 +81,16 @@ function tagEnd(html,from) {
   return -1;
 }
 
-export function parseHTML(source,{maxNodes = 120000,maxDepth = 200} = {}) {
+// comments keeps comment nodes. fragment starts inside the body and keeps leading
+// space, the way innerHTML does. Both matter only to scripts.
+export function parseHTML(source,{maxNodes = 120000,maxDepth = 200,comments = false,fragment = false} = {}) {
   const html = source.replace(/\r\n?/g,'\n').replaceAll('\0','\ufffd');
   const root = element('html'), head = element('head',{},root), body = element('body',{},root);
   root.children.push(head,body);
   let stack = [root,head], inBody = false, count = 0, truncated = false;
   // Formatting cut off by a closing block reopens in the next one: <p><b>a<p>b
   let reopen = [];
+  if (fragment) enterBody();
   const top = ()=>stack[stack.length-1];
 
   function enterBody() {
@@ -224,6 +227,7 @@ export function parseHTML(source,{maxNodes = 120000,maxDepth = 200} = {}) {
     if (next === '!') {
       if (html.startsWith('<!--',lt)) {
         const end = html.indexOf('-->',lt+4);
+        if (comments && inBody) add({comment:html.slice(lt+4,end < 0 ? html.length : end),parent:null});
         pos = html.startsWith('<!-->',lt) ? lt+5 : end < 0 ? html.length : end+3;
       } else if (html.startsWith('<![CDATA[',lt) && inSvg()) {
         const end = html.indexOf(']]>',lt);
@@ -231,12 +235,15 @@ export function parseHTML(source,{maxNodes = 120000,maxDepth = 200} = {}) {
         pos = end < 0 ? html.length : end+3;
       } else {
         const end = html.indexOf('>',lt);
+        if (comments && inBody && !/^<!doctype/i.test(html.slice(lt,lt+9))) add({comment:html.slice(lt+2,end < 0 ? html.length : end),parent:null});
         pos = end < 0 ? html.length : end+1;
       }
       continue;
     }
     if (next === '?') {
+      // Template engines use these as markers. They count as comments.
       const end = html.indexOf('>',lt);
+      if (comments && inBody) add({comment:html.slice(lt+1,end < 0 ? html.length : end),parent:null});
       pos = end < 0 ? html.length : end+1;
       continue;
     }

@@ -12,7 +12,7 @@ Build keyboard-driven terminal applications with optional mouse input in JavaScr
 
 **See a full application.** [TAF-SCI](https://github.com/lowtolerance/TAF-SCI) plays 16-color SCI0 adventure games in the terminal or browser preview, with the picture drawn in block characters. It is a separate project with its own releases.
 
-**Browse the web in text.** Run `npm run browser` for [Carrier](examples/browser/README.md), a web browser with its own HTML, CSS and picture engine. It also reads Gopher, Gemini and ANSI art. A board can offer it to callers and add its own pages.
+**Browse the web in text.** Run `npm run browser` for [Carrier](examples/browser/README.md), a web browser with its own HTML, CSS and picture engine. It runs page scripts in a sealed engine, well enough for React, Vue and Angular apps. It also reads Gopher, Gemini and ANSI art. A board can offer it to callers and add its own pages.
 
 ## Install TAF 1.3.0
 

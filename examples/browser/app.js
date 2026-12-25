@@ -12,7 +12,7 @@ const LETTERS = 'asdfghjklqwertyuiopzxcvbnm';
 const TYPED = new Set(['text', 'search', 'email', 'url', 'tel', 'password', 'number', 'date', 'time', 'datetime-local', 'month', 'week', 'color', 'textarea']);
 /**
  * A web browser as a TAF application. A host can pass services.web with any of
- * {home, start, search, schemes, external, save, allowPrivate, pictures, encoding,
+ * {home, start, search, scripts, scriptLimits, schemes, external, save, allowPrivate, pictures, encoding,
  * blocks, net} and services.preferences to keep bookmarks.
  */
 export default async function carrier(ui) {
@@ -60,8 +60,13 @@ export default async function carrier(ui) {
             return;
         const p = page(), { node, kind } = target;
         p.focus = node;
+        const live = browser.running;
+        if (live && !newTab && (kind !== 'field' || !(TYPED.has(target.type) || target.type === 'select' || target.type === 'file')))
+            return void browser.press(node);
         if (kind === 'link')
             return void browser.visit(target.href, { newTab });
+        if (kind === 'act')
+            return;
         if (kind === 'summary') {
             const box = node.parent;
             if (box.attrs.open === undefined)
@@ -81,14 +86,14 @@ export default async function carrier(ui) {
         else if (type === 'select') {
             const options = selectOptions(node);
             if (options.length)
-                edit = { kind: 'select', node, options, rect: target.rects[0], value: Math.max(0, state.value ?? options.findIndex(o => o.node.attrs.selected !== undefined)) };
+                edit = { page: p, live, kind: 'select', node, options, rect: target.rects[0], value: Math.max(0, state.value ?? options.findIndex(o => o.node.attrs.selected !== undefined)) };
             return;
         }
         else if (type === 'reset')
             p.fields.clear();
         else if (TYPED.has(type)) {
             show(target.rects[0].y, target.rects[0].h);
-            edit = { kind: type === 'textarea' ? 'area' : 'line', node, rect: target.rects[0], secret: type === 'password', limit: parseInt(node.attrs.maxlength) || undefined,
+            edit = { page: p, live, kind: type === 'textarea' ? 'area' : 'line', node, rect: target.rects[0], secret: type === 'password', limit: parseInt(node.attrs.maxlength) || undefined,
                 value: state.value ?? (type === 'textarea' ? textContent(node) : node.attrs.value ?? '') };
             return;
         }
@@ -101,10 +106,33 @@ export default async function carrier(ui) {
         browser.touch();
     }
     function keep(value) {
-        page().fields.set(edit.node, { value });
+        const { node, live, kind } = edit;
+        page().fields.set(node, { value });
         edit = undefined;
+        if (live && browser.running)
+            browser.type(node, value, kind === 'select' ? undefined : 'blur');
         browser.touch();
     }
+    // On a running page Enter belongs to the page first. Stay in the field if it is
+    // still there, so a list or a chat can take one line after another.
+    async function send() {
+        const mine = edit, { node, live, value } = mine;
+        if (!live || !browser.running) {
+            keep(value);
+            return browser.submit(node);
+        }
+        page().fields.set(node, { value });
+        browser.type(node, value, true);
+        const stay = await browser.enter(node);
+        if (edit !== mine)
+            return;
+        if (stay && focusedOn(node))
+            mine.value = page().fields.get(node)?.value ?? '';
+        else
+            edit = undefined;
+        redraw();
+    }
+    const focusedOn = node => page()?.laid?.targets.find(t => t.node === node);
     function search(query) {
         finding = undefined;
         const p = page();
@@ -144,7 +172,7 @@ export default async function carrier(ui) {
         t: () => void browser.newTab(), w: () => { if (!browser.closeTab())
             leave(); }, '[': () => browser.select(browser.index - 1), ']': () => browser.select(browser.index + 1), o: () => activate(focused(), true),
         '+': () => void browser.move(1), '=': () => void browser.move(1), '/': () => { finding = ''; }, n: () => nextMatch(1), p: () => nextMatch(-1), d: () => browser.bookmark(), l: () => void browser.open('about:bookmarks'), y: () => void browser.open('about:history'),
-        v: () => browser.cycleMode('reader'), c: () => browser.cycleMode('plain'), i: () => browser.togglePictures(), u: () => browser.viewSource(), s: () => void browser.save(), '?': () => void browser.open('about:help'), q: leave
+        v: () => browser.cycleMode('reader'), c: () => browser.cycleMode('plain'), i: () => browser.togglePictures(), u: () => browser.viewSource(), j: () => void browser.toggleScripts(), k: () => browser.showConsole(), s: () => void browser.save(), '?': () => void browser.open('about:help'), q: leave
     };
     function onKey(event) {
         const { key } = event, p = page();
@@ -251,9 +279,17 @@ export default async function carrier(ui) {
     function drawBody(w, h) {
         body = fit(body, w + 1, h);
         const p = page(), laid = p && browser.layout(w, h);
+        if (edit && (edit.page !== p || (laid && edit.live && !focusedOn(edit.node))))
+            edit = undefined;
         if (!laid) {
             body.clear({ bg: ink.deep });
             return;
+        }
+        if (edit?.live) {
+            edit.rect = focusedOn(edit.node).rects[0];
+            // The page may change what was typed, once it has seen all of it.
+            if (p.typed === p.sent && edit.kind !== 'select' && p.sent)
+                edit.value = p.fields.get(edit.node)?.value ?? edit.value;
         }
         if (matchedOn && matchedOn.laid !== laid) {
             if (matches.length) {
@@ -330,7 +366,7 @@ export default async function carrier(ui) {
         }
         const kb = load && (load.got ? Math.ceil(load.got / 1024) + (load.total ? ' of ' + Math.ceil(load.total / 1024) : '') + ' KB  ' : '');
         const on = focused();
-        const text = hints ? 'Type a label to open it.' : load ? kb + 'Opening ' + load.url : browser.notice || (on?.kind === 'link' ? resolve(on.href) : on?.kind === 'field' && TYPED.has(on.type) ? 'Enter to type' : '') || p?.title || '';
+        const text = hints ? 'Type a label to open it.' : load ? kb + 'Opening ' + load.url : browser.notice || (on?.kind === 'link' ? resolve(on.href) : on?.kind === 'field' && TYPED.has(on.type) ? 'Enter to type' : on?.kind === 'act' ? 'Enter to press' : '') || p?.title || '';
         foot.put(x, 0, truncate(text.replace(/[\x00-\x1f\x7f-\x9f]/g, ' '), Math.max(1, room - x)), { fg: browser.notice || hints ? ink.amber : ink.text, bg: ink.bar });
         foot.put(w - tags.length - 1, 0, tags, { fg: ink.faint, bg: ink.bar });
     }
@@ -348,8 +384,9 @@ export default async function carrier(ui) {
             return _jsx("box", { id: "choice", modal: true, x: x, y: y + top, w: width, h: height, onKeyCapture: leaveEdit, children: _jsx("menu", { id: "choices", w: width - 2, h: height - 2, defaultSelected: edit.value, items: edit.options.map(o => ({ label: o.label || ' ', disabled: o.disabled })), onActivate: ({ value }) => keep(value) }) });
         }
         const x = Math.max(0, Math.min(w - 4, edit.rect.x - p.left)), y = Math.max(0, Math.min(h - 1, edit.rect.y - p.scroll)), width = Math.min(edit.rect.w, w - x);
-        const props = { value: edit.value, maxLength: edit.limit, textProfile: profile, grow: 1, focusStyle: { fg: ink.deep, bg: ink.mark }, onChange: e => { edit.value = e.value; } };
-        return _jsx("row", { id: "field", modal: true, x: x, y: y + top, w: width, h: Math.min(edit.rect.h, h - y), onKeyCapture: leaveEdit, children: edit.kind === 'area' ? _jsx("editor", { id: "text", ...props }) : _jsx("input", { id: "text", password: edit.secret, ...props, onActivate: () => { const { node } = edit; keep(edit.value); browser.submit(node); } }) });
+        const props = { value: edit.value, maxLength: edit.limit, textProfile: profile, grow: 1, focusStyle: { fg: ink.deep, bg: ink.mark }, onChange: e => { edit.value = e.value; if (edit.live && browser.running)
+                browser.type(edit.node, e.value); } };
+        return _jsx("row", { id: "field", modal: true, x: x, y: y + top, w: width, h: Math.min(edit.rect.h, h - y), onKeyCapture: leaveEdit, children: edit.kind === 'area' ? _jsx("editor", { id: "text", ...props }) : _jsx("input", { id: "text", password: edit.secret, ...props, onActivate: send }) });
     }
     function leaveEdit(event) {
         const { name, shift } = event.key;

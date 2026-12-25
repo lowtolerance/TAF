@@ -87,6 +87,13 @@ function compound(text) {
         continue;
       }
       out.spec += 1e3;
+      if (name === 'host' || name === 'host-context') {
+        out.host = true;
+        const own = arg && compileSelector(arg);
+        if (arg && !own) return;
+        out.tests.push(n=>n.hosts !== undefined && (!own || matches(n,own)));
+        continue;
+      }
       const at = {
         'first-child':n=>n.index === 1, 'last-child':n=>n.index === n.count, 'only-child':n=>n.count === 1,
         'first-of-type':n=>n.typeIndex === 1, 'last-of-type':n=>n.typeIndex === n.typeCount, 'only-of-type':n=>n.typeCount === 1,
@@ -112,6 +119,11 @@ function compound(text) {
 }
 
 export function compileSelector(text) {
+  const made = compile(text);
+  if (made) made.text = text;
+  return made;
+}
+function compile(text) {
   const parts = [];
   let depth = 0, quote = '', start = 0, comb = '', spec = 0;
   const s = text.trim();

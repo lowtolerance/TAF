@@ -53,13 +53,14 @@ export function createCookies() {
   return {
     get size() { return jar.size; },
     clear() { jar.clear(); },
-    store(url,headers) {
+    store(url,headers,script = false) {
       for (const line of [headers].flat().filter(Boolean)) {
         if (line.length > 4096) continue;
         const [pair,...rest] = line.split(';'), eq = pair.indexOf('=');
         if (eq < 1) continue;
         const c = {name:pair.slice(0,eq).trim(),value:pair.slice(eq+1).trim(),domain:url.hostname,host:true,path:url.pathname.replace(/\/[^/]*$/,'') || '/',secure:false,expires:Infinity};
         if (/[\x00-\x1f\x7f]/.test(c.name+c.value)) continue;
+        if (/;\s*httponly\s*(;|$)/i.test(line)) { if (script) continue; c.secret = true; }
         let bad = false;
         for (const item of rest) {
           const at = item.indexOf('='), name = (at < 0 ? item : item.slice(0,at)).trim().toLowerCase(), value = at < 0 ? '' : item.slice(at+1).trim();
@@ -77,17 +78,21 @@ export function createCookies() {
           }
         }
         if (bad || (c.secure && url.protocol !== 'https:')) continue;
+        // A script can neither read nor replace a cookie the server kept to itself.
+        if (script && jar.get(key(c))?.secret) continue;
         jar.delete(key(c));
         if (c.expires > Date.now()) jar.set(key(c),c);
         while (jar.size > 600) jar.delete(jar.keys().next().value);
       }
     },
-    header(url) {
+    readable(url) { return this.header(url,true); },
+    header(url,script = false) {
       const out = [];
       for (const [k,c] of jar) {
         if (c.expires <= Date.now()) { jar.delete(k); continue; }
         const host = c.host ? url.hostname === c.domain : url.hostname === c.domain || url.hostname.endsWith('.'+c.domain);
         const path = url.pathname === c.path || url.pathname.startsWith(c.path.endsWith('/') ? c.path : c.path+'/');
+        if (script && c.secret) continue;
         if (host && path && (!c.secure || url.protocol === 'https:')) out.push(c);
       }
       return out.sort((a,b)=>b.path.length-a.path.length).map(c=>c.name+'='+c.value).join('; ').slice(0,8192);
@@ -163,22 +168,24 @@ export function createNet({allowPrivate = false,schemes = {},maxBytes = 8*1024*1
     });
   }
 
-  async function web(first,{method = 'GET',body,contentType,signal,accept,from,top = false,limit,onProgress}) {
+  async function web(first,{method = 'GET',body,contentType,signal,accept,from,top = false,limit,onProgress,headers:extra = {},credentials = true,redirect = true}) {
     let url = first;
     const page = from ?? first;
     for (let hop = 0; hop <= 10; hop++) {
       checkHost(url);
       // Cookies belong to the page a person opened, wherever it redirects.
-      const own = top || sameSite(url,page), headers = {
+      const own = credentials && (top || sameSite(url,page)), headers = {
         'User-Agent':agentName,Accept:accept ?? 'text/html,application/xhtml+xml,text/plain;q=0.9,image/png,image/jpeg,image/gif;q=0.8,*/*;q=0.5',
-        'Accept-Language':language,'Accept-Encoding':'gzip, deflate, br',
+        'Accept-Language':language,'Accept-Encoding':'gzip, deflate, br',...extra,
       };
+      // A redirect to another site must not carry what was meant for this one.
+      if (url.origin !== first.origin) for (const k of Object.keys(headers)) if (/^authorization$/i.test(k)) delete headers[k];
       if (own) { const cookie = cookies.header(url); if (cookie) headers.Cookie = cookie; }
-      if (body !== undefined) { headers['Content-Type'] = contentType; headers['Content-Length'] = Buffer.byteLength(body); headers.Origin = page.origin; }
+      if (body !== undefined) { if (contentType) headers['Content-Type'] = contentType; headers['Content-Length'] = Buffer.byteLength(body); if (!headers.origin) headers.Origin = page.origin; }
       const response = await once(url,{method,body,headers,signal,limit,onProgress});
       if (own) cookies.store(url,response.headers['set-cookie']);
       const location = response.headers.location;
-      if ([301,302,303,307,308].includes(response.status) && location) {
+      if (redirect && [301,302,303,307,308].includes(response.status) && location) {
         let next;
         try { next = new URL(location,url); } catch { throw new NetError('Bad redirect',url.host+' sent the browser to an address that makes no sense.'); }
         if (!/^https?:$/.test(next.protocol)) throw new NetError('Redirect not followed',url.host+' tried to open '+next.protocol+' instead of a web page.');
@@ -196,7 +203,7 @@ export function createNet({allowPrivate = false,schemes = {},maxBytes = 8*1024*1
         try { data = await how(data,encoding === 'br' ? {maxOutputLength:limit*4,flush:2,finishFlush:2} : options); }
         catch (error) { throw new NetError('Damaged response',error.code === 'ERR_BUFFER_TOO_LARGE' ? 'The page is too large to open.' : 'The page could not be decompressed.'); }
       }
-      return {url,status:response.status,type:response.headers['content-type'] ?? '',disposition:response.headers['content-disposition'] ?? '',data,truncated:response.truncated};
+      return {url,status:response.status,type:response.headers['content-type'] ?? '',disposition:response.headers['content-disposition'] ?? '',headers:response.headers,redirected:hop > 0,data,truncated:response.truncated};
     }
     throw new NetError('Too many redirects',first.host+' keeps sending the browser in circles.');
   }
