@@ -148,6 +148,8 @@ export class TerminalSession {
   get cols() { return this.screen.cols; }
   get rows() { return this.screen.rows; }
   get closed() { return this.#closed; }
+  // Unknown is not secure. A host that forgets to say must not unlock anything.
+  get secure() { return this.#transport.secure === true; }
   get signal() { return this.#abort.signal; }
   get reading() { return !!this.#pending; }
   get transferring() { return !!this.#mode; }

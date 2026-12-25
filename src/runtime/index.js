@@ -27,6 +27,7 @@ export async function runApp(session, app, services = {}) {
       get screen() { active(); return session.screen; },
       get cols() { return session.cols; },
       get rows() { return session.rows; },
+      get secure() { return session.secure === true; },
       get inputPending() { active(); return session.queue.length > 0; },
       get canCheckpoint() {
         return !signal.aborted && !suspended && !session.reading && !session.transferring &&

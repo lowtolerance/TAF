@@ -1,5 +1,9 @@
 # TAF changelog
 
+## Unreleased
+
+- Sessions and apps report `secure`: true for SSH, TLS Telnet and HTTPS web sockets, false for plaintext or unknown links. Web hosts behind a TLS proxy supply `resolveSecure`. See [transport setup](README.md#host-supplied-network-transports).
+
 ## 1.3.0
 
 - Enable mouse input per view while keeping keyboard controls available. See the [mouse setup guide](docs/widgets.md#enable-mouse-input).

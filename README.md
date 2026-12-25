@@ -176,6 +176,14 @@ async function connected(transport) {
 
 Use HTTPS for browser clients outside loopback. Supply a host check for origin and authorization. Web input uses JSON hello and r messages with cols and rows, and d messages with a text d value. Output uses binary UTF-8 frames. Set allowEvents to true only for hosts that validate untrusted x payloads. The socket peer is the default remote address. An optional resolvePeer(request) must validate the proxy before returning any forwarded address.
 
+Every session reports `secure`, and so does the `ui` an app receives. It is true for SSH, TLS Telnet and HTTPS web sockets, and false for plaintext or for a transport that does not say, including stdio. Check it before asking for a password or opening an operator screen:
+
+```js
+if (!ui.secure) return showNotice(ui, 'Call back over SSH to use this screen.');
+```
+
+Behind a TLS proxy the web socket itself is plaintext. Supply resolveSecure(request) and return true only after confirming that the request came from your proxy and that the proxy received it over HTTPS. The flag describes the connection. It does not encrypt Telnet or identify the caller.
+
 SSH authenticate receives method, username, password, remote and an AbortSignal. Deny access by default. Only true or an object with allow set to true grants a shell. Pass an optional opaque principal in the object for the second argument to connected. A keyboard-interactive request carries no password. Never treat it as proof of identity. Handle guest access explicitly in the host. The adapter allows one shell and no command execution. Only LANG, LC_ALL and COLORTERM affect display hints.
 
 Network connections allow 4 KiB of early input, 64 KiB per input message and 2 MiB per outgoing terminal write. A false write requires waiting for drain. Web hello and Telnet negotiation wait at most two seconds. SSH uses a separate 15-second setup deadline including authentication. Bind no public services with test credentials.

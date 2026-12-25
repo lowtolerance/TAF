@@ -10,6 +10,7 @@ export interface MemoryOptions<Cells extends boolean> {
   cells?: Cells;
   caps?: Capabilities;
   capacity?: number;
+  secure?: boolean;
 }
 
 export class MemoryTransport<Cells extends boolean = false> extends EventEmitter {
@@ -21,6 +22,7 @@ export class MemoryTransport<Cells extends boolean = false> extends EventEmitter
   readonly kind: 'memory';
   readonly caps: Capabilities;
   readonly closed: boolean;
+  readonly secure: boolean;
   readonly cols: number;
   readonly rows: number;
   send(input: Cells extends true ? KeyInput | PointerInput : string | Uint8Array): void;

@@ -18,7 +18,7 @@ export function sshTransport(socket, {Server, hostKeys, authenticate, setupMs = 
     let term = '', attempts = 0;
     const env = Object.create(null);
     const link = connection({
-      kind:'ssh', remote:info.ip, onConnect,
+      kind:'ssh', remote:info.ip, secure:true, onConnect,
       write(bytes) {
         if (!stream?.writable) throw new Error('SSH stream closed');
         return stream.write(bytes);

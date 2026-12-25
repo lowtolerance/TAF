@@ -4,6 +4,8 @@ import { PassThrough } from 'node:stream';
 import test from 'node:test';
 import { TerminalSession } from '@lowtolerance/taf/session';
 import { makeCaps } from '@lowtolerance/taf/term/caps';
+import { runApp } from '@lowtolerance/taf/runtime';
+import { MemoryTransport } from '@lowtolerance/taf/transport/memory';
 import { stdioTransport } from '@lowtolerance/taf/transport/stdio';
 import { telnetTransport } from '@lowtolerance/taf/transport/telnet';
 import { sshTransport } from '@lowtolerance/taf/transport/ssh';
@@ -65,6 +67,7 @@ test('Telnet defaults to encrypted sockets and handles split negotiation and IAC
   assert.equal(session, undefined);
   send([0, 26, 255, 240, 255, 252, 24, 66]);
   assert.deepEqual([session.cols, session.rows], [96, 26]);
+  assert.equal(session.secure, true);
   assert.equal((await session.key()).ch, 'A');
   assert.equal((await session.key()).ch, 'B');
   session.control(Buffer.from([1, 255, 2]));
@@ -102,6 +105,7 @@ test('SSH passes the granted principal only to the host and tracks PTY size', as
   assert.deepEqual(principal, {name:'reader'});
   assert.equal('principal' in transport, false);
   assert.equal(transport.caps.color, 256);
+  assert.equal(transport.secure, true);
   assert.deepEqual([transport.cols, transport.rows], [90, 30]);
   const session = new TerminalSession(transport);
   channel.emit('window-change', undefined, undefined, {cols:100, rows:40});
@@ -157,4 +161,48 @@ test('web input waits for hello, events require opt-in, writes resume on drain',
     assert.ok(session.closed);
     assert.deepEqual(ws.eventNames(), []);
   }
+});
+
+test('apps see plaintext Telnet as not secure', async t => {
+  const socket = new Socket();
+  let session;
+  telnetTransport(socket, {allowPlaintext:true}, transport => { session = new TerminalSession(transport); });
+  t.after(() => session?.close());
+  socket.emit('data', Buffer.from([255,252,31, 255,252,24]));
+  assert.equal(session.secure, false);
+  assert.throws(() => { session.secure = true; }, TypeError);
+  await runApp(session, async ui => {
+    assert.equal(ui.secure, false);
+    await ui.push(child => assert.equal(child.secure, false));
+  });
+});
+
+test('a transport that does not say is not secure', () => {
+  const session = value => new TerminalSession(Object.assign(new EventEmitter(),
+    {cols:80, rows:24, caps:makeCaps('ansi'), close() {}, write: () => true, secure:value}));
+  for (const value of [undefined, 'false', 1]) assert.equal(session(value).secure, false);
+  assert.equal(session(true).secure, true);
+  assert.equal(new TerminalSession(new MemoryTransport()).secure, false);
+  assert.equal(new TerminalSession(new MemoryTransport({secure:true})).secure, true);
+});
+
+test('web security follows the socket unless the host vouches for its proxy', t => {
+  const forwarded = {'x-forwarded-proto':'https'};
+  const trusted = req => req.headers['x-forwarded-proto'] === 'https';
+  for (const [encrypted, resolveSecure, expected] of [
+    [false, undefined, false], [true, undefined, true],
+    [false, trusted, true], [true, () => false, false], [true, () => undefined, true],
+  ]) {
+    let secure;
+    const wss = attachWebTransport({WebSocketServer, server:{}, resolveSecure}, link => { secure = link.secure; });
+    const ws = new Peer();
+    t.after(() => ws.close());
+    wss.emit('connection', ws, {headers:forwarded, socket:{remoteAddress:'host', encrypted}});
+    ws.message({t:'hello', cols:80, rows:24});
+    assert.equal(secure, expected);
+  }
+  const wss = attachWebTransport({WebSocketServer, server:{}, resolveSecure() { throw new Error('no'); }}, assert.fail);
+  let ended = false;
+  wss.emit('connection', Object.assign(new Peer(), {terminate() { ended = true; }}), {headers:{}, socket:{}});
+  assert.ok(ended);
 });

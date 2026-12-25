@@ -5,22 +5,22 @@ import { connection, deadline, MAX_INPUT, MAX_OUTPUT } from './contract.js';
 const HIGH_WATER = 256 * 1024;
 
 export function attachWebTransport({
-  WebSocketServer, server, path = '/ws', verifyClient, resolvePeer, allowEvents = false,
+  WebSocketServer, server, path = '/ws', verifyClient, resolvePeer, resolveSecure, allowEvents = false,
   helloMs = 2000, pingMs = 30000,
 }, onConnect) {
   deadline(helloMs);
   deadline(pingMs,120000);
   const wss = new WebSocketServer({server,path,verifyClient,maxPayload:MAX_INPUT,closeTimeout:2000,perMessageDeflate:false});
   wss.on('connection', (ws,req) => {
-    let remote = req.socket.remoteAddress;
+    let remote = req.socket.remoteAddress, secure = req.socket.encrypted;
     // Forwarded headers have no authority unless the host trusts this proxy.
-    if (resolvePeer) {
-      try { remote = resolvePeer(req) ?? remote; }
-      catch { ws.terminate(); return; }
-    }
+    try {
+      if (resolvePeer) remote = resolvePeer(req) ?? remote;
+      if (resolveSecure) secure = resolveSecure(req) ?? secure;
+    } catch { ws.terminate(); return; }
     let ready = false, waiting = false, pending = 0;
     const link = connection({
-      kind:'web', remote, rows:25, onConnect,
+      kind:'web', remote, secure, rows:25, onConnect,
       write(bytes) {
         if (ws.readyState !== ws.OPEN || Math.max(pending,ws.bufferedAmount) + bytes.length > MAX_OUTPUT) {
           throw new Error('WebSocket blocked or closed');
