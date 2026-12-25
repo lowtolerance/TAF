@@ -13,6 +13,8 @@ export interface WebOptions<C extends Provider> {
   verifyClient?: Option<C, 'verifyClient'>;
   path?: string;
   resolvePeer?(request: IncomingMessage): string | undefined;
+  /** Whether the caller's own link is encrypted. Trust a forwarded protocol only from a known proxy. */
+  resolveSecure?(request: IncomingMessage): boolean | undefined;
   allowEvents?: boolean;
   helloMs?: number;
   pingMs?: number;

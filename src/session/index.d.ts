@@ -14,6 +14,8 @@ export interface CellFrame extends ScreenSnapshot {
 interface Endpoint extends Pick<EventEmitter, 'on' | 'off'> {
   readonly kind?: string;
   readonly remote?: string;
+  /** True only when the host knows the caller's link is encrypted. */
+  readonly secure?: boolean;
   readonly cols: number;
   readonly rows: number;
   readonly closed?: boolean;
@@ -69,6 +71,8 @@ export class TerminalSession {
   readonly cols: number;
   readonly rows: number;
   readonly closed: boolean;
+  /** False for plaintext and for transports that do not say. */
+  readonly secure: boolean;
   readonly signal: AbortSignal;
   readonly reading: boolean;
   readonly diagnostics: undefined | {

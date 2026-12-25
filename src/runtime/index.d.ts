@@ -4,6 +4,8 @@ import type { KeyInput, ViewHost } from '../ui/view.js';
 /** An app receives only its view and the services its caller supplied. */
 export interface AppView<S extends object = {}> extends ViewHost {
   readonly signal: AbortSignal;
+  /** False when the caller's link is plaintext or unknown. Check before asking for a secret. */
+  readonly secure: boolean;
   readonly canCheckpoint: boolean;
   readonly services: Readonly<S>;
   key(ms?: undefined, cancel?: AbortSignal): Promise<KeyInput>;

@@ -9,11 +9,11 @@ export class MemoryTransport extends EventEmitter {
   #out = [];
   #limit;
 
-  constructor({cols = 80, rows = 25, caps = makeCaps('web'), cells = false, capacity = 16} = {}) {
+  constructor({cols = 80, rows = 25, caps = makeCaps('web'), cells = false, capacity = 16, secure = false} = {}) {
     super();
     if (!Number.isSafeInteger(capacity) || capacity < 1) throw new RangeError('Invalid capacity');
     this.#limit = capacity;
-    Object.assign(this, {cols,rows,caps,cells});
+    Object.assign(this, {cols,rows,caps,cells,secure:secure === true});
   }
 
   send(input) {
