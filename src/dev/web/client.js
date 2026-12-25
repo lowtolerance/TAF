@@ -15,6 +15,7 @@ const icons = {
   radio:'M5 4a11 11 0 0 0 0 16M19 4a11 11 0 0 1 0 16M8 7a7 7 0 0 0 0 10M16 7a7 7 0 0 1 0 10M14 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0',
   book:'M6 3h13v18H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2M4 19a2 2 0 0 1 2-2h13M8 8h7M8 12h4',
   check:'M20 12v8H4V4h12M8 11l4 4 9-10', code:'M8 6l-6 6 6 6M16 6l6 6-6 6M14 3l-4 18',
+  globe:'M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M3 12h18M12 3c-5 5-5 13 0 18M12 3c5 5 5 13 0 18',
   close:'M6 6l12 12M18 6L6 18',
 };
 function icon(name) {
@@ -143,6 +144,7 @@ setInterval(() => {
 },520);
 
 const shortcuts = {
+  globe:[['G','g','Address'],['Tab','tab','Next link'],['Enter','enter','Open'],['←','backspace','Back'],['Space',' ','Page down'],['F','f','Label links'],['/','/','Find'],['?','?','Keys']],
   database:[['F2','f2','Data'],['F3','f3','Schema'],['F4','f4','SQL editor'],['F5','f5','Run'],['F6','f6','Plan'],['F7','f7','History'],['F8','f8','Chart'],['Esc','escape','Back']],
   sunset:[['←','left','Previous'],['→','right','Next'],['Space',' ','Pause / play'],['H','h','Toggle info'],['Q','q','Quit']],
   radio:[['↑','up','Previous'],['↓','down','Next'],['Enter','enter','Listen / save'],['Esc','escape','Back'],['Q','q','Quit']],
