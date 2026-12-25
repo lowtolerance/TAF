@@ -1,11 +1,10 @@
 // The fast engine: V8, compiled code and all, in a process of its own. Node's vm
 // module does not contain a hostile page by itself, so the process is what holds
-// it: no files, no child processes, no environment, and on Linux no network and
-// no view of other processes. Before a page runs, the process also gives up its
+// it: no files, no child processes, no environment. Linux and Node 25 also take
+// away the network, and Linux the view of other processes. Before a page runs, the process also gives up its
 // own globals and its ability to compile code outside the page.
 import vm from 'node:vm';
-import net from 'node:net';
-import {writeSync} from 'node:fs';
+import {createReadStream,writeSync} from 'node:fs';
 import {runPage,sources} from './runner.js';
 import {pack,unpacker} from './wire.js';
 
@@ -20,7 +19,9 @@ function send(message) {
 const waiting = new Map(), inbox = [];
 let asked = 0, deliver, begin;
 const first = new Promise(resolve=>{ begin = resolve; });
-const input = new net.Socket({fd:4,readable:true,writable:false});
+// Read as a file, not a socket. Newer versions of Node then refuse this process
+// any networking at all.
+const input = createReadStream('',{fd:4,autoClose:false});
 input.on('data',unpacker(m=>{
   if (m.start) begin(m.start);
   else if (m.reply) { waiting.get(m.reply)?.(m.value); waiting.delete(m.reply); }

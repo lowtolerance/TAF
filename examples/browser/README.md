@@ -29,7 +29,7 @@ npm run browser -- https://example.com --fast
 
 Press `X` to switch at any time. The page then runs on V8, Node's own compiler, in a separate process. Measured here against the sealed engine: number crunching 17 times faster, selector lookups 15 times, building elements 3 times. It also adds WebAssembly.
 
-**The trade-off is trust.** The sealed engine cannot name anything outside itself. The fast one is held in by its process: no files, no child processes, no environment variables, no compiling code outside the page and, on Linux with `unshare`, no network and no view of other processes. On Windows and macOS a page that broke out of V8 could still reach the network. Use it on your own computer. For a board, stay with the sealed engine unless you have weighed that. Hosts opt in with `allowFast: true`, or `engine: 'fast'` to start there.
+**The trade-off is trust.** The sealed engine cannot name anything outside itself. The fast one is held in by its process: no files, no child processes, no environment variables, and no compiling code outside the page. Node 25 and newer also deny it the network on every system, and so does Linux with `unshare` on older versions. On Windows or macOS with Node 22 or 24, a page that broke out of V8 could still reach the network. Use it on your own computer. For a board, stay with the sealed engine unless you have weighed that. Hosts opt in with `allowFast: true`, or `engine: 'fast'` to start there.
 
 ## What it does not do
 

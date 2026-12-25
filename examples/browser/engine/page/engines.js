@@ -1,5 +1,7 @@
 // Starting engines, keeping one warm, and hiding whether it is a thread or a process.
 import {spawn,spawnSync} from 'node:child_process';
+import {existsSync} from 'node:fs';
+import {dirname,join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {MessageChannel,Worker} from 'node:worker_threads';
 import {pack,unpacker} from './wire.js';
@@ -40,7 +42,12 @@ export const fastIsolated = ()=>!!lockdown().isolate;
 
 function fast(memory) {
   const {flag,isolate} = lockdown(), folder = fileURLToPath(new URL('../',import.meta.url));
-  const args = [flag,'--allow-fs-read='+folder,'--allow-fs-read='+folder+'*','--disallow-code-generation-from-strings','--experimental-vm-modules','--no-warnings','--no-addons','--max-old-space-size='+Math.max(96,Math.round(memory/1048576)),fileURLToPath(new URL('./fast.js',import.meta.url))];
+  // Node reads the nearest package.json to learn that these files are modules.
+  let home = dirname(folder);
+  while (!existsSync(join(home,'package.json')) && dirname(home) !== home) home = dirname(home);
+  const args = [flag,'--allow-fs-read='+folder+'*','--allow-fs-read='+join(home,'package.json'),// Early releases stop looking at the first folder they may not read.
+    ...(flag === '--experimental-permission' && process.allowedNodeEnvironmentFlags.has('--experimental-default-type') ? ['--experimental-default-type=module'] : []),
+    '--disallow-code-generation-from-strings','--experimental-vm-modules','--no-warnings','--no-addons','--max-old-space-size='+Math.max(96,Math.round(memory/1048576)),fileURLToPath(new URL('./fast.js',import.meta.url))];
   const [command,all] = isolate ? ['unshare',[...isolate,process.execPath,...args]] : [process.execPath,args];
   const child = spawn(command,all,{stdio:['ignore','ignore',process.env.CARRIER_DEBUG ? 'inherit' : 'ignore','pipe','pipe'],env:process.platform === 'win32' ? {SystemRoot:process.env.SystemRoot} : {PATH:process.env.PATH},windowsHide:true});
   child.unref();
