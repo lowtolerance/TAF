@@ -7,6 +7,7 @@
 - Compose panels, animate transitions and grant applications access to presence, notifications, spectator views and an optional audio API. Playback requires a host backend.
 - The browser preview draws quadrant (`▚`) and sextant (`🬗`) blocks as solid shapes, like half blocks, so fine cell graphics have no gaps.
 - See [TAF-SCI](https://github.com/lowtolerance/TAF-SCI), an SCI0 adventure game interpreter, for a full application built on TAF. It is not part of this package.
+- See [Carrier](https://github.com/lowtolerance/Carrier), a textmode web browser, for another. It is not part of this package.
 - Preserve the 1.2 live runtime and the RC2 cursor fix. See the [upgrade and rollback guide](docs/release.md#upgrade-from-12).
 
 ## 1.3.0-rc.2
