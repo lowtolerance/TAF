@@ -86,3 +86,12 @@ test('block glyphs fill exact parts of a cell without seams or overlap', () => {
     assert.ok(painted.every(n => n === 1),pair.join('')+' at '+w+'x'+h);
   }
 });
+
+test('eighth blocks fill whole cells and meet their neighbors', () => {
+  assert.deepEqual(blockRects('▄',0,0,8,16),[[0,8,8,8]]);
+  assert.deepEqual([...'▁▂▃▅▆▇'].map(ch => blockRects(ch,2,3,8,16)[0]),
+    [[2,17,8,2],[2,15,8,4],[2,13,8,6],[2,9,8,10],[2,7,8,12],[2,5,8,14]]);
+  assert.deepEqual([...'▉▊▋▍▎▏'].map(ch => blockRects(ch,0,0,8,16)[0][2]),[7,6,5,3,2,1]);
+  assert.deepEqual([blockRects('▕',0,0,8,16),blockRects('▔',0,0,8,16),blockRects('▏',5,5,3,3)],
+    [[[7,0,1,16]],[[0,0,8,2]],[[5,5,1,3]]]);
+});

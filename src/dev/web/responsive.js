@@ -120,9 +120,21 @@ for (let mask=1, code=0x1fb00; mask<63; mask++) {
   if (mask !== 21 && mask !== 42) blocks.set(String.fromCodePoint(code++),{down:3,mask});
 }
 
+// Eighth blocks as [left, top, right, bottom] fractions of a cell.
+const eighths = new Map([['▔',[0,0,1,1/8]],['▕',[7/8,0,1,1]]]);
+[...'▁▂▃▅▆▇'].forEach((glyph,i) => eighths.set(glyph,[0,1-(i < 3 ? i+1 : i+2)/8,1,1]));
+[...'▉▊▋▍▎▏'].forEach((glyph,i) => eighths.set(glyph,[0,0,(i < 3 ? 7-i : 6-i)/8,1]));
+
 // Rectangles [x,y,w,h] in whole device pixels, or undefined for any other glyph.
 // Neighbouring parts share an exact boundary, so they never overlap or leave a seam.
 export function blockRects(glyph,x,y,w,h) {
+  const part = eighths.get(glyph);
+  if (part) {
+    // Keep the thinnest slice visible at any size.
+    const [left,top,right,bottom] = part.map((n,i) => Math.round(n*(i%2 ? h : w)));
+    const wide = Math.max(1,right-left), tall = Math.max(1,bottom-top);
+    return [[x+Math.min(left,w-wide),y+Math.min(top,h-tall),wide,tall]];
+  }
   const block = blocks.get(glyph);
   if (!block) return;
   const {down,mask} = block, mid = Math.round(w/2), rects = [];
