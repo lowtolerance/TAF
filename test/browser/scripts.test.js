@@ -2,9 +2,14 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import {once} from 'node:events';
+import {crc32,deflateSync} from 'node:zlib';
 import {createNet} from '../../examples/browser/engine/net.js';
 import {runPage,scriptPolicy} from '../../examples/browser/engine/page/host.js';
+import {createEngines,fastAvailable} from '../../examples/browser/engine/page/engines.js';
 import {createBrowser} from '../../examples/browser/browser.js';
+
+// A 3 by 3 picture of one color.
+const dot = (()=>{ const chunk = (type,data)=>{ const b = Buffer.alloc(12+data.length); b.writeUInt32BE(data.length); b.write(type,4,'latin1'); data.copy(b,8); b.writeUInt32BE(crc32(b.subarray(4,8+data.length)),8+data.length); return b; }, head = Buffer.from([0,0,0,3,0,0,0,3,8,2,0,0,0]), row = [0,10,20,30,10,20,30,10,20,30]; return Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),chunk('IHDR',head),chunk('IDAT',deflateSync(Buffer.from([...row,...row,...row]))),chunk('IEND',Buffer.alloc(0))]); })();
 
 async function serve(t,routes) {
   const seen = [];
@@ -23,14 +28,17 @@ async function serve(t,routes) {
   t.after(()=>{ server.closeAllConnections(); server.close(); });
   return {seen,base:'http://127.0.0.1:'+server.address().port};
 }
+const ENGINES = fastAvailable() ? ['sealed','fast'] : ['sealed'];
 const words = n=>n.text ?? n.children.map(words).join('');
 
 // Run markup as a page and collect what its scripts print.
-async function run(t,source,{url = 'http://127.0.0.1:9/',net = createNet({allowPrivate:true}),until = l=>l.includes('done'),limits,policy = [],...more} = {}) {
+async function run(t,source,{url = 'http://127.0.0.1:9/',net = createNet({allowPrivate:true}),until = l=>l.includes('done'),limits,policy = [],kind,...more} = {}) {
+  const engines = kind === 'fast' ? createEngines({kind,memory:limits?.memory}) : undefined;
+  if (engines) t.after(()=>engines.close());
   const log = [], events = [], gone = [];
   let page;
   const finished = Promise.withResolvers(), timer = setTimeout(()=>finished.resolve('timeout'),15000);
-  const handle = runPage({net,page:{url},source,policy:scriptPolicy(policy,url),viewport:{width:640,height:384},agent:'test',limits,...more,
+  const handle = runPage({net,page:{url},source,policy:scriptPolicy(policy,url),viewport:{width:640,height:384},agent:'test',limits,engines,...more,
     onPage(p) { page = p; },onGo:v=>gone.push(v),
     onEvent(name,v) { if (name === 'log') { log.push(v[1]); if (until(log)) finished.resolve(); } else { events.push([name,v]); if (name === 'stopped') finished.resolve('stopped'); } }});
   t.after(()=>{ handle.stop(); net.close(); });
@@ -40,7 +48,7 @@ async function run(t,source,{url = 'http://127.0.0.1:9/',net = createNet({allowP
   return {log,events,gone,handle,how,get page() { return page; }};
 }
 
-test('a script can build and change a page',async t=>{
+for (const kind of ENGINES) test('a script can build and change a page ('+kind+')',async t=>{
   const r = await run(t,`<title>a</title><div id=x class="one two"><p>old</p></div><template id=t><b>hi</b></template><script>
     const x = document.getElementById('x');
     x.innerHTML = '<ul>'+[1,2,3].map(n=>'<li data-n="'+n+'">item '+n+'</li>').join('')+'</ul>';
@@ -51,7 +59,7 @@ test('a script can build and change a page',async t=>{
     console.log([...document.querySelectorAll('li')].map(e=>e.textContent).join());
     console.log(new URL('../b?x=1#y','http://h.example/a/c/').href,new URLSearchParams({a:'1 2'}).toString(),atob(btoa('hey')),(1234.5).toLocaleString('de-DE'));
     console.log(JSON.stringify(structuredClone({a:[1,new Date(0)]})),typeof process,typeof require,typeof globalThis.host);
-    console.log('done');</script>`);
+    console.log('done');</script>`,{kind});
   assert.match(r.log[0],/^one\|<div id="x" class="one" style="color: red;"><ul><li data-n="1">item 1<\/li><li data-n="3">item 3<\/li><\/ul><b>hi<\/b><\/div>\|true\|1$/);
   assert.equal(r.log[1],'item 1,item 3');
   assert.equal(r.log[2],'http://h.example/a/b?x=1#y a=1+2 hey 1.234,5');
@@ -60,31 +68,31 @@ test('a script can build and change a page',async t=>{
   assert.match(words(r.page.body),/item 1item 3hi/);
 });
 
-test('scripts run in document order, with modules and import maps last',async t=>{
+for (const kind of ENGINES) test('scripts run in document order, with modules and import maps last ('+kind+')',async t=>{
   const {base} = await serve(t,{'/a.js':'console.log("a")','/d.js':'console.log("defer",document.readyState)','/m.js':'import {v} from "lib"; import j from "./n.js"; console.log("module",v,j,import.meta.url.endsWith("/m.js"))','/lib.js':'export const v = 7','/n.js':'export default (await Promise.resolve(8))'});
   const r = await run(t,`<script type=importmap>{"imports":{"lib":"./lib.js"}}</script><script defer src=/d.js></script><script type=module src=/m.js></script><script src=/a.js></script><script>console.log('b',document.readyState,document.currentScript !== null);
-    document.addEventListener('DOMContentLoaded',()=>console.log('ready')); addEventListener('load',()=>{ const s = document.createElement('script'); s.src = '/a.js'; s.onload = ()=>console.log('done'); document.head.append(s); })</script>`,{url:base+'/'});
+    document.addEventListener('DOMContentLoaded',()=>console.log('ready')); addEventListener('load',()=>{ const s = document.createElement('script'); s.src = '/a.js'; s.onload = ()=>console.log('done'); document.head.append(s); })</script>`,{kind,url:base+'/'});
   assert.deepEqual(r.log,['a','b loading true','defer loading','module 7 8 true','ready','a','done']);
 });
 
-test('events travel, cancel and reach shadow trees and custom elements',async t=>{
+for (const kind of ENGINES) test('events travel, cancel and reach shadow trees and custom elements ('+kind+')',async t=>{
   const r = await run(t,`<div id=o><button id=b>go</button></div><x-tag name=Ann><i>slotted</i></x-tag><script>
     const seen = [];
     o.addEventListener('click',e=>seen.push('capture'),true); o.addEventListener('click',e=>seen.push('bubble '+e.target.id)); b.addEventListener('click',e=>{ seen.push('target'); },{once:true}); b.onclick = ()=>false;
     b.click(); b.click(); console.log(seen.join());
     customElements.define('x-tag',class extends HTMLElement { static observedAttributes = ['name']; #n = 0; constructor() { super(); this.attachShadow({mode:'open'}).innerHTML = '<p>Hello <slot></slot><span></span></p>'; } attributeChangedCallback(k,a,v) { this.shadowRoot.querySelector('span').textContent = v+(++this.#n); } connectedCallback() { console.log('connected'); } });
     document.querySelector('x-tag').setAttribute('name','Bo');
-    new MutationObserver(l=>{ console.log(l.length,l[0].type); console.log('done'); }).observe(o,{childList:true}); o.append('x','y');</script>`);
+    new MutationObserver(l=>{ console.log(l.length,l[0].type); console.log('done'); }).observe(o,{childList:true}); o.append('x','y');</script>`,{kind});
   assert.equal(r.log[0],'capture,target,bubble b,capture,bubble b');
   assert.deepEqual(r.log.slice(1),['connected','2 childList','done']);
   assert.match(words(r.page.body),/Hello slottedBo2/);
 });
 
-test('the engine holds nothing of Node, however a page digs',async t=>{
+for (const kind of ENGINES) test('the engine holds nothing of Node, however a page digs ('+kind+')',async t=>{
   const r = await run(t,`<script>
     const tries = [()=>process.env,()=>require('fs'),()=>console.log.constructor('return process')(),()=>fetch.constructor('return globalThis.process.mainModule')(),()=>(async()=>{}).constructor('return import("node:fs")')(),()=>globalThis.constructor.constructor('return process')(),()=>Error.prepareStackTrace((a,b)=>b)];
     for (const f of tries) { let out; try { out = f(); } catch (e) { out = 'threw'; } console.log(out === 'threw' || out === undefined || out instanceof Promise ? 'safe' : 'LEAK '+out); }
-    import('node:fs').then(()=>console.log('LEAK'),()=>console.log('safe')).then(()=>import('file:///etc/passwd')).then(()=>console.log('LEAK'),()=>console.log('safe')).then(()=>console.log('done'))</script>`);
+    import('node:fs').then(()=>console.log('LEAK'),()=>console.log('safe')).then(()=>import('file:///etc/passwd')).then(()=>console.log('LEAK'),()=>console.log('safe')).then(()=>console.log('done'))</script>`,{kind});
   assert.equal(r.log.at(-1),'done');
   assert.ok(r.log.filter(l=>l === 'safe').length === 9 && !r.log.some(l=>l.includes('LEAK')),r.log.join('\n'));
 });
@@ -230,4 +238,90 @@ test('scripts can be turned off',async t=>{
   assert.doesNotMatch(await on.see(/changed/),/fallback/);
   await on.b.toggleScripts();
   await on.see(/plain/);
+});
+
+test('the fast engine is a dead end for a page that gets out of its context',{skip:!fastAvailable()},async t=>{
+  const {base,seen} = await serve(t,{'/':'x','/leak':'x'});
+  const r = await run(t,`<script>(async()=>{
+    // Known ways out of a Node context: borrow a constructor from the other side.
+    const outside = [];
+    try { outside.push(import('nope:x').constructor.constructor); } catch {}
+    try { const p = import('nope:y'); p.catch(()=>{}); outside.push(Object.getPrototypeOf(Object.getPrototypeOf(p)).constructor,p.then.constructor); } catch {}
+    try { await import('nope:z'); } catch (e) { outside.push(e.constructor.constructor); }
+    try { Error.prepareStackTrace = (e,frames)=>frames; const f = new Error().stack; for (const x of f) { outside.push(x.getThis?.()?.constructor?.constructor,x.getFunction?.()?.constructor); } } catch {}
+    let broke = 0;
+    for (const F of new Set(outside.filter(f=>typeof f === 'function'))) for (const code of ['return process','return globalThis.process','return import("node:fs")','return fetch']) { try { const v = await F(code)(); if (v && v !== globalThis.fetch) broke++; } catch {} }
+    console.log('broke '+broke); console.log('done');
+  })()</script>`,{kind:'fast',url:base+'/'});
+  assert.deepEqual(r.log.slice(-2),['broke 0','done']);
+  assert.ok(!seen.some(s=>s.url === '/leak'));
+  const loop = await run(t,'<script>for(;;);</script><script>console.log("done")</script>',{kind:'fast',limits:{scriptMs:300}});
+  assert.equal(loop.log.at(-1),'done');
+  const heap = await run(t,'<script>const a=[];for(;;)a.push(new Array(1e5).fill(a.length+.5))</script>',{kind:'fast',limits:{memory:96*1024*1024,scriptMs:15000}});
+  assert.equal(heap.how,'stopped');
+});
+
+for (const kind of ENGINES) test('sockets and event streams ('+kind+')',async t=>{
+  const {WebSocketServer} = await import('ws');
+  const {base,seen} = await serve(t,{'/feed':(q,r)=>{ r.writeHead(200,{'content-type':'text/event-stream'}); r.write('retry: 500\nid: 7\ndata: one\n'); setTimeout(()=>r.write('data: two\n\nevent: tick\ndata: three\n\n'),20); }});
+  const server = new WebSocketServer({host:'127.0.0.1',port:0,handleProtocols:s=>[...s][1] ?? [...s][0] ?? false});
+  await once(server,'listening');
+  t.after(()=>{ for (const c of server.clients) c.terminate(); server.close(); });
+  let origin;
+  server.on('connection',(s,q)=>{ origin = q.headers.origin; s.on('message',(d,binary)=>{ if (String(d) === 'bye') s.close(4001,'later'); else s.send(d,{binary}); }); s.ping(); });
+  const r = await run(t,`<script>const s = new WebSocket('ws://127.0.0.1:${server.address().port}/chat',['a','b']); s.binaryType = 'arraybuffer';
+    s.onopen = ()=>{ console.log('open',s.readyState,s.protocol); s.send('héllo'); };
+    s.onmessage = e=>{ if (typeof e.data === 'string') { console.log(e.data.length > 100 ? e.data.length : e.data); if (e.data.length < 100) s.send('x'.repeat(200000)); else s.send(new Uint8Array([1,0,255])); } else { console.log([...new Uint8Array(e.data)].join()); s.send('bye'); } };
+    s.onclose = e=>{ console.log('close',e.code,e.reason,e.wasClean);
+      const f = new EventSource('/feed'); f.onmessage = e=>console.log(e.data.replace('\\n','+'),e.lastEventId); f.addEventListener('tick',e=>{ console.log('tick',e.data); f.close();
+        const bad = new WebSocket('ws://127.0.0.1:22/'); bad.onclose = e=>{ console.log('refused',e.code); console.log('done'); }; }); };</script>`,{url:base+'/',kind});
+  assert.deepEqual(r.log,['open 1 b','héllo','200000','1,0,255','close 4001 later true','one+two 7','tick three','refused 1006','done']);
+  assert.equal(origin,base);
+  // The same rule that guards pages guards sockets.
+  const guarded = createNet(), shut = Promise.withResolvers();
+  t.after(()=>guarded.close());
+  guarded.socket('ws://127.0.0.1:'+server.address().port,{origin:'http://a.example',from:new URL('http://a.example'),onOpen:()=>shut.resolve('open'),onMessage() {},onClose:v=>shut.resolve(v.code)});
+  assert.equal(await shut.promise,1006);
+  assert.ok(seen.some(s=>s.url === '/feed'));
+});
+
+for (const kind of ENGINES) test('canvas drawing reaches the page and pixels can be read back ('+kind+')',async t=>{
+  const other = await serve(t,{'/p.png':(q,r)=>{ r.setHeader('content-type','image/png'); r.end(dot); }}), mine = await serve(t,{'/p.png':(q,r)=>{ r.setHeader('content-type','image/png'); r.end(dot); }});
+  const frames = [], {createDecoder} = await import('../../examples/browser/engine/decoder.js'), decoder = createDecoder();
+  t.after(()=>decoder.close());
+  const r = await run(t,`<canvas id=c width=40 height=20></canvas><script>(async()=>{
+    const x = c.getContext('2d'), at = (a,b)=>[...x.getImageData(a,b,1,1).data].join();
+    x.fillStyle = 'red'; x.fillRect(0,0,20,20); x.fillStyle = 'rgba(0,0,255,.5)'; x.fillRect(10,0,20,20); console.log(at(5,5),at(15,5),at(25,5),at(35,5));
+    x.save(); x.translate(30,0); x.beginPath(); x.moveTo(0,0); x.lineTo(10,0); x.lineTo(10,20); x.lineTo(0,20); x.closePath(); x.restore(); x.fillStyle = '#0f0'; x.fill(); console.log(at(35,10),x.isPointInPath(35,10));
+    x.clearRect(0,0,40,20); const g = x.createLinearGradient(0,0,40,0); g.addColorStop(0,'#000'); g.addColorStop(1,'#fff'); x.fillStyle = g; x.fillRect(0,0,40,20); const v = +at(20,10).split(',')[0]; console.log(v > 118 && v < 138);
+    const d = x.createImageData(2,2); d.data.fill(200); x.putImageData(d,3,3); console.log(at(4,4),at(3,3) === at(4,4));
+    x.globalCompositeOperation = 'destination-out'; x.beginPath(); x.arc(20,10,5,0,Math.PI*2); x.fillStyle = '#000'; x.fill(); console.log(at(20,10)); x.globalCompositeOperation = 'source-over';
+    const load = (u,cors)=>new Promise((y,n)=>{ const i = new Image(); if (cors) i.crossOrigin = ''; i.onload = ()=>y(i); i.onerror = ()=>n(new Error('no picture')); i.src = u; });
+    const i = await load('/p.png'); x.drawImage(i,0,0,10,10); console.log(i.width,at(5,5),c.toDataURL().slice(0,22)); x.fillStyle = '#fff'; x.fillText('Hi there',20,12);
+    await load('${other.base}/p.png',true).catch(e=>console.log(e.message)); const o = await load('${other.base}/p.png'); const k = document.createElement('canvas').getContext('2d'); k.drawImage(o,0,0); try { k.getImageData(0,0,1,1); console.log('LEAK'); } catch (e) { console.log(e.name); } x.drawImage(k.canvas,0,0,1,1); try { c.toDataURL(); console.log('LEAK'); } catch (e) { console.log(e.name); }
+    console.log('done'); })()</script>`,{url:mine.base+'/',kind,decode:(b,w)=>decoder.decode(b,w),onCanvas:(id,f)=>frames.push(f)});
+  assert.deepEqual(r.log.slice(0,5),['255,0,0,255 127,0,128,255 0,0,255,127 0,0,0,0','0,255,0,255 true','true','200,200,200,200 true','0,0,0,0'].map((v,i)=>i ? v : r.log[0]));
+  assert.match(r.log[0],/^255,0,0,255 12[678],0,12[789],255 0,0,255,12[678] 0,0,0,0$/);
+  assert.match(r.log[5],/^3 10,20,30,255 data:image\/png;base64,$/);
+  assert.deepEqual(r.log.slice(6),['no picture','SecurityError','SecurityError','done']);
+  const last = frames.at(-1);
+  assert.deepEqual([last.width,last.height,last.words.map(w=>w.text)],[40,20,['Hi there']]);
+});
+
+test('a canvas game animates on screen and takes the keyboard',async t=>{
+  const {base} = await serve(t,{'/':`<canvas id=c width=320 height=160></canvas><script>const x = c.getContext('2d'); let n = 0, held = '';
+    addEventListener('keydown',e=>{ held = e.code+e.keyCode; }); addEventListener('keyup',e=>{ held = 'up'+e.key; }); c.addEventListener('click',e=>{ held = 'at'+e.offsetX+','+e.offsetY; });
+    (function f() { x.fillStyle = '#003'; x.fillRect(0,0,320,160); x.fillStyle = '#fff'; x.fillText('frame '+(n++ > 5 ? 'many' : 'few')+' '+held,10,20); requestAnimationFrame(f); })()</script>`});
+  const {b,see,find} = await browse(t,base+'/');
+  await see(/frame many/);
+  const target = await find(t=>t.kind === 'canvas');
+  assert.ok(target.rects[0].w >= 38);
+  const layout = b.page.laid;
+  b.hold(target.node,{name:'left'});
+  await see(/ArrowLeft37/);
+  await see(/upArrowLeft/);
+  await b.press(target.node,{at:{fx:.5,fy:.25}});
+  await see(/at160,40/);
+  // Frames repaint in place. The page around them is not laid out again.
+  assert.equal(b.page.laid,layout);
 });

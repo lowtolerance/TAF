@@ -12,14 +12,14 @@ const TYPED = new Set(['text','search','email','url','tel','password','number','
 
 /**
  * A web browser as a TAF application. A host can pass services.web with any of
- * {home, start, search, scripts, scriptLimits, schemes, external, save, allowPrivate, pictures, encoding,
+ * {home, start, search, scripts, scriptLimits, engine, allowFast, schemes, external, save, allowPrivate, pictures, encoding,
  * blocks, net} and services.preferences to keep bookmarks.
  */
 export default async function carrier(ui) {
   const web = ui.services.web ?? {}, glyphs = web.encoding === 'cp437' ? {reload:'R',home:'^',on:'*',off:'-'} : {reload:'↻',home:'⌂',on:'★',off:'☆'}
   const profile = {encoding:web.encoding ?? 'utf8',width:'grapheme'}
   let redraw = () => {}, ctx, body = new Screen(1,1), bar = new Screen(1,1), strip = new Screen(1,1), foot = new Screen(1,1)
-  let draft, edit, finding, matches = [], match = -1, matchedOn, hints, ticker, beat = 0
+  let draft, edit, playing, finding, matches = [], match = -1, matchedOn, hints, ticker, beat = 0
   const browser = createBrowser({...web,preferences:ui.services.preferences,onChange:() => redraw()})
 
   const page = () => browser.page
@@ -52,11 +52,16 @@ export default async function carrier(ui) {
     show(list[at].rects[0].y,list[at].rects[0].h)
   }
 
-  function activate(target,newTab = false) {
+  function activate(target,newTab = false,at) {
     if (!target) return
     const p = page(), {node,kind} = target
     p.focus = node
     const live = browser.running
+    if (kind === 'canvas') {
+      // Games want the keyboard as soon as you touch them.
+      if (live) { playing = {page:p,node}; if (at) void browser.press(node,{at}) }
+      return
+    }
     if (live && !newTab && (kind !== 'field' || !(TYPED.has(target.type) || target.type === 'select' || target.type === 'file'))) return void browser.press(node)
     if (kind === 'link') return void browser.visit(target.href,{newTab})
     if (kind === 'act') return
@@ -139,11 +144,15 @@ export default async function carrier(ui) {
     ' ':() => scroll(size().h-2), b:() => scroll(2-size().h), f:label, g:() => { draft = ''; ctx.focus('address') }, r:() => void browser.reload(), h:() => void browser.open(web.home ?? 'about:home'),
     t:() => void browser.newTab(), w:() => { if (!browser.closeTab()) leave() }, '[':() => browser.select(browser.index-1), ']':() => browser.select(browser.index+1), o:() => activate(focused(),true),
     '+':() => void browser.move(1), '=':() => void browser.move(1), '/':() => { finding = '' }, n:() => nextMatch(1), p:() => nextMatch(-1), d:() => browser.bookmark(), l:() => void browser.open('about:bookmarks'), y:() => void browser.open('about:history'),
-    v:() => browser.cycleMode('reader'), c:() => browser.cycleMode('plain'), i:() => browser.togglePictures(), u:() => browser.viewSource(), j:() => void browser.toggleScripts(), k:() => browser.showConsole(), s:() => void browser.save(), '?':() => void browser.open('about:help'), q:leave
+    v:() => browser.cycleMode('reader'), c:() => browser.cycleMode('plain'), i:() => browser.togglePictures(), u:() => browser.viewSource(), j:() => void browser.toggleScripts(), k:() => browser.showConsole(), x:() => void browser.toggleFast(), m:() => { if (browser.running) playing = {page:page()}; else browser.say('This page has no running scripts.') }, s:() => void browser.save(), '?':() => void browser.open('about:help'), q:leave
   }
   function onKey(event) {
     const {key} = event, p = page()
     event.preventDefault()
+    if (playing) {
+      if (key.name === 'escape') playing = undefined; else browser.hold(playing.node,key)
+      return
+    }
     if (hints) {
       const {list,typed} = hints
       if (key.name !== 'char') { hints = undefined; return }
@@ -190,13 +199,17 @@ export default async function carrier(ui) {
       return true
     }
     const id = p.laid.rows[p.scroll+event.row]?.link[p.left+event.col], target = id && p.laid.targets.find(t => t.id === id)
-    if (target) activate(target,event.ctrl)
+    if (target?.kind === 'canvas') {
+      const r = target.rects[0]
+      activate(target,false,{fx:(p.left+event.col-r.x+.5)/r.w,fy:(p.scroll+event.row-r.y+.5)/r.h})
+    } else if (target) { playing = undefined; activate(target,event.ctrl) }
     return true
   }
 
   function drawBody(w,h) {
     body = fit(body,w+1,h)
     const p = page(), laid = p && browser.layout(w,h)
+    if (playing && (playing.page !== p || !browser.running)) playing = undefined
     if (edit && (edit.page !== p || (laid && edit.live && !focusedOn(edit.node)))) edit = undefined
     if (!laid) { body.clear({bg:ink.deep}); return }
     if (edit?.live) {
@@ -219,7 +232,7 @@ export default async function carrier(ui) {
     }
     matches.forEach((m,i) => paint(m.x,m.y,m.w,ink.deep,i === match ? ink.amber : ink.mark))
     const on = focused()
-    if (on && !edit) for (const r of on.rects) {
+    if (on && !edit && !playing) for (const r of on.rects) {
       if (r.h === 1) paint(r.x,r.y,r.w,ink.deep,ink.amber,BOLD)
       else for (let j = 0; j < r.h; j++) for (const x of [r.x,r.x+r.w-1]) {
         const sx = x-p.left, sy = r.y+j-p.scroll
@@ -253,7 +266,7 @@ export default async function carrier(ui) {
     const p = page(), w = ui.cols, load = browser.loading
     foot = fit(foot,w,1)
     foot.clear({bg:ink.bar,fg:ink.text})
-    const laid = p?.laid, view = size().h, tags = [p?.cut || laid?.truncated ? 'cut short' : '',browser.mode === 'reader' ? 'reader' : browser.mode === 'plain' ? 'plain' : '',
+    const laid = p?.laid, view = size().h, tags = [p?.cut || laid?.truncated ? 'cut short' : '',browser.mode === 'reader' ? 'reader' : browser.mode === 'plain' ? 'plain' : '',browser.fast ? 'fast' : '',
       laid && laid.height > view ? Math.round(100*p.scroll/(laid.height-view))+'%' : '','? keys'].filter(Boolean).join('  ')
     const room = w-tags.length-3
     let x = 1
@@ -264,8 +277,8 @@ export default async function carrier(ui) {
     }
     const kb = load && (load.got ? Math.ceil(load.got/1024)+(load.total ? ' of '+Math.ceil(load.total/1024) : '')+' KB  ' : '')
     const on = focused()
-    const text = hints ? 'Type a label to open it.' : load ? kb+'Opening '+load.url : browser.notice || (on?.kind === 'link' ? resolve(on.href) : on?.kind === 'field' && TYPED.has(on.type) ? 'Enter to type' : on?.kind === 'act' ? 'Enter to press' : '') || p?.title || ''
-    foot.put(x,0,truncate(text.replace(/[\x00-\x1f\x7f-\x9f]/g,' '),Math.max(1,room-x)),{fg:browser.notice || hints ? ink.amber : ink.text,bg:ink.bar})
+    const text = playing ? 'The page has the keys. Esc takes them back.' : hints ? 'Type a label to open it.' : load ? kb+'Opening '+load.url : browser.notice || (on?.kind === 'link' ? resolve(on.href) : on?.kind === 'field' && TYPED.has(on.type) ? 'Enter to type' : on?.kind === 'act' ? 'Enter to press' : on?.kind === 'canvas' ? 'Enter to play' : '') || p?.title || ''
+    foot.put(x,0,truncate(text.replace(/[\x00-\x1f\x7f-\x9f]/g,' '),Math.max(1,room-x)),{fg:browser.notice || hints || playing ? ink.amber : ink.text,bg:ink.bar})
     foot.put(w-tags.length-1,0,tags,{fg:ink.faint,bg:ink.bar})
   }
   function resolve(href) { try { return new URL(href,page().base).href } catch { return href } }

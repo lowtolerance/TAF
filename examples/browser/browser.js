@@ -3,7 +3,8 @@
 import {parseHTML,walk,textContent} from './engine/html.js';
 import {parseCSS,mediaMatches} from './engine/css.js';
 import {computeStyles} from './engine/style.js';
-import {layoutPage,imageSource,selectOptions} from './engine/layout.js';
+import {createEngines} from './engine/page/engines.js';
+import {layoutPage,refresh,imageSource,selectOptions} from './engine/layout.js';
 import {createNet,decodeText,sameSite,NetError} from './engine/net.js';
 import {runPage,scriptPolicy} from './engine/page/host.js';
 import {createDecoder} from './engine/decoder.js';
@@ -18,6 +19,17 @@ const KEEP = 12, MAX_IMAGES = 60, MAX_SHEETS = 24;
 export const dark = {
   bg:rgb(13,17,25),fg:rgb(200,211,230),link:rgb(111,211,255),heading:rgb(255,180,84),code:rgb(166,218,149),dim:rgb(101,113,136),paper:[13,17,25,1],
 };
+
+const NAMED = {up:['ArrowUp',38],down:['ArrowDown',40],left:['ArrowLeft',37],right:['ArrowRight',39],enter:['Enter',13],tab:['Tab',9],backspace:['Backspace',8],delete:['Delete',46],home:['Home',36],end:['End',35],pageup:['PageUp',33],pagedown:['PageDown',34],insert:['Insert',45]};
+function pageKey({name,ch,ctrl,shift}) {
+  const held = {ctrlKey:!!ctrl,shiftKey:!!shift};
+  if (NAMED[name]) return {key:NAMED[name][0],code:NAMED[name][0],which:NAMED[name][1],...held};
+  if (/^f([1-9]|1[0-2])$/.test(name)) return {key:name.toUpperCase(),code:name.toUpperCase(),which:111+ +name.slice(1),...held};
+  const c = name === 'char' ? ch : ctrl && /^[a-z]$/.test(name) ? name : undefined;
+  if (c === undefined) return;
+  const up = c.toUpperCase();
+  return {key:c,code:c === ' ' ? 'Space' : /^[A-Z]$/.test(up) ? 'Key'+up : /^\d$/.test(c) ? 'Digit'+c : c,which:up.charCodeAt(0),...held,shiftKey:held.shiftKey || (c !== c.toLowerCase())};
+}
 
 /** Decide what a person meant by the text in the address bar. */
 export function readAddress(text,search,schemes = []) {
@@ -55,9 +67,11 @@ export function createBrowser(options = {}) {
   const schemes = options.schemes ?? {};
   const net = options.net ?? createNet({allowPrivate:options.allowPrivate,schemes});
   const decoder = createDecoder();
+  const engines = createEngines({kind:options.engine,memory:options.scriptLimits?.memory});
   const tabs = [], visited = [];
   const stores = {local:new Map(),session:new Map()};
   let scripts = options.scripts ?? true;
+  if (scripts) engines.warm();
   let current = 0, serial = 0, closed = false, pictures = options.pictures ?? true, mode = 'page', notice = '';
   let bookmarks = [];
   try { bookmarks = (preferences?.read().data?.bookmarks ?? []).filter(b=>typeof b?.url === 'string').slice(0,500); } catch { /* start empty */ }
@@ -243,7 +257,14 @@ export function createBrowser(options = {}) {
     page.scripted = true;
     page.console = [];
     page.styleKey = undefined;
-    page.run = runPage({net,page,source:page.source,policy,viewport:{width:w*8,height:h*16},agent:'Mozilla/5.0 (Linux; textmode) Carrier/0.2',limits:options.scriptLimits,shows:shows(page),
+    page.run = runPage({net,page,source:page.source,policy,viewport:{width:w*8,height:h*16},agent:'Mozilla/5.0 (Linux; textmode) Carrier/0.2',limits:options.scriptLimits,shows:shows(page),engines,decode:(data,want)=>decoder.decode(data,want),
+      // A new frame goes straight onto the page. Only a new size moves things.
+      onCanvas(id,image) {
+        (page.canvases ??= new Map()).set(id,image);
+        if (page.canvases.size > 40) page.canvases.delete(page.canvases.keys().next().value);
+        if (!page.laid || !refresh(page.laid,id,image,blocks)) page.version++;
+        change();
+      },
       local:stores.local.get(origin),session:stores.session.get(t.id+origin),
       onPage:next=>rewrite(page,next),
       onGo(v) {
@@ -505,7 +526,7 @@ export function createBrowser(options = {}) {
       // Remember which block was at the top, so a new layout stays put.
       let hold;
       if (old && p.scroll > 0) for (const m of old.marks) if (m.y <= p.scroll && (!hold || m.y >= hold.y)) hold = m;
-      p.laid = layoutPage(p.doc,{width,env:media,images:p.images,fields:p.fields,scripted:!!p.scripted && runs(p),encoding,blocks,resolve,maxRows:Math.max(8,Math.min(60,height-2)),
+      p.laid = layoutPage(p.doc,{width,env:media,images:p.images,fields:p.fields,canvases:p.canvases,scripted:!!p.scripted && runs(p),encoding,blocks,resolve,maxRows:Math.max(8,Math.min(60,height-2)),
         theme:author ? undefined : dark,from:mode === 'reader' && !p.internal ? article(p.doc) : undefined});
       p.laidKey = key;
       if (hold) {
@@ -539,6 +560,7 @@ export function createBrowser(options = {}) {
     get mode() { return mode; },
     get pictures() { return pictures; },
     get scripts() { return scripts; },
+    get fast() { return engines.kind === 'fast'; },
     get running() { return !!entry() && runs(entry()); },
     get canGoBack() { return tab()?.at > 0 || !!entry()?.jumps?.length; },
     get canGoForward() { return tab() && tab().at < tab().history.length-1; },
@@ -614,11 +636,34 @@ export function createBrowser(options = {}) {
       const p = entry();
       if (p?.scriptable) return go(p.url,{replace:true,scroll:p.scroll}).then(()=>say(scripts ? 'Scripts are on.' : 'Scripts are off.'));
     },
+    /** Compiled scripts in a locked-down process, where the host allows it. */
+    toggleFast() {
+      if (!options.allowFast) return say('Fast scripts are turned off here.');
+      const want = engines.kind === 'fast' ? 'sealed' : 'fast', said = engines.use(want) !== want ? 'This version of Node cannot run fast scripts.' : want === 'fast' ? 'Fast scripts are on.' : 'Scripts are back in the sealed engine.';
+      const p = entry();
+      if (p?.run) return go(p.url,{replace:true,scroll:p.scroll}).then(()=>say(said));
+      say(said);
+    },
+    /**
+     * Press a key on a running page. Terminals never say when a key comes up, so it
+     * comes up by itself unless it repeats.
+     */
+    hold(node,key) {
+      const p = entry(), v = pageKey(key);
+      if (!v || !runs(p)) return;
+      p.acted = Date.now();
+      const held = p.held ??= new Map(), was = held.get(v.code), value = {...v,id:node?.id};
+      clearTimeout(was);
+      p.run.send('hold',{...value,repeat:was !== undefined});
+      const timer = setTimeout(()=>{ held.delete(v.code); if (runs(p)) p.run.send('hold',{...value,up:true}); },150);
+      timer.unref?.();
+      held.set(v.code,timer);
+    },
     /** Click something on a running page. Resolves once the page has reacted. */
     async press(node,how) {
       const p = entry();
       p.acted = Date.now();
-      const said = await p.run.ask('click',{id:node.id});
+      const said = await p.run.ask('click',{id:node.id,...how?.at});
       if (entry() !== p || typeof said !== 'string') return;
       if (said.startsWith('link:')) { let a; walk(p.doc.root,n=>{ if (n.id === +said.slice(5)) a = n; }); if (a) return visit(a.attrs.href,p,how); }
     },
@@ -675,6 +720,7 @@ export function createBrowser(options = {}) {
       closed = true;
       for (const t of tabs) { t.loading?.controller.abort(); for (const p of t.history) p.life?.abort(); }
       decoder.close();
+      engines.close();
       if (!options.net) net.close();
     },
   };

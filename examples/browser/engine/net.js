@@ -7,6 +7,7 @@ import {lookup} from 'node:dns';
 import {BlockList,isIP} from 'node:net';
 import {promisify} from 'node:util';
 import {brotliDecompress,gunzip,inflate,inflateRaw} from 'node:zlib';
+import {frames,handshake} from './socket.js';
 import {gopher,gemini,finger} from './smallnet.js';
 
 const unpack = {gzip:promisify(gunzip),'x-gzip':promisify(gunzip),br:promisify(brotliDecompress)};
@@ -235,6 +236,60 @@ export function createNet({allowPrivate = false,schemes = {},maxBytes = 8*1024*1
         if (error.name === 'TimeoutError' || timer.aborted) throw new NetError('No answer',(url.host || name)+' took too long to answer.');
         throw explain(error,url);
       }
+    },
+    /**
+     * Open a WebSocket for a page. Same address rules, and the server is told
+     * which site is asking. Callbacks: onOpen(protocol), onMessage(data), onClose.
+     */
+    socket(address,{origin,protocols = [],from,signal,onOpen,onMessage,onClose}) {
+      let line, ended = false;
+      const end = v=>{ if (ended) return; ended = true; onClose(v); };
+      const lost = ()=>end({code:1006,reason:'',clean:false});
+      try {
+        const url = new URL(address);
+        url.protocol = {'ws:':'http:','wss:':'https:'}[url.protocol] ?? url.protocol;
+        checkHost(url);
+        const secure = url.protocol === 'https:';
+        if (PORTS.has(+(url.port || (secure ? 443 : 80)))) throw new NetError('Port not allowed','');
+        const {key,answer} = handshake(), headers = {Connection:'Upgrade',Upgrade:'websocket','Sec-WebSocket-Version':'13','Sec-WebSocket-Key':key,'User-Agent':agentName,Origin:origin};
+        if (protocols.length) headers['Sec-WebSocket-Protocol'] = protocols.join(', ');
+        const cookie = sameSite(url,from) && cookies.header(url);
+        if (cookie) headers.Cookie = cookie;
+        const request = (secure ? https : http).request(url,{headers,lookup:guardedLookup,signal,agent:false,timeout:15000});
+        request.on('upgrade',(r,socket,head)=>{
+          const chosen = r.headers['sec-websocket-protocol'] ?? '';
+          if (r.statusCode !== 101 || r.headers['sec-websocket-accept'] !== answer || (chosen && !protocols.includes(chosen)) || r.headers['sec-websocket-extensions']) { socket.destroy(); lost(); return; }
+          cookies.store(url,r.headers['set-cookie']);
+          socket.setTimeout(0);
+          line = frames(socket,head,{onMessage,onClose:end});
+          onOpen(chosen);
+        });
+        request.on('response',r=>{ r.resume(); lost(); });
+        request.on('timeout',()=>request.destroy(new Error('No answer')));
+        request.on('error',lost);
+        request.end();
+        return {send:d=>line?.send(d),close:(c,w)=>{ if (line) line.close(c,w); else { request.destroy(); lost(); } },destroy() { if (line) line.destroy(); else request.destroy(); },pause:()=>line?.pause(),resume:()=>line?.resume()};
+      } catch { setImmediate(lost); return {send() {},close() {},destroy() {},pause() {},resume() {}}; }
+    },
+    /** A response that keeps coming, for server-sent events. */
+    stream(address,{from,signal,headers:extra = {},credentials = true,onHead,onData,onEnd}) {
+      let over = false;
+      const end = ()=>{ if (!over) { over = true; onEnd(); } };
+      try {
+        const url = new URL(address);
+        checkHost(url);
+        const secure = url.protocol === 'https:';
+        if (PORTS.has(+(url.port || (secure ? 443 : 80)))) throw new NetError('Port not allowed','');
+        const headers = {'User-Agent':agentName,Accept:'text/event-stream','Cache-Control':'no-cache',...extra}, cookie = credentials && sameSite(url,from) && cookies.header(url);
+        if (cookie) headers.Cookie = cookie;
+        const request = (secure ? https : http).request(url,{headers,lookup:guardedLookup,signal,agent:false},r=>{
+          if (onHead(r.statusCode,r.headers) === false) { r.destroy(); end(); return; }
+          r.setEncoding('utf8');
+          r.on('data',onData); r.on('end',end); r.on('error',end); r.on('close',end);
+        });
+        request.on('error',end);
+        request.end();
+      } catch { setImmediate(end); }
     },
     close() { agents['http:'].destroy(); agents['https:'].destroy(); },
   };

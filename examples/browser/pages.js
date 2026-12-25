@@ -34,7 +34,7 @@ export const keys = [
   ['Links and forms',[['Tab, Shift+Tab','Next or previous link or field'],['Enter','Open it, or edit the field'],['F','Label every link, then type a label'],['Esc','Stop loading, or leave a field']]],
   ['Going places',[['G','Type an address or a search'],['Backspace','Back'],['+','Forward'],['R','Reload'],['H','Home']]],
   ['Tabs',[['T','New tab'],['W','Close tab'],['[ and ]','Previous or next tab'],['O','Open the selected link in a new tab']]],
-  ['This page',[['/','Find. N for next, P for previous'],['D','Bookmark it, or remove the bookmark'],['L','All bookmarks'],['Y','History of this visit'],['V','Reader view'],['C','Page colors, or plain on dark'],['I','Pictures on or off'],['J','Page scripts on or off'],['K','What the page\'s scripts reported'],['U','Show the source'],['S','Save the file'],['Q','Quit']]],
+  ['This page',[['/','Find. N for next, P for previous'],['D','Bookmark it, or remove the bookmark'],['L','All bookmarks'],['Y','History of this visit'],['V','Reader view'],['C','Page colors, or plain on dark'],['I','Pictures on or off'],['J','Page scripts on or off'],['K','What the page\'s scripts reported'],['X','Fast scripts on or off, where allowed'],['M','Give every key to the page. Esc takes them back'],['U','Show the source'],['S','Save the file'],['Q','Quit']]],
 ];
 export const help = ()=>page('Keys','<h1>Keys</h1>'+keys.map(([name,list])=>'<h2>'+e(name)+'</h2><table>'+list.map(([k,v])=>'<tr><td class=k width=136>'+e(k)+'<td>'+e(v)).join('')+'</table>').join('')
   +'<h2>What it can open</h2><p>Web pages, text, JSON, ANSI art, PNG, JPEG and GIF pictures, and gopher://, gemini:// and finger:// addresses.<p>Page scripts run in a sealed engine that can reach the page and its own site, and nothing else.');

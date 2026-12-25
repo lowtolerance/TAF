@@ -9,13 +9,14 @@ import {stdioTransport} from '@lowtolerance/taf/transport/stdio';
 import carrier from './app.js';
 
 const {positionals:[url],values} = parseArgs({allowPositionals:true,options:{
-  local:{type:'boolean'},downloads:{type:'string'},'no-pictures':{type:'boolean'},help:{type:'boolean',short:'h'},
+  local:{type:'boolean'},downloads:{type:'string'},'no-pictures':{type:'boolean'},fast:{type:'boolean'},help:{type:'boolean',short:'h'},
 }});
 if (values.help) {
   console.log(`npm run browser -- [address] [options]
   --local              open pages on this computer and your home network
   --downloads <folder> allow saving files to this folder
-  --no-pictures        start with pictures off`);
+  --no-pictures        start with pictures off
+  --fast               start with compiled scripts (press X to switch any time)`);
   process.exit();
 }
 
@@ -34,7 +35,7 @@ const adapter = {
 };
 
 const terminal = stdioTransport(), classic = terminal.caps.encoding === 'cp437';
-const web = {url,allowPrivate:!!values.local,pictures:!values['no-pictures'],encoding:classic ? 'cp437' : 'utf8',blocks:classic ? 'half' : 'quadrant'};
+const web = {url,allowPrivate:!!values.local,allowFast:true,engine:values.fast ? 'fast' : 'sealed',pictures:!values['no-pictures'],encoding:classic ? 'cp437' : 'utf8',blocks:classic ? 'half' : 'quadrant'};
 if (values.downloads) web.save = async (name,data)=>{
   const target = resolve(values.downloads);
   mkdirSync(target,{recursive:true});

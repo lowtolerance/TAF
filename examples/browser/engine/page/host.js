@@ -1,7 +1,7 @@
 // The browser's side of a running page. It owns the worker, answers its requests
 // under the page's own permissions and turns its reports into ordinary nodes.
 import {createHash} from 'node:crypto';
-import {MessageChannel,Worker} from 'node:worker_threads';
+import {createEngines} from './engines.js';
 import {decodeText} from '../net.js';
 import {element} from '../html.js';
 
@@ -58,17 +58,11 @@ const token = s=>/^[\w!#$%&'*+.^`|~-]+$/.test(s);
  *   onGo(request)      it wants to be somewhere else
  *   onEvent(name, v)   say, here, move, submit, scroll, storage, stopped, ready, log
  */
-export function runPage({net,page,source,policy,viewport,agent,local,session,shows,limits = {},onPage,onGo,onEvent}) {
-  const bell = new Int32Array(new SharedArrayBuffer(4)), {port1:line,port2:far} = new MessageChannel();
+export function runPage({net,page,source,policy,viewport,agent,local,session,shows,limits = {},engines,decode,onPage,onCanvas,onGo,onEvent}) {
   const origin = new URL(page.url).origin, life = new AbortController(), requests = new Map(), waiting = new Map(), sources = new Map(), known = new Map();
   let serial = 0, dead = false, count = 0;
-  const worker = new Worker(new URL('./worker.js',import.meta.url),{
-    workerData:{bell,line:far,source,boot:{url:page.url,viewport,agent,local,session,shows,inline:policy.inline},limits:{memory:128*1024*1024,turnMs:3000,scriptMs:8000,totalMs:120000,frameMs:60,...limits}},
-    transferList:[far],// A deep stack lets the engine's own limit trip first, as an ordinary error.
-    resourceLimits:{maxOldGenerationSizeMb:192,stackSizeMb:32},execArgv:[],env:{},stdout:true,stderr:true,
-  });
-  worker.unref(); line.unref();
-  const send = m=>{ if (!dead) worker.postMessage(m); };
+  const own = engines ? undefined : createEngines({memory:limits.memory}), engine = (engines ?? own).take(), lines = new Map();
+  const send = m=>{ if (!dead) engine.post(m); };
   // The engine stops itself. This is for the day that it does not.
   let heard = Date.now(), asking = 0;
   const watch = setInterval(()=>{ if (waiting.size && !asking && Date.now()-heard > 20000) stop('This page stopped responding, so its scripts were stopped.'); },2000);
@@ -81,8 +75,10 @@ export function runPage({net,page,source,policy,viewport,agent,local,session,sho
     life.abort();
     for (const w of waiting.values()) w(undefined);
     waiting.clear();
-    line.close();
-    worker.terminate();
+    for (const l of lines.values()) l.destroy?.();
+    lines.clear();
+    engine.end();
+    own?.close();
     if (reason) onEvent('stopped',reason);
   }
 
@@ -176,10 +172,60 @@ export function runPage({net,page,source,policy,viewport,agent,local,session,sho
   const answers = {
     script:v=>script(v.url),
     allow:v=>policy.allows(v),
+    image:async v=>{ try { return await picture(v); } catch { return {}; } },
     cookie:()=>net.cookies.readable(new URL(page.url)),
     fetchNow:async v=>{ try { return await request(v,life.signal); } catch (error) { return {error:error.message}; } },
   };
-  worker.on('message',async ({op,value,ask})=>{
+  // Pictures for a canvas. Another site's stay unreadable unless it agrees.
+  async function picture({url,cors}) {
+    const u = new URL(url);
+    if (new URL(page.url).protocol === 'https:' && u.protocol === 'http:') u.protocol = 'https:';
+    if (!/^(https?|data):$/.test(u.protocol) || !decode) return {};
+    const r = u.protocol === 'data:' ? await net.load(u,{signal:life.signal}) : await load(u,{accept:'image/png,image/jpeg,image/gif;q=0.9,*/*;q=0.1',limit:8e6,...(cors && u.origin !== origin ? {credentials:false,headers:{origin}} : {})});
+    if (r.status >= 400) return {};
+    const who = r.headers?.['access-control-allow-origin'], clean = u.protocol === 'data:' || r.url.origin === origin || (cors && (who === '*' || who === origin));
+    if (cors && !clean) return {};
+    const {data,...size} = await decode(r.data,1600);
+    return {width:size.width,height:size.height,cols:size.cols,rows:size.rows,clean:!!clean,bytes:data};
+  }
+  // Sockets and event streams stay out here. The page hears from them in turn, and
+  // a page that falls behind makes its server wait.
+  function lineFor(id) {
+    let owed = 0, line;
+    return {
+      say(v) { if (dead) return; if (v.kind === 'message' || v.kind === 'text') { owed++; if (owed === 200) line?.pause?.(); } send({name:'line',value:{id,...v}}); },
+      heard() { owed--; if (owed === 100) line?.resume?.(); },
+      attach(l) { line = l; }, send:d=>line?.send(d), close:(c,w)=>line?.close(c,w), destroy() { line?.destroy?.(); },
+    };
+  }
+  function socket(v) {
+    if (v.open === undefined) {
+      const l = lines.get(v.id);
+      if (!l) return;
+      if (v.text !== undefined) l.send(String(v.text)); else if (v.b64 !== undefined) l.send(Buffer.from(String(v.b64),'base64'));
+      else if (v.close) l.close(Number(v.close),String(v.reason ?? ''));
+      return;
+    }
+    const l = lineFor(v.id), url = new URL(v.open);
+    if (lines.size >= 16 || !/^wss?:$/.test(url.protocol) || (new URL(page.url).protocol === 'https:' && url.protocol === 'ws:') || !net.socket) { l.say({kind:'close',code:1006,reason:'',clean:false}); return; }
+    lines.set(v.id,l);
+    l.attach(net.socket(url,{origin,from:new URL(page.url),protocols:(v.protocols ?? []).map(String).filter(token),signal:life.signal,
+      onOpen:protocol=>l.say({kind:'open',protocol}),onMessage:d=>l.say(typeof d === 'string' ? {kind:'message',text:d} : {kind:'message',b64:d.toString('base64')}),
+      onClose:c=>{ lines.delete(v.id); l.say({kind:'close',code:c.code,reason:c.reason,clean:c.clean}); }}));
+  }
+  function events(v) {
+    if (v.close) { lines.get(v.id)?.destroy(); lines.delete(v.id); return; }
+    const l = lineFor(v.id), url = new URL(v.open), cross = url.origin !== origin, stopper = new AbortController();
+    if (lines.size >= 16 || !/^https?:$/.test(url.protocol) || ++count > 3000) { l.say({kind:'end',fatal:true}); return; }
+    lines.set(v.id,l);
+    l.attach({destroy:()=>stopper.abort()});
+    let fatal = false;
+    net.stream(url,{from:new URL(page.url),signal:AbortSignal.any([life.signal,stopper.signal]),credentials:!cross || !!v.credentials,headers:{...(cross ? {Origin:origin} : {}),...(v.last && !/[\r\n\0]/.test(v.last) ? {'Last-Event-ID':v.last} : {})},
+      onHead(status,h) { const who = h['access-control-allow-origin'], ok = status === 200 && /^text\/event-stream/.test(h['content-type'] ?? '') && (!cross || (v.credentials ? who === origin && h['access-control-allow-credentials'] === 'true' : who === '*' || who === origin)); if (!ok) { fatal = true; return false; } l.say({kind:'open'}); },
+      onData:text=>l.say({kind:'text',text}),onEnd:()=>{ lines.delete(v.id); l.say({kind:'end',fatal}); }});
+  }
+
+  const hear = async ({op,value,ask,now})=>{
     if (dead) return;
     heard = Date.now();
     if (ask) {
@@ -188,15 +234,18 @@ export function runPage({net,page,source,policy,viewport,agent,local,session,sho
       try { out = Object.hasOwn(answers,op) ? await answers[op](value) : {error:'Unknown request'}; } catch (error) { out = {error:String(error?.message ?? error)}; }
       asking--;
       if (dead) return;
-      line.postMessage({ask,value:out});
-      Atomics.add(bell,0,1);
-      Atomics.notify(bell,0);
+      engine.reply(ask,out,now);
       return;
     }
     switch (op) {
       case 'page': apply(value); break;
       case 'answer': waiting.get(value.ask)?.(value.value); waiting.delete(value.ask); break;
-      case 'cookie': net.cookies.store(new URL(page.url),[String(value)],true); break;
+      case 'cookie': net.cookies.store(new URL(page.url),[String(value)],true); if (engine.kind === 'fast') send({name:'cookies',value:net.cookies.readable(new URL(page.url))}); break;
+      case 'canvas': if (value?.bytes?.length === value?.cols*value?.rows*4) onCanvas?.(value.id,{width:value.width,height:value.height,cols:value.cols,rows:value.rows,words:value.words,data:value.bytes}); break;
+      case 'ws': try { socket(value); } catch { /* a malformed request */ } break;
+      case 'events': try { events(value); } catch { /* a malformed request */ } break;
+      case 'heard': lines.get(value)?.heard(); break;
+      case 'warm': break;
       case 'fetch': {
         const {id} = value, stopper = new AbortController();
         if (requests.size > 200) { send({name:'fetched',value:{id,error:'Too many requests at once'}}); break; }
@@ -209,16 +258,16 @@ export function runPage({net,page,source,policy,viewport,agent,local,session,sho
       case 'stopped': stop(value); break;
       default: onEvent(op,value);
     }
-  });
-  worker.on('error',error=>stop('This page\'s scripts stopped: '+String(error.message).slice(0,200)));
-  worker.on('exit',()=>stop());
+  };
+  engine.listen(m=>{ hear(m).catch(()=>{}); },error=>stop(error ? 'This page\'s scripts stopped: '+String(error.message).slice(0,200) : 'This page\'s script engine closed, most likely because it ran out of memory.'));
+  send({start:{source,boot:{url:page.url,viewport,agent,local,session,shows,cookie:net.cookies.readable(new URL(page.url)),inline:policy.inline},limits:{turnMs:3000,scriptMs:8000,totalMs:120000,frameMs:40,...limits}}});
 
   // Fetch what the markup already names, so scripts do not queue behind each other.
   for (const url of page.scriptUrls ?? []) script(url);
 
   return {
     get alive() { return !dead; },
-    get id() { return worker.threadId; },
+    get kind() { return engine.kind; },
     send:(name,value)=>send({name,value}),
     /** Wait for the page to finish handling something. Undefined if it is gone. */
     ask(name,value) {

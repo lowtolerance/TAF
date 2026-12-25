@@ -104,6 +104,25 @@ export function imageSource(node) {
   return src || undefined;
 }
 
+/** Paint a picture's cells, then any words drawn on it as real characters. */
+export function stamp(put,{x,y,cw,ch,under,link},image,blocks,shape) {
+  const cell = fitPicture(image,cw,ch,under,blocks);
+  for (let j = 0, k = 0; j < ch; j++) for (let i = 0; i < cw; i++, k++) put(x+i,y+j,cell.ch[k],1,cell.fg[k],cell.bg[k],0,link);
+  const rgb = v=>[v>>16&255,v>>8&255,v&255];
+  for (const w of image.words ?? []) {
+    const glyphs = shape(w.text), long = glyphs.reduce((n,g)=>n+g.w,0), row = Math.floor(w.y/image.height*ch);
+    let at = Math.round(w.x/image.width*cw)-(w.align === 'center' ? long>>1 : w.align === 'right' ? long : 0);
+    if (row < 0 || row >= ch) continue;
+    for (const g of glyphs) {
+      if (at >= 0 && at+g.w <= cw && g.ch !== ' ') {
+        const k = row*cw+at, a = rgb(cell.fg[k]), b = rgb(cell.bg[k]), ground = cell.ch[k] === ' ' ? b : a.map((v,i)=>(v+b[i])>>1);
+        put(x+at,y+row,g.ch,g.w,pack(readable([...w.color,1],[...ground,1],2)),pack(ground),w.size/image.height*ch > 1.4 ? BOLD : 0,link);
+      }
+      at += g.w;
+    }
+  }
+}
+
 export function layoutPage(doc,options) {
   const {width,images = new Map(),fields = new Map(),encoding = 'utf8',blocks = 'quadrant',theme,maxRows = 40,resolve = x=>x} = options;
   const env = options.env ?? {width:width*CELL_W,height:400};
@@ -112,7 +131,7 @@ export function layoutPage(doc,options) {
   const late = performance.now()+(options.budgetMs ?? 1500);
   let ticks = 0;
   const spent = ()=>{ if (!sheet.full && (++ticks&63) === 0 && performance.now() > late) sheet.full = true; return sheet.full; };
-  const sheet = new Sheet(width), targets = [], anchors = new Map(), marks = [];
+  const sheet = new Sheet(width), canvases = [], targets = [], anchors = new Map(), marks = [];
   const sizes = new Map(), kinds = new Map(), linkIds = new Map();
   let nested = 0;
 
@@ -128,7 +147,7 @@ export function layoutPage(doc,options) {
   // Things that only a script makes clickable. A listener on a large area is
   // usually there for what is inside it, so only small, plain elements count.
   function acts(node) {
-    if (!options.scripted || node.tag === 'body' || node.tag === 'html' || node.tag === 'label' || node.tag === 'form') return false;
+    if (!options.scripted || node.tag === 'body' || node.tag === 'html' || node.tag === 'label' || node.tag === 'form' || node.tag === 'canvas') return false;
     const a = node.attrs, sure = node.acts || a.onclick !== undefined || /^(button|link|tab|menuitem|option|switch|checkbox|treeitem)$/.test(a.role ?? '') || (node.tag === 'a' && a.href === undefined);
     if (!sure && !(node.style?.pointer && !node.parent?.style?.pointer)) return false;
     if (textContent(node).length > 300) return false;
@@ -249,7 +268,7 @@ export function layoutPage(doc,options) {
         words({text:'['+name+(a.title || a.name ? ': '+(a.title || a.name) : '')+']',parent:node},s,id,CLEAR,out);
         return true;
       }
-      case 'canvas': return true;
+      case 'canvas': return options.canvases?.get(node.id) ? picture(node,link || target('canvas',node),options.canvases.get(node.id)) : true;
     }
     if (s.display === 'inline-block' || s.display.startsWith('inline-')) {
       const sized = s.width && s.width !== 'fit';
@@ -259,8 +278,8 @@ export function layoutPage(doc,options) {
     }
   }
 
-  function picture(node,link) {
-    const {attrs:a,style:s} = node, src = imageSource(node), image = src && images.get(resolve(src));
+  function picture(node,link,drawn) {
+    const {attrs:a,style:s} = node, src = drawn ? undefined : imageSource(node), image = drawn ?? (src && images.get(resolve(src)));
     const alt = (a.alt ?? a.title ?? '').replace(/\s+/g,' ').trim();
     let w = s.width && s.width !== 'fit' ? s.width : undefined, h = s.height && s.height !== 'fit' && !s.height.pct ? s.height : undefined;
     const known = image?.width ? image : a.width && a.height && +a.width && +a.height ? {width:+a.width,height:+a.height} : undefined;
@@ -268,7 +287,7 @@ export function layoutPage(doc,options) {
     const label = text=>{ const out = []; words({text,parent:node},{...s,ws:'normal',underline:!!link},link,CLEAR,out); return out; };
     if (w && !w.pct && w.px <= 2 || h && h.px <= 2) return true;
     const natural = w && !w.pct ? w.px : h && ratio ? h.px/ratio : known?.width;
-    if (!image || image.error || !image.width || (natural !== undefined && natural < 21)) {
+    if (!image || image.error || !image.width || (!drawn && natural !== undefined && natural < 21)) {
       if (image?.pending && ratio && natural >= 64) {
         // Hold the space so text does not jump when the picture arrives.
       } else {
@@ -292,8 +311,9 @@ export function layoutPage(doc,options) {
           for (let j = 0; j < ch; j++) for (let i = 0; i < cw; i++) sheet.put(x+i,y+j,'░',1,theme ? theme.dim : pack(readable([170,170,170,1],under,1.4)),CLEAR,0,link);
           if (alt && cw > 6) text(x+1,y+(ch>>1),alt.slice(0,cw-2),ink(node,s,link),link);
         } else {
-          const cell = fitPicture(image,cw,ch,under ?? theme.paper,blocks);
-          for (let j = 0, k = 0; j < ch; j++) for (let i = 0; i < cw; i++, k++) sheet.put(x+i,y+j,cell.ch[k],1,cell.fg[k],cell.bg[k],0,link);
+          const spot = {id:node.id,x,y,cw,ch,under:under ?? theme.paper,link,width:image.width,height:image.height};
+          if (drawn) canvases.push(spot);
+          stamp((...v)=>sheet.put(...v),spot,image,blocks,shape);
         }
         touch(link,x,y,cw,ch);
         return ch;
@@ -1087,7 +1107,7 @@ export function layoutPage(doc,options) {
   // Links with nothing visible in them cannot be selected.
   const live = targets.map((t,i)=>({...t,id:i+1})).filter(t=>t.rects.length && !(t.kind === 'link' && /^\s*javascript:/i.test(t.href)));
   live.sort((a,b)=>a.rects[0].y-b.rects[0].y || a.rects[0].x-b.rects[0].x);
-  return {rows:sheet.rows,width:Math.max(width,sheet.cols),height:sheet.rows.length,targets:live,anchors,marks,background:ground,color:text0,truncated:sheet.full};
+  return {canvases,shape,rows:sheet.rows,width:Math.max(width,sheet.cols),height:sheet.rows.length,targets:live,anchors,marks,background:ground,color:text0,truncated:sheet.full};
 }
 
 export function selectOptions(node) {
@@ -1100,6 +1120,18 @@ export function selectOptions(node) {
   };
   visit(node);
   return out;
+}
+
+/** Repaint one canvas where it already is. False if it needs a new layout. */
+export function refresh(page,id,image,blocks) {
+  const spots = page.canvases?.filter(s=>s.id === id) ?? [];
+  if (!spots.length || spots.some(s=>s.width !== image.width || s.height !== image.height)) return false;
+  for (const spot of spots) stamp((x,y,ch,w,fg,bg,at,link)=>{
+    const row = page.rows[y];
+    if (!row || x+w > row.ch.length) return;
+    for (let i = 0; i < w; i++) { row.ch[x+i] = i ? '' : ch; row.fg[x+i] = fg; row.bg[x+i] = bg; row.at[x+i] = at; row.link[x+i] = link; }
+  },spot,image,blocks,page.shape);
+  return true;
 }
 
 /** Copy part of a page into the first `width` columns of a Screen. */
