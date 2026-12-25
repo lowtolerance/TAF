@@ -1,4 +1,5 @@
 import { character } from '../session/character.js';
+import { shiftable } from '../term/input.js';
 import { normalizePointer } from '../session/mouse.js';
 import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
@@ -23,7 +24,8 @@ function validSize(cols, rows) {
 
 function cleanKey(key) {
   if (typeof key?.name !== 'string') return null;
-  if (keyNames.has(key.name)) return {name:key.name};
+  if (keyNames.has(key.name)) return key.shift === true && shiftable.has(key.name) ?
+    {name:key.name,shift:true} : {name:key.name};
   if (key.ctrl === true && /^[a-z]$/.test(key.name)) return {name:key.name,ctrl:true};
   if (key.name === 'char' && typeof key.ch === 'string' && /^[^\x00-\x1f\x7f-\x9f\ud800-\udfff]$/u.test(key.ch))
     return character(key.ch,key);

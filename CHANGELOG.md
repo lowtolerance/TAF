@@ -1,5 +1,10 @@
 # TAF changelog
 
+## Unreleased
+
+- Report Shift with the arrow keys, Home and End from terminals, virtual hosts and the browser preview. Controls that ignore it behave as before.
+- Pass `stdioTransport({interrupt:false})` to receive Ctrl+C as a key in a local app. The default still closes the session.
+
 ## 1.3.0
 
 - Enable mouse input per view while keeping keyboard controls available. See the [mouse setup guide](docs/widgets.md#enable-mouse-input).
