@@ -56,6 +56,7 @@
     "logbook": "node examples/logbook/run.js",
     "checklist": "node examples/checklist/run.js",
     "tinycode": "node examples/tinycode/run.js",
+    "office": "node examples/office/run.js",
     "build:jsx": "node scripts/build-jsx.js",
     "check:jsx": "node scripts/build-jsx.js --check",
     "check:dev": "node scripts/check-dev.js",

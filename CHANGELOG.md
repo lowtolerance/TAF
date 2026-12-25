@@ -2,7 +2,9 @@
 
 ## Unreleased
 
+- Try [TAF Office](examples/office/README.md) with `npm run office`. It edits Markdown, CSV, workbook, slide and SQLite files using only the public API.
 - Report Shift with the arrow keys, Home and End from terminals, virtual hosts and the browser preview. Controls that ignore it behave as before.
+- The browser preview draws eighth blocks (`▃`, `▍`) as solid shapes, so bar charts have no seams.
 - Pass `stdioTransport({interrupt:false})` to receive Ctrl+C as a key in a local app. The default still closes the session.
 
 ## 1.3.0
