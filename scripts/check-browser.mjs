@@ -228,6 +228,11 @@ try {
       await wait('example.workbench');
       await press('[ Refresh ]');
       await wait('Catalog refreshed.');
+      await press('[ P Plain ]');
+      await wait('APPLICATION CATALOG  Plain');
+      await press('[ P Panel ]');
+      await wait('APPLICATION CATALOG  Plain',false);
+      await wait('example.workbench');
       assert.deepEqual(errors,[]);
       console.log('Chrome',browser.version(),touch?'emulated touch':'mouse and wheel','passed cancel, resize, Escape, confirm, surface coordinates, child selection, opt-in Web Audio, JSX kit drag, keyed timers, live inspection and catalog child return');
     } catch (err) {

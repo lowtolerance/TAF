@@ -6,7 +6,9 @@ Build keyboard-driven terminal applications with optional mouse input in JavaScr
 
 **TAF 1.4 development** brings the JSX-first starter, components and tooling from Track B together with the 1.3.0 candidate and Office. The stable release remains 1.2.0. TAF ships as an ES module package with TypeScript declarations and zero runtime dependencies. The framework supports Node.js 22.5 and newer. Use Node.js 24.22 or newer for the full SQLite Browser.
 
-**Browse approved apps.** Run `npm ci`, then `npm run catalog` for a terminal or `npm run catalog:web` for the browser. Open Workbench or Community board with Enter and return with Escape. The [JSX catalog](docs/catalog.md) uses built-in demos. Connect it to [verified local packages](docs/packages.md) for a caller-specific list.
+**Try SSH key login.** A host can now [authorize SSH public keys](docs/ssh.md) and give each authenticated caller their own catalog layout. Run `npm run check:openssh` on Linux with OpenSSH installed to try the keyboard workflow on loopback.
+
+**Browse approved apps.** Run `npm ci`, then `npm run catalog` for a terminal or `npm run catalog:web` for the browser. Press P to toggle the plain layout. Open Workbench or Community board with Enter and return with Escape. The [JSX catalog](docs/catalog.md) uses built-in demos. Connect it to [verified local packages](docs/packages.md) for a caller-specific list.
 
 **Try stateful JSX.** Run `npm ci` and `npm run workbench:web` for the [Workbench demo](docs/workbench.md) with a live component inspector, or `npm run workbench` for a keyboard session. Start a timer with Enter and reverse the rows with R. The timer and focus follow the task. Learn about [hooks and cleanup](docs/components.md), [focus scopes](docs/focus.md) and [developer tools](docs/development.md#inspect-jsx-components).
 
@@ -27,7 +29,7 @@ This checkout includes [responsive input and regions](docs/widgets.md#responsive
 In an existing project, install the package from your local copy of the development archive. Then start the sample music catalog in a terminal.
 
 ```sh
-npm install ./lowtolerance-taf-1.4.0-dev.3.tgz
+npm install ./lowtolerance-taf-1.4.0-dev.4.tgz
 npx --no-install taf sqlite
 ```
 
@@ -187,7 +189,7 @@ async function connected(transport) {
 
 Use HTTPS for browser clients outside loopback. Supply a host check for origin and authorization. Web input uses JSON hello and r messages with cols and rows, and d messages with a text d value. Output uses binary UTF-8 frames. Set allowEvents to true only for hosts that validate untrusted x payloads. The socket peer is the default remote address. An optional resolvePeer(request) must validate the proxy before returning any forwarded address.
 
-SSH authenticate receives method, username, password, remote and an AbortSignal. Deny access by default. Only true or an object with allow set to true grants a shell. Pass an optional opaque principal in the object for the second argument to connected. A keyboard-interactive request carries no password. Never treat it as proof of identity. Handle guest access explicitly in the host. The adapter allows one shell and no command execution. Only LANG, LC_ALL and COLORTERM affect display hints.
+The optional [SSH public-key callback](docs/ssh.md) looks up a registered public key and host identity for each request. Supply it alone for key-only login or keep password access with the existing callback. SSH authenticate receives method, username, password, remote and an AbortSignal. Deny access by default. Only true or an object with allow set to true grants a shell. Pass an optional opaque principal in the object for the second argument to connected. A keyboard-interactive request carries no password. Never treat it as proof of identity. Handle guest access explicitly in the host. The adapter allows one shell and no command execution. Only LANG, LC_ALL and COLORTERM affect display hints.
 
 Network connections allow 4 KiB of early input, 64 KiB per input message and 2 MiB per outgoing terminal write. A false write requires waiting for drain. Web hello and Telnet negotiation wait at most two seconds. SSH uses a separate 15-second setup deadline including authentication. Bind no public services with test credentials.
 

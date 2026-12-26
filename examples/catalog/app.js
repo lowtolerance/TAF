@@ -67,15 +67,45 @@ function details(record, width) {
         field('Needs', literal(id) + '@' + literal(v));
     return lines;
 }
+// A host can grant just this app's preferences handle. Load once per visit
+// and save only an explicit choice. A stale visit cannot overwrite a newer one.
+function useCatalogPresentation(preferences) {
+    const [choice, setChoice] = useState(() => {
+        if (preferences) {
+            try {
+                const { schema, revision, data } = preferences.read();
+                if (schema === 0 || (schema === 1 && typeof data?.plain === 'boolean'))
+                    return { plain: data?.plain === true, revision };
+            }
+            catch { /* Keep an unavailable or newer record intact. */ }
+        }
+        return { plain: false };
+    });
+    function toggle() {
+        const plain = !choice.plain;
+        let revision;
+        if (preferences && choice.revision !== undefined) {
+            try {
+                revision = preferences.update(1, old => ({ ...old, plain }), { expectedRevision: choice.revision });
+            }
+            catch { /* The local layout remains usable on a write conflict. */ }
+        }
+        setChoice({ plain, revision });
+        return preferences && revision === undefined ? 'Layout changed for this visit only.' : undefined;
+    }
+    return [choice.plain, toggle];
+}
 function Catalog({ ui, catalog, initial, cols, rows, exit }) {
     const [state, setState] = useState(initial);
     const [page, setPage] = useState(0);
+    const [plain, toggle] = useCatalogPresentation(ui.services.catalogPreferences);
     const { apps, selected, record, notice } = state;
-    const wide = cols >= 76 && rows >= 18;
+    const wide = !plain && cols >= 76 && rows >= 18;
     const Layout = wide ? Row : Column;
+    const Frame = plain ? Column : Panel;
     const w = Math.min(cols, 96), h = Math.min(rows, 26);
-    const body = h - (wide ? 7 : 5);
-    const width = wide ? w - 40 : w - 2;
+    const body = h - (plain ? 4 : wide ? 7 : 5);
+    const width = plain ? w : wide ? w - 40 : w - 2;
     const height = Math.max(1, body - (wide ? 1 : 5));
     const lines = useMemo(() => details(record, Math.max(32, width)), [record, width]);
     const pages = Math.max(1, Math.ceil(lines.length / height));
@@ -86,6 +116,12 @@ function Catalog({ ui, catalog, initial, cols, rows, exit }) {
         setPage(0);
     }
     const refresh = () => select(apps[selected]?.id, 'Catalog refreshed.');
+    function switchLayout() {
+        const message = toggle();
+        if (record || message)
+            setState({ ...state, notice: message });
+        setPage(0);
+    }
     async function open() {
         if (!record)
             return;
@@ -108,6 +144,8 @@ function Catalog({ ui, catalog, initial, cols, rows, exit }) {
             return;
         if (key.name === 'char' && key.ch?.toLowerCase() === 'r')
             refresh();
+        else if (key.name === 'char' && key.ch?.toLowerCase() === 'p')
+            switchLayout();
         else if (key.name === 'pageup')
             turn(-1);
         else if (key.name === 'pagedown')
@@ -118,7 +156,7 @@ function Catalog({ ui, catalog, initial, cols, rows, exit }) {
     }
     if (cols < 40 || rows < 16)
         return _jsx(Text, { children: "Esc or resize to 40x16" });
-    return (_jsx(Panel, { center: true, title: "APPLICATION CATALOG", kind: "double", w: w, h: h, fg: 14, onKey: shortcuts, children: _jsxs(Column, { padding: wide ? 1 : 0, fg: 7, children: [_jsxs(Layout, { h: body, gap: wide ? 2 : 0, children: [_jsxs(Column, { w: wide ? 34 : width, h: wide ? body : 4, children: [_jsxs(Text, { fg: 11, children: ["Apps   ", apps.length ? selected + 1 : 0, " / ", apps.length] }), _jsx(List, { id: "apps", autoFocus: true, accessibleLabel: "Approved apps", grow: 1, fg: 15, items: apps.map(app => literal(app.label, 32)), selected: selected, onChange: ({ value }) => select(apps[value].id, undefined, apps), onActivate: open })] }), _jsxs(Column, { w: width, h: height + 1, children: [_jsxs(Text, { fg: 11, children: ["Details   ", shown + 1, " / ", pages] }), _jsx(Text, { h: height, overflow: "clip", children: lines.slice(shown * height, (shown + 1) * height).join('\n') })] })] }), _jsxs(FocusScope, { as: "row", arrows: "horizontal", id: "actions", h: 1, gap: 1, children: [_jsx(Button, { id: "open", disabled: !record, onActivate: open, children: "Open" }), _jsx(Button, { id: "prev", disabled: pages === 1, onActivate: () => turn(-1), children: "Prev" }), _jsx(Button, { id: "next", disabled: pages === 1, onActivate: () => turn(1), children: "Next" })] }), _jsxs(FocusScope, { as: "row", arrows: "horizontal", id: "tools", h: 1, gap: 1, children: [_jsx(Button, { id: "refresh", onActivate: refresh, children: "Refresh" }), _jsx(Button, { id: "quit", onActivate: () => exit(), children: "Quit" }), _jsx(Text, { fg: 11, children: "R reload Esc quit" })] }), _jsx(Status, { children: notice || 'Arrows browse  Enter open  PgUp/PgDn' })] }) }));
+    return (_jsxs(Frame, { ...(plain ? {} : { center: true, title: 'APPLICATION CATALOG', kind: 'double', fg: 14 }), w: w, h: h, onKey: shortcuts, children: [plain && _jsx(Text, { h: 1, children: "APPLICATION CATALOG  Plain" }), _jsxs(Column, { padding: wide ? 1 : 0, fg: plain ? 15 : 7, children: [_jsxs(Layout, { h: body, gap: wide ? 2 : 0, children: [_jsxs(Column, { w: wide ? 34 : width, h: wide ? body : 4, children: [_jsxs(Text, { fg: 11, children: ["Apps   ", apps.length ? selected + 1 : 0, " / ", apps.length] }), _jsx(List, { id: "apps", autoFocus: true, accessibleLabel: "Approved apps", grow: 1, fg: 15, items: apps.map(app => literal(app.label, 32)), selected: selected, onChange: ({ value }) => select(apps[value].id, undefined, apps), onActivate: open })] }), _jsxs(Column, { w: width, h: height + 1, children: [_jsxs(Text, { fg: 11, children: ["Details   ", shown + 1, " / ", pages] }), _jsx(Text, { h: height, overflow: "clip", children: lines.slice(shown * height, (shown + 1) * height).join('\n') })] })] }), _jsxs(FocusScope, { as: "row", arrows: "horizontal", id: "actions", h: 1, gap: 1, children: [_jsx(Button, { id: "open", disabled: !record, onActivate: open, children: "Open" }), _jsx(Button, { id: "prev", disabled: pages === 1, onActivate: () => turn(-1), children: "Prev" }), _jsx(Button, { id: "next", disabled: pages === 1, onActivate: () => turn(1), children: "Next" })] }), _jsxs(FocusScope, { as: "row", arrows: "horizontal", id: "tools", h: 1, gap: 1, children: [_jsx(Button, { id: "refresh", onActivate: refresh, children: "Refresh" }), _jsx(Button, { id: "layout", onActivate: switchLayout, children: plain ? 'P Panel' : 'P Plain' }), _jsx(Button, { id: "quit", onActivate: () => exit(), children: "Quit" }), _jsx(Text, { fg: 11, children: "Esc" })] }), _jsx(Status, { children: notice || 'Arrows browse  Enter open  PgUp/PgDn' })] })] }));
 }
 export function catalogApp(ui, catalog) {
     const initial = snapshot(catalog);

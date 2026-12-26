@@ -1,5 +1,11 @@
 # TAF changelog
 
+## 1.4.0-dev.4 (unreleased)
+
+- Add opt-in [SSH public-key authentication](docs/ssh.md). Check an account's trusted public key on every request, verify signed proof with ssh2 and pass the authenticated principal only to the host. Existing password and keyboard-interactive callbacks remain available.
+- Press P in the [JSX catalog](docs/catalog.md) for a plain layout. Hosts can remember that choice per account with a scoped settings handle.
+- Run `npm run check:openssh` on Linux to exercise both terminal profiles with temporary keys and a pinned host.
+
 ## 1.4.0-dev.3 (unreleased)
 
 - Review and stage [local packages](docs/packages.md) with SHA-256 checks, exact dependency pins, explicit grants, dry runs and rollback. The [operator CLI](docs/package-cli.md) keeps installation separate from host code loading.

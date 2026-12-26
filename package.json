@@ -1,6 +1,6 @@
 {
   "name": "@lowtolerance/taf",
-  "version": "1.4.0-dev.3",
+  "version": "1.4.0-dev.4",
   "description": "Textmode Application Framework",
   "private": true,
   "license": "MIT",
@@ -19,6 +19,7 @@
     "docs/packages.md",
     "docs/package-cli.md",
     "docs/catalog.md",
+    "docs/ssh.md",
     "docs/components.md",
     "docs/focus.md",
     "docs/workbench.md",
@@ -78,6 +79,7 @@
     "check:jsx": "node scripts/build-jsx.js --check",
     "check:dev": "node scripts/check-dev.js",
     "check:clients": "node --test scripts/check-clients.js",
+    "check:openssh": "node --test scripts/check-openssh.mjs",
     "check:package": "node scripts/check-package.js",
     "sqlite": "node src/dev/cli.js sqlite",
     "sqlite:web": "node src/dev/cli.js sqlite --web",

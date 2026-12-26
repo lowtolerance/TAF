@@ -4,14 +4,16 @@ import { runApp } from '@lowtolerance/taf/runtime';
 import { Disconnected, TerminalSession } from '@lowtolerance/taf/session';
 import { MemoryTransport } from '@lowtolerance/taf/transport/memory';
 import { makeCaps } from '@lowtolerance/taf/term/caps';
+import { createInvocation } from '@lowtolerance/taf/host';
+import { createSettings } from '@lowtolerance/taf/settings';
 import { parseManifest } from '@lowtolerance/taf/manifest';
 import catalogDemo, { catalogApp } from '../../examples/catalog/app.js';
 
-function start(t, app = catalogDemo, {cells = true,cols = 80,rows = 25} = {}) {
+function start(t, app = catalogDemo, {cells = true,cols = 80,rows = 25,catalogPreferences} = {}) {
   const caps = makeCaps('ansi');
   const transport = new MemoryTransport({cells,cols,rows,caps,capacity:64});
   const session = new TerminalSession(transport,{mouse:cells});
-  const done = runApp(session,app,{privateHostService:'never forward'});
+  const done = runApp(session,app,{privateHostService:'never forward',catalogPreferences});
   t.after(async () => {
     session.close();
     try { await done; } catch (error) { if (!(error instanceof Disconnected)) throw error; }
@@ -126,6 +128,55 @@ test('ANSI callers launch by keyboard without mouse reporting or graphics extens
   host.transport.send(host.caps.encode('q'));
   assert.ok((await host.read()).includes('example.reader'));
   await host.quit();
+});
+
+test('plain catalog follows the host account across visits without changing other callers', async t => {
+  const preferences = createSettings();
+  const scope = {tenant:'city',app:'example.catalog',user:'account-73',generation:1};
+  const visit = (changes = {}) => {
+    const call = createInvocation({...scope,...changes},{preferences});
+    t.after(call.dispose);
+    return start(t,catalogDemo,{cols:40,rows:16,catalogPreferences:call.services.preferences});
+  };
+  const first = visit(), stale = visit();
+  await first.read();
+  await stale.read();
+  await first.key('down');
+  const plain = await first.key('p');
+  assert.match(plain,/APPLICATION CATALOG  Plain.*> Community board.*example.reader.*P Panel/);
+  assert.doesNotMatch(plain,/[╔║═╗]/);
+  assert.match(await first.key('enter'),/Print swap/);
+  assert.match(await first.key('escape'),/APPLICATION CATALOG  Plain.*> Community board/);
+  await first.quit();
+  assert.deepEqual(preferences.open(scope).read(),{revision:1,schema:1,data:{plain:true}});
+  assert.match(await stale.click('P Plain'),/this visit only/);
+  await stale.click('P Panel');
+  await stale.quit();
+  assert.equal(preferences.open(scope).read().revision,1);
+  for (const changes of [{user:'other'},{tenant:'another'}]) {
+    const other = visit(changes);
+    assert.match(await other.read(),/╔.*P Plain/);
+    await other.quit();
+  }
+  const next = visit({generation:2});
+  assert.match(await next.read(),/APPLICATION CATALOG  Plain/);
+  assert.match(await next.click('P Panel'),/╔.*P Plain/);
+  await next.quit();
+  assert.deepEqual(preferences.open(scope).read(),{revision:2,schema:1,data:{plain:false}});
+});
+
+test('plain layout stays available when preferences are private, unavailable or from a future schema', async t => {
+  for (const read of [()=>{ throw Error('private'); },()=>({schema:2,revision:8,data:{plain:true}})]) {
+    let writes = 0;
+    const catalogPreferences = {read,update:()=>++writes};
+    const host = start(t,catalogDemo,{catalogPreferences});
+    assert.match(await host.read(),/╔.*P Plain/);
+    const frame = await host.key('p');
+    assert.match(frame,/APPLICATION CATALOG  Plain.*this visit only/);
+    assert.doesNotMatch(frame,/private/);
+    assert.equal(writes,0);
+    await host.quit();
+  }
 });
 
 test('selection reads one description, escapes controls and fails closed when the catalog changes', async t => {

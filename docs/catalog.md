@@ -19,8 +19,15 @@ At 80 × 25 the apps and details appear side by side. At 40 × 16 the list sits 
 | Enter on the list, click a selected row or choose Open | Launch the selected application |
 | Tab and Shift+Tab | Move between the list and buttons |
 | Left and Right | Move within a row of buttons |
+| P, P Plain or P Panel | Toggle between the single-column plain view and the panel layout |
 | R or Refresh | Recheck availability and update the list |
 | Esc or Quit | Close the catalog |
+
+## Remember a layout
+
+Press **P** or choose **P Plain** to put the list, details and actions in a single column without the decorative frame. The selection stays on the same app. Press **P** again for the panel. A child owns its own layout and keyboard shortcuts while open.
+
+The demo keeps the choice for this visit. To remember it across visits, pass a dedicated `catalogPreferences` handle from the host via `runApp`. See [the SSH example](ssh.md#connect-an-account-to-the-jsx-catalog) for an account-scoped connection. This works on any transport. The catalog reads the record once per visit and writes schema 1 with a boolean `plain` field only when toggled. A stale revision, failed read or write, or unknown schema leaves the stored value alone and keeps the choice local. The catalog never passes this handle on to a child.
 
 ## Connect a host
 

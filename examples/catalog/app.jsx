@@ -57,15 +57,44 @@ function details(record, width) {
   return lines;
 }
 
+// A host can grant just this app's preferences handle. Load once per visit
+// and save only an explicit choice. A stale visit cannot overwrite a newer one.
+function useCatalogPresentation(preferences) {
+  const [choice,setChoice] = useState(() => {
+    if (preferences) {
+      try {
+        const {schema,revision,data} = preferences.read();
+        if (schema === 0 || (schema === 1 && typeof data?.plain === 'boolean'))
+          return {plain:data?.plain === true,revision};
+      } catch { /* Keep an unavailable or newer record intact. */ }
+    }
+    return {plain:false};
+  });
+  function toggle() {
+    const plain = !choice.plain;
+    let revision;
+    if (preferences && choice.revision !== undefined) {
+      try {
+        revision = preferences.update(1,old => ({...old,plain}),{expectedRevision:choice.revision});
+      } catch { /* The local layout remains usable on a write conflict. */ }
+    }
+    setChoice({plain,revision});
+    return preferences && revision === undefined ? 'Layout changed for this visit only.' : undefined;
+  }
+  return [choice.plain,toggle];
+}
+
 function Catalog({ui, catalog, initial, cols, rows, exit}) {
   const [state, setState] = useState(initial);
   const [page, setPage] = useState(0);
+  const [plain,toggle] = useCatalogPresentation(ui.services.catalogPreferences);
   const {apps, selected, record, notice} = state;
-  const wide = cols >= 76 && rows >= 18;
+  const wide = !plain && cols >= 76 && rows >= 18;
   const Layout = wide ? Row : Column;
+  const Frame = plain ? Column : Panel;
   const w = Math.min(cols,96), h = Math.min(rows,26);
-  const body = h - (wide ? 7 : 5);
-  const width = wide ? w-40 : w-2;
+  const body = h - (plain ? 4 : wide ? 7 : 5);
+  const width = plain ? w : wide ? w-40 : w-2;
   const height = Math.max(1,body - (wide ? 1 : 5));
   const lines = useMemo(() => details(record,Math.max(32,width)), [record,width]);
   const pages = Math.max(1,Math.ceil(lines.length/height));
@@ -77,6 +106,11 @@ function Catalog({ui, catalog, initial, cols, rows, exit}) {
     setPage(0);
   }
   const refresh = () => select(apps[selected]?.id,'Catalog refreshed.');
+  function switchLayout() {
+    const message = toggle();
+    if (record || message) setState({...state,notice:message});
+    setPage(0);
+  }
   async function open() {
     if (!record) return;
     const id = record.manifest.id;
@@ -94,6 +128,7 @@ function Catalog({ui, catalog, initial, cols, rows, exit}) {
     const {key} = event;
     if (event.defaultPrevented || key.ctrl || key.alt) return;
     if (key.name === 'char' && key.ch?.toLowerCase() === 'r') refresh();
+    else if (key.name === 'char' && key.ch?.toLowerCase() === 'p') switchLayout();
     else if (key.name === 'pageup') turn(-1);
     else if (key.name === 'pagedown') turn(1);
     else return;
@@ -102,8 +137,10 @@ function Catalog({ui, catalog, initial, cols, rows, exit}) {
 
   if (cols < 40 || rows < 16) return <Text>Esc or resize to 40x16</Text>;
   return (
-    <Panel center title="APPLICATION CATALOG" kind="double" w={w} h={h} fg={14} onKey={shortcuts}>
-      <Column padding={wide ? 1 : 0} fg={7}>
+    <Frame {...(plain ? {} : {center:true,title:'APPLICATION CATALOG',kind:'double',fg:14})}
+      w={w} h={h} onKey={shortcuts}>
+      {plain && <Text h={1}>APPLICATION CATALOG  Plain</Text>}
+      <Column padding={wide ? 1 : 0} fg={plain ? 15 : 7}>
         <Layout h={body} gap={wide ? 2 : 0}>
           <Column w={wide ? 34 : width} h={wide ? body : 4}>
             <Text fg={11}>Apps   {apps.length ? selected+1 : 0} / {apps.length}</Text>
@@ -125,12 +162,13 @@ function Catalog({ui, catalog, initial, cols, rows, exit}) {
         </FocusScope>
         <FocusScope as="row" arrows="horizontal" id="tools" h={1} gap={1}>
           <Button id="refresh" onActivate={refresh}>Refresh</Button>
+          <Button id="layout" onActivate={switchLayout}>{plain ? 'P Panel' : 'P Plain'}</Button>
           <Button id="quit" onActivate={() => exit()}>Quit</Button>
-          <Text fg={11}>R reload Esc quit</Text>
+          <Text fg={11}>Esc</Text>
         </FocusScope>
         <Status>{notice || 'Arrows browse  Enter open  PgUp/PgDn'}</Status>
       </Column>
-    </Panel>
+    </Frame>
   );
 }
 

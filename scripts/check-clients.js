@@ -1,6 +1,7 @@
 // Exercise actual host libraries on ephemeral loopback ports. Feed the wire
 // bytes to xterm so a matching string in a broken diff cannot pass this check.
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { once } from 'node:events';
 import { createServer as httpServer } from 'node:http';
 import { createServer as tcpServer, connect } from 'node:net';
@@ -160,28 +161,34 @@ test('ws server and client exchange binary frames, keys, resizes and SGR mouse r
   await term.checkExit();
 });
 
-test('ssh2 client opens one PTY, sends SGR mouse reports and sees the exit status', {timeout:15000}, async t => {
+function sshKeyPair(type = 'ed25519') {
+  const options = {ed25519:{},rsa:{bits:2048},ecdsa:{bits:256}};
   // Occasionally ssh2 cannot parse its own generated fixture. Retry only
   // fixture creation. The client still pins the exact key on its first dial.
-  let key, publicKey;
   for (let attempt=0; attempt<8; attempt++) {
-    key = ssh2.utils.generateKeyPairSync('ed25519');
+    const key = ssh2.utils.generateKeyPairSync(type,options[type]);
     const pub = ssh2.utils.parseKey(key.public);
     const priv = ssh2.utils.parseKey(key.private);
     if (pub instanceof Error || priv instanceof Error) continue;
-    publicKey = pub.getPublicSSH();
-    assert.deepEqual(priv.getPublicSSH(),publicKey);
-    break;
+    assert.deepEqual(priv.getPublicSSH(),pub.getPublicSSH());
+    return {publicKey:pub,privateKey:key.private};
   }
-  assert.ok(publicKey,'Could not prepare a temporary SSH host key');
+  assert.fail('Could not prepare a temporary SSH key');
+}
+
+async function sshClients(t, options, onConnect = connected) {
+  const {publicKey,privateKey} = sshKeyPair();
   const port = await listen(t, tcpServer(socket => sshTransport(socket, {
-    Server:ssh2.Server, hostKeys:[key.private],
-    authenticate:({username, method, remote}) =>
-      username === 'guest' && method === 'keyboard-interactive' && remote === host,
-  }, connected)));
-  const client = new ssh2.Client();
-  t.after(() => client.end());
-  client.connect({host, port, username:'guest', tryKeyboard:true, hostVerifier:b => publicKey.equals(b)});
+    Server:ssh2.Server, hostKeys:[privateKey], ...options,
+  }, onConnect)));
+  return credentials => {
+    const client = new ssh2.Client();
+    t.after(() => client.end());
+    return client.connect({...credentials,host,port,hostVerifier:b => publicKey.getPublicSSH().equals(b)});
+  };
+}
+
+async function exerciseSSH(t, client) {
   await once(client, 'ready');
   const stream = await new Promise((resolve, reject) => {
     client.shell({term:'xterm-256color', cols:90, rows:24}, (err, stream) =>
@@ -199,6 +206,110 @@ test('ssh2 client opens one PTY, sends SGR mouse reports and sees the exit statu
   ]);
   assert.equal(status[0], 0);
   await term.checkExit();
+}
+
+test('ssh2 client opens one PTY, sends SGR mouse reports and sees the exit status', {timeout:15000}, async t => {
+  const dial = await sshClients(t, {
+    authenticate:({username, method, remote}) =>
+      username === 'guest' && method === 'keyboard-interactive' && remote === host,
+  });
+  await exerciseSSH(t,dial({username:'guest',tryKeyboard:true}));
+});
+
+for (const type of ['ed25519','rsa','ecdsa']) {
+  test('ssh2 verifies a signed ' + type + ' login before granting a PTY', {timeout:15000}, async t => {
+    const {publicKey,privateKey} = sshKeyPair(type);
+    const fingerprint = 'SHA256:' + createHash('sha256').update(publicKey.getPublicSSH())
+      .digest('base64').replace(/=+$/, '');
+    const calls = [], grants = [], principal = {tenant:'test',user:'account-7'};
+    const dial = await sshClients(t, {
+      async authorizePublicKey(request) {
+        calls.push(request);
+        if (request.username !== 'reader' || request.fingerprint !== fingerprint) return;
+        // The unsigned offer must never supply the session principal.
+        return {key:publicKey,principal:request.signed ? principal : {user:'offer'}};
+      },
+    }, (link,grant) => {
+      grants.push(grant);
+      return connected(link);
+    });
+    await exerciseSSH(t,dial({username:'reader',privateKey}));
+    assert.deepEqual(calls.map(c => c.signed), [false,true]);
+    for (const request of calls) {
+      assert.equal(request.algorithm,publicKey.type);
+      assert.equal(request.remote,host);
+      assert.ok(request.signal instanceof AbortSignal);
+    }
+    assert.equal(grants.length,1);
+    assert.equal(grants[0],principal);
+  });
+}
+
+async function expectSSHDenial(client) {
+  const closed = new Promise(resolve => client.once('close',resolve));
+  await assert.rejects(once(client,'ready'),{level:'client-authentication'});
+  await closed;
+}
+
+test('ssh2 key-only login denies a matching key when signature verification fails', {timeout:15000}, async t => {
+  const {publicKey,privateKey} = sshKeyPair();
+  const checks = [], grants = [];
+  // Keep the wire exchange intact. The provider verifies the same signature
+  // against both messages and returns the result for an unrelated fixture.
+  const key = {
+    type:publicKey.type,
+    isPrivateKey:() => publicKey.isPrivateKey(),
+    getPublicSSH:() => publicKey.getPublicSSH(),
+    verify(blob,signature,hash) {
+      const actual = publicKey.verify(blob,signature,hash);
+      const unrelated = publicKey.verify(Buffer.from('other session'),signature,hash);
+      checks.push({actual,unrelated});
+      return unrelated;
+    },
+  };
+  const dial = await sshClients(t, {
+    authorizePublicKey:() => ({key,principal:'account-7'}),
+  }, (link,grant) => { grants.push(grant); link.close(); });
+  await expectSSHDenial(dial({username:'reader',privateKey}));
+  assert.deepEqual(checks,[{actual:true,unrelated:false}]);
+  assert.deepEqual(grants,[]);
+});
+
+test('ssh2 key-only login denies the wrong account and revocation after the offer', {timeout:15000}, async t => {
+  const {publicKey,privateKey} = sshKeyPair();
+  const calls = [], grants = [];
+  let listed = true;
+  const dial = await sshClients(t, {
+    authorizePublicKey({username,signed}) {
+      calls.push([username,signed]);
+      if (!listed || username !== 'reader') return;
+      listed = false;
+      return {key:publicKey,principal:'account-7'};
+    },
+  }, (link,grant) => { grants.push(grant); link.close(); });
+  for (const username of ['other','reader']) await expectSSHDenial(dial({username,privateKey}));
+  assert.deepEqual(calls,[['other',false],['reader',false],['reader',true]]);
+  assert.deepEqual(grants,[]);
+});
+
+test('ssh2 falls back to password when an enabled host declines a key', {timeout:15000}, async t => {
+  const {privateKey} = sshKeyPair();
+  const methods = [], grants = [];
+  const dial = await sshClients(t, {
+    authorizePublicKey() { methods.push('publickey'); return false; },
+    authenticate({method,username,password}) {
+      methods.push(method);
+      return {allow:method === 'password' && username === 'reader' && password === 'fixture',principal:'account-7'};
+    },
+  }, (link,grant) => {
+    grants.push(grant);
+    return connected(link);
+  });
+  await exerciseSSH(t,dial({
+    username:'reader',privateKey,password:'fixture',authHandler:['none','publickey','password'],
+  }));
+  assert.deepEqual(methods,['publickey','password']);
+  assert.deepEqual(grants,['account-7']);
 });
 
 test('Telnet over TCP negotiates CP437 and NAWS and carries legacy mouse reports', {timeout:15000}, async t => {
