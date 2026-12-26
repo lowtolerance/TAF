@@ -194,8 +194,15 @@ async function open(t, {cols=80,rows=25,...services} = {}) {
     await settle();
   };
   const click = async (col,row,extra) => {
-    await mouse(col,row,{...extra,action:'press'});
-    await mouse(col,row,{...extra,action:'release'});
+    // A click targets one painted revision. Drain any pending animation
+    // repaint, then send both events before yielding to the next frame.
+    await settle();
+    const revision = frame.pointerRevision;
+    for (const action of ['press','release']) {
+      transport.send({kind:'pointer',col,row,button:0,deltaRows:0,shift:false,
+        alt:false,ctrl:false,...extra,revision,action});
+    }
+    await settle();
   };
   const cell = (col,row) => {
     const i = row*frame.cols+col;
