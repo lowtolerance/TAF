@@ -1,8 +1,8 @@
+import {namespaced} from './locale-key.js';
 import {parseUniqueJSON} from './json.js';
 
 export const maxLocalePackBytes = 256 * 1024;
 const pluralForms = ['zero','one','two','few','many','other'];
-const namespaced = /^[a-z][a-z0-9_-]*(\.[a-z][a-z0-9_-]*)+$/i;
 const placeholder = /\{([A-Za-z][A-Za-z0-9_]*)\}/g;
 const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const unsafe = /[\p{Cc}\p{Cs}\p{Zl}\p{Zp}\p{Bidi_Control}]/u;
@@ -30,8 +30,8 @@ function categories(locale) {
 // Match createLocale's named values. Repeating or reordering an existing
 // placeholder is safe. Introducing a value would change the caller contract.
 function parameters(text,key) {
-  if (typeof text !== 'string' || text.length > 4096 || !text.trim() || unsafe.test(text))
-    throw TypeError('Expected safe single-line text of up to 4096 characters for '+key);
+  if (typeof text !== 'string' || text.length > 4096 || !text.trim() || unsafe.test(text.replace(/\r?\n/g,'')))
+    throw TypeError('Expected safe text of up to 4096 characters for '+key);
   const names = new Set();
   const literal = text.replace(placeholder,(_,name)=>{ names.add(name); return ''; });
   if (/[{}]/.test(literal)) throw TypeError('Malformed placeholder in '+key);

@@ -37,7 +37,7 @@ export function Mail({tag, name, open}) {
 }
 ```
 
-A nested provider can override the outer language. Both helpers require a provider. Set `language` on the surrounding layout for controls and untranslated content. `LocalizedText` supplies the language and full accessible label for its own message. With `maxCells` it clips whole graphemes to the available width. Pass `encoding="cp437"` when sizing for that profile. The host still determines the actual wire encoding.
+A nested provider can override the outer language. Both helpers require a provider. Set `language` on the surrounding layout for controls and untranslated content. `LocalizedText` supplies the language and full accessible label for its own message. With `maxCells` it clips whole graphemes on each line independently. Templates preserve LF and normalize CRLF to LF. Substituted values remain single-line. Pass `encoding="cp437"` when sizing for that profile. The host still determines the actual wire encoding.
 
 The locale tries the canonical tag, its language and then the fallback (English by default). Missing messages show their key. A plural template uses a numeric `count`. Use `locale.number(value)` and `locale.date(value)` for caller-specific formatting. Dates default to UTC. Reuse the locale while the language stays the same, as in the [catalog source](../examples/catalog/app.jsx).
 
