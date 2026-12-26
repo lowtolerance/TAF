@@ -22,7 +22,7 @@ function checkName(name, prefix) {
 }
 
 // Trusted local source tree. Never recurse over a project or its build directory.
-function source(directory, name, limit) {
+export function source(directory, name, limit) {
   let path = directory;
   const parts = name.split('/');
   for (const part of parts.slice(0,-1)) {
@@ -94,7 +94,11 @@ function publish(directory, file, bytes, sha256) {
   } finally { unlinkSync(stage); }
 }
 
-export function bundleProject({directory,target='1.3.0',files,assets=[]}) {
+export function bundleProject(options) {
+  return prepareBundle(options).save();
+}
+
+export function prepareBundle({directory,target='1.3.0',files,assets=[]}) {
   check(isAbsolute(directory) && lstatSync(directory).isDirectory(),'Expected an absolute project directory');
   check(target==='1.3.0' || target==='1.4.0','Unsupported package compatibility target');
   check(files instanceof Map && files.has('dist/app.js'),'Build the dist/app.js entry before packaging');
@@ -131,6 +135,9 @@ export function bundleProject({directory,target='1.3.0',files,assets=[]}) {
   const bytes = archive(entries);
   const file = 'taf-'+id+'-'+version+'.tgz';
   const sha256 = digest(bytes);
-  publish(directory,file,bytes,sha256);
-  return {file,sha256,files:entries.size,size:bytes.length};
+  const report = {file,sha256,files:entries.size,size:bytes.length};
+  return {sha256,save() {
+    publish(directory,file,bytes,sha256);
+    return report;
+  }};
 }

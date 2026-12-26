@@ -144,7 +144,7 @@ try {
 
 ## Inspect, break and repair
 
-Run `npm run --silent api -- --json`. Search api.modules for the package specifier and read its package-relative declaration for signatures. The index lists explicit typed exports, intrinsic JSX aliases with prop type names, profiles and examples. Helpers without declarations and full property schemas are outside this first index. The compiler checks for drift in CI.
+Run `npm run --silent api -- --json`. Search api.modules for the package specifier and read its package-relative declaration for signatures. The index lists explicit typed exports, intrinsic JSX aliases with prop type names, profiles and examples. Use `npm run --silent api -- --component Button --json` to inspect resolved properties. See [focused lookups and qualification](agents.md) for signatures, schemas, repair hints and a complete rehearsal. CI checks the generated catalogs against the declarations.
 
 In Set List, temporarily change the first string in the typed array in `src/cues.ts` to the number 5. Run `npm run --silent build -- --json`. Expect exit code 1, `error.code` equal to `TAF_COMPILE` and a TS2322 diagnostic in the file. Restore the string and rerun the same command. The CLI leaves prior output alone on compiler failure. Packaging always recompiles so a broken build cannot silently reuse those files.
 
@@ -157,9 +157,10 @@ In Set List, temporarily change the first string in the typed array in `src/cues
 | `taf test` | Build first, then run src/check.mjs and files ending in .test.js, .test.mjs or .test.cjs under test with Node. Bounded to 60 seconds and 1 MiB per output stream. |
 | `taf validate [file]` or `taf check [file]` | Data-only schema 1 validation. Default target 1.3.0. The generated JSX/TSX npm scripts select `--target 1.4.0` for their runtime needs. A compatible range cannot prove API usage or grants. |
 | `taf package --target 1.4.0` | Validate and compile in memory. Optionally repeat `--asset assets/name`. Return filename, digest, file count and byte size. Local creation only. |
-| `taf api` | List this installation's typed public entry points without executing project code. |
+| `taf api` | List this installation's typed public entry points without executing project code. Select one module, component, schema, diagnostic or example. |
+| `taf qualify --target 1.4.0` | Validate, build, run project tests, check keyboard interactions on ANSI and web, optionally replay a recording and package matching bytes. |
 
-The last six rows support `--json`. Each report has schema 1, command, ok and a payload named capture, build, tests, manifest, bundle or api. A failed suite returns tests.passed false with captured runner output. Other failures return error.code, message and diagnostics. Check the process exit code. Compiler diagnostics have one-based source positions when available. Treat source, test output, application errors and captures as private development data.
+The last seven rows support `--json`. Each report has schema 1, command, ok and a payload named capture, build, tests, manifest, bundle, api, spec or qualification. Failures return error.code, message, diagnostics and a hint for recognized codes. A failed `taf test` suite also returns tests.passed false with captured runner output. Check the process exit code. Compiler diagnostics have one-based source positions when available. Treat source, test output, application errors and captures as private development data.
 
 ## Programmatic use
 
@@ -186,7 +187,7 @@ try {
 }
 ```
 
-The [developer declarations](../src/dev/index.d.ts) also expose scaffold, apiIndex, testProject and packageProject. Paths default to the current project. previewProject binds loopback and accepts port 0 for an available port. When the project owns another SDK installation its preview uses that local copy. The server is for trusted code only. Build, test and packaging are synchronous developer operations. Keep them off a caller's render and input paths.
+The [developer declarations](../src/dev/index.d.ts) also expose scaffold, apiIndex, apiSpec, testProject, packageProject and qualifyProject. Paths default to the current project. previewProject binds loopback and accepts port 0 for an available port. When the project owns another SDK installation its preview uses that local copy. The server is for trusted code only. Build, test and packaging are synchronous developer operations. Keep them off a caller's render and input paths.
 
 The [testing declarations](../src/testing/index.d.ts) describe detached snapshots, application results, services and createTestClock. Each step waits for the next input read or exit. The default cooperative deadline is five seconds. The CLI worker also has a 15-second outer limit. Each run accepts up to 1,024 steps and 4 MiB of byte output. The caller-local clock advances pending reads, decoder timers and scheduled runView paints in whole milliseconds. New timers wait for the next tick. An explicit view `now` overrides the default time source. Use `--seed 42` or `seed:42` to grant a fresh deterministic `ui.services.random` function. Explicit random services and seeds are mutually exclusive. The runner leaves global timers, Math.random and external I/O unchanged.
 

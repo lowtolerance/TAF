@@ -41,6 +41,7 @@
     "docs/panels.md",
     "docs/foundations.md",
     "docs/sdk.md",
+    "docs/agents.md",
     "docs/roadmap-1.5.md"
   ],
   "exports": {
@@ -69,7 +70,7 @@
     "./testing": "./src/testing/index.js"
   },
   "scripts": {
-    "verify": "npm test && npm run check:foundations && npm run check:jsx && npm run check:dev && npm run check:clients && node scripts/check-workbench.mjs && node scripts/bench-animation.mjs --quick && node scripts/bench-responsive.mjs --quick && node scripts/bench-testing.mjs --quick && node scripts/bench-testing.mjs --quick --debug && npm run check:package && npm run check:sdk",
+    "verify": "npm run check:api && npm test && npm run check:foundations && npm run check:jsx && npm run check:dev && npm run check:clients && node scripts/check-workbench.mjs && node scripts/bench-animation.mjs --quick && node scripts/bench-responsive.mjs --quick && node scripts/bench-testing.mjs --quick && node scripts/bench-testing.mjs --quick --debug && npm run check:package && npm run check:sdk",
     "workspace": "npm run kit:setup && node src/dev/cli.js start packages/kit/example/workspace.js",
     "workspace:web": "npm run kit:setup && node src/dev/cli.js dev packages/kit/example/workspace.jsx --inspect --reader",
     "bench:testing": "node --expose-gc scripts/bench-testing.mjs",
@@ -117,6 +118,9 @@
     "sqlite": "node src/dev/cli.js sqlite",
     "sqlite:web": "node src/dev/cli.js sqlite --web",
     "check:foundations": "node --test planning/1.3/interop/interop.check.mjs planning/1.3/w2/events.check.mjs planning/1.3/w2/measure.check.mjs",
+    "build:api": "node scripts/build-api.mjs",
+    "check:api": "node scripts/build-api.mjs --check",
+    "check:agent": "node scripts/check-agent-intents.mjs",
     "check:sdk": "node scripts/check-sdk.mjs"
   },
   "author": "lowtolerance",

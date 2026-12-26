@@ -115,7 +115,10 @@ export function compile(directory, preview) {
 
 export function buildProject({directory = process.cwd()} = {}) {
   directory = resolve(directory);
-  const files = compile(directory);
+  return writeBuild(directory,compile(directory));
+}
+
+export function writeBuild(directory,files) {
   // No recursive removal of a user's dist. Replace each current JS file by
   // rename. Refuse links in intermediate directories and at existing outputs.
   for (const name of files.keys()) {

@@ -68,11 +68,13 @@ export function writeStarter(dir,name,template,filename) {
     const files = template === 'jsx' ? ['app.jsx','Counter.jsx'] : ['app.tsx','cues.ts'];
     for (const file of [...files,'check.mjs']) copyFileSync(join(from,file),join(src,file));
     copyFileSync(join(from,'taf.json'),join(dir,'taf.json'));
-    project.files = ['taf.json','src','dist','tsconfig.json','vendor'];
+    copyFileSync(join(root,'src/dev/templates/AGENTS.md'),join(dir,'AGENTS.md'));
+    project.files = ['AGENTS.md','taf.json','src','dist','tsconfig.json','vendor'];
     copyFileSync(join(root,'src/dev/templates/jsx/tsconfig.json'),join(dir,'tsconfig.json'));
     project.devDependencies = {typescript:manifest.devDependencies.typescript};
     Object.assign(project.scripts,{
       'dev:hot':'taf dev '+entry+' --hot', build:'taf build', test:'taf test', capture:'taf capture', api:'taf api',
+      qualify:'taf qualify --target 1.4.0',
       validate:'taf validate --target 1.4.0', package:'taf package --target 1.4.0', packages:'taf packages', registry:'taf registry',
     });
   } else if (template === 'reader') {
@@ -93,6 +95,7 @@ export function writeStarter(dir,name,template,filename) {
     'Edit `'+entry+'` and save to restart the preview. A restart clears in-memory state.', '',
     typed ? [
       'Run `npx --no-install taf check --target 1.4.0` to validate the preview descriptor. Change the example ID and version in `taf.json` before distributing your own app.',
+      'Use `npm run --silent qualify -- --key enter --json` to run tests and accessibility checks on ANSI and web before bundling. See AGENTS.md for API discovery and replay.',
       'Run `npm run validate` and `npm run package` to generate a local .tgz and its SHA-256 digest. Review the files and grants before installation.',
       'Review your own build with `npm run --silent packages -- plan install FILE --target 1.4.0 --store ../review-store --sha256 HEX --json`. Replace FILE and HEX with the archive and expected digest. Planning does not install anything. For third-party releases, verify the source and digest independently.',
       'Use `npm run --silent registry -- --help` to create or browse local snapshots. Verify snapshot digests independently and review each change before approval.',

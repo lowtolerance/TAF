@@ -1,63 +1,88 @@
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { join, posix } from 'node:path';
-import { PROFILES } from '../term/caps.js';
-import { examples, manifest, root } from './project.js';
+import {existsSync,readFileSync} from 'node:fs';
+import {join} from 'node:path';
+import {PROFILES} from '../term/caps.js';
+import {examples,manifest,root} from './project.js';
+import {ProjectError} from './compiler.js';
+import {diagnostics,diagnosticSchema} from './diagnostics.js';
+import {schemas} from './schemas.js';
 
-const read = file => readFileSync(join(root,file),'utf8');
+// Only read installed framework files. Selectors are exact lookups and never
+// become file paths or module imports. No user compiler or project is needed.
+const read = file=>readFileSync(join(root,file),'utf8').replace(/\r\n?/g,'\n');
+let paths,widgets;
+const modules = ()=>paths ??= JSON.parse(read('src/dev/exports.json'));
+const components = ()=>widgets ??= Object.values(JSON.parse(read('src/dev/components.json')))
+  .sort((a,b)=>modules()[manifest.name].exports[a.name].spans[0][0]-modules()[manifest.name].exports[b.name].spans[0][0]);
+const schemaSet = ()=>({...schemas(),diagnostics:diagnosticSchema()});
 
-// Index the typed public subpaths. The wildcard directories also contain
-// implementation helpers without a public declaration. Do not advertise them.
-function* entries() {
-  for (const [subpath, target] of Object.entries(manifest.exports)) {
-    const file = target.slice(2).replace(/\.js$/,'.d.ts');
-    if (!subpath.endsWith('/*')) {
-      yield [manifest.name + subpath.slice(1),file];
-      continue;
-    }
-    const dir = posix.dirname(file);
-    for (const name of readdirSync(join(root,dir)).sort()) {
-      if (name.endsWith('.d.ts'))
-        yield [manifest.name + subpath.slice(1,-1) + name.slice(0,-5),dir+'/'+name];
-    }
-  }
-}
-
-// Read only TAF's own declaration conventions. The TypeScript checker verifies
-// these lists in CI so a plain JS project can discover APIs without a compiler.
-function symbols(file, values = new Set(), types = new Set(), seen = new Set()) {
-  if (seen.has(file)) return;
-  seen.add(file);
-  for (const [, line] of read(file).matchAll(/^export (.+)$/gm)) {
-    const star = line.match(/^\* from ['"](.+)\.js['"]/);
-    const named = line.match(/^(type )?\{([^}]+)\}/);
-    if (star) {
-      symbols(posix.join(posix.dirname(file),star[1]+'.d.ts'),values,types,seen);
-    } else if (named) {
-      for (const item of named[2].split(',')) {
-        const set = named[1] || item.trim().startsWith('type ') ? types : values;
-        set.add(item.trim().split(/\s+/).at(-1));
-      }
-    } else if (line.startsWith('const ')) {
-      for (const [, name] of line.matchAll(/(?:^const |,\s*)(\w+)\s*:/g)) values.add(name);
-    } else {
-      const [, kind, name] = line.match(/^(?:declare )?(\w+) (\w+)/);
-      if (kind === 'default') values.add('default');
-      else if (['interface','namespace','type'].includes(kind)) types.add(name);
-      else values.add(name);
-    }
-  }
-  return {values:[...values].sort(),types:[...types].sort()};
+const topics = {
+  SQLite:['database','table'], Horizon:['surface','responsive'], 'Signal Atlas':['keyboard','state'],
+  Logbook:['editor','form'], Checklist:['list','focus'], Office:['documents','editor'],
+  Stepdeck:['presentation','navigation'], Catalog:['localization','launch','accessibility'],
+  Workbench:['commands','panels'], 'Night Harbor':['animation','reduced-motion'],
+  TinyCode:['surface','graphics'],
+};
+function references() {
+  return examples.map(({name,path,exportName})=>({
+    name,path:existsSync(join(root,path+'x')) ? path+'x' : path,exportName,topics:[...topics[name]],
+  }));
 }
 
 export function apiIndex() {
-  const modules = Array.from(entries(), ([specifier,declaration]) =>
-    ({specifier,declaration,...symbols(declaration)}));
-  const [, fields] = read('src/ui/node.d.ts').match(/interface IntrinsicElements \{([^}]+)\}/);
-  const props = Object.fromEntries(Array.from(fields.matchAll(/(\w+):\s*(\w+);/g), m=>[m[1],m[2]]));
-  const aliases = read('src/index.d.ts').matchAll(/(\w+):\s*'(\w+)'/g);
-  const components = Array.from(aliases, ([,name,intrinsic])=>({name,intrinsic,props:props[intrinsic]}));
+  const entries = Object.entries(modules()).map(([specifier,{declaration,exports}])=>{
+    const names = category=>Object.keys(exports).filter(name=>exports[name].category===category);
+    return {specifier,declaration,values:names('value'),types:names('type')};
+  });
   return {
-    schema:1, version:manifest.version, modules, components, profiles:structuredClone(PROFILES),
-    examples:examples.map(({path})=>existsSync(join(root,path+'x')) ? path+'x' : path),
+    schema:1,version:manifest.version,modules:entries,
+    components:components().map(({name,intrinsic,props})=>({name,intrinsic,props})),
+    profiles:structuredClone(PROFILES),examples:references().map(r=>r.path),
+    discovery:{selectors:['module','component','schema','diagnostic','example'],
+      schemas:Object.keys(schemaSet()),diagnostics:Object.keys(diagnostics()),examples:references().map(r=>r.name)},
   };
+}
+
+function missing() {
+  throw new ProjectError('TAF_API','Unknown API selection. Use taf api --json for available names.');
+}
+function selected(object,key) {
+  if (key===undefined) return object;
+  if (!Object.hasOwn(object,key)) missing();
+  return {[key]:object[key]};
+}
+
+function describe(module,symbol) {
+  const sources = new Map();
+  return Object.entries(selected(modules(),module)).map(([specifier,{declaration,exports}])=>{
+    const symbols = Object.entries(selected(exports,symbol)).map(([name,{category,kind,spans}])=>{
+      const declarations = spans.map(([start,end,line,file=declaration])=>{
+        if (!sources.has(file)) sources.set(file,read(file));
+        const fragment = sources.get(file).slice(start,end);
+        const signature = kind==='variable' ? 'export const '+fragment+';' : fragment;
+        return {file,line,signature};
+      });
+      return {name,category,kind,declarations};
+    });
+    return {specifier,declaration,symbols};
+  });
+}
+
+export function apiSpec(query={}) {
+  const keys = ['module','symbol','component','schema','diagnostic','example'];
+  if (!query || typeof query!=='object' || ![Object.prototype,null].includes(Object.getPrototypeOf(query)) ||
+      Reflect.ownKeys(query).some(k=>!keys.includes(k) || typeof query[k]!=='string' || !query[k])) missing();
+  const {module,symbol,component,schema,diagnostic,example} = query;
+  const count = [module,component,schema,diagnostic,example].filter(Boolean).length;
+  if (count>1 || (symbol && !module)) missing();
+  const result = {
+    schema:1,version:manifest.version,
+    modules:!count || module ? describe(module,symbol) : [],
+    components:!count || component ? structuredClone(components().filter(c=>!component ||
+      c.name===component || c.intrinsic===component)) : [],
+    schemas:!count || schema ? selected(schemaSet(),schema) : {},
+    diagnostics:!count || diagnostic ? selected(diagnostics(),diagnostic) : {},
+    examples:!count || example ? references().filter(r=>!example || r.name===example) : [],
+  };
+  if ((component && !result.components.length) || (example && !result.examples.length)) missing();
+  return result;
 }

@@ -1,5 +1,5 @@
 // External consumer checks for the two opt-in, Node-only developer entry points.
-import {debugSession, formatDebug, type DebugReport, apiIndex, previewProject, packageProject, buildProject, testProject, validateProject, scaffold} from '@lowtolerance/taf/dev';
+import {debugSession, formatDebug, type DebugReport, apiSpec, qualifyProject, type QualificationReport, apiIndex, previewProject, packageProject, buildProject, testProject, validateProject, scaffold} from '@lowtolerance/taf/dev';
 import {captureApp, createTestClock, type CaptureStep, recordApp, replayApp, assertAccessible,
   assertSnapshot, snapshotCapture, diffSnapshots, assertCleanCapture, assertCaptureBudget,
   summarizeCaptures, createTestRandom, type InteractionTrace} from '@lowtolerance/taf/testing';
@@ -44,6 +44,8 @@ export async function rehearsal(folder:string) {
     const {entry} = buildProject({directory});
     if (!testProject({directory}).passed) throw Error('Verification failed');
     const {sha256} = packageProject({directory,target:'1.4.0'});
+    const report:QualificationReport = await qualifyProject({directory,target:'1.4.0',keys:['enter']});
+    if (report.bundle.sha256!==sha256 || !apiSpec({component:'button'}).components[0].properties.onActivate) throw Error('Invalid contracts');
     return {manifest,entry,sha256,result,byteCount,summary,changes,sample,modules:apiIndex().modules.length};
   } finally { await preview.close(); }
 }

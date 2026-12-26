@@ -16,7 +16,11 @@ import { stdioTransport } from '../transport/stdio.js';
 const usage = `TAF ${manifest.version}
   taf create <new-directory> [--template basic|jsx|tsx|horizon|reader]
   taf check|validate [taf.json] [--target 1.3.0|1.4.0] [--json]
-  taf api|build|test [--json]
+  taf api [--all | --module SPECIFIER [--symbol NAME] | --component NAME |
+           --schema NAME | --diagnostic CODE | --example NAME] [--json]
+  taf build|test [--json]
+  taf qualify [--target 1.3.0|1.4.0] [--size COLSxROWS] [--key KEY ...]
+              [--replay FILE] [--asset assets/file ...] [--json]
   taf package [--target 1.3.0|1.4.0] [--asset assets/file ...] [--json]
   taf capture [entry] [--profile ansi|modern|web] [--size COLSxROWS] [--plain] [--inspect] [--debug] [--json]
       Ordered input: --key enter --click COL,ROW --tap COL,ROW --resize COLSxROWS --text TEXT --advance MS
@@ -37,7 +41,7 @@ An entry exports a TAF application function as default. Only run trusted project
 --audio enables app sounds via @lowtolerance/taf-audio. With start, this uses local speakers.`;
 
 async function main() {
-  if (['api','check','validate','build','test','package','capture'].includes(process.argv[2]) &&
+  if (['api','check','validate','build','test','package','capture','qualify'].includes(process.argv[2]) &&
       !process.argv.slice(3).some(arg=>arg==='--help' || arg==='-h')) {
     const { projectCommand } = await import('./commands.js');
     return projectCommand(process.argv[2],process.argv.slice(3));

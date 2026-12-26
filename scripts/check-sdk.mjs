@@ -80,6 +80,18 @@ try {
   const testing = api.modules.find(m=>m.specifier.endsWith('/testing'));
   for (const name of ['captureApp','recordApp','replayApp','assertSnapshot','assertAccessible',
     'assertCleanCapture','assertCaptureBudget']) assert.ok(testing.values.includes(name),name);
+  assert.equal(readFileSync(join(directory,'AGENTS.md'),'utf8'),readFileSync(join(local,'src/dev/templates/AGENTS.md'),'utf8'));
+  assert.equal(JSON.parse(readFileSync(join(directory,'package.json'))).scripts.qualify,'taf qualify --target 1.4.0');
+  const lookup = (...args)=>cli(true,'api',...args).spec;
+  const [module] = lookup('--module',testing.specifier,'--symbol','recordApp').modules;
+  assert.equal(module.specifier,testing.specifier);
+  assert.deepEqual(module.symbols.map(s=>s.name),['recordApp']);
+  assert.match(module.symbols[0].declarations[0].signature,/recordApp.*RecordOptions/);
+  const [button] = lookup('--component','Button').components;
+  assert.match(button.properties.onActivate.signatures[0],/WidgetEvent/);
+  assert.equal(lookup('--schema','manifest').schemas.manifest.properties.schema.const,1);
+  const hint = lookup('--diagnostic','TAF_COMPILE').diagnostics.TAF_COMPILE;
+  assert.match(hint,/taf build/);
   writeFileSync(join(directory,'installed.mjs'),`
     export {previewProject} from '@lowtolerance/taf/dev';
     export {createPackageStore} from '@lowtolerance/taf/packages';
@@ -145,7 +157,8 @@ try {
   const selected = report=>report.components.find(c=>c.name==='SetList');
   assert.deepEqual(selected(saved.debug).props,{roomy:true});
   assert.deepEqual(selected(saved.debug).state,{0:2});
-  assert.doesNotMatch(readFileSync(join(directory,fileName),'utf8'),/"debug"|"diagnostics"/);
+  const baseline = readFileSync(join(directory,fileName),'utf8');
+  assert.doesNotMatch(baseline,/"debug"|"diagnostics"/);
   assert.equal(cli(false,'capture','dist/app.js','--record',fileName).error.code,'TAF_TRACE');
   assert.equal(cli(false,'capture','--replay',fileName,'--key','enter').error.code,'TAF_OPTIONS');
   function replay(...args) {
@@ -185,13 +198,29 @@ try {
   const failure = cli(false,'build').error;
   assert.equal(failure.code,'TAF_COMPILE');
   assert.ok(failure.diagnostics.some(d=>d.file==='src/cues.ts' && d.line===1 && d.code==='TS2322'));
+  const broken = cli(false,'qualify',...target).error;
+  assert.equal(broken.stage,'build');
+  assert.equal(broken.code,failure.code);
+  assert.equal(broken.hint,hint);
+  assert.deepEqual(broken.diagnostics,failure.diagnostics);
   assert.equal(readFileSync(output,'utf8'),good);
   assert.equal(cli(false,'package',...target).error.code,'TAF_COMPILE');
   writeFileSync(input,original);
   assert.deepEqual(cli(true,'build').build.files,['dist/app.js','dist/cues.js']);
   writeFileSync(join(directory,'dist/stale.js'),'throw Error("stale")');
   writeFileSync(join(directory,'.env'),'PRIVATE=omitted');
+  const {qualification} = cli(true,'qualify',...target,'--size','40x14','--key','enter','--replay',fileName);
+  assert.deepEqual(qualification.captures.map(c=>[c.profile,c.cols,c.rows]),[['ansi',40,14],['web',40,14]]);
+  for (const capture of qualification.captures) {
+    assert.match(capture.frameSha256,/^[0-9a-f]{64}$/);
+    assert.equal(capture.wireBytes>0,capture.profile==='ansi');
+    assert.equal(capture.motion,'reduced');
+  }
+  assert.deepEqual(qualification.trace,{mode:'replay',steps:2,checkpoints:3});
+  assert.equal(readFileSync(join(directory,fileName),'utf8'),baseline);
   const {bundle} = cli(true,'package',...target);
+  assert.deepEqual(qualification.bundle,bundle);
+  console.log('Installed W9 verified API discovery, TS2322 repair, ANSI and web captures, 3 replay checkpoints and identical bundle SHA-256',bundle.sha256);
   assert.deepEqual(cli(true,'package',...target).bundle,bundle);
   assert.equal(bundle.files,4);
   const store = createPackageStore(join(tmp,'store'),{target:'1.4.0'});

@@ -1,94 +1,20 @@
 import { parseArgs } from 'node:util';
-import { readFileSync, statSync, writeFileSync } from 'node:fs';
-import { maxTraceBytes, readTrace } from '../testing/replay.js';
-import { Worker } from 'node:worker_threads';
-import { apiIndex, buildProject, packageProject, testProject, validateProject, ProjectError } from './index.js';
+import { apiIndex, apiSpec, qualifyProject, buildProject, packageProject, testProject, validateProject, ProjectError } from './index.js';
 import { formatInspection } from './inspect.js';
 import { formatDebug } from './debug.js';
-import { sourceEntry } from './project.js';
+import { capture } from './capture.js';
+import { repairHint } from './diagnostics.js';
 
 const text = {type:'string'}, flag = {type:'boolean'}, repeat = {...text,multiple:true};
 const commands = {
-  api:{}, build:{}, test:{}, validate:{target:text}, check:{target:text},
+  api:{module:text,symbol:text,component:text,schema:text,example:text,diagnostic:text,all:flag},
+  qualify:{target:text,size:text,key:repeat,replay:text,asset:repeat},
+  build:{}, test:{}, validate:{target:text}, check:{target:text},
   package:{target:text,asset:repeat},
   capture:{profile:text,size:text,key:repeat,text:repeat,resize:repeat,click:repeat,
     advance:repeat,tap:repeat,plain:flag,inspect:flag,debug:flag,export:text,
     record:text,replay:text,seed:text,'reduced-motion':flag},
 };
-
-function pair(value,separator) {
-  const parts = value.split(separator);
-  if (parts.length!==2 || parts.some(n=>!/^\d{1,3}$/.test(n)))
-    throw new ProjectError('TAF_OPTIONS',separator==='x' ? 'Use COLSxROWS, for example 80x25.' : 'Use --click or --tap COL,ROW with zero-based coordinates.');
-  return parts.map(Number);
-}
-
-function loadTrace(file) {
-  const info = statSync(file,{throwIfNoEntry:false});
-  if (!info?.isFile() || info.size > maxTraceBytes)
-    throw new ProjectError('TAF_TRACE','Expected a trace file up to 12 MiB');
-  try {
-    const bytes = readFileSync(file);
-    if (bytes.length > maxTraceBytes) throw RangeError();
-    return readTrace(JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes)));
-  } catch {
-    throw new ProjectError('TAF_TRACE','Invalid recording. Use an unchanged schema 1 capture file.');
-  }
-}
-
-// Keep app stdout and app-owned timers out of the CLI protocol. A worker is
-// disposable, not a sandbox. The in-process testing SDK remains directly usable.
-async function capture(entry,flags,tokens) {
-  const recording = flags.record !== undefined, replaying = flags.replay !== undefined;
-  if (replaying && Object.keys(flags).some(k=>!['replay','inspect','debug','json','export'].includes(k)))
-    throw new ProjectError('TAF_OPTIONS','Replay uses the recorded settings and input. Remove other capture options.');
-  if (recording && !flags.record)
-    throw new ProjectError('TAF_OPTIONS','Choose a new trace file.');
-  if (flags.seed !== undefined && (!/^\d+$/.test(flags.seed) || Number(flags.seed)>0xffffffff))
-    throw new ProjectError('TAF_OPTIONS','Expected --seed from 0 to 4294967295.');
-  const trace = replaying ? loadTrace(flags.replay) : undefined;
-  const steps = tokens.filter(t=>t.kind==='option' &&
-    ['key','text','resize','click','tap','advance'].includes(t.name)).map(({name,value})=>({
-      [name]:name==='resize' ? pair(value,'x') : (name==='click'||name==='tap') ? pair(value,',')
-        : name==='advance' ? Number(value) : value,
-    }));
-  const [cols,rows] = pair(flags.size ?? '80x25','x');
-  const options = {cols,rows,profile:flags.profile ?? (flags.plain?'ansi':'web'),steps,plain:flags.plain,inspect:flags.inspect,
-    debug:flags.debug,reducedMotion:flags['reduced-motion'],seed:flags.seed === undefined ? undefined : Number(flags.seed)};
-  const app = {entry:sourceEntry(process.cwd(),entry),exportName:flags.export ?? 'default'};
-  const worker = new Worker(new URL('./capture-worker.js',import.meta.url),{
-    workerData:{app,options,recording,trace},stdout:true,stderr:true,execArgv:[],
-  });
-  worker.stdout.resume();
-  worker.stderr.resume();
-  let timeout;
-  try {
-    const result = await new Promise((resolve,reject)=>{
-      timeout = setTimeout(()=>reject(Error('Capture worker timed out. Check startup and input waits.')),15000);
-      worker.once('message',resolve);
-      worker.once('error',reject);
-      worker.once('exit',()=>reject(Error('App exited before producing a capture.')));
-    });
-    if (result.failure) {
-      const {code,message,...evidence} = result.failure;
-      throw Object.assign(new ProjectError(code,message),{evidence});
-    }
-    if (recording) {
-      try { writeFileSync(flags.record,JSON.stringify(result.trace),{mode:0o600,flag:'wx'}); }
-      catch (error) {
-        throw new ProjectError('TAF_TRACE',error.code==='EEXIST' ?
-          'Recording already exists. Choose a new filename.' : 'Could not write the recording. Choose a writable directory.');
-      }
-    }
-    const stepsRun = trace?.steps.length ?? result.trace?.steps.length;
-    return {capture:result.capture,...(stepsRun !== undefined && {
-      trace:{mode:recording ? 'record' : 'replay',steps:stepsRun,checkpoints:stepsRun+1},
-    })};
-  } finally {
-    clearTimeout(timeout);
-    await worker.terminate();
-  }
-}
 
 const clean = message => String(message).replace(/[\x00-\x09\x0b-\x1f\x7f-\x9f]/g,'');
 export async function projectCommand(command,args) {
@@ -121,6 +47,13 @@ export async function projectCommand(command,args) {
         return report({target,manifest},'Valid for TAF '+target+'  '+id+'@'+version+'  required services '+(requires.join(', ')||'none'));
       }
       case 'api': {
+        const {json:machine,all,...query} = flags;
+        if (all && Object.keys(query).length)
+          throw new ProjectError('TAF_OPTIONS','Use --all by itself or select one API.');
+        if (all || Object.keys(query).length) {
+          const spec = apiSpec(query);
+          return report({spec},machine ? '' : JSON.stringify(spec,null,2));
+        }
         const api = apiIndex();
         return report({api},'TAF '+api.version+'\n'+api.modules.map(m=>m.specifier+'  '+m.values.join(' ')).join('\n'));
       }
@@ -128,13 +61,21 @@ export async function projectCommand(command,args) {
         const build = buildProject();
         return report({build},'Built '+build.files.join(', '));
       }
+      case 'qualify': {
+        const qualification = await qualifyProject({target,size:flags.size,keys:flags.key,replay:flags.replay,assets:flags.asset});
+        const {checks,bundle} = qualification;
+        return report({qualification},'Passed '+checks.join(', ')+'\n'+bundle.file+'  SHA-256 '+bundle.sha256);
+      }
       case 'package': {
         const bundle = packageProject({target,assets:flags.asset});
         return report({bundle},bundle.file+'  '+bundle.files+' files, '+bundle.size+' bytes\nSHA-256 '+bundle.sha256);
       }
       case 'test': {
         const tests = testProject();
-        return report({tests},tests.output.trimEnd(),tests.passed);
+        if (tests.passed) return report({tests},tests.output.trimEnd());
+        const code = 'TAF_TESTS';
+        const error = {code,message:'Project tests failed.',diagnostics:[],hint:repairHint(code)};
+        return report({tests,error},tests.output.trimEnd()+'\n'+error.hint,false);
       }
       case 'capture': {
         const data = await capture(file,flags,tokens);
@@ -152,6 +93,9 @@ export async function projectCommand(command,args) {
     const lines = diagnostics.map(d=>(d.file ? d.file+':'+d.line+':'+d.column+' ' : '')+d.code+' '+d.message);
     if (!json && error instanceof ProjectError && error.evidence?.debug)
       lines.push(formatDebug(error.evidence.debug));
-    report({error:{code,message,diagnostics,...(error instanceof ProjectError && error.evidence)}},[message,...lines].join('\n'),false);
+    if (error.evidence?.stage) lines.unshift('Stopped during '+error.evidence.stage+'.');
+    const hint = repairHint(code);
+    if (hint) lines.push(hint);
+    report({error:{code,message,diagnostics,hint,...(error instanceof ProjectError && error.evidence)}},[message,...lines].join('\n'),false);
   }
 }

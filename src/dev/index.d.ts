@@ -9,6 +9,7 @@ export class ProjectError extends Error {
   constructor(code:string,message:string,diagnostics?:Diagnostic[]);
   readonly code:string;
   readonly diagnostics:Diagnostic[];
+  readonly evidence?:{stage?:QualificationStage;completed?:QualificationStage[];step?:number;diff?:object};
 }
 export function scaffold(folder:string,template?:'basic'|'reader'|'horizon'|'jsx'|'tsx'):string;
 export function validateProject(options?:ProjectOptions & {file?:string; target?:Target}):AppManifest;
@@ -23,10 +24,20 @@ export function previewProject(options?:ProjectOptions & {
   hot?:boolean; debug?:boolean;
   inspect?:boolean; reader?:boolean; locale?:string;
 }):Promise<{url:string; close():Promise<void>}>;
-export function apiIndex():{
-  schema:1; version:string;
-  modules:{specifier:string; declaration:string; values:string[]; types:string[]}[];
-  components:{name:string; intrinsic:string; props:string}[];
-  profiles:typeof import('../term/caps.js').PROFILES;
-  examples:string[];
-};
+export * from './api.js';
+
+export type QualificationStage = 'options'|'manifest'|'build'|'tests'|'ansi'|'web'|'replay'|'package';
+export interface QualificationReport {
+  schema:1;
+  target:Target;
+  manifest:AppManifest;
+  build:BuildReport;
+  checks:QualificationStage[];
+  captures:{profile:'ansi'|'web';cols:number;rows:number;wireBytes:number;frameSha256:string;motion:'reduced'|'off'|null}[];
+  trace?:{mode:'replay';steps:number;checkpoints:number};
+  bundle:ReturnType<typeof packageProject>;
+}
+/** Runs trusted project tests and profile checks before writing a local archive. */
+export function qualifyProject(options?:ProjectOptions & {
+  target?:Target;size?:string;keys?:readonly string[];replay?:string;assets?:readonly string[];
+}):Promise<QualificationReport>;
