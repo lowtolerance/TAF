@@ -63,7 +63,11 @@ Use [the repeated edit benchmark](sdk.md#measure-repeated-edits) to evaluate com
 
 The public host contract exposes snapshots and structured codes. The runtime imports no development server or debugger. Test the installed developer package, normal and debug replay, clickable geometry, ring limits, cross-caller suppression, teardown, slow writes and permission-sensitive values before changing it. Keep raw data, remote debugging and arbitrary state mutation out of this API. Follow up with longer overhead and retention comparisons, late faults, service adapter coverage and real assistive technology testing.
 
-Next, extend W5 with a read-only package review based on the existing manifest and store. Pair it with W7 permission deltas and negative tests before automatic upgrades, external repositories or Studio execution. Leave untrusted execution blocked pending an OS isolation design and security review.
+## W5 and W7 implementation checkpoint
+
+[Local package plans](packages.md#reviewed-changes-from-code) use the original schema, USTAR reader, catalog validation, grants and atomic store. Review compares file digests, requested and approved services, exact pins including reverse dependencies, accessibility, lifecycle and data schemas. An optional operator policy limits grants, payloads and compatibility changes. A plan is bound to one store snapshot. Apply rechecks it under the writer lock. Removing an app keeps its last verified schema as the next comparison baseline and clears approvals. The installed Set List rehearsal exercises denial, explicit review, stale approval, upgrade and rollback.
+
+This is operator tooling for trusted local installations. Existing direct store operations remain compatible. W7 still needs host-enforced service lifetimes, storage and network isolation, resource enforcement, secret handling and independent review of the untrusted execution boundary. W6 can begin with read-only offline catalog discovery, version filtering and provenance data. Keep remote activation, untrusted execution and automatic migration out of this step.
 
 ## Trust and composition decisions
 

@@ -6,7 +6,8 @@ import {readFileSync,existsSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {
-  createPackageStore, type PackageBinding, type PackageCatalog,
+  createPackageStore, type PackageBinding, type PackageCatalog, type PackagePolicy,
+  type PackageInventory, type PackagePlan, type PackageRequest,
 } from '@lowtolerance/taf/packages';
 import {runApp,type Application,type AppView} from '@lowtolerance/taf/runtime';
 import {TerminalSession} from '@lowtolerance/taf/session';
@@ -29,7 +30,16 @@ for (const [file,sha256,id,host,module] of [
   [kit,guideHash,'example.kit-guide','node_modules/@lowtolerance/taf-kit/example/app.js','example/app.js'],
   [reader,readerHash,'example.reader','reader project/src/app.js','src/app.js'],
 ]) {
-  const {manifest} = store.install(file,{sha256});
+  const policy:PackagePolicy = {allowServices:[],maxFiles:2048};
+  const request:PackageRequest = {action:'install',file,sha256,policy};
+  const plan:PackagePlan = store.plan(request);
+  assert.ok(plan.ready);
+  const inventory:PackageInventory = plan.inventory;
+  assert.ok(inventory.entries.some(item=>item.path===module));
+  assert.ok(!plan.permissions.some(p=>p.granted));
+  const {candidate} = store.apply(request,plan.reviewId);
+  assert.ok(candidate);
+  const {manifest} = candidate;
   assert.equal(manifest.id,id);
   assert.deepEqual(Buffer.from(store.readFile(id,sha256,module)),readFileSync(host));
   approved.set(id,{entry:manifest.entry,version:manifest.version,sha256,app:(await load(host)).default});

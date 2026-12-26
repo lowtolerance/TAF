@@ -19,7 +19,8 @@ try {
   const [pkg] = JSON.parse(npm(root, 'pack', '--json', '--pack-destination', dir));
   const files = new Set(pkg.files.map(entry => entry.path));
   for (const name of ['LICENSE','CHANGELOG.md','docs/release.md','docs/live.md','src/runtime/live.js','src/runtime/process.js','src/runtime/process.d.ts','docs/foundations.md','docs/panels.md','src/jsx-runtime.d.ts','src/jsx-dev-runtime.d.ts','src/index.d.ts',
-      'src/packages/store.js','src/packages/store.d.ts','src/packages/files.js','src/packages/archive.js',
+      'src/packages/plan.js','src/packages/inventory.js','src/packages/inventory.d.ts',
+      'src/packages/policy.js','src/packages/policy.d.ts','src/packages/store.js','src/packages/store.d.ts','src/packages/files.js','src/packages/archive.js',
       'docs/responsive.md','src/ui/flow.js','src/ui/reflow.js','src/ui/responsive.js','src/ui/responsive.d.ts',
       'docs/animation.md','examples/harbor/coast.js','src/ui/motion-audio.js','examples/harbor/app.js','examples/harbor/app.jsx','src/ui/animation.js','src/ui/animation.d.ts',
       'src/ui/frames.js','src/ui/frames.d.ts','src/ui/particles.js','src/ui/particles.d.ts',

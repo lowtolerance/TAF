@@ -62,6 +62,10 @@ try {
   }
   const {api} = cli(true,'api');
   for (const item of api.modules) assert.ok(existsSync(join(local,item.declaration)));
+  const packages = api.modules.find(m=>m.specifier.endsWith('/packages'));
+  for (const type of ['PackageRequest','PackagePlan','PackagePolicy','PackageInventory'])
+    assert.ok(packages.types.includes(type),type);
+  assert.equal(JSON.parse(readFileSync(join(directory,'package.json'))).scripts.packages,'taf packages');
   const testing = api.modules.find(m=>m.specifier.endsWith('/testing'));
   for (const name of ['captureApp','recordApp','replayApp','assertSnapshot','assertAccessible',
     'assertCleanCapture','assertCaptureBudget']) assert.ok(testing.values.includes(name),name);
@@ -183,8 +187,39 @@ try {
   const file = join(directory,bundle.file);
   assert.equal(store.install(file,{sha256:bundle.sha256,dryRun:true}).manifest.entry,'set-list');
   assert.equal(existsSync(join(tmp,'store')),false);
-  store.install(file,{sha256:bundle.sha256});
-  assert.equal(Buffer.from(store.readFile('example.set-list',bundle.sha256,'dist/cues.js')).toString(),good);
+  // A fresh installed CLI and SDK must agree on a plan across processes.
+  const id = 'example.set-list', flags = ['--store',join(tmp,'store'),...target];
+  const install = ['install',bundle.file,'--sha256',bundle.sha256,...flags];
+  const policy = join(tmp,'policy.json');
+  writeFileSync(policy,JSON.stringify({allowServices:[],maxFiles:4}));
+  const {plan} = cli(true,'packages','plan',...install,'--policy',policy);
+  assert.equal(plan.reviewId,store.plan({action:'install',file,sha256:bundle.sha256,
+    policy:{maxFiles:4,allowServices:[]}}).reviewId);
+  assert.deepEqual(plan.inventory.entries.map(e=>e.path),['dist/app.js','dist/cues.js','package.json','taf.json']);
+  assert.equal(existsSync(join(tmp,'store')),false);
+  assert.equal(cli(true,'packages','apply',...install,'--policy',policy,'--approve',plan.reviewId).applied,true);
+  const descriptor = join(directory,'taf.json'), originalManifest = readFileSync(descriptor,'utf8');
+  writeFileSync(descriptor,JSON.stringify({...JSON.parse(originalManifest),version:'0.2.0',requires:['audio']}));
+  const second = cli(true,'package',...target).bundle;
+  const upgrade = ['install',second.file,'--sha256',second.sha256,'--grant','audio','--policy',policy,...flags];
+  assert.deepEqual(cli(false,'packages','plan',...upgrade).plan.blockers,['SERVICE_DENIED']);
+  assert.equal(store.list()[0].sha256,bundle.sha256);
+  writeFileSync(policy,JSON.stringify({allowServices:['audio'],maxFiles:4}));
+  const next = cli(true,'packages','plan',...upgrade).plan;
+  assert.equal(next.direction,'upgrade');
+  assert.ok(next.warnings.includes('GRANT_INCREASE'));
+  assert.equal(cli(false,'packages','apply',...upgrade,'--approve',plan.reviewId).error.code,'TAF_PACKAGE');
+  assert.equal(cli(true,'packages','apply',...upgrade,'--approve',next.reviewId).applied,true);
+  assert.deepEqual(store.list()[0].grants,['audio']);
+  const restore = {action:'rollback',id,sha256:bundle.sha256};
+  const back = store.plan(restore);
+  assert.equal(back.direction,'downgrade');
+  assert.ok(back.permissions[0].wasGranted && !back.permissions[0].granted);
+  store.apply(restore,back.reviewId);
+  assert.deepEqual(store.list()[0].grants,[]);
+  assert.equal(Buffer.from(store.readFile(id,bundle.sha256,'dist/cues.js')).toString(),good);
+  writeFileSync(descriptor,originalManifest);
+  console.log('Installed W5/W7 verified four files, policy denial, stale approval, upgrade and rollback with revoked audio.');
   await exerciseHot(previewProject,directory);
   assert.equal(readFileSync(output,'utf8'),good);
   console.log('Installed SDK passed preview, ANSI and cell replay, compile failure, repair, test and verified local packaging.',bundle);

@@ -73,7 +73,7 @@ export function writeStarter(dir,name,template,filename) {
     project.devDependencies = {typescript:manifest.devDependencies.typescript};
     Object.assign(project.scripts,{
       'dev:hot':'taf dev '+entry+' --hot', build:'taf build', test:'taf test', capture:'taf capture', api:'taf api',
-      validate:'taf validate --target 1.4.0', package:'taf package --target 1.4.0',
+      validate:'taf validate --target 1.4.0', package:'taf package --target 1.4.0', packages:'taf packages',
     });
   } else if (template === 'reader') {
     const from = join(root,'examples','reader');
@@ -94,6 +94,7 @@ export function writeStarter(dir,name,template,filename) {
     typed ? [
       'Run `npx --no-install taf check --target 1.4.0` to validate the preview descriptor. Change the example ID and version in `taf.json` before distributing your own app.',
       'Run `npm run validate` and `npm run package` to generate a local .tgz and its SHA-256 digest. Review the files and grants before installation.',
+      'Review your own build with `npm run --silent packages -- plan install FILE --target 1.4.0 --store ../review-store --sha256 HEX --json`. Replace FILE and HEX with the archive and expected digest. Planning does not install anything. For third-party releases, verify the source and digest independently.',
       'Use `npm run --silent capture -- --profile ansi --key enter --json` to inspect a simulated caller and `npm run --silent api -- --json` for public names.',
       'Record a synthetic regression check with `npm run capture -- --key enter --record cue.trace.json`. Run `npm run capture -- --replay cue.trace.json` after editing. Use a new filename for each recording. Review inputs and frame text before sharing.',
       'Press Enter or click the first button. Press Tab and Enter to quit.',

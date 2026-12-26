@@ -8,6 +8,34 @@ Use a private local directory owned by the operator. Protect the directory, its 
 
 The store reads archives as data. It never extracts a path to disk, follows an app entry to a module, calls npm or runs an installer. An operator separately reviews, builds and provisions the corresponding application and its code dependencies. Host functions run with the privileges of their process. The catalog cannot sandbox them or establish that a supplied function came from the archive.
 
+## Reviewed changes from code
+
+Use `store.plan(request)` to inspect an install, rollback or removal. The returned [PackagePlan](../src/packages/store.d.ts) is a frozen snapshot. The plan reads bounded archives in memory and does not create a store directory or take the writer lock. The CLI and SDK share the same checks and report schema. See [operator policy and result fields](package-cli.md#operator-policy).
+
+```js
+import {createPackageStore} from '@lowtolerance/taf/packages'
+
+const store = createPackageStore('./approved-apps', {target: '1.4.0'})
+const policy = {allowServices: ['settings'], denyStorageChange: true, maxFiles: 64}
+
+export function propose(file, sha256) {
+  return store.plan({action: 'install', file, sha256, policy, grants: []})
+}
+
+// Call only in the trusted operator process after reviewing the saved plan.
+export function commitApproved(file, sha256, approvedReviewId) {
+  return store.apply({action: 'install', file, sha256, policy, grants: []}, approvedReviewId)
+}
+```
+
+Use `{action:'rollback',id,sha256,grants,policy}` for a retained inactive release or `{action:'remove',id,policy}` to withdraw it from the catalog. The report distinguishes `current`, `retained` and `candidate`. An inactive baseline has no service grants. A fresh install or rollback never inherits an earlier approval. A removal has no candidate and lists the files leaving the active release. The archives remain on disk.
+
+A ready plan means the proposed store change passed the checks. It makes no guarantee about runtime bindings, authenticity, safe execution, available disk space, data conversion or active callers. Preserve a copy with your operator decision if an audit trail is needed. Keep the inventory private where filenames or app identities are sensitive.
+
+`apply` accepts the original request and an independently approved review ID. It reads the archive again, verifies the expected digest and stages the exact verified bytes. Under the writer lock it recomputes the plan using the current index. The review ID binds the resolved store path, target, exact index including retained pins and other apps' grants, operation, normalized policy and report. Reordered equivalent grants or policy keys produce the same result. Any change to a bound input requires another review. A previous ID can match again if the identical state recurs. It provides neither single-use authorization nor a signature. The existing atomic index rename activates a successful change.
+
+Keep the original store directory, source archive and operator policy under host control. The policy belongs to each request and is not persisted as a store rule. A trusted host must independently authorize writes and restrict alternative writer paths. The synchronous review rechecks active archives and the dependency graph. Schedule review outside caller input and render loops. In the checkout, run `npm run bench:packages` for 25 measured plans at each of 1, 32 and 200 synthetic installed apps. It also verifies reverse dependency conflicts and the unchanged index. The workload measures small local archives with warm caches.
+
 ## Review and activate
 
 Use separate directories for the default 1.3.0 compatibility target and the 1.4.0 preview. A store records its target on first activation. For example, use the following function with a Reader archive you built from the checkout and its independently recorded digest.

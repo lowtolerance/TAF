@@ -67,6 +67,7 @@
     "workspace": "npm run kit:setup && node src/dev/cli.js start packages/kit/example/workspace.js",
     "workspace:web": "npm run kit:setup && node src/dev/cli.js dev packages/kit/example/workspace.jsx --inspect --reader",
     "bench:testing": "node --expose-gc scripts/bench-testing.mjs",
+    "bench:packages": "node scripts/bench-packages.mjs",
     "bench:preview": "node --expose-gc scripts/bench-preview.mjs",
     "bench:responsive": "node --expose-gc scripts/bench-responsive.mjs",
     "catalog": "node src/dev/cli.js start examples/catalog/app.js",

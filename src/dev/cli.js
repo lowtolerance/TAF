@@ -46,8 +46,8 @@ async function main() {
     return console.log(localeCommand(process.argv.slice(3)));
   }
   if (process.argv[2] === 'packages') {
-    const { packageCommand } = await import('./packages.js');
-    return console.log(packageCommand(process.argv.slice(3)));
+    const { runPackageCommand } = await import('./packages.js');
+    return runPackageCommand(process.argv.slice(3));
   }
   const {positionals:[verb,arg,...rest],values:flags} = parseArgs({allowPositionals:true,options:{
     help:{type:'boolean',short:'h'},version:{type:'boolean',short:'v'},
