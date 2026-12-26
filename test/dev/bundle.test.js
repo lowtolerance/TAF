@@ -43,6 +43,25 @@ test('bundle is repeatable across projects and excludes hooks, secrets and stale
   assert.ok(!readdirSync(directory).some(file=>file.startsWith('.taf-bundle-')));
 });
 
+test('checkout line endings do not change a bundle or rewrite source and asset bytes',t=>{
+  const lf = fixture(t), crlf = fixture(t);
+  const json = JSON.stringify(manifest,null,2)+'\n';
+  const windows = json.replaceAll('\n','\r\n');
+  lf.write('taf.json',json);
+  crlf.write('taf.json',windows);
+  for (const project of [lf,crlf]) {
+    mkdirSync(join(project.directory,'assets'));
+    project.write('assets/data.bin',Buffer.from([13,10,0,255]));
+  }
+  const options = {assets:['assets/data.bin']};
+  const bundle = crlf.pack(options);
+  assert.deepEqual(bundle,lf.pack(options));
+  const entries = readArchive(readFileSync(join(crlf.directory,bundle.file)));
+  assert.equal(entries.get('taf.json').toString(),json);
+  assert.deepEqual(entries.get('assets/data.bin'),Buffer.from([13,10,0,255]));
+  assert.equal(readFileSync(join(crlf.directory,'taf.json'),'utf8'),windows);
+});
+
 test('explicit binary assets and long paths survive store review, dry run and activation',t=>{
   const {directory,write,pack} = fixture(t);
   const prefix = 'assets/'+'a'.repeat(90);

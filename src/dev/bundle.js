@@ -108,7 +108,10 @@ export function bundleProject({directory,target='1.3.0',files,assets=[]}) {
   }
   const {id,version} = manifest;
   const pkg = {name:id,version,private:true,type:'module'};
-  const entries = new Map([['taf.json',json],['package.json',Buffer.from(JSON.stringify(pkg)+'\n')]]);
+  // Only after strict validation. Git may check out the same descriptor
+  // with CRLF on Windows. Preserve escape sequences and all asset bytes.
+  const descriptor = Buffer.from(json.toString('utf8').replaceAll('\r\n','\n'));
+  const entries = new Map([['taf.json',descriptor],['package.json',Buffer.from(JSON.stringify(pkg)+'\n')]]);
   let size = 0;
   for (const [path,code] of files) {
     checkName(path,'dist/');
