@@ -75,6 +75,6 @@ Six requests share the existing setup budget, including method discovery, unsign
 
 ## Rehearse locally
 
-From the checkout, run `npm ci` then `npm run check:clients` for the provider loopbacks. Run `npm run check:openssh` on Linux with OpenSSH's `ssh` and `ssh-keygen` on PATH for an independent client. The latter uses ephemeral Ed25519 keys, a pinned temporary known-hosts file, no agent and a loopback-only listener. It checks ANSI/CP437 and UTF-8 profiles, the saved layout, keyboard navigation into Reader, return to the selected row and a clean shell exit.
+From the checkout, run `npm ci` then `npm run check:clients` for the provider loopbacks. Run `npm run check:openssh` on Linux with OpenSSH's `ssh` and `ssh-keygen` on PATH for an independent client. The latter uses ephemeral Ed25519 keys, a pinned temporary known-hosts file, no agent and a loopback-only listener. It checks ANSI/CP437 and UTF-8 profiles, the saved layout, keyboard navigation into Reader, return to the selected row and a clean shell exit. The same profiles also run a text-only session that switches to Spanish, repeats a bulletin with Ctrl+L and checks for stray escape sequences.
 
 Protocol references include [SSH user authentication, section 7](https://www.rfc-editor.org/rfc/rfc4252.html#section-7) and [RSA SHA-2, section 3.2](https://www.rfc-editor.org/rfc/rfc8332.html#section-3.2).

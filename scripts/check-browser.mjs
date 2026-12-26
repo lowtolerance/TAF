@@ -241,10 +241,18 @@ try {
       assert.equal(await transcript.getAttribute('lang'),'es');
       assert.match(await transcript.textContent(),/lista 2 aplicaciones aprobadas.*Tablón de anuncios/);
       await page.locator('#screen').focus();
-      await page.keyboard.press('Shift+Escape');
-      assert.ok(await transcript.evaluate(node=>node===document.activeElement));
-      await page.keyboard.press('Escape');
-      assert.ok(await page.locator('#screen').evaluate(node=>node===document.activeElement));
+      for (const expanded of [false,true]) {
+        if (expanded) await tap(page.locator('#expand'));
+        assert.equal(await page.locator('#panel').evaluate(node=>node.classList.contains('expanded')),expanded);
+        await page.keyboard.press('Shift+Escape');
+        assert.ok(await transcript.evaluate(node=>{
+          const rect = node.getBoundingClientRect();
+          return node===document.activeElement &&
+            node===document.elementFromPoint(rect.left+12,rect.top+12);
+        }));
+        await page.keyboard.press('Escape');
+        assert.ok(await page.locator('#screen').evaluate(node=>node===document.activeElement));
+      }
       await page.keyboard.press('Enter');
       await wait('Intercambio de fotos');
       await page.keyboard.press('n');

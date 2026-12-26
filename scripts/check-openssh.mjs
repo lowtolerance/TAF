@@ -19,8 +19,9 @@ import {sshTransport} from '@lowtolerance/taf/transport/ssh';
 import catalog from '../examples/catalog/app.js';
 
 const host = '127.0.0.1';
-for (const [term,encoding] of [['ansi','cp437'],['xterm-256color','utf8']]) {
-  test(`OpenSSH Ed25519 and JSX catalog over ${term} (${encoding})`, {timeout:20000}, async t => {
+const profiles = [['ansi','cp437'],['xterm-256color','utf8']];
+for (const plain of [false,true]) for (const [term,encoding] of profiles) {
+  test(`OpenSSH Ed25519 and JSX catalog over ${term} (${encoding}, ${plain ? 'text' : 'screen'})`, {timeout:20000}, async t => {
     const cwd = mkdtempSync(join(tmpdir(),'taf-openssh-'));
     const env = {PATH:process.env.PATH,HOME:cwd,TERM:term};
     const read = name => readFileSync(join(cwd,name),'utf8');
@@ -49,7 +50,7 @@ for (const [term,encoding] of [['ansi','cp437'],['xterm-256color','utf8']]) {
       socket.once('close',() => sockets.delete(socket));
       sshTransport(socket,options,async (link,identity) => {
         admissions.push([identity,link.caps.encoding,signed]);
-        const session = new TerminalSession(link);
+        const session = new TerminalSession(link,{plain});
         const invocation = createInvocation({...identity,app,generation:1,signal:session.signal},{preferences});
         try {
           const catalogPreferences = invocation.services.preferences;
@@ -83,14 +84,21 @@ for (const [term,encoding] of [['ansi','cp437'],['xterm-256color','utf8']]) {
       screen.dispose();
     });
     await once(client,'spawn');
-    client.stdout.on('data',data => screen.write(encoding === 'cp437' ? decodeCP437(data) : data));
+    let transcript = Buffer.alloc(0);
+    client.stdout.on('data',data => {
+      if (plain) transcript = Buffer.concat([transcript,data]);
+      else screen.write(encoding === 'cp437' ? decodeCP437(data) : data);
+    });
     let error = '';
     client.stderr.on('data',data => { error += data; });
     const closed = once(client,'close');
     async function expect(text) {
       for (let attempt=0;attempt<400;attempt++) {
         if (client.exitCode !== null) break;
-        for (let i=0;i<screen.rows;i++)
+        if (plain) {
+          const page = encoding==='cp437' ? decodeCP437(transcript) : transcript.toString();
+          if (page.includes(text)) return;
+        } else for (let i=0;i<screen.rows;i++)
           if (screen.buffer.active.getLine(i).translateToString(true).includes(text)) return;
         await delay(10);
       }
@@ -100,8 +108,17 @@ for (const [term,encoding] of [['ansi','cp437'],['xterm-256color','utf8']]) {
     assert.deepEqual(admissions,[[principal,encoding,true]]);
     client.stdin.write('p');
     await expect('APPLICATION CATALOG  Plain');
-    for (const [input,text] of [['\x1b[B','example.reader'],['\r','Print swap'],
-      ['n','Apple harvest'],['\x1b','example.reader']]) {
+    // Keep the original screen session in English. Switch the text stream
+    // to Spanish and wait for fresh bytes after each keyboard action.
+    const actions = plain ? [
+      ['l','Catálogo de aplicaciones  Texto'],['\x1b[B','example.reader'],['\r','Intercambio de fotos'],
+      ['n','Cosecha de manzanas'],['\x0c','Cosecha de manzanas'],['\x1b','example.reader'],
+    ] : [['\x1b[B','example.reader'],['\r','Print swap'],['n','Apple harvest'],['\x1b','example.reader']];
+    for (const [input,text] of actions) {
+      if (plain) {
+        assert.equal(transcript.includes(0x1b),false);
+        transcript = Buffer.alloc(0);
+      }
       client.stdin.write(input);
       await expect(text);
     }
@@ -110,7 +127,8 @@ for (const [term,encoding] of [['ansi','cp437'],['xterm-256color','utf8']]) {
     assert.equal(returned,true);
     const saved = preferences.open({...principal,app}).read();
     assert.equal(saved.schema,1);
-    assert.deepEqual(saved.data,{plain:true});
+    if (plain) assert.equal(transcript.includes(0x1b),false);
+    assert.deepEqual(saved.data,plain ? {plain:true,locale:'es'} : {plain:true});
     // The SSH username and the host's authenticated user ID are distinct.
     assert.equal(preferences.open({...principal,app,user:'reader'}).read().revision,0);
   });

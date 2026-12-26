@@ -178,6 +178,7 @@ let announceTimer;
 function readingView(report) {
   const region = $('reader'), text = $('reading'), live = $('announcement');
   if (!report && region.hidden) return;
+  if (!report && region.contains(document.activeElement)) canvas.focus();
   region.hidden = !report;
   if (!report) {
     clearTimeout(announceTimer);
@@ -388,14 +389,24 @@ function resize() {
 new ResizeObserver(resize).observe(canvas);
 $('size').onchange = () => { $('size').dataset.manual = '1'; resize(); canvas.focus({preventScroll:true}); };
 $('restart').onclick = $('retry').onclick = () => start();
-$('expand').onclick = () => {
+function togglePreview() {
   const large = $('panel').classList.toggle('expanded');
   const button = $('expand');
   button.replaceChildren(icon(large?'shrink':'expand'));
   button.title = large ? 'Restore preview' : 'Expand preview';
   button.setAttribute('aria-label',button.title);
+}
+$('expand').onclick = () => {
+  togglePreview();
   canvas.focus({preventScroll:true});
 };
+// The fixed canvas covers the rest of the page while expanded. Restore
+// the normal layout for both Shift+Escape and Tab into the reading pane.
+$('reader').addEventListener('focusin',event => {
+  if (!$('panel').classList.contains('expanded')) return;
+  togglePreview();
+  event.target.scrollIntoView({block:'nearest'});
+});
 $('capture').onclick = () => {
   if (!frame) return;
   paint();
