@@ -1,0 +1,74 @@
+name: W12 review
+on:
+  push:
+    branches: [qualification/launcher-9c89976]
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - shell: bash
+        run: |
+          cat > Run.cmd <<'FILE'
+          @echo off
+          setlocal
+          set "W12_MODE=full"
+          if /i "%~1"=="--rehearse" set "W12_MODE=rehearse"
+          pushd "%~dp0" || exit /b 1
+          powershell.exe -NoProfile -NonInteractive -Command "$ErrorActionPreference='Stop'; Add-Type -Namespace W12 -Name Power -MemberDefinition '[System.Runtime.InteropServices.DllImport(\"kernel32.dll\")] public static extern uint SetThreadExecutionState(uint flags);'; if (![W12.Power]::SetThreadExecutionState(2147483649)){throw 'Cannot inhibit sleep'}; try { node .\soak.cjs $env:W12_MODE; $n=$LASTEXITCODE } finally { [void][W12.Power]::SetThreadExecutionState(2147483648) }; exit $n"
+          set result=%errorlevel%
+          popd
+          if not defined GITHUB_ACTIONS pause
+          exit /b %result%
+          FILE
+          cat > soak.cjs <<'FILE'
+          const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),{execFileSync:exec}=require('node:child_process');
+          const sha='9c899769368399a6adc4c5f0699ac29a335578b4', short=process.argv[2]==='rehearse';
+          const base=path.join(process.env.LOCALAPPDATA,'TAF-W12');
+          fs.mkdirSync(base,{recursive:true});
+          const dir=fs.mkdtempSync(path.join(base,'run-')),src=path.join(dir,'src'),result=path.join(dir,'results');
+          console.log('Run directory:',dir);
+          fs.mkdirSync(src); fs.mkdirSync(result);
+          process.chdir(src);
+          function run(exe,...args){
+            console.log(exe,...args);
+            const output=exec(exe,args,{encoding:'utf8',stdio:['ignore','pipe','inherit']}).trim();
+            fs.appendFileSync(path.join(result,'setup.log'),[exe,...args].join(' ')+'\n'+output+'\n');
+            return output;
+          }
+          const git=(...args)=>run('git',...args);
+          try{
+           if(!/^v(24|26)\./.test(process.version))throw Error('Install Node 24 or 26 with npm');
+           run('powercfg','/getactivescheme');
+           fs.writeFileSync(path.join(result,'host.json'),JSON.stringify({node:process.version,os:os.release(),cpu:os.cpus()[0].model,threads:os.cpus().length,ram:os.totalmem(),start:new Date()},null,2));
+           git('init','-q');git('config','core.autocrlf','false');
+           git('fetch','--depth=1','--no-tags','https://github.com/lowtolerance/TAF.git',sha);
+           git('checkout','--detach','FETCH_HEAD');
+           if(git('rev-parse','HEAD')!==sha)throw Error('Wrong source revision');
+           run('cmd.exe','/d','/c','npm ci --ignore-scripts --no-audit --no-fund');
+           run('cmd.exe','/d','/c','npm run pretest');
+           if(git('status','--porcelain'))throw Error('Setup changed checkout');
+           console.log('200 sessions. Keep AC connected and lid open. Check progress.log in results.');
+           for(const mode of short?['rehearsal']:['rehearsal','full']){
+             const out=path.join(result,mode);
+             console.log(mode,new Date().toISOString());
+             exec(process.execPath,['scripts/soak-w12.mjs',out,...(mode==='full'?[]:['--rehearse'])],{stdio:'inherit'});
+             const done=JSON.parse(fs.readFileSync(path.join(out,'complete.json')));
+             if(done.sha!==sha||done.seconds!==(mode==='full'?43200:90))throw Error('Incomplete '+mode);
+           }
+           console.log(short?'Rehearsal only passed':'12-hour workload passed. Review measurements before signing off.');
+          }catch(e){process.exitCode=1;console.error(e.message);fs.writeFileSync(path.join(result,'FAILED.txt'),e.message);}
+          finally{
+           console.log('Reports:',result);
+           exec('tar.exe',['-a','-cf',path.join(dir,'W12-results.zip'),'-C',dir,'results'],{stdio:'inherit'});
+           console.log('Report ZIP:',path.join(dir,'W12-results.zip'));
+          }
+          FILE
+          sed -i 's/$/\r/' Run.cmd
+      - shell: cmd
+        run: call Run.cmd --rehearse
