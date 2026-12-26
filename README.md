@@ -245,3 +245,27 @@ This runs the tests, checks generated examples, exercises the preview, renders S
 ## License
 
 [MIT](LICENSE) © 2026 lowtolerance.
+
+### Universal navigation (1.5 development)
+
+Import createNavigation from `@lowtolerance/taf/ui/routes` and Link from
+`@lowtolerance/taf/ui/link`. Create one navigator per caller. Register
+host-approved descriptors at mount and call their disposers on unmount.
+
+```jsx
+const navigation = createNavigation({
+  authorize: target => host.canVisit(caller, target),
+  dispatch: target => host.enqueue(caller, target)
+})
+const remove = navigation.register({name:'door', path:'/doors/:id'})
+const to = navigation.href('door', {id:'dcc'})
+const link = <Link id="play" navigation={navigation} to={to} onError={report}>Play</Link>
+```
+
+Paths use case-insensitive ASCII slugs, one optional final named segment
+in the pattern (required in the URL), and no query, fragment or escapes.
+Static routes take precedence. Resolution is not permission. The host must
+check again when consuming queued work. Return false to reject dispatch.
+Await open(path), back() or forward() for acceptance. Concurrent attempts
+return false. History retains 32 accepted destinations by default.
+Link uses button focus and activation, with no terminal escape requirements.
