@@ -258,12 +258,14 @@ For an imperative equivalent, render the same named targets without the wrapper.
 
 ### Track rules
 
+See [the animation toolkit](animation.md) for nested groups, sprite and ANSI assets, optional sound and developer controls.
+
 | Field | Behavior |
 | --- | --- |
 | `atMs`, `durationMs` | Nonnegative integer milliseconds. Start defaults to zero. Equal offsets run in parallel. Use a prior end time to sequence tracks. Each channel holds its initial and final values outside its interval. |
 | `property` | `x` and `y` add whole-cell offsets. `fg` and `bg` interpolate RGB or step palette colors. `frame` selects an index in a surface's `frames` array. Its required `frame` supplies static content and intrinsic size. |
-| `from`, `to` or `keyframes` | Provide two endpoints or 2–128 increasing `{atMs, value}` points spanning local time zero through the duration. Easing applies per segment. Choose `linear`, `easeIn`, `easeOut` or `easeInOut`. |
-| `transition` | Choose `wipe`, `slide`, `wipeDown`, `slideDown` or `cut` in place of a property. Wipes reveal stationary content. Slides move it into place. Both enter from the left by default or from the top with the downward variant. Cut reveals at the offset. Earlier layers show through. For two-scene replacement on a surface, supply an outgoing snapshot. |
+| `from`, `to` or `keyframes` | Provide two endpoints or 2–128 increasing `{atMs, value}` points spanning local time zero through the duration. Easing applies per segment. Choose `linear`, `easeIn`, `easeOut`, `easeInOut` or the [1.4 curves](animation.md#compose-a-scene) including `hold`. |
+| `transition` | Choose `wipe`, `slide`, `wipeDown`, `slideDown`, `dissolve` (1.4) or `cut` in place of a property. Wipes reveal stationary content. Slides move it into place. Both enter from the left by default or from the top with the downward variant. Cut reveals at the offset. Earlier layers show through. For two-scene replacement on a surface, supply an outgoing snapshot. |
 | `repeat` or `loop` | Use a count of additional passes or `loop:true`. A zero-length timeline cannot repeat. Reverse motion wraps across zero on loops. |
 | `markers` | Up to 256 named positive offsets per pass. Use a synchronous `onMarker(name)` on the wrapper or as a playback option. Forward crossings fire once per pass in time and declaration order. Seeking is silent. A large jump delivers at most 16 cues per sample and the view caps delivery at 16 per draw. |
 

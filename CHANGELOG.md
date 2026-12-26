@@ -1,5 +1,11 @@
 # TAF changelog
 
+## 1.4.0-dev.7 (unreleased)
+
+- Compose JSX animations with nested groups, offsets, stagger, easing per keyframe, seeded dissolves, particles and timed sprites. [The animation guide](docs/animation.md) covers data validation, lifecycle, reduced motion and optional audio cues.
+- Inspect anonymous timeline slots in the local JSX preview. Pause, step, scrub and check channel sampling costs, skipped frames and cue lag.
+- Explore [Night Harbor](examples/harbor/app.jsx) with a keyboard or pointer. The sample runs in the browser, on classic terminals and as a plain transcript.
+
 ## 1.4.0-dev.6 (unreleased)
 
 - Add [JSX audio components and hooks](docs/audio.md). Commit cues with a view, keep them through keyed reorders and stop them on replacement or disposal. Keep visual and keyboard controls usable without a player.

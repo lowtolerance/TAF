@@ -23,7 +23,8 @@ function place(node, root, effect) {
 
   let a = region(clip,{x:left+(effect?.x ?? 0), y:top+(effect?.y ?? 0), w,h});
   const rows = Math.round(h * (effect?.wipeDown ?? effect?.slideDown ?? 1));
-  const shown = Math.round(w * (effect?.wipe ?? effect?.slide ?? effect?.cut ?? 1));
+  // Without two snapshots a dissolve degrades to a clipped reveal.
+  const shown = Math.round(w * (effect?.wipe ?? effect?.slide ?? effect?.cut ?? effect?.dissolve ?? 1));
   // Keep the destination as an input barrier on either axis.
   if (rows < h) {
     node.transitionBounds = a;
@@ -73,7 +74,7 @@ export function applyMotion({nodes,root}, effects, focused, budget, limit) {
           owner.previous?.delete(node.id);
         } else {
           budget.cells += size;
-          props.frame = composeTransition(prior,props.frame,effect[transition],{transition});
+          props.frame = composeTransition(prior,props.frame,effect[transition],{transition,seed:effect.seed});
           if (props.continueTransition) (owner.last ??= new Map()).set(node.id,props.frame);
         }
         // Keep simultaneous position tracks. The frame owns the reveal.
@@ -83,7 +84,7 @@ export function applyMotion({nodes,root}, effects, focused, budget, limit) {
     if (fixed.has(node)) continue;
     if (node.parent?.displacement || effect?.x || effect?.y ||
         effect?.wipe < 1 || effect?.slide < 1 || effect?.wipeDown < 1 ||
-        effect?.slideDown < 1 || effect?.cut < 1)
+        effect?.slideDown < 1 || effect?.cut < 1 || effect?.dissolve < 1)
       place(node,root,effect);
   }
 }

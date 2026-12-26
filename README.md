@@ -6,6 +6,8 @@ Build keyboard-driven terminal applications with optional mouse input in JavaScr
 
 **TAF 1.4 development** brings the JSX-first starter, components and tooling from Track B together with the 1.3.0 candidate and Office. The stable release remains 1.2.0. TAF ships as an ES module package with TypeScript declarations and zero runtime dependencies. The framework supports Node.js 22.5 and newer. Use Node.js 24.22 or newer for the full SQLite Browser.
 
+**Take the night watch.** After `npm ci`, run `npm run harbor:web` for [Night Harbor](examples/harbor/app.jsx) with the [animation inspector](docs/animation.md). Press **D** for dawn, **P** to pause and the arrow keys to step through the moving beam. Try `npm run harbor` in a terminal or add `-- --plain` for a text session.
+
 **Try tracker playback.** After `npm ci`, run `npm run soundcheck:web`, press **P** and enable **Sound**. The four-channel test also runs silently with `npm run soundcheck`. [JSX audio controls](docs/audio.md) work with or without the [optional audio engine](packages/audio/README.md). It plays TAF-Tracker projects, MOD, S3M, XM, samples and synthesized effects.
 
 **Read the catalog in Spanish.** After `npm ci`, try `npm run catalog:web -- --locale es`. Press **L** in the catalog to switch languages and **Shift+Esc** in the preview to read the current view. For keyboard navigation without ANSI redraws use `npm run catalog -- --plain --locale es` and **Ctrl+L** to repeat a page. See [localization](docs/localization.md), [JSX accessibility](docs/semantics.md) and [translation tools](docs/translation-tools.md).
@@ -33,7 +35,7 @@ This checkout includes [responsive input and regions](docs/widgets.md#responsive
 In an existing project, install the package from your local copy of the development archive. Then start the sample music catalog in a terminal.
 
 ```sh
-npm install ./lowtolerance-taf-1.4.0-dev.6.tgz
+npm install ./lowtolerance-taf-1.4.0-dev.7.tgz
 npx --no-install taf sqlite
 ```
 

@@ -47,6 +47,8 @@ export type Activate<T> = Handler<WidgetEvent<T, 'activate'>>;
 export type MotionMode = 'full' | 'reduced' | 'off';
 export interface MotionOptions {
   mode?: MotionMode;
+  /** Measure individual channel sampling costs. Enabled by the local inspector. */
+  profile?: boolean;
   /** Maximum scheduled cadence, 1–60 frames per second. */
   fps?: number;
   /** Total registered tracks per view, 1–64. */
@@ -55,13 +57,26 @@ export interface MotionOptions {
   maxCompositeCells?: number;
 }
 export type Playback = Omit<TimelinePlayer, 'sample' | 'nextUpdateIn'>;
+export interface MotionInspection {
+  status:TimelinePlayer['status'];
+  tracks:number;
+  positionMs:number;
+  durationMs:number;
+  hidden:boolean;
+  skippedFrames:number;
+  skippedMarkers:number;
+  channelMs:readonly number[];
+  audio?:{started:number; dropped:number; maxLagMs:number};
+}
 export interface MotionController {
+  /** Bounded snapshots in registration order, without target or asset names. */
+  inspect():readonly MotionInspection[];
   readonly mode: MotionMode;
   readonly fps: number;
   /** Snapshot cells composed and transitions cut for size or budget on the last draw. */
   stats(): {cells:number;cuts:number};
   setMode(mode: MotionMode): void;
-  play(spec: TimelineSpec, options?: {onMarker?(name: string): void}): Playback;
+  play(spec: TimelineSpec, options?: import('./node.js').TimelinePlaybackOptions): Playback;
   get(id: string): Playback | undefined;
   remove(id: string): boolean;
   dispose(): void;

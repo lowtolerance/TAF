@@ -95,3 +95,32 @@ screen.clear();
 player.draw(screen,deck);
 if (!/Pause.*Silent/.test(screen.ch.join(''))) throw Error('Packed silent transport failed');
 player.dispose();
+
+// The published surface of W9b also works with core alone.
+import { Animate, Sprite, TimelineControls, composeTimeline, decodeFrames,
+  ease, frameTrack, particleFrames, type TimelineCue } from '@lowtolerance/taf';
+const sheet = decodeFrames({version:1,kind:'ansi',cols:1,rows:1,
+  frames:[{durationMs:100,data:'X'},{durationMs:150,data:'\x1b[93mY'}]});
+const sparkle = particleFrames({cols:4,rows:1,count:2,steps:2,seed:42});
+const passage = composeTimeline({id:'scene',children:[
+  {target:'boat',property:'x',durationMs:250,
+    keyframes:[{atMs:0,value:0,easing:'easeInCubic'},{atMs:250,value:4}]},
+  frameTrack('boat',sheet),
+]});
+let at = -1, time = 0;
+const live = createView({now:()=>time,motion:{profile:true}});
+const scene = <column>
+  <Animate id="demo" steps={[passage]} markers={[{name:'hit',atMs:100}]}
+    audio={createAudio()} cues={[{name:'hit',asset:'hat'}]} onCue={(cue:TimelineCue)=>{ at=cue.atMs; }}>
+    <Sprite id="boat" sequence={sheet} autoplay={false} w={9} />
+    <Sprite id="sky" sequence={sparkle} transparentSpaces decorative />
+  </Animate>
+  <TimelineControls motion={live.motion} id="demo-controls" timeline="demo" />
+</column>;
+live.draw(screen,scene);
+time = 100;
+screen.clear();
+live.draw(screen,scene);
+if (at !== 100 || ease('hold',0.5) !== 0 || live.motion.inspect()[0].tracks !== 2 ||
+    !screen.ch.includes('Y')) throw Error('Packed animation playback failed');
+live.dispose();

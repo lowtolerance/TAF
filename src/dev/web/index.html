@@ -60,6 +60,17 @@
     </footer>
     <details id="inspector" open hidden>
       <summary>JSX inspector <span id="inspectionSummary"></span></summary>
+      <section id="motionPanel" aria-label="Animation inspector" hidden>
+        <div><select id="motionPicker" aria-label="Inspect timeline"></select><span id="motionTime"></span></div>
+        <input type="range" id="motionScrub" min="0" step="1" aria-label="Timeline position in milliseconds">
+        <div>
+          <button data-action="back" aria-label="Step back one frame">Back</button>
+          <button id="motionPlay" data-action="pause">Pause</button>
+          <button data-action="next" aria-label="Step forward one frame">Next</button>
+        </div>
+        <p id="motionStats"></p>
+        <details><summary>Sampling cost per channel</summary><pre id="motionCosts"></pre></details>
+      </section>
       <ol id="componentTree" tabindex="0" aria-label="Component tree"></ol>
     </details>
     <section id="reader" aria-labelledby="readerTitle" hidden>

@@ -34,6 +34,13 @@ function cleanKey(key) {
 }
 
 export function cleanInput(data, drag = false) {
+  if (data?.type === 'motion' && Number.isSafeInteger(data.token) && data.token > 0) {
+    const {type,token,action,ms} = data;
+    if (['play','pause','back','next'].includes(action)) return {type,token,action};
+    if (action === 'seek' && Number.isInteger(ms) && ms >= 0 && ms <= 0x7fffffff)
+      return {type,token,action,ms};
+    return null;
+  }
   if (data?.type === 'audio' && typeof data.enabled === 'boolean' &&
       Number.isSafeInteger(data.nonce) && data.nonce > 0)
     return {type:'audio',enabled:data.enabled,nonce:data.nonce};
@@ -88,7 +95,7 @@ export async function startServer({apps, project, host='127.0.0.1', port=3000, w
   const info = JSON.stringify({version:manifest.version,watch,...audio && {audio:audio.module ? true : 'unavailable'},apps:apps.map(({name,path,icon}) => ({name,path,icon}))});
   let revision = 1;
 
-  function connect(res, app, cols, rows) {
+  function connect(res, app, cols, rows, reduced) {
     const id = randomUUID();
     let worker, pulse, uploading, pointerRevision, pointerDrag, generation = 0;
     const drains = new Map();
@@ -145,7 +152,7 @@ export async function startServer({apps, project, host='127.0.0.1', port=3000, w
       pointerRevision = undefined;
       send({type:'ready',id,revision,generation:++generation});
       const current = worker = new Worker(new URL('./worker.js',import.meta.url),{
-        workerData:{app,cols,rows,inspect,reader,locale,audio:audio?.module}, execArgv:[],
+        workerData:{app,cols,rows,inspect,reader,reduced,locale,audio:audio?.module}, execArgv:[],
       });
       const fail = message => {
         if (worker !== current) return;
@@ -191,6 +198,7 @@ export async function startServer({apps, project, host='127.0.0.1', port=3000, w
       canOpen:epoch => app.icon==='database' && worker && !uploading && epoch===generation,
       input(data, epoch) {
         if (!worker || epoch !== generation) return false;
+        if (data.type==='motion' && !inspect) return false;
         if (data.type==='audio' && app.icon==='database') return false;
         if (audio && data.type==='audio') {
           if (!available || data.nonce <= nonce) return false;
@@ -258,7 +266,7 @@ export async function startServer({apps, project, host='127.0.0.1', port=3000, w
       const index = Number(q.get('app')), cols = Number(q.get('cols')), rows = Number(q.get('rows'));
       if (!Number.isInteger(index) || !apps[index] || !validSize(cols,rows)) return done(400);
       if (clients.size >= 8) return done(503);
-      return connect(res,apps[index],cols,rows);
+      return connect(res,apps[index],cols,rows,q.get('motion') === 'reduced');
     }
     // Never interpret a browser-supplied name as a path. Only the current
     // SQLite session can accept a byte snapshot, and only one at a time.

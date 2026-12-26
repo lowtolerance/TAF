@@ -124,6 +124,8 @@ export interface SurfaceDragEvent {
 }
 
 export interface SurfaceProps extends CustomProps {
+  /** Composite spaces as holes. Other glyphs and hit bounds are unchanged. */
+  transparentSpaces?: boolean;
   /** Requires a stable id. Commit reversible changes on end. */
   onDrag?: Handler<SurfaceDragEvent>;
   /** Handles a gesture directly. Return false to allow normal wheel scrolling. */
@@ -283,10 +285,23 @@ export type NormalizedNode = {
   }
 }[keyof JSX.IntrinsicElements];
 
-export interface TimelineProps {
+export interface TimelinePlaybackOptions {
+  onCue?(cue: import('./timeline.js').TimelineCue): void;
+  onMarker?(name: string): void;
+  /** Optional service supplied by the host. Each cue is a one-shot, never a clock. */
+  audio?: import('../services/audio.js').Audio;
+  /** Like tracks, mappings are compiled once per revision. */
+  cues?: readonly {
+    name:string;
+    asset:string;
+    channel?:import('../services/audio.js').Channel;
+    /** Tolerated delay in timeline milliseconds. Default 120, range 0–1000. */
+    maxLateMs?:number;
+  }[];
+}
+export interface TimelineProps extends TimelinePlaybackOptions {
   spec: TimelineSpec;
   revision?: string | number;
-  onMarker?(name: string): void;
   children?: Tree;
 }
 export function Timeline(props: TimelineProps): Tree;

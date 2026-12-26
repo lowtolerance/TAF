@@ -1,4 +1,4 @@
-export { createTimeline } from './ui/timeline.js';
+export { createTimeline, composeTimeline, ease } from './ui/timeline.js';
 export * from './ui/node.js';
 export { createRegions, draw } from './ui/draw.js';
 export { createDispatchBudget, createAnimationClock, createView, runView, run, confirm } from './ui/view.js';
@@ -15,3 +15,6 @@ export { createContext, useContext, useState, useReducer, useRef, useMemo, useEf
 export * from './ui/focus.js';
 export { LocaleProvider, useLocale, LocalizedText } from './ui/locale.js';
 export * from './ui/audio.js';
+export * from './ui/animation.js';
+export * from './ui/frames.js';
+export * from './ui/particles.js';

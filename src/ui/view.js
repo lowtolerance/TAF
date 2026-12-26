@@ -125,7 +125,7 @@ function buildView({initialFocus, onKey, onResize, onInvalidate, onInspect, onSe
       mount(screen,tree,bounds,draft);
       painted = true;
       components.commit(draft);
-      output?.onInspect?.(inspect());
+      output?.onInspect?.(inspect(),motion);
       onInspect?.(inspect());
       if (onSemantics || output?.onSemantics) {
         const items = describeView(mounted.values(),modal,active,true);
@@ -314,7 +314,10 @@ function buildView({initialFocus, onKey, onResize, onInvalidate, onInspect, onSe
     active = modal = root = marquees = undefined;
     deadline = Infinity;
     try { components.dispose(); }
-    finally { motion.api.dispose(); }
+    finally {
+      output?.releaseInspector?.(motion);
+      motion.api.dispose();
+    }
   }
 
   const controller = {

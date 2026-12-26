@@ -1,4 +1,4 @@
-import { surfaceSpan } from './surface.js';
+import { surfaceSpan, preparedNarrow } from './surface.js';
 // Views paint the current back buffer. Only the application owns flush and input.
 import { DEFAULT, Screen } from '../term/screen.js';
 import { charWidth, truncate } from '../term/width.js';
@@ -100,14 +100,28 @@ function box(put, area, props, style, kind, theme) {
   }
 }
 
-function surface(screen, put, area, {frame}) {
+function surface(screen, put, area, {frame,transparentSpaces}) {
   const {cols, rows, ch, fg, bg, at} = frame;
   if (ch === screen.ch || fg === screen.fg || bg === screen.bg || at === screen.at)
     throw new TypeError('Use a separate surface or a snapshot of the destination');
   const right = Math.min(area.right, area.x + cols);
   const bottom = Math.min(area.bottom, area.y + rows);
-  for (let y = area.top; y < bottom; y++)
-    surfaceSpan(frame,y-area.y,area.left-area.x,right-area.left,area.left,y,put);
+  const write = transparentSpaces === true
+    ? (x,y,g,f,b,a,w) => { if (g !== ' ') put(x,y,g,f,b,a,w); } : put;
+  const fast = write === put && screen.set === Screen.prototype.set && preparedNarrow(frame);
+  for (let y = area.top; y < bottom; y++) {
+    const offset = y*screen.cols;
+    // Preserve the normal wide-cell repair path at either clipped edge.
+    if (fast && screen.ch[offset+area.left] !== '' && screen.ch[offset+right] !== '') {
+      let src = (y-area.y)*cols+area.left-area.x;
+      for (let i=offset+area.left; i<offset+right; i++,src++) {
+        screen.ch[i] = ch[src];
+        screen.fg[i] = fg[src];
+        screen.bg[i] = bg[src];
+        screen.at[i] = at[src];
+      }
+    } else surfaceSpan(frame,y-area.y,area.left-area.x,right-area.left,area.left,y,write);
+  }
 }
 
 // Both APIs use the same bounded writer, including widget backgrounds and

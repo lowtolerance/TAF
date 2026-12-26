@@ -11,7 +11,7 @@ const {chromium} = load('playwright-core');
 const browser = await chromium.launch(process.env.TAF_CHROMIUM
   ? {executablePath:process.env.TAF_CHROMIUM,headless:true}
   : {channel:'chrome',headless:true});
-let server, survey, deck, guide, workbench, catalog;
+let server, survey, deck, guide, workbench, catalog, harbor;
 try {
   server = await startServer({apps:[examples.find(app=>app.name==='Checklist')],port:0,watch:false});
   const path = 'examples/surface/app.js';
@@ -25,6 +25,9 @@ try {
   const catalogSource = 'examples/catalog/app.jsx';
   catalog = await startServer({apps:[{name:'Catalog',icon:'code',path:catalogSource,entry:resolve(root,catalogSource),exportName:'default'}],
     port:0,watch:false,inspect:true,reader:true});
+  const harborSource = 'examples/harbor/app.jsx';
+  harbor = await startServer({apps:[{name:'Night Harbor',icon:'code',path:harborSource,
+    entry:resolve(root,harborSource),exportName:'default'}],port:0,watch:false,inspect:true,reader:true});
   for (const touch of [false,true]) {
     const page = await browser.newPage({
       viewport:touch ? {width:412,height:860} : {width:1366,height:900},
@@ -264,7 +267,36 @@ try {
       await press('[ L EN ]');
       await wait('APPLICATION CATALOG');
       assert.equal(await transcript.getAttribute('lang'),'en');
+      await page.goto(harbor.url);
+      await wait('NIGHT HARBOR');
+      const transport = page.locator('#motionPlay');
+      await tap(transport);
+      await wait('P Play');
+      assert.match(await page.locator('#motionCosts').textContent(),/Channel 1/);
+      const slider = page.locator('#motionScrub');
+      await slider.focus();
+      await page.keyboard.press('Home');
+      await page.waitForFunction(()=>document.querySelector('#motionTime').textContent==='0 / 12000 ms');
+      await tap(page.locator('[data-action="next"]'));
+      await page.waitForFunction(()=>window.lastFrame.inspector.motion.timelines[0].positionMs>0);
+      await tap(page.locator('[data-action="back"]'));
+      await page.waitForFunction(()=>document.querySelector('#motionTime').textContent==='0 / 12000 ms');
+      await tap(sound);
+      await page.waitForFunction(()=>document.querySelector('#sound').ariaPressed==='true');
+      await page.locator('#screen').scrollIntoViewIfNeeded();
+      await press('D Dawn');
+      await wait('D Night');
+      await tap(transport);
+      await wait('P Pause');
+      await page.waitForFunction(()=>window.peak>0.001,undefined,{timeout:22000});
+      await tap(sound);
+      await page.emulateMedia({reducedMotion:'reduce'});
+      await tap(page.locator('#restart'));
+      await wait('M reduced');
+      assert.ok(await transport.isDisabled());
+      assert.match(await transcript.textContent(),/Still view/);
       assert.deepEqual(errors,[]);
+      console.log('Night Harbor passed frame stepping, scrubbing, audio, scene change and reduced motion');
       console.log('Chrome',browser.version(),touch?'emulated touch':'mouse and wheel','passed cancel, resize, Escape, confirm, surface coordinates, child selection, opt-in Web Audio, JSX kit drag, keyed timers, live inspection, catalog child return, language switching, reading view and live announcements');
     } catch (err) {
       console.error(errors,await page.evaluate(()=>window.lastFrame?.ch.join('').trim() ?? document.body.innerText));
@@ -279,4 +311,5 @@ try {
   await guide?.close();
   await workbench?.close();
   await catalog?.close();
+  await harbor?.close();
 }

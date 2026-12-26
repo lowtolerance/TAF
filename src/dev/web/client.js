@@ -44,11 +44,64 @@ const color = (n,base) => n < 0 ? base : n < 256 ? palette[n] : '#'+(n&0xffffff)
 let frame, blink = true, painted, paintedBlink, paintedDpr;
 canvas.addEventListener('contextrestored', () => { painted = undefined; schedulePaint(); });
 
+// Keep the same controls mounted as frames arrive. Timeline names, props
+// and caller values never enter this panel, even in an inspected preview.
+const picker = $('motionPicker'), scrub = $('motionScrub');
+let dragging = false, lastToken, animation;
+function inspectMotion(motion) {
+  animation = motion;
+  const list = motion?.timelines ?? [];
+  $('motionPanel').hidden = !list.length;
+  if (!list.length) {
+    picker.replaceChildren();
+    dragging = false;
+    lastToken = undefined;
+    return;
+  }
+  if (picker.options.length !== list.length ||
+      list.some(({token},index)=>picker.options[index].value !== String(token))) {
+    const selected = picker.value;
+    picker.replaceChildren(...list.map(({token},i)=>new Option('Timeline '+(i+1),String(token))));
+    if (list.some(({token})=>String(token)===selected)) picker.value = selected;
+  }
+  const sample = list[picker.selectedIndex];
+  if (sample.token !== lastToken) dragging = false;
+  lastToken = sample.token;
+  const {status,positionMs,durationMs,tracks,skippedFrames,skippedMarkers,channelMs,audio,hidden} = sample;
+  const phase = durationMs && positionMs !== durationMs
+    ? ((positionMs%durationMs)+durationMs)%durationMs : positionMs;
+  const disabled = hidden || motion.mode !== 'full' || !['playing','paused'].includes(status);
+  const playing = status === 'playing';
+  $('motionPlay').textContent = playing ? 'Pause' : 'Play';
+  $('motionPlay').dataset.action = playing ? 'pause' : 'play';
+  for (const button of $('motionPanel').querySelectorAll('button')) button.disabled = disabled;
+  scrub.disabled = disabled;
+  scrub.max = durationMs;
+  if (!dragging) scrub.value = Math.round(phase);
+  $('motionTime').textContent = Math.round(phase)+' / '+durationMs+' ms';
+  $('motionStats').textContent = (hidden ? 'Hidden' : motion.mode === 'full' ? status : motion.mode)+
+    ' · '+motion.fps+' fps · '+tracks+' track'+(tracks===1?'':'s')+'\n'+
+    skippedFrames+' skipped frames · '+skippedMarkers+' skipped markers'+
+    (audio ? '\nAudio '+audio.started+' started · '+audio.dropped+' dropped · '+audio.maxLagMs.toFixed(1)+' ms max lag' : '');
+  $('motionCosts').textContent = channelMs.map((ms,index)=>
+    'Channel '+(index+1)+'    '+(ms*1000).toFixed(1)+' µs').join('\n') || 'No samples';
+}
+picker.onchange = () => inspectMotion(animation);
+function controlMotion(action,ms) {
+  if (lastToken) input({type:'motion',action,token:lastToken,ms});
+}
+for (const button of $('motionPanel').querySelectorAll('button'))
+  button.onclick = () => controlMotion(button.dataset.action);
+scrub.onpointerdown = () => { dragging = true; controlMotion('pause'); };
+scrub.onpointercancel = scrub.onblur = scrub.onpointerup = () => { dragging = false; };
+scrub.oninput = () => controlMotion('seek',Number(scrub.value));
+
 let shownTree;
 function inspect(report) {
   const inspector = $('inspector');
   if (!report && inspector.hidden) return;
   inspector.hidden = !report;
+  inspectMotion(report?.motion);
   const tree = $('componentTree'), summary = $('inspectionSummary');
   const title = report?.summary ?? '';
   if (summary.textContent !== title) summary.textContent = title;
@@ -214,6 +267,7 @@ const shortcuts = {
   radio:[['↑','up','Previous'],['↓','down','Next'],['Enter','enter','Listen / save'],['Esc','escape','Back'],['Q','q','Quit']],
   book:[['↑','up'],['↓','down'],['←','left'],['→','right'],['Space',' ','Sort'],['N','n','New'],['Enter','enter','Edit'],['Tab','tab'],['Ctrl+S','ctrl-s','Save'],['F2','f2'],['Esc','escape']],
   check:[['↑','up'],['↓','down'],['←','left'],['→','right'],['Tab','tab','Focus'],['Space',' '],['Enter','enter','Select'],['Esc','escape','Back']],
+  harbor:[['←','left','Back'],['→','right','Step'],['P','p','Play / pause'],['R','r','Replay'],['D','d','Sky'],['M','m','Motion'],['Q','q','Quit']],
   gallery:[['↑','up'],['↓','down'],['←','left'],['→','right'],['Enter','enter','Play'],['Space',' ','Pause'],['S','s','Source'],['Esc','escape','Back']],
   code:[['↑','up'],['↓','down'],['←','left'],['→','right'],['Tab','tab','Focus'],['Space',' '],['Enter','enter','Select'],['Esc','escape','Back']],
 };
@@ -272,7 +326,7 @@ function key(name) {
 function controls(app) {
   const box = $('controls');
   box.replaceChildren();
-  const layout = app.path.includes('tinycode/') ? 'gallery' : app.icon;
+  const layout = app.path.includes('tinycode/') ? 'gallery' : app.path.includes('harbor/') ? 'harbor' : app.icon;
   const bindings=shortcuts[layout].slice();
   if (database() && matchMedia('(pointer: coarse)').matches)
     bindings.push(['↑','up'],['↓','down'],['←','left'],['→','right'],['Enter','enter'],['Tab','tab']);
@@ -332,6 +386,7 @@ function start() {
   controls(app);
   dimensions = size();
   const query = new URLSearchParams({app:current,...dimensions});
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) query.set('motion','reduced');
   show('Starting app','', 'waiting');
   const source = connection = new EventSource('/events?'+query);
   source.onerror = () => {

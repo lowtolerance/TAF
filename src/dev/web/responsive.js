@@ -23,6 +23,9 @@ export function inputQueue(current, send, failed) {
     if (data.type === 'keys' && tail?.session === session && tail.data.type === 'keys' &&
         tail.data.keys.length + data.keys.length <= 128) {
       tail.data = {type:'keys',keys:[...tail.data.keys,...data.keys]};
+    } else if (data.type === 'motion' && data.action === 'seek' && tail?.session === session &&
+        tail.data.type === 'motion' && tail.data.action === 'seek' && tail.data.token === data.token) {
+      tail.data = data;
     } else if (data.type === 'mouse' && data.event.action === 'move' &&
         sameMove(tail,session,data) && sameMove(pending.at(-2),session,data)) {
       // Keep the first and latest positions so a return to origin still drags.

@@ -13,3 +13,6 @@ export * from './ui/components.js';
 export * from './ui/focus.js';
 export * from './ui/locale.js';
 export * from './ui/audio.js';
+export * from './ui/animation.js';
+export * from './ui/frames.js';
+export * from './ui/particles.js';

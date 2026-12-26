@@ -64,6 +64,15 @@ kbd { display:inline-block; text-align:center; font:500 12px var(--mono); min-wi
 #inspector { margin:-10px 0 24px; background:white; border:1px solid #dcdee8; border-radius:10px }
 #inspector summary { padding:13px 16px; cursor:pointer; color:#403771; font-size:14px; font-weight:600 }
 #inspectionSummary { margin-left:12px; color:#616477; font:12px var(--mono) }
+#motionPanel { padding:12px 15px; border-top:1px solid #e7e8ef; color:#4c5264; font:12px/1.65 var(--mono) }
+#motionPanel div { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px }
+#motionPanel select { appearance:auto; padding:5px; background:#f3f1fe; color:#403771; width:auto }
+#motionPanel button { flex:1; background:#f3f1fe; color:#4b329d; font:600 13px sans-serif }
+#motionPanel #motionPlay { background:var(--violet); color:white }
+#motionPanel input { width:100%; margin:12px 0; accent-color:var(--violet) }
+#motionPanel p { white-space:pre-line; margin:10px 0 4px }
+#motionPanel summary { padding:3px 0; font:600 13px sans-serif }
+#motionCosts { max-height:8rem; margin:6px 0 0; font:inherit; color:inherit }
 #componentTree { margin:0; padding:6px 15px; max-height:22rem; overflow:auto; list-style:none; border-top:1px solid #e7e8ef; color:#343548; font:13px/1.45 var(--mono) }
 #componentTree li { display:flex; flex-wrap:wrap; align-items:baseline; column-gap:8px; padding-block:8px; overflow-wrap:anywhere }
 #componentTree li+li { border-top:1px solid #f0f0f6 }

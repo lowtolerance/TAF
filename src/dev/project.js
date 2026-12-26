@@ -112,6 +112,7 @@ export const examples = [
   ['Stepdeck','stepdeck/app.js','default','code'],
   ['Catalog','catalog/app.js','default','code'],
   ['Workbench','workbench/app.js','default','code'],
+  ['Night Harbor','harbor/app.js','default','code'],
   ['TinyCode','tinycode/gallery.js','gallery','code'],
 ].map(([name,path,exportName,icon]) => ({
   name, entry:join(root,'examples',path), path:'examples/'+path, exportName, icon,

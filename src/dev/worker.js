@@ -6,6 +6,7 @@ import { Disconnected, TerminalSession } from '../session/index.js';
 import { previewAudio } from './preview-audio.js';
 import { loadApp } from './load.js';
 import { inspectSession } from './inspect.js';
+import { presentation } from '../session/presentation.js';
 import { sessionReader } from '../session/plain.js';
 
 // Read the last committed tree only when the corresponding frame can be
@@ -48,11 +49,13 @@ const transport = Object.assign(new EventEmitter(), {
 const session = new TerminalSession(transport,{
   mouse:true, onSemantics:read ? snapshot => { items = snapshot; } : undefined,
 });
+if (workerData.reduced) presentation.get(session).reduced = true;
 const report = workerData.inspect === true ? inspectSession(session) : undefined;
 const send = data => port.postMessage(data);
 let audio = workerData.app.icon === 'database' || workerData.audio ? null : previewAudio(send);
 port.on('message', message => {
   if (message.type === 'close') { audio?.dispose(); session.close(); }
+  if (message.type === 'motion') report?.control(message);
   if (message.type === 'audio') audio?.configure(message);
   if (message.type === 'soundFile') {
     const bytes = audio?.file?.(message.name);

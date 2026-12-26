@@ -29,21 +29,53 @@ export function inspectionReport({components,focusIndex,focusCount}) {
   return {summary,tree,note};
 }
 
-export function formatInspection({tree,note}) {
+export function formatInspection({tree,note,motion}) {
   const lines = tree.map(({depth,label,calls,location}) =>
     '  '.repeat(depth)+[label,calls.join(' '),location].filter(Boolean).join('  '));
   if (note) lines.push(note);
+  if (motion) {
+    lines.push('Motion '+motion.mode+' · '+motion.fps+' fps');
+    for (const [index,sample] of motion.timelines.entries()) {
+      const {status,tracks,positionMs,skippedFrames,skippedMarkers,channelMs} = sample;
+      lines.push('  Timeline '+(index+1)+' · '+status+' · '+Math.round(positionMs)+' ms · '+tracks+
+        (tracks===1 ? ' track' : ' tracks')+' · '+skippedFrames+' skipped frames · '+skippedMarkers+' skipped markers');
+      if (channelMs.length) lines.push('    Channels (µs) '+channelMs.map(ms=>(ms*1000).toFixed(1)).join(' '));
+    }
+  }
   return lines.join('\n');
 }
 
 // The host and its child views share one presentation. A new worker or
 // terminal session gets a fresh observer. Each frame consumes its own report.
 export function inspectSession(session) {
-  let latest;
-  presentation.get(session).onInspect = snapshot => { latest = inspectionReport(snapshot); };
-  return () => {
+  let latest, owner, serial = 0;
+  const tokens = new WeakMap(), commands = new Map();
+  const output = presentation.get(session);
+  output.releaseInspector = motion => {
+    if (owner !== motion) return;
+    owner = undefined;
+    commands.clear();
+  };
+  output.onInspect = (snapshot,motion) => {
+    owner = motion;
+    latest = inspectionReport(snapshot);
+    commands.clear();
+    const controls = motion.controls();
+    if (!controls.length) return;
+    const timelines = motion.api.inspect().map((sample,index) => {
+      const {player,command} = controls[index];
+      if (!tokens.has(player)) tokens.set(player,++serial);
+      const token = tokens.get(player);
+      commands.set(token,command);
+      return {token,...sample};
+    });
+    latest.motion = {mode:motion.api.mode,fps:motion.api.fps,timelines};
+  };
+  function consume() {
     const report = latest;
     latest = undefined;
     return report;
-  };
+  }
+  consume.control = ({token,action,ms}) => commands.get(token)?.(action,ms);
+  return consume;
 }
