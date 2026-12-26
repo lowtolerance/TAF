@@ -85,7 +85,19 @@ function connect(source) {
       queue = work.catch(() => {});
       return work;
     },
-    close() { const old = child; child = undefined; settle('Closed'); old?.disconnect(); },
+    /** Resolves once the process is gone. Windows keeps the file locked until then. */
+    close() {
+      const old = child;
+      child = opened = undefined;
+      settle('Closed');
+      if (!old || old.exitCode !== null || old.signalCode !== null) return Promise.resolve();
+      return new Promise(resolve => {
+        // A process stuck in a long query cannot answer, so stop it.
+        const timer = setTimeout(() => old.kill('SIGKILL'),1000);
+        old.once('exit',() => { clearTimeout(timer); resolve(); });
+        if (old.connected) old.disconnect();
+      });
+    },
   };
 }
 
@@ -102,14 +114,15 @@ export class Base {
   }
   async start() {
     const [major,minor] = process.versions.node.split('.').map(Number);
-    if (major < 22 || (major === 22 && minor < 13)) { this.close(); throw Error('Base needs Node.js 22.13 or newer'); }
+    if (major < 22 || (major === 22 && minor < 13)) { await this.close(); throw Error('Base needs Node.js 22.13 or newer'); }
     try { await this.refresh(); }
-    catch (error) { this.close(); throw error; }
+    catch (error) { await this.close(); throw error; }
     return this;
   }
-  close() {
-    this.db.close();
-    if (this.temporary) rmSync(this.temporary,{recursive:true,force:true});
+  async close() {
+    await this.db.close();
+    // A virus scanner may still hold the temporary copy. The system clears it later.
+    if (this.temporary) try { rmSync(this.temporary,{recursive:true,force:true,maxRetries:3}); } catch { /* left in the temporary folder */ }
   }
   async refresh(name = this.table?.name) {
     this.tables = await this.db.request('tables');

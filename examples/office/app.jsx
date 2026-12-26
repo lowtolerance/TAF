@@ -167,7 +167,7 @@ export default async function office(ui) {
         const {name} = target, copy = new Base(app,{name:baseName(path),path});
         await copy.start();
         docs[docs.indexOf(target)] = copy;
-        target.close();
+        await target.close();
         show(copy);
         app.say(`Saved ${files.label(path)}. You are now working in ${copy.name}, not ${name}.`);
         return true;
@@ -192,7 +192,7 @@ export default async function office(ui) {
     }
     const at = docs.indexOf(target);
     docs.splice(at,1);
-    target.close?.();
+    await target.close?.();
     if (doc === target) show(docs[Math.min(at,docs.length-1)]);
     return true;
   }
@@ -501,7 +501,7 @@ export default async function office(ui) {
         const path = files.rescue(d.name,d.path,d.serialize());
         files.saved?.(path);
       } catch { /* nothing more can be done here */ }
-      d.close?.();
     }
+    await Promise.all(docs.map(d => d.close?.()));
   }
 }

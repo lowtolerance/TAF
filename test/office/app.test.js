@@ -8,20 +8,23 @@ import { MemoryTransport } from '@lowtolerance/taf/transport/memory';
 import { runApp } from '@lowtolerance/taf/runtime';
 import office from '../../examples/office/app.js';
 import { localFiles } from '../../examples/office/files.js';
-import { parseColumns, parseValue } from '../../examples/office/base.js';
+import { Base, parseColumns, parseValue } from '../../examples/office/base.js';
 
 const [major,minor] = process.versions.node.split('.').map(Number);
 const sqlite = major > 22 || (major === 22 && minor >= 13);
 
 function launch(t, {cols = 110, rows = 32, open = [], files = {}, local = true} = {}) {
   const dir = mkdtempSync(join(tmpdir(),'taf-office-test-'));
-  t.after(() => rmSync(dir,{recursive:true,force:true}));
   for (const [name,text] of Object.entries(files)) writeFileSync(join(dir,name),text);
   const transport = new MemoryTransport({cells:true,cols,rows}), session = new TerminalSession(transport,{mouse:true,maxKeys:1 << 16});
   const copied = [], host = local ? {files:localFiles({cwd:dir,config:join(dir,'config','office.json')}),clipboard:text => copied.push(text),open:open.map(name => join(dir,name))} : {};
   const done = runApp(session,office,host);
   done.catch(() => {});
-  t.after(() => session.close());
+  t.after(async () => {
+    session.close();
+    await done.catch(() => {});
+    rmSync(dir,{recursive:true,force:true});
+  });
   let frame;
   const text = () => {
     for (const next of transport.take()) frame = next;
@@ -230,6 +233,16 @@ test('a new database is created with typed columns and reopened', {skip:!sqlite}
   await a.done;
   assert.ok(existsSync(a.path('log.db')));
   assert.deepEqual(readdirSync(a.dir),['log.db']);
+});
+
+test('closing a database waits for its process, even during a long query', {skip:!sqlite}, async () => {
+  const base = await new Base({colors:() => ({}),say() {}},{setup:'CREATE TABLE a (b)'}).start(), {temporary} = base;
+  assert.ok(existsSync(temporary));
+  const slow = assert.rejects(base.db.request('query',{sql:'WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n) SELECT count(*) FROM n'}),/Closed/);
+  await new Promise(resolve => setTimeout(resolve,100));
+  await base.close();
+  await slow;
+  assert.equal(existsSync(temporary),false);
 });
 
 test('typed columns and values are checked', () => {
