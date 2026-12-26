@@ -106,7 +106,7 @@ export function debugView(channel, options) {
     for (const {hooks} of draft.instances)
       for (const hook of hooks) if (hook.kind === 'useEffect') effects++;
     channel.view({components:rows, focus:order.indexOf(active), focusCount:order.length, effects,
-      timelines:motion.api.inspect().slice(0,32)});
+      timelines:motion.api.inspect()});
   }
 
   return {begin,commit,input,route};

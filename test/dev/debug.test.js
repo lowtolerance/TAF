@@ -155,6 +155,39 @@ test('ambiguous grants are suppressed and app faults have no error payload',asyn
   second.close();
 });
 
+test('an ordinary caller also prevents attribution of a shared grant, in either order',async t=>{
+  const a = caller(t), b = caller(t);
+  const first = debugSession(a.session);
+  const audio = createAudio();
+  const shared = async ()=>{ audio.mute(); };
+  await runApp(b.session,()=>runApp(a.session,shared,{audio}),{audio});
+  await runApp(a.session,async ()=>{
+    await runApp(b.session,shared,{audio});
+    audio.mute(false);
+  },{audio});
+  assert.deepEqual(first.snapshot().events.filter(e=>e.kind==='audio').map(e=>e.phase),['unmute']);
+  first.close();
+});
+
+test('motion totals include tracks beyond the component detail limit',async t=>{
+  const {session} = caller(t);
+  const d = debugSession(session);
+  let exit;
+  const done = runApp(session,ui=>runView(ui,ctx=>{
+    exit = ctx.exit;
+    return h('stack',null,Array.from({length:33},(_,i)=>{
+      const id = 'item'+i;
+      const spec = {id:'motion'+i,loop:true,tracks:[{target:id,property:'x',from:0,to:1,durationMs:1000}]};
+      return h(Timeline,{spec},h('text',{id},'item'));
+    }));
+  },{now:()=>0}));
+  const count = d.snapshot().motion.timelines;
+  exit?.();
+  await done;
+  assert.equal(count,33);
+  d.close();
+});
+
 test('frame budget and animation samples follow committed frames without asset identifiers',async t=>{
   const {session} = caller(t);
   const d = debugSession(session,{budgetMs:0.001});

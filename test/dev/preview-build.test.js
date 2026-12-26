@@ -34,8 +34,18 @@ async function run(entry,files) {
     const {text,inspector,result} = await captureApp(app,{inspect:true});
     parentPort.postMessage({text,inspector,result});
   `)),{workerData:{entry,files},execArgv:[]});
-  try { return (await once(worker,'message',{signal:AbortSignal.timeout(30000)}))[0]; }
-  finally { await worker.terminate(); }
+  // A result can arrive while V8 is still completing the top-level await.
+  // Let a successful fixture finish naturally before releasing its loader.
+  let message;
+  worker.once('message',value=>{ message = value; });
+  try {
+    const [code] = await once(worker,'exit',{signal:AbortSignal.timeout(30000)});
+    assert.equal(code,0);
+    assert.ok(message,'Preview fixture exited before sending the capture');
+    return message;
+  } finally {
+    if (worker.threadId!==-1) await worker.terminate();
+  }
 }
 
 test('typed builds use incremental emit, isolate failed saves and keep JSX source locations',async t=>{

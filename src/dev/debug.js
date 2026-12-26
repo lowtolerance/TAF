@@ -1,7 +1,6 @@
 import {getHeapStatistics} from 'node:v8';
 import {debugView} from '../ui/view-debug.js';
 import {presentation} from '../session/presentation.js';
-import {watchService} from '../services/observation.js';
 
 const kinds = new Set(['row','column','box','form','container','stack','text','button','surface',
   'input','checkbox','list','menu','tabs','editor','table','progress','formError','status']);
@@ -73,6 +72,7 @@ export function debugSession(session,{generation=1,capacity=64,budgetMs=1000/60}
   };
   const listeners = new WeakSet();
   function service(kind,phase,token) {
+    if (detached) return;
     if (kind==='subscription') {
       if (phase==='subscribe' || phase==='watch') {
         listeners.add(token);
@@ -89,22 +89,21 @@ export function debugSession(session,{generation=1,capacity=64,budgetMs=1000/60}
     for (const key of Object.keys(motion)) motion[key] = 0;
   }
   function detachScope() {
-    const scope = scopes.pop();
-    scope?.audio?.();
-    scope?.interop?.();
-    if (scope?.parent) {
-      ({components,focus,focusCount,effects,pending,renderMs} = scope.parent);
-      Object.assign(motion,scope.parent.motion);
+    const parent = scopes.pop();
+    if (parent) {
+      ({components,focus,focusCount,effects,pending,renderMs} = parent);
+      Object.assign(motion,parent.motion);
     }
   }
   const bridge = {
     createView:options=>debugView(bridge,options),
-    enter(services) {
+    service,
+    enter() {
       const parent = scopes.length ? {components,focus,focusCount,effects,pending,renderMs,motion:{...motion}} : undefined;
       clearView();
       pending = false;
       renderMs = 0;
-      scopes.push({parent,interop:watchService(services.interop,service),audio:watchService(services.audio,service)});
+      scopes.push(parent);
       record('session',{phase:'enter',depth:scopes.length});
     },
     leave() {

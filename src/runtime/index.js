@@ -1,3 +1,4 @@
+import { watchService } from '../services/observation.js';
 import { presentation, activeMotion } from '../session/presentation.js';
 import { Disconnected } from '../session/index.js';
 
@@ -79,7 +80,11 @@ export async function runApp(session, app, services = {}) {
     });
     presentation.set(view,output);
     const observer = output?.debug;
-    observer?.enter(view.services);
+    // An unobserved caller sharing a grant also makes attribution ambiguous.
+    // Keep ownership tied to the app scope even if a recorder detaches early.
+    const releaseEvents = watchService(view.services.interop,observer?.service);
+    const releaseAudio = watchService(view.services.audio,observer?.service);
+    observer?.enter();
     try {
       const result = await fn(view);
       active();
@@ -89,6 +94,8 @@ export async function runApp(session, app, services = {}) {
       throw error;
     } finally {
       scope.abort();
+      releaseEvents?.();
+      releaseAudio?.();
       observer?.leave();
     }
   }

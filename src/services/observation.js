@@ -1,6 +1,6 @@
 // Associate a granted handle with a single diagnostic observer for the
-// duration of runApp. A handle shared across observers is ambiguous, so
-// suppress its events until it has a single owner again.
+// duration of runApp. Plain scopes share an empty observer key, so
+// their presence suppresses attribution to any concurrent recorder.
 const observers = new WeakMap();
 
 export function watchService(handle,report) {
@@ -18,5 +18,5 @@ export function watchService(handle,report) {
 
 export function observeService(handle,kind,phase,token) {
   const users = observers.get(handle);
-  if (users?.size===1) users.keys().next().value(kind,phase,token);
+  if (users?.size===1) users.keys().next().value?.(kind,phase,token);
 }
