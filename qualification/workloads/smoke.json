@@ -1,0 +1,70 @@
+{
+  "name": "smoke",
+  "about": "A minute of every app at once. Proves the wiring, not capacity.",
+  "seconds": 60,
+  "warmupSeconds": 15,
+  "rampSeconds": 3,
+  "seed": 42,
+  "parts": [
+    {
+      "app": "taf",
+      "callers": 10,
+      "profile": "classic-cp437",
+      "paceMs": 500
+    },
+    {
+      "app": "sqlite-browser",
+      "callers": 5,
+      "profile": "web-truecolor",
+      "paceMs": 1000
+    },
+    {
+      "app": "office",
+      "callers": 5,
+      "profile": "xterm-256",
+      "paceMs": 500
+    },
+    {
+      "app": "carrier",
+      "callers": 2,
+      "profile": "web-truecolor",
+      "paceMs": 1000
+    },
+    {
+      "app": "taf-doom",
+      "callers": 2,
+      "profile": "web-truecolor",
+      "paceMs": 500
+    },
+    {
+      "app": "taf-sci",
+      "callers": 2,
+      "profile": "classic-cp437",
+      "paceMs": 500
+    },
+    {
+      "app": "nightline",
+      "callers": 20,
+      "like": "callers-100",
+      "command": [
+        "node",
+        "--disable-warning=ExperimentalWarning",
+        "test/load.mjs",
+        "{callers}",
+        "{seconds}"
+      ]
+    },
+    {
+      "app": "dcc",
+      "callers": 1,
+      "like": "soak-60s",
+      "title": "1 player, live updates",
+      "command": [
+        "node",
+        "scripts/soak.mjs",
+        "{seconds}"
+      ],
+      "heap": true
+    }
+  ]
+}

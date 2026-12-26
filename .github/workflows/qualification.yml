@@ -1,0 +1,65 @@
+name: Reference app qualification
+# Public apps only. The private repositories cannot be read here, so their scenarios report blocked.
+on:
+  pull_request:
+    paths: ['qualification/**', '.github/workflows/qualification.yml']
+  workflow_dispatch:
+    inputs:
+      lane:
+        type: choice
+        options: [candidate, declared]
+        default: candidate
+      workload:
+        description: Mixed workload to run as well (smoke, callers-200, soak)
+        default: smoke
+      seconds:
+        description: Its length. A job may last six hours at most
+        default: '60'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qualification-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apps:
+    name: ${{ matrix.os == 'ubuntu-latest' && 'Linux' || 'Windows' }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    defaults:
+      run:
+        shell: bash
+    env:
+      QUALIFY_HOME: ${{ github.workspace }}/../q
+      LANE: ${{ inputs.lane || 'candidate' }}
+      WORKLOAD: ${{ inputs.workload || 'smoke' }}
+      SECONDS_ASKED: ${{ inputs.seconds || '60' }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24.24.0'
+      - name: Harness tests
+        run: node --test qualification/test/harness.test.mjs
+      - name: Qualify
+        if: ${{ !cancelled() }}
+        run: node qualification/bin/qualify.mjs run --lane "$LANE" --out out/run
+      - name: Mixed workload
+        if: ${{ !cancelled() }}
+        run: node qualification/bin/qualify.mjs mixed "$WORKLOAD" --seconds "$SECONDS_ASKED" --lane "$LANE" --out out/mixed
+      - name: Summary
+        if: ${{ !cancelled() }}
+        run: cat out/*/report.md | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: ${{ !cancelled() }}
+        with:
+          name: qualification-${{ matrix.os }}
+          path: out/

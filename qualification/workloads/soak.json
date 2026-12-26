@@ -1,0 +1,84 @@
+{
+  "name": "soak",
+  "about": "The smoke mix for 12 hours, the charter's target for a release candidate. Use --seconds for a shorter one.",
+  "seconds": 43200,
+  "warmupSeconds": 600,
+  "rampSeconds": 10,
+  "seed": 42,
+  "parts": [
+    {
+      "app": "taf",
+      "callers": 10,
+      "profile": "classic-cp437",
+      "paceMs": 500
+    },
+    {
+      "app": "sqlite-browser",
+      "callers": 5,
+      "profile": "web-truecolor",
+      "paceMs": 1000
+    },
+    {
+      "app": "office",
+      "callers": 5,
+      "profile": "xterm-256",
+      "paceMs": 500
+    },
+    {
+      "app": "carrier",
+      "callers": 2,
+      "profile": "web-truecolor",
+      "paceMs": 1000
+    },
+    {
+      "app": "taf-doom",
+      "callers": 2,
+      "profile": "web-truecolor",
+      "paceMs": 500
+    },
+    {
+      "app": "taf-sci",
+      "callers": 2,
+      "profile": "classic-cp437",
+      "paceMs": 500
+    },
+    {
+      "app": "nightline",
+      "callers": 20,
+      "like": "callers-100",
+      "command": [
+        "node",
+        "--disable-warning=ExperimentalWarning",
+        "test/load.mjs",
+        "{callers}",
+        "{seconds}"
+      ],
+      "adjust": [
+        {
+          "file": "bbs/bbs.config.js",
+          "find": "idleTimeoutMs: 15 * 60 * 1000",
+          "replace": "idleTimeoutMs: 7 * 24 * 60 * 60 * 1000",
+          "why": "Idle callers stay connected for a week, not 15 minutes. The load tool keeps a third of its callers idle"
+        },
+        {
+          "file": "bbs/src/db.js",
+          "find": "(10, 'New user', 45,",
+          "replace": "(10, 'New user', 0,",
+          "why": "New callers have no limit per call, not 45 minutes"
+        }
+      ]
+    },
+    {
+      "app": "dcc",
+      "callers": 1,
+      "like": "soak-60s",
+      "title": "1 player, live updates",
+      "command": [
+        "node",
+        "scripts/soak.mjs",
+        "{seconds}"
+      ],
+      "heap": true
+    }
+  ]
+}

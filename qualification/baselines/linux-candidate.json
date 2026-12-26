@@ -1,0 +1,2900 @@
+{
+  "schema": 1,
+  "kind": "qualification",
+  "lane": "candidate",
+  "laneTitle": "Every app on the TAF candidate",
+  "tafCandidate": {
+    "id": "1.3.0",
+    "revision": "3cbf466cb34d9e9bc79f9027041fffd4583a2c37",
+    "version": "1.3.0",
+    "ref": "integration/taf-1.3-alpha.1",
+    "packageDigest": "cc747a2b7356884f85bfffb8c53c4df2930dacd4f9e8f80c2e97152399923ce4",
+    "note": "Release candidate under review in PR #25. Read only: this program never changes it."
+  },
+  "startedAt": "2026-12-26T06:02:54.477Z",
+  "finishedAt": "2026-12-26T06:18:33.582Z",
+  "harness": {
+    "revision": "646928b62434798222f53301fa6f42366ef17c25",
+    "modified": false
+  },
+  "host": {
+    "platform": "linux",
+    "arch": "x64",
+    "release": "6.18.44-fc-v5705",
+    "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+    "cores": 2,
+    "memoryBytes": 8413274112,
+    "ci": null,
+    "processMetrics": "/proc"
+  },
+  "apps": [
+    {
+      "id": "taf",
+      "name": "TAF",
+      "repository": "lowtolerance/TAF",
+      "visibility": "public",
+      "status": "candidate",
+      "scenarios": [
+        {
+          "id": "core-suite",
+          "title": "Core test suite",
+          "kind": "suite",
+          "status": "passed",
+          "durationMs": 16793,
+          "tests": {
+            "tests": 419,
+            "passed": 419,
+            "failed": 0,
+            "skipped": 0
+          },
+          "metrics": {
+            "process": {
+              "source": "/proc",
+              "sampleMs": 250,
+              "samples": 67,
+              "cpuMs": 16320,
+              "meanRssBytes": 244113347,
+              "peakRssBytes": 577937408,
+              "peakProcesses": 6
+            },
+            "cleanup": {
+              "processesLeft": 0
+            }
+          }
+        },
+        {
+          "id": "client-transports",
+          "title": "SSH, WebSocket and Telnet clients on loopback",
+          "kind": "suite",
+          "status": "passed",
+          "durationMs": 2146,
+          "tests": {
+            "tests": 3,
+            "passed": 3,
+            "failed": 0,
+            "skipped": 0
+          },
+          "metrics": {
+            "process": {
+              "source": "/proc",
+              "sampleMs": 250,
+              "samples": 8,
+              "cpuMs": 360,
+              "meanRssBytes": 186713088,
+              "peakRssBytes": 215408640,
+              "peakProcesses": 4
+            },
+            "cleanup": {
+              "processesLeft": 0
+            }
+          }
+        },
+        {
+          "id": "package",
+          "title": "Packed release installs offline and runs",
+          "kind": "suite",
+          "status": "passed",
+          "durationMs": 6805,
+          "tests": {
+            "tests": 3,
+            "passed": 3,
+            "failed": 0,
+            "skipped": 0
+          },
+          "metrics": {
+            "process": {
+              "source": "/proc",
+              "sampleMs": 250,
+              "samples": 27,
+              "cpuMs": 8720,
+              "meanRssBytes": 487925684,
+              "peakRssBytes": 751112192,
+              "peakProcesses": 6
+            },
+            "cleanup": {
+              "processesLeft": 0
+            }
+          }
+        },
+        {
+          "id": "foundations",
+          "title": "Host services and interop checks",
+          "kind": "suite",
+          "status": "passed",
+          "durationMs": 451,
+          "tests": {
+            "tests": 19,
+            "passed": 19,
+            "failed": 0,
+            "skipped": 0
+          },
+          "metrics": {
+            "process": {
+              "source": "/proc",
+              "sampleMs": 250,
+              "samples": 2,
+              "cpuMs": 240,
+              "meanRssBytes": 79685632,
+              "peakRssBytes": 156446720,
+              "peakProcesses": 4
+            },
+            "cleanup": {
+              "processesLeft": 0
+            }
+          }
+        },
+        {
+          "id": "callers-200",
+          "title": "200 callers typing and bursting, in memory",
+          "kind": "load",
+          "status": "passed",
+          "durationMs": 4157,
+          "metrics": {
+            "reported": {
+              "sequentialInputMs.p95": [
+                4.881,
+                5.093,
+                4.125,
+                3.421,
+                3.968,
+                4.374
+              ],
+              "burstInputMs.p95": [
+                154.919,
+                169.369,
+                171.774,
+                153.675,
+                152.277,
+                158.811
+              ],
+              "queueHighWater": [
+                127,
+                127,
+                127,
+                127,
+                127,
+                127
+              ]
+            },
+            "process": {
+              "source": "/proc",
+              "sampleMs": 250,
+              "samples": 16,
+              "cpuMs": 5110,
+              "meanRssBytes": 292550656,
+              "peakRssBytes": 342622208,
+              "peakProcesses": 1
+            },
+            "cleanup": {
+              "processesLeft": 0
+            }
+          }
+        },
+        {
+          "id": "mixed-200",
+          "title": "200 synthetic BBS and game callers, in memory",
+          "kind": "load",
+          "status": "passed",
+          "durationMs": 14205,
+          "metrics": {
+            "reported": {
+              "menuInputMs.p95": 0.352,
+              "chatInputMs.p95": 0.339,
+              "gameInputMs.p95": 0.267,
+              "queueHighWater": 0
+            },
+            "process": {
+              "source": "/proc",
+              "sampleMs": 250,
+              "samples": 57,
+              "cpuMs": 2610,
+              "meanRssBytes": 166412647,
+              "peakRssBytes": 191991808,
+              "peakProcesses": 1
+            },
+            "cleanup": {
+              "processesLeft": 0
+            }
+          }
+        },
+        {
+          "id": "terminal-profiles",
+          "title": "Input delay, bytes, frames and cleanup in each capability profile",
+          "kind": "probe",
+          "profile": "classic-cp437",
+          "support": "full",
+          "status": "passed",
+          "metrics": {
+            "method": "A key press, until the new count is on screen, with a clock redrawing ten times a second",
+            "calls": 3,
+            "startupMs": {
+              "samples": 3,
+              "p50": 0.974,
+              "p95": 1.811,
+              "p99": 1.811,
+              "max": 1.811
+            },
+            "inputLatencyMs": {
+              "samples": 120,
+              "p50": 0.263,
+              "p95": 0.333,
+              "p99": 0.514,
+              "max": 2.715,
+              "roundsP95": [
+                0.333,
+                0.335,
+                0.323
+              ]
+            },
+            "bytesPerSecondPerCaller": {
+              "mean": 19145.48,
+              "min": 18722.44,
+              "max": 19538.95
+            },
+            "blockedWrites": 0,
+            "appCpuPercent": {
+              "mean": 2.1,
+              "min": 1.66,
+              "max": 2.96
+            },
+            "eventLoopP99Ms": {
+              "mean": 5.65,
+              "min": 5.65,
+              "max": 5.65
+            },
+            "process": {
+              "source": "/proc",
+              "sampleMs": 250,
+              "samples": 33,
+              "cpuMs": 320,
+              "meanRssBytes": 69478462,
+              "peakRssBytes": 72118272,
+              "peakProcesses": 1
+            },
+            "cleanup": {
+              "sessionsLeft": 0,
+              "processesLeft": 0,
+              "heapGrowthBytes": 18976,
+              "heapAfterRounds": [
+                6301648,
+                6325712,
+                6352008
+              ],
+              "resourcesBefore": 0,
+              "resourcesAfter": 0
+            }
+          },
+          "durationMs": 8259
+        },
+        {
+          "id": "terminal-profiles",
+          "title": "Input delay, bytes, frames and cleanup in each capability profile",
+          "kind": "probe",
+          "profile": "xterm-256",
+          "support": "full",
+          "status": "passed",
+          "metrics": {
+            "method": "A key press, until the new count is on screen, with a clock redrawing ten times a second",
+            "calls": 3,
+            "startupMs": {
+              "samples": 3,
+              "p50": 0.825,
+              "p95": 1.411,
+              "p99": 1.411,
+              "max": 1.411
+            },
+            "inputLatencyMs": {
+              "samples": 120,
+              "p50": 0.265,
+              "p95": 0.348,
+              "p99": 0.457,
+              "max": 0.586,
+              "roundsP95": [
+                0.352,
+                0.329,
+                0.324
+              ]
+            },
+            "bytesPerSecondPerCaller": {
+              "mean": 19400.51,
+              "min": 19150.87,
+              "max": 19546.66
+            },
+            "blockedWrites": 0,
+            "appCpuPercent": {
+              "mean": 2.04,
+              "min": 1.59,
+              "max": 2.79
+            },
+            "eventLoopP99Ms": {
+              "mean": 5.66,
+              "min": 5.65,
+              "max": 5.68
+            },
+            "process": {
+              "source": "/proc",
+              "sampleMs": 250,
+              "samples": 33,
+              "cpuMs": 320,
+              "meanRssBytes": 68518260,
+              "peakRssBytes": 70963200,
+              "peakProcesses": 1
+            },
+            "cleanup": {
+              "sessionsLeft": 0,
+              "processesLeft": 0,
+              "heapGrowthBytes": 7136,
+              "heapAfterRounds": [
+                6288736,
+                6312856,
+                6339320
+              ],
+              "resourcesBefore": 0,
+              "resourcesAfter": 0
+            }
+          },
+          "durationMs": 8260
+        },
+        {
+          "id": "terminal-profiles",
+          "title": "Input delay, bytes, frames and cleanup in each capability profile",
+          "kind": "probe",
+          "profile": "web-truecolor",
+          "support": "full",
+          "status": "passed",
+          "metrics": {
+            "method": "A key press, until the new count is on screen, with a clock redrawing ten times a second",
+            "calls": 3,
+            "startupMs": {
+              "samples": 3,
+              "p50": 0.825,
+              "p95": 1.42,
+              "p99": 1.42,
+              "max": 1.42
+            },
+            "inputLatencyMs": {
+              "samples": 120,
+              "p50": 0.264,
+              "p95": 0.349,
+              "p99": 0.523,
+              "max": 0.571,
+              "roundsP95": [
+                0.382,
+                0.349,
+                0.336
+              ]
+            },
+            "bytesPerSecondPerCaller": {
+              "mean": 19990.42,
+              "min": 19556.82,
+              "max": 20370.11
+            },
+            "blockedWrites": 0,
+            "appCpuPercent": {
+              "mean": 1.96,
+              "min": 1.63,
+              "max": 2.56
+            },
+            "eventLoopP99Ms": {
+              "mean": 5.65,
+              "min": 5.63,
+              "max": 5.67
+            },
+            "process": {
+              "source": "/proc",
+              "sampleMs": 250,
+              "samples": 33,
+              "cpuMs": 300,
+              "meanRssBytes": 68867413,
+              "peakRssBytes": 71368704,
+              "peakProcesses": 1
+            },
+            "cleanup": {
+              "sessionsLeft": 0,
+              "processesLeft": 0,
+              "heapGrowthBytes": 6240,
+              "heapAfterRounds": [
+                6289712,
+                6313832,
+                6340128
+              ],
+              "resourcesBefore": 0,
+              "resourcesAfter": 0
+            }
+          },
+          "durationMs": 8259
+        },
+        {
+          "id": "terminal-profiles",
+          "title": "Input delay, bytes, frames and cleanup in each capability profile",
+          "kind": "probe",
+          "profile": "wide-truecolor",
+          "support": "full",
+          "status": "passed",
+          "metrics": {
+            "method": "A key press, until the new count is on screen, with a clock redrawing ten times a second",
+            "calls": 3,
+            "startupMs": {
+              "samples": 3,
+              "p50": 1.208,
+              "p95": 2.146,
+              "p99": 2.146,
+              "max": 2.146
+            },
+            "inputLatencyMs": {
+              "samples": 120,
+              "p50": 0.436,
+              "p95": 0.533,
+              "p99": 0.583,
+              "max": 0.609,
+              "roundsP95": [
+                0.471,
+                0.561,
+                0.517
+              ]
+            },
+            "bytesPerSecondPerCaller": {
+              "mean": 56672.37,
+              "min": 55997.69,
+              "max": 57124.78
+            },
+            "blockedWrites": 0,
+            "appCpuPercent": {
+              "mean": 2.64,
+              "min": 2.35,
+              "max": 2.98
+            },
+            "eventLoopP99Ms": {
+              "mean": 5.87,
+              "min": 5.84,
+              "max": 5.9
+            },
+            "process": {
+              "source": "/proc",
+              "sampleMs": 250,
+              "samples": 33,
+              "cpuMs": 390,
+              "meanRssBytes": 72141607,
+              "peakRssBytes": 75538432,
+              "peakProcesses": 1
+            },
+            "cleanup": {
+              "sessionsLeft": 0,
+              "processesLeft": 0,
+              "heapGrowthBytes": -93440,
+              "heapAfterRounds": [
+                6342840,
+                6384704,
+                6399800
+              ],
+              "resourcesBefore": 0,
+              "resourcesAfter": 0
+            }
+          },
+          "durationMs": 8299
+        },
+        {
+          "id": "terminal-profiles",
+          "title": "Input delay, bytes, frames and cleanup in each capability profile",
+          "kind": "probe",
+          "profile": "classic-slow",
+          "support": "full",
+          "status": "passed",
+          "metrics": {
+            "method": "A key press, until the new count is on screen, with a clock redrawing ten times a second",
+            "calls": 3,
+            "startupMs": {
+              "samples": 3,
+              "p50": 0.894,
+              "p95": 1.421,
+              "p99": 1.421,
+              "max": 1.421
+            },
+            "inputLatencyMs": {
+              "samples": 120,
+              "p50": 134.768,
+              "p95": 317.402,
+              "p99": 331.689,
+              "max": 331.694,
+              "roundsP95": [
+                315.418,
+                306.189,
+                323.537
+              ]
+            },
+            "bytesPerSecondPerCaller": {
+              "mean": 9401.1,
+              "min": 9203.17,
+              "max": 9543.74
+            },
+            "blockedWrites": 75,
+            "appCpuPercent": {
+              "mean": 1.21,
+              "min": 1.09,
+              "max": 1.37
+            },
+            "eventLoopP99Ms": {
+              "mean": 5.59,
+              "min": 5.57,
+              "max": 5.61
+            },
+            "process": {
+              "source": "/proc",
+              "sampleMs": 250,
+              "samples": 71,
+              "cpuMs": 370,
+              "meanRssBytes": 70717844,
+              "peakRssBytes": 74657792,
+              "peakProcesses": 1
+            },
+            "cleanup": {
+              "sessionsLeft": 0,
+              "processesLeft": 0,
+              "heapGrowthBytes": -15448,
+              "heapAfterRounds": [
+                6299968,
+                6346024,
+                6394904
+              ],
+              "resourcesBefore": 0,
+              "resourcesAfter": 0
+            }
+          },
+          "durationMs": 17893
+        },
+        {
+          "id": "physical-terminals",
+          "title": "Windows Terminal, a Unix terminal, OpenSSH, SyncTERM",
+          "kind": "manual",
+          "status": "untested",
+          "reason": "Needs a person at a real client. Record it in evidence/ to change this."
+        },
+        {
+          "id": "screen-reader",
+          "title": "Menus, forms and dialogs with a screen reader",
+          "kind": "manual",
+          "status": "untested",
+          "reason": "Needs a person at a real client. Record it in evidence/ to change this."
+        }
+      ],
+      "pin": {
+        "revision": "3cbf466cb34d9e9bc79f9027041fffd4583a2c37",
+        "ref": "integration/taf-1.3-alpha.1",
+        "taf": {
+          "method": "self",
+          "version": "1.3.0",
+          "revision": "3cbf466cb34d9e9bc79f9027041fffd4583a2c37",
+          "sourceDigest": "3400dbe07903b0252e50a21b4d85289c0b3fc583ec02b1101ae06788dde48800"
+        },
+        "locked": true,
+        "node": "24.24.0",
+        "setupMs": 952
+      },
+      "fixtures": {},
+      "filesLeft": 0
+    },
+    {
+      "id": "nightline",
+      "name": "Nightline",
+      "repository": "lowtolerance/Nightline",
+      "visibility": "private",
+      "status": "candidate",
+      "scenarios": [
+        {
+          "id": "board-suite",
+          "title": "Login, social, doors, files, mail and recovery",
+          "kind": "suite",
+          "status": "passed"
+        },
+        {
+          "id": "loopback-reconnect",
+          "title": "Web, SSH and Telnet callers on loopback, with drops and resizes",
+          "kind": "suite",
+          "status": "passed"
+        },
+        {
+          "id": "dos-smoke",
+          "title": "Whole-board smoke test with a DOS door",
+          "kind": "suite",
+          "status": "failed",
+          "reason": "ended with code 1. Details are in the local log only, because the repository is private. Known: the test script is out of date, not the board. Nightline draft PR #67 fixes it"
+        },
+        {
+          "id": "callers-100",
+          "title": "100 web callers reading and chatting",
+          "kind": "load",
+          "status": "passed"
+        },
+        {
+          "id": "update-rollback",
+          "title": "Update an installed board and roll it back",
+          "kind": "planned",
+          "status": "untested",
+          "reason": "Needs an isolated Windows installation. The board suite covers live-update rollback only."
+        },
+        {
+          "id": "physical-terminals",
+          "title": "Browser, phone, SyncTERM, OpenSSH, Windows Terminal",
+          "kind": "manual",
+          "status": "untested",
+          "reason": "Needs a person at a real client. Record it in evidence/ to change this."
+        }
+      ],
+      "pin": {
+        "revision": "36cbbc4fbcbe9cacbe673e749df64883ba94ceaf",
+        "ref": "integration/taf-1.3-alpha.1",
+        "taf": {
+          "method": "vendor",
+          "version": "1.3.0",
+          "revision": "3cbf466cb34d9e9bc79f9027041fffd4583a2c37",
+          "codeDigest": "8861148bf4e6443f2aa6a40b1e5407c11bad0f509b0f82e580e57d944a445643",
+          "alsoUpdated": [
+            "bbs/src/dcc-remote/manifest.json"
+          ]
+        },
+        "locked": true,
+        "node": "24.24.0",
+        "setupMs": 4460
+      },
+      "fixtures": {},
+      "filesLeft": 0,
+      "withheld": "Measurements are left out because the repository is private"
+    },
+    {
+      "id": "dcc",
+      "name": "Dungeon-Caller-Crawl",
+      "repository": "lowtolerance/Dungeon-Caller-Crawl",
+      "visibility": "private",
+      "status": "candidate",
+      "scenarios": [
+        {
+          "id": "game-suite",
+          "title": "Rules, deterministic replay, saves and spectator delay of 120 seconds",
+          "kind": "suite",
+          "status": "passed"
+        },
+        {
+          "id": "taf-suite",
+          "title": "Screens on TAF",
+          "kind": "suite",
+          "status": "passed"
+        },
+        {
+          "id": "service-suite",
+          "title": "Remote BBS sign-in, recovery, protocol and spectator privacy",
+          "kind": "suite",
+          "status": "passed"
+        },
+        {
+          "id": "callers-100",
+          "title": "100 crawlers with every screen drawn",
+          "kind": "load",
+          "status": "passed"
+        },
+        {
+          "id": "soak-60s",
+          "title": "One player through live updates and rollbacks for a minute",
+          "kind": "load",
+          "status": "passed"
+        },
+        {
+          "id": "physical-terminals",
+          "title": "A board caller on real terminals",
+          "kind": "manual",
+          "status": "untested",
+          "reason": "Needs a person at a real client. Record it in evidence/ to change this."
+        }
+      ],
+      "pin": {
+        "revision": "de65df77544cf2e0911738b0e0756b0298b71ded",
+        "ref": "integration/taf-1.3-alpha.1",
+        "taf": {
+          "method": "package",
+          "version": "1.3.0",
+          "revision": "3cbf466cb34d9e9bc79f9027041fffd4583a2c37",
+          "packageDigest": "cc747a2b7356884f85bfffb8c53c4df2930dacd4f9e8f80c2e97152399923ce4"
+        },
+        "locked": true,
+        "node": "24.24.0",
+        "setupMs": 1419
+      },
+      "fixtures": {},
+      "filesLeft": 0,
+      "withheld": "Measurements are left out because the repository is private"
+    },
+    {
+      "id": "carrier",
+      "name": "Carrier",
+      "repository": "lowtolerance/Carrier",
+      "visibility": "public",
+      "status": "candidate",
+      "scenarios": [
+        {
+          "id": "app-suite",
+          "title": "Pages, keyboard and mouse, sandbox, private-address guard and limits",
+          "kind": "suite",
+          "status": "passed",
+          "durationMs": 15708,
+          "tests": {
+            "tests": 39,
+            "passed": 39,
+            "failed": 0,
+            "skipped": 0
+          },
+          "metrics": {
+            "process": {
+              "source": "/proc",
+              "sampleMs": 250,
+              "samples": 63,
+              "cpuMs": 13950,
+              "meanRssBytes": 408541412,
+              "peakRssBytes": 1756426240,
+              "peakProcesses": 10
+            },
+            "cleanup": {
+              "processesLeft": 0
+            }
+          }
+        },
+        {
+          "id": "terminal-profiles",
+          "title": "Input delay, bytes, frames and cleanup in each capability profile",
+          "kind": "probe",
+          "profile": "classic-cp437",
+          "support": "degraded",
+          "profileNote": "Drawn with the CP437 option",
+          "status": "passed",
+          "metrics": {
+            "method": "One line of scrolling in a 400-paragraph page, until the page has moved",
+            "calls": 3,
+            "startupMs": {
+              "samples": 3,
+              "p50": 46.441,
+              "p95": 56.126,
+              "p99": 56.126,
+              "max": 56.126
+            },
+            "inputLatencyMs": {
+              "samples": 120,
+              "p50": 0.535,
+              "p95": 0.693,
+              "p99": 0.879,
+              "max": 1.166,
+              "roundsP95": [
+                0.866,
+                0.613,
+                0.669
+              ]
+            },
+            "bytesPerSecondPerCaller": {
+              "mean": 27468.79,
+              "min": 27196.58,
+              "max": 27881.66
+            },
+            "blockedWrites": 0,
+            "appCpuPercent": {
+              "mean": 12.5,
+              "min": 11.32,
+              "max": 13.97
+            },
+            "eventLoopP99Ms": {
+              "mean": 5.97,
+              "min": 5.91,
+              "max": 6.08
+            },
+            "process": {
+              "source": "/proc",
+              "sampleMs": 250,
+              "samples": 34,
+              "cpuMs": 1530,
+              "meanRssBytes": 155451753,
+              "peakRssBytes": 170496000,
+              "peakProcesses": 1
+            },
+            "cleanup": {
+              "sessionsLeft": 0,
+              "processesLeft": 0,
+              "heapGrowthBytes": 277840,
+              "heapAfterRounds": [
+                11660888,
+                11697800,
+                11809272
+              ],
+              "resourcesBefore": 3,
+              "resourcesAfter": 1
+            }
+          },
+          "durationMs": 8625
+        },
+        {
+          "id": "terminal-profiles",
+          "title": "Input delay, bytes, frames and cleanup in each capability profile",
+          "kind": "probe",
+          "profile": "xterm-256",
+          "support": "full",
+          "status": "passed",
+          "metrics": {
+            "method": "One line of scrolling in a 400-paragraph page, until the page has moved",
+            "calls": 3,
+            "startupMs": {
+              "samples": 3,
+              "p50": 57.46,
+              "p95": 58.332,
+              "p99": 58.332,
+              "max": 58.332
+            },
+            "inputLatencyMs": {
+              "samples": 120,
+              "p50": 0.516,
+              "p95": 0.74,
+              "p99": 0.874,
+              "max": 4.352,
+              "roundsP95": [
+                0.828,
+                0.609,
+                0.627
+              ]
+            },
+            "bytesPerSecondPerCaller": {
+              "mean": 31521.95,
+              "min": 31220.5,
+              "max": 32000.59
+            },
+            "blockedWrites": 0,
+            "appCpuPercent": {
+              "mean": 13.49,
+              "min": 11.77,
+              "max": 15.49
+            },
+            "eventLoopP99Ms": {
+              "mean": 5.95,
+              "min": 5.84,
+              "max": 6.03
+            },
+            "process": {
+              "source": "/proc",
+              "sampleMs": 250,
+              "samples": 34,
+              "cpuMs": 1580,
+              "meanRssBytes": 151240343,
+              "peakRssBytes": 164917248,
+              "peakProcesses": 1
+            },
+            "cleanup": {
+              "sessionsLeft": 0,
+              "processesLeft": 0,
+              "heapGrowthBytes": 263560,
+              "heapAfterRounds": [
+                11635424,
+                11672600,
+                11792072
+              ],
+              "resourcesBefore": 3,
+              "resourcesAfter": 1
+            }
+          },
+          "durationMs": 8634
+        },
+        {
+          "id": "terminal-profiles",
+          "title": "Input delay, bytes, frames and cleanup in each capability profile",
+          "kind": "probe",
+          "profile": "web-truecolor",
+          "support": "full",
+          "status": "passed",
+          "metrics": {
+            "method": "One line of scrolling in a 400-paragraph page, until the page has moved",
+            "calls": 3,
+            "startupMs": {
+              "samples": 3,
+              "p50": 42.382,
+              "p95": 42.808,
+              "p99": 42.808,
+              "max": 42.808
+            },
+            "inputLatencyMs": {
+              "samples": 120,
+              "p50": 0.513,
+              "p95": 0.66,
+              "p99": 0.764,
+              "max": 0.769,
+              "roundsP95": [
+                0.65,
+                0.713,
+                0.605
+              ]
+            },
+            "bytesPerSecondPerCaller": {
+              "mean": 38526.97,
+              "min": 38135.71,
+              "max": 39224.6
+            },
+            "blockedWrites": 0,
+            "appCpuPercent": {
+              "mean": 11.85,
+              "min": 11.43,
+              "max": 12.48
+            },
+            "eventLoopP99Ms": {
+              "mean": 5.99,
+              "min": 5.85,
+              "max": 6.11
+            },
+            "process": {
+              "source": "/proc",
+              "sampleMs": 250,
+              "samples": 34,
+              "cpuMs": 1450,
+              "meanRssBytes": 150779422,
+              "peakRssBytes": 171929600,
+              "peakProcesses": 1
+            },
+            "cleanup": {
+              "sessionsLeft": 0,
+              "processesLeft": 0,
+              "heapGrowthBytes": 255352,
+              "heapAfterRounds": [
+                11620904,
+                11658712,
+                11769432
+              ],
+              "resourcesBefore": 3,
+              "resourcesAfter": 1
+            }
+          },
+          "durationMs": 8608
+        },
+        {
+          "id": "terminal-profiles",
+          "title": "Input delay, bytes, frames and cleanup in each capability profile",
+          "kind": "probe",
+          "profile": "wide-truecolor",
+          "support": "full",
+          "status": "passed",
+          "metrics": {
+            "method": "One line of scrolling in a 400-paragraph page, until the page has moved",
+            "calls": 3,
+            "startupMs": {
+              "samples": 3,
+              "p50": 42.464,
+              "p95": 74.185,
+              "p99": 74.185,
+              "max": 74.185
+            },
+            "inputLatencyMs": {
+              "samples": 120,
+              "p50": 0.769,
+              "p95": 1.069,
+              "p99": 2.878,
+              "max": 9.509,
+              "roundsP95": [
+                1.039,
+                0.876,
+                1.069
+              ]
+            },
+            "bytesPerSecondPerCaller": {
+              "mean": 68140.72,
+              "min": 67558.89,
+              "max": 68984.51
+            },
+            "blockedWrites": 0,
+            "appCpuPercent": {
+              "mean": 12.55,
+              "min": 11.91,
+              "max": 13.54
+            },
+            "eventLoopP99Ms": {
+              "mean": 6.44,
+              "min": 6.14,
+              "max": 6.81
+            },
+            "process": {
+              "source": "/proc",
+              "sampleMs": 250,
+              "samples": 35,
+              "cpuMs": 1560,
+              "meanRssBytes": 153988886,
+              "peakRssBytes": 169324544,
+              "peakProcesses": 1
+            },
+            "cleanup": {
+              "sessionsLeft": 0,
+              "processesLeft": 0,
+              "heapGrowthBytes": 193504,
+              "heapAfterRounds": [
+                11699624,
+                11717720,
+                11827496
+              ],
+              "resourcesBefore": 3,
+              "resourcesAfter": 1
+            }
+          },
+          "durationMs": 8691
+        },
+        {
+          "id": "terminal-profiles",
+          "title": "Input delay, bytes, frames and cleanup in each capability profile",
+          "kind": "probe",
+          "profile": "classic-slow",
+          "support": "degraded",
+          "profileNote": "Drawn with the CP437 option",
+          "status": "passed",
+          "metrics": {
+            "method": "One line of scrolling in a 400-paragraph page, until the page has moved",
+            "calls": 3,
+            "startupMs": {
+              "samples": 3,
+              "p50": 172.557,
+              "p95": 177.526,
+              "p99": 177.526,
+              "max": 177.526
+            },
+            "inputLatencyMs": {
+              "samples": 120,
+              "p50": 244.655,
+              "p95": 270.747,
+              "p99": 392.15,
+              "max": 392.619,
+              "roundsP95": [
+                269.997,
+                270.761,
+                266.92
+              ]
+            },
+            "bytesPerSecondPerCaller": {
+              "mean": 11140.3,
+              "min": 11112.72,
+              "max": 11180.56
+            },
+            "blockedWrites": 120,
+            "appCpuPercent": {
+              "mean": 5.35,
+              "min": 4.97,
+              "max": 5.88
+            },
+            "eventLoopP99Ms": {
+              "mean": 5.78,
+              "min": 5.7,
+              "max": 5.84
+            },
+            "process": {
+              "source": "/proc",
+              "sampleMs": 250,
+              "samples": 80,
+              "cpuMs": 1560,
+              "meanRssBytes": 154949734,
+              "peakRssBytes": 171708416,
+              "peakProcesses": 1
+            },
+            "cleanup": {
+              "sessionsLeft": 0,
+              "processesLeft": 0,
+              "heapGrowthBytes": 320864,
+              "heapAfterRounds": [
+                11671680,
+                11713632,
+                11864312
+              ],
+              "resourcesBefore": 3,
+              "resourcesAfter": 1
+            }
+          },
+          "durationMs": 20096
+        },
+        {
+          "id": "todomvc",
+          "title": "Unmodified TodoMVC builds",
+          "kind": "planned",
+          "status": "untested",
+          "reason": "The README reports 20 working builds. Their files are not in the repository, so nothing here can repeat it."
+        },
+        {
+          "id": "live-sites",
+          "title": "Current public websites and Gemini capsules",
+          "kind": "manual",
+          "status": "untested",
+          "reason": "Results would change from day to day, and this harness makes no outside requests while testing."
+        },
+        {
+          "id": "physical-terminals",
+          "title": "Pictures and canvas on real terminals",
+          "kind": "manual",
+          "status": "untested",
+          "reason": "Needs a person at a real client. Record it in evidence/ to change this."
+        }
+      ],
+      "pin": {
+        "revision": "9c5d91d5842db27006739d6d46432a2b97fad785",
+        "ref": "main",
+        "taf": {
+          "method": "package",
+          "version": "1.3.0",
+          "revision": "3cbf466cb34d9e9bc79f9027041fffd4583a2c37",
+          "packageDigest": "cc747a2b7356884f85bfffb8c53c4df2930dacd4f9e8f80c2e97152399923ce4"
+        },
+        "locked": false,
+        "node": "24.24.0",
+        "setupMs": 2038
+      },
+      "fixtures": {},
+      "filesLeft": 0
+    },
+    {
+      "id": "taf-doom",
+      "name": "TAF-DOOM",
+      "repository": "lowtolerance/TAF-DOOM",
+      "visibility": "public",
+      "status": "candidate",
+      "scenarios": [
+        {
+          "id": "app-suite",
+          "title": "36 levels, save and load, frame pacing, slow callers and the door process",
+          "kind": "suite",
+          "status": "passed",
+          "durationMs": 32220,
+          "tests": {
+            "tests": 12,
+            "passed": 12,
+            "failed": 0,
+            "skipped": 0
+          },
+          "metrics": {
+            "process": {
+              "source": "/proc",
+              "sampleMs": 250,
+              "samples": 129,
+              "cpuMs": 4840,
+              "meanRssBytes": 294839193,
+              "peakRssBytes": 334315520,
+              "peakProcesses": 5
+            },
+            "cleanup": {
+              "processesLeft": 0
+            }
+          }
+        },
+        {
+          "id": "terminal-profiles",
+          "title": "Input delay, bytes, frames and cleanup in each capability profile",
+          "kind": "probe",
+          "profile": "classic-cp437",
+          "support": "degraded",
+          "profileNote": "16 colors",
+          "status": "passed",
+          "metrics": {
+            "method": "A turn key, until the first frame after the player has turned",
+            "calls": 3,
+            "startupMs": {
+              "samples": 3,
+              "p50": 164.393,
+              "p95": 167.837,
+              "p99": 167.837,
+              "max": 167.837
+            },
+            "inputLatencyMs": {
+              "samples": 180,
+              "p50": 16.295,
+              "p95": 48.632,
+              "p99": 55.873,
+              "max": 55.97,
+              "roundsP95": [
+                47.893,
+                36.771,
+                54.813
+              ]
+            },
+            "bytesPerSecondPerCaller": {
+              "mean": 39535.25,
+              "min": 38277.24,
+              "max": 41056.61
+            },
+            "framesPerSecond": {
+              "mean": 34.97,
+              "min": 34.96,
+              "max": 34.99
+            },
+            "blockedWrites": 0,
+            "appCpuPercent": {
+              "mean": 3.82,
+              "min": 3.58,
+              "max": 4.14
+            },
+            "eventLoopP99Ms": {
+              "mean": 5.93,
+              "min": 5.93,
+              "max": 5.94
+            },
+            "app": {
+              "painted": 552,
+              "skipped": 0,
+              "quality": 1
+            },
+            "process": {
+              "source": "/proc",
+              "sampleMs": 250,
+              "samples": 203,
+              "cpuMs": 2190,
+              "meanRssBytes": 143589820,
+              "peakRssBytes": 156344320,
+              "peakProcesses": 1
+            },
+            "cleanup": {
+              "sessionsLeft": 0,
+              "processesLeft": 0,
+              "heapGrowthBytes": 101448,
+              "heapAfterRounds": [
+                6688192,
+                6730504,
+                6741272
+              ],
+              "resourcesBefore": 0,
+              "resourcesAfter": 0
+            }
+          },
+          "durationMs": 50774
+        },
+        {
+          "id": "terminal-profiles",
+          "title": "Input delay, bytes, frames and cleanup in each capability profile",
+          "kind": "probe",
+          "profile": "xterm-256",
+          "support": "full",
+          "status": "passed",
+          "metrics": {
+            "method": "A turn key, until the first frame after the player has turned",
+            "calls": 3,
+            "startupMs": {
+              "samples": 3,
+              "p50": 163.76,
+              "p95": 163.827,
+              "p99": 163.827,
+              "max": 163.827
+            },
+            "inputLatencyMs": {
+              "samples": 180,
+              "p50": 16.561,
+              "p95": 50.077,
+              "p99": 56.259,
+              "max": 57.679,
+              "roundsP95": [
+                48.25,
+                44.124,
+                54.563
+              ]
+            },
+            "bytesPerSecondPerCaller": {
+              "mean": 179719.52,
+              "min": 173256.06,
+              "max": 188060.95
+            },
+            "framesPerSecond": {
+              "mean": 34.97,
+              "min": 34.96,
+              "max": 34.99
+            },
+            "blockedWrites": 0,
+            "appCpuPercent": {
+              "mean": 5.03,
+              "min": 4.93,
+              "max": 5.23
+            },
+            "eventLoopP99Ms": {
+              "mean": 6.27,
+              "min": 6.26,
+              "max": 6.3
+            },
+            "app": {
+              "painted": 553,
+              "skipped": 0,
+              "quality": 1
+            },
+            "process": {
+              "source": "/proc",
+              "sampleMs": 250,
+              "samples": 203,
+              "cpuMs": 2780,
+              "meanRssBytes": 150497088,
+              "peakRssBytes": 160440320,
+              "peakProcesses": 1
+            },
+            "cleanup": {
+              "sessionsLeft": 0,
+              "processesLeft": 0,
+              "heapGrowthBytes": 90680,
+              "heapAfterRounds": [
+                6396312,
+                6438560,
+                6451704
+              ],
+              "resourcesBefore": 0,
+              "resourcesAfter": 0
+            }
+          },
+          "durationMs": 50855
+        },
+        {
+          "id": "terminal-profiles",
+          "title": "Input delay, bytes, frames and cleanup in each capability profile",
+          "kind": "probe",
+          "profile": "web-truecolor",
+          "support": "full",
+          "status": "passed",
+          "metrics": {
+            "method": "A turn key, until the first frame after the player has turned",
+            "calls": 3,
+            "startupMs": {
+              "samples": 3,
+              "p50": 163.965,
+              "p95": 164.896,
+              "p99": 164.896,
+              "max": 164.896
+            },
+            "inputLatencyMs": {
+              "samples": 180,
+              "p50": 16.666,
+              "p95": 50.346,
+              "p99": 56.559,
+              "max": 56.826,
+              "roundsP95": [
+                48.395,
+                44.394,
+                55.338
+              ]
+            },
+            "bytesPerSecondPerCaller": {
+              "mean": 443465.91,
+              "min": 428865.07,
+              "max": 461604.42
+            },
+            "framesPerSecond": {
+              "mean": 34.97,
+              "min": 34.97,
+              "max": 34.99
+            },
+            "blockedWrites": 0,
+            "appCpuPercent": {
+              "mean": 5.25,
+              "min": 4.89,
+              "max": 5.67
+            },
+            "eventLoopP99Ms": {
+              "mean": 6.47,
+              "min": 6.45,
+              "max": 6.5
+            },
+            "app": {
+              "painted": 553,
+              "skipped": 0,
+              "quality": 1
+            },
+            "process": {
+              "source": "/proc",
+              "sampleMs": 250,
+              "samples": 203,
+              "cpuMs": 2920,
+              "meanRssBytes": 151028398,
+              "peakRssBytes": 157982720,
+              "peakProcesses": 1
+            },
+            "cleanup": {
+              "sessionsLeft": 0,
+              "processesLeft": 0,
+              "heapGrowthBytes": 93416,
+              "heapAfterRounds": [
+                6385952,
+                6429696,
+                6446080
+              ],
+              "resourcesBefore": 0,
+              "resourcesAfter": 0
+            }
+          },
+          "durationMs": 50858
+        },
+        {
+          "id": "terminal-profiles",
+          "title": "Input delay, bytes, frames and cleanup in each capability profile",
+          "kind": "probe",
+          "profile": "wide-truecolor",
+          "support": "full",
+          "status": "passed",
+          "metrics": {
+            "method": "A turn key, until the first frame after the player has turned",
+            "calls": 3,
+            "startupMs": {
+              "samples": 3,
+              "p50": 164.353,
+              "p95": 165.432,
+              "p99": 165.432,
+              "max": 165.432
+            },
+            "inputLatencyMs": {
+              "samples": 180,
+              "p50": 19.367,
+              "p95": 47.7,
+              "p99": 56.683,
+              "max": 57.09,
+              "roundsP95": [
+                45.393,
+                38.316,
+                55.54
+              ]
+            },
+            "bytesPerSecondPerCaller": {
+              "mean": 1259179.87,
+              "min": 1223886.46,
+              "max": 1290365.78
+            },
+            "framesPerSecond": {
+              "mean": 34.97,
+              "min": 34.96,
+              "max": 34.98
+            },
+            "blockedWrites": 0,
+            "appCpuPercent": {
+              "mean": 8.72,
+              "min": 8.29,
+              "max": 9.3
+            },
+            "eventLoopP99Ms": {
+              "mean": 8.04,
+              "min": 7.95,
+              "max": 8.15
+            },
+            "app": {
+              "painted": 553,
+              "skipped": 0,
+              "quality": 1
+            },
+            "process": {
+              "source": "/proc",
+              "sampleMs": 250,
+              "samples": 204,
+              "cpuMs": 4720,
+              "meanRssBytes": 174452796,
+              "peakRssBytes": 186880000,
+              "peakProcesses": 1
+            },
+            "cleanup": {
+              "sessionsLeft": 0,
+              "processesLeft": 0,
+              "heapGrowthBytes": 54736,
+              "heapAfterRounds": [
+                6382528,
+                6462040,
+                6470496
+              ],
+              "resourcesBefore": 0,
+              "resourcesAfter": 0
+            }
+          },
+          "durationMs": 51123
+        },
+        {
+          "id": "terminal-profiles",
+          "title": "Input delay, bytes, frames and cleanup in each capability profile",
+          "kind": "probe",
+          "profile": "classic-slow",
+          "support": "degraded",
+          "profileNote": "16 colors. Doom should skip frames, not fall behind",
+          "status": "passed",
+          "metrics": {
+            "method": "A turn key, until the first frame after the player has turned",
+            "calls": 3,
+            "startupMs": {
+              "samples": 3,
+              "p50": 393.399,
+              "p95": 393.806,
+              "p99": 393.806,
+              "max": 393.806
+            },
+            "inputLatencyMs": {
+              "samples": 180,
+              "p50": 306.034,
+              "p95": 451.141,
+              "p99": 491.163,
+              "max": 494.014,
+              "roundsP95": [
+                448.685,
+                447.467,
+                454.053
+              ]
+            },
+            "bytesPerSecondPerCaller": {
+              "mean": 11153.69,
+              "min": 11098.44,
+              "max": 11210.67
+            },
+            "framesPerSecond": {
+              "mean": 5.9,
+              "min": 5.67,
+              "max": 6.07
+            },
+            "blockedWrites": 247,
+            "appCpuPercent": {
+              "mean": 2.26,
+              "min": 2.19,
+              "max": 2.36
+            },
+            "eventLoopP99Ms": {
+              "mean": 5.64,
+              "min": 5.6,
+              "max": 5.68
+            },
+            "app": {
+              "painted": 116,
+              "skipped": 565,
+              "quality": 4
+            },
+            "process": {
+              "source": "/proc",
+              "sampleMs": 250,
+              "samples": 255,
+              "cpuMs": 1690,
+              "meanRssBytes": 139923295,
+              "peakRssBytes": 151830528,
+              "peakProcesses": 1
+            },
+            "cleanup": {
+              "sessionsLeft": 0,
+              "processesLeft": 0,
+              "heapGrowthBytes": 104224,
+              "heapAfterRounds": [
+                6605248,
+                6657992,
+                6753312
+              ],
+              "resourcesBefore": 0,
+              "resourcesAfter": 0
+            }
+          },
+          "durationMs": 63919
+        },
+        {
+          "id": "original-wads",
+          "title": "doom.wad and doom2.wad",
+          "kind": "manual",
+          "status": "untested",
+          "reason": "Commercial files. They cannot be fetched or shared."
+        },
+        {
+          "id": "ssh-callers",
+          "title": "A caller over SSH",
+          "kind": "manual",
+          "status": "untested",
+          "reason": "The repository has no SSH host to start."
+        },
+        {
+          "id": "physical-terminals",
+          "title": "SyncTERM, Windows Terminal, kitty key releases",
+          "kind": "manual",
+          "status": "untested",
+          "reason": "Needs a person at a real client. Record it in evidence/ to change this."
+        }
+      ],
+      "pin": {
+        "revision": "80ab460a1fbab13e8ea27271dfdafd66ffabfe6b",
+        "ref": "main",
+        "taf": {
+          "method": "package",
+          "version": "1.3.0",
+          "revision": "3cbf466cb34d9e9bc79f9027041fffd4583a2c37",
+          "packageDigest": "cc747a2b7356884f85bfffb8c53c4df2930dacd4f9e8f80c2e97152399923ce4"
+        },
+        "locked": true,
+        "node": "24.24.0",
+        "setupMs": 1249
+      },
+      "fixtures": {
+        "freedoom": "ready"
+      },
+      "filesLeft": 0
+    },
+    {
+      "id": "taf-sci",
+      "name": "TAF-SCI",
+      "repository": "lowtolerance/TAF-SCI",
+      "visibility": "public",
+      "status": "candidate",
+      "scenarios": [
+        {
+          "id": "app-suite",
+          "title": "Formats, parser, menus, save and restore",
+          "kind": "suite",
+          "status": "passed",
+          "durationMs": 3710,
+          "tests": {
+            "tests": 13,
+            "passed": 13,
+            "failed": 0,
+            "skipped": 0
+          },
+          "metrics": {
+            "process": {
+              "source": "/proc",
+              "sampleMs": 250,
+              "samples": 15,
+              "cpuMs": 2410,
+              "meanRssBytes": 278506974,
+              "peakRssBytes": 333787136,
+              "peakProcesses": 4
+            },
+            "cleanup": {
+              "processesLeft": 0
+            }
+          }
+        },
+        {
+          "id": "terminal-profiles",
+          "title": "Input delay, bytes, frames and cleanup in each capability profile",
+          "kind": "probe",
+          "profile": "classic-cp437",
+          "support": "degraded",
+          "profileNote": "16 colors and shading",
+          "status": "passed",
+          "metrics": {
+            "method": "A letter typed at the game's own name prompt, or deleted, until the picture shows it",
+            "calls": 3,
+            "startupMs": {
+              "samples": 3,
+              "p50": 352.19,
+              "p95": 352.341,
+              "p99": 352.341,
+              "max": 352.341
+            },
+            "inputLatencyMs": {
+              "samples": 120,
+              "p50": 9.826,
+              "p95": 17.073,
+              "p99": 17.197,
+              "max": 17.198,
+              "roundsP95": [
+                17.119,
+                16.201,
+                16.202
+              ]
+            },
+            "bytesPerSecondPerCaller": {
+              "mean": 305.58,
+              "min": 288.53,
+              "max": 317.14
+            },
+            "blockedWrites": 0,
+            "appCpuPercent": {
+              "mean": 5.55,
+              "min": 5.02,
+              "max": 6.01
+            },
+            "eventLoopP99Ms": {
+              "mean": 6.04,
+              "min": 5.89,
+              "max": 6.23
+            },
+            "process": {
+              "source": "/proc",
+              "sampleMs": 250,
+              "samples": 115,
+              "cpuMs": 1970,
+              "meanRssBytes": 122440196,
+              "peakRssBytes": 144175104,
+              "peakProcesses": 1
+            },
+            "cleanup": {
+              "sessionsLeft": 0,
+              "processesLeft": 0,
+              "heapGrowthBytes": 142408,
+              "heapAfterRounds": [
+                7120880,
+                7182416,
+                7205336
+              ],
+              "resourcesBefore": 0,
+              "resourcesAfter": 0
+            }
+          },
+          "durationMs": 28831
+        },
+        {
+          "id": "terminal-profiles",
+          "title": "Input delay, bytes, frames and cleanup in each capability profile",
+          "kind": "probe",
+          "profile": "xterm-256",
+          "support": "full",
+          "status": "passed",
+          "metrics": {
+            "method": "A letter typed at the game's own name prompt, or deleted, until the picture shows it",
+            "calls": 3,
+            "startupMs": {
+              "samples": 3,
+              "p50": 323.711,
+              "p95": 348.189,
+              "p99": 348.189,
+              "max": 348.189
+            },
+            "inputLatencyMs": {
+              "samples": 120,
+              "p50": 9.322,
+              "p95": 17.178,
+              "p99": 17.627,
+              "max": 17.641,
+              "roundsP95": [
+                16.2,
+                17.178,
+                17.171
+              ]
+            },
+            "bytesPerSecondPerCaller": {
+              "mean": 353.65,
+              "min": 347.31,
+              "max": 361.44
+            },
+            "blockedWrites": 0,
+            "appCpuPercent": {
+              "mean": 5.35,
+              "min": 4.88,
+              "max": 6.02
+            },
+            "eventLoopP99Ms": {
+              "mean": 5.89,
+              "min": 5.86,
+              "max": 5.94
+            },
+            "process": {
+              "source": "/proc",
+              "sampleMs": 250,
+              "samples": 115,
+              "cpuMs": 1930,
+              "meanRssBytes": 119795961,
+              "peakRssBytes": 140173312,
+              "peakProcesses": 1
+            },
+            "cleanup": {
+              "sessionsLeft": 0,
+              "processesLeft": 0,
+              "heapGrowthBytes": 133752,
+              "heapAfterRounds": [
+                7104392,
+                7156240,
+                7168912
+              ],
+              "resourcesBefore": 0,
+              "resourcesAfter": 0
+            }
+          },
+          "durationMs": 28810
+        },
+        {
+          "id": "terminal-profiles",
+          "title": "Input delay, bytes, frames and cleanup in each capability profile",
+          "kind": "probe",
+          "profile": "web-truecolor",
+          "support": "full",
+          "status": "passed",
+          "metrics": {
+            "method": "A letter typed at the game's own name prompt, or deleted, until the picture shows it",
+            "calls": 3,
+            "startupMs": {
+              "samples": 3,
+              "p50": 347.321,
+              "p95": 377.768,
+              "p99": 377.768,
+              "max": 377.768
+            },
+            "inputLatencyMs": {
+              "samples": 120,
+              "p50": 8.948,
+              "p95": 16.881,
+              "p99": 17.292,
+              "max": 17.298,
+              "roundsP95": [
+                15.988,
+                16.881,
+                17.186
+              ]
+            },
+            "bytesPerSecondPerCaller": {
+              "mean": 441.41,
+              "min": 432.13,
+              "max": 452.04
+            },
+            "blockedWrites": 0,
+            "appCpuPercent": {
+              "mean": 5.42,
+              "min": 4.62,
+              "max": 6.32
+            },
+            "eventLoopP99Ms": {
+              "mean": 5.98,
+              "min": 5.94,
+              "max": 6.01
+            },
+            "process": {
+              "source": "/proc",
+              "sampleMs": 250,
+              "samples": 115,
+              "cpuMs": 1950,
+              "meanRssBytes": 121086451,
+              "peakRssBytes": 139624448,
+              "peakProcesses": 1
+            },
+            "cleanup": {
+              "sessionsLeft": 0,
+              "processesLeft": 0,
+              "heapGrowthBytes": 132728,
+              "heapAfterRounds": [
+                7104256,
+                7156672,
+                7160136
+              ],
+              "resourcesBefore": 0,
+              "resourcesAfter": 0
+            }
+          },
+          "durationMs": 28937
+        },
+        {
+          "id": "terminal-profiles",
+          "title": "Input delay, bytes, frames and cleanup in each capability profile",
+          "kind": "probe",
+          "profile": "wide-truecolor",
+          "support": "full",
+          "status": "passed",
+          "metrics": {
+            "method": "A letter typed at the game's own name prompt, or deleted, until the picture shows it",
+            "calls": 3,
+            "startupMs": {
+              "samples": 3,
+              "p50": 348.472,
+              "p95": 356.54,
+              "p99": 356.54,
+              "max": 356.54
+            },
+            "inputLatencyMs": {
+              "samples": 120,
+              "p50": 9.314,
+              "p95": 17.495,
+              "p99": 18.681,
+              "max": 18.761,
+              "roundsP95": [
+                16.719,
+                17.178,
+                18.562
+              ]
+            },
+            "bytesPerSecondPerCaller": {
+              "mean": 764.48,
+              "min": 747.92,
+              "max": 782.68
+            },
+            "blockedWrites": 0,
+            "appCpuPercent": {
+              "mean": 5.67,
+              "min": 5.34,
+              "max": 6.05
+            },
+            "eventLoopP99Ms": {
+              "mean": 6.12,
+              "min": 5.97,
+              "max": 6.29
+            },
+            "process": {
+              "source": "/proc",
+              "sampleMs": 250,
+              "samples": 118,
+              "cpuMs": 2060,
+              "meanRssBytes": 126798553,
+              "peakRssBytes": 142618624,
+              "peakProcesses": 1
+            },
+            "cleanup": {
+              "sessionsLeft": 0,
+              "processesLeft": 0,
+              "heapGrowthBytes": 100624,
+              "heapAfterRounds": [
+                7165064,
+                7208192,
+                7263760
+              ],
+              "resourcesBefore": 0,
+              "resourcesAfter": 0
+            }
+          },
+          "durationMs": 29483
+        },
+        {
+          "id": "terminal-profiles",
+          "title": "Input delay, bytes, frames and cleanup in each capability profile",
+          "kind": "probe",
+          "profile": "classic-slow",
+          "support": "degraded",
+          "profileNote": "16 colors and shading",
+          "status": "passed",
+          "metrics": {
+            "method": "A letter typed at the game's own name prompt, or deleted, until the picture shows it",
+            "calls": 3,
+            "startupMs": {
+              "samples": 3,
+              "p50": 333.589,
+              "p95": 361.124,
+              "p99": 361.124,
+              "max": 361.124
+            },
+            "inputLatencyMs": {
+              "samples": 120,
+              "p50": 13.749,
+              "p95": 21.107,
+              "p99": 22.321,
+              "max": 22.324,
+              "roundsP95": [
+                21.919,
+                19.81,
+                21.107
+              ]
+            },
+            "bytesPerSecondPerCaller": {
+              "mean": 305.19,
+              "min": 288.18,
+              "max": 317.31
+            },
+            "blockedWrites": 0,
+            "appCpuPercent": {
+              "mean": 5.41,
+              "min": 4.83,
+              "max": 5.97
+            },
+            "eventLoopP99Ms": {
+              "mean": 5.92,
+              "min": 5.82,
+              "max": 5.98
+            },
+            "process": {
+              "source": "/proc",
+              "sampleMs": 250,
+              "samples": 117,
+              "cpuMs": 1970,
+              "meanRssBytes": 123390530,
+              "peakRssBytes": 143990784,
+              "peakProcesses": 1
+            },
+            "cleanup": {
+              "sessionsLeft": 0,
+              "processesLeft": 0,
+              "heapGrowthBytes": 193456,
+              "heapAfterRounds": [
+                7118896,
+                7206264,
+                7231128
+              ],
+              "resourcesBefore": 0,
+              "resourcesAfter": 0
+            }
+          },
+          "durationMs": 29360
+        },
+        {
+          "id": "all-rooms",
+          "title": "All 93 room scripts",
+          "kind": "planned",
+          "status": "untested",
+          "reason": "The README reports it, but the check is not in the repository."
+        },
+        {
+          "id": "sixel",
+          "title": "Original pixels on a Sixel terminal",
+          "kind": "manual",
+          "status": "untested",
+          "reason": "Needs a person at a real client. Record it in evidence/ to change this."
+        },
+        {
+          "id": "sierra-games",
+          "title": "Any of Sierra's own games",
+          "kind": "manual",
+          "status": "untested",
+          "reason": "Commercial files. They cannot be fetched or shared."
+        },
+        {
+          "id": "playthrough",
+          "title": "The free game from start to end",
+          "kind": "manual",
+          "status": "untested",
+          "reason": "Nobody has finished it in this interpreter."
+        }
+      ],
+      "pin": {
+        "revision": "7e3dcd7332d860a61ce8c6319a1b7557253f110b",
+        "ref": "main",
+        "taf": {
+          "method": "package",
+          "version": "1.3.0",
+          "revision": "3cbf466cb34d9e9bc79f9027041fffd4583a2c37",
+          "packageDigest": "cc747a2b7356884f85bfffb8c53c4df2930dacd4f9e8f80c2e97152399923ce4"
+        },
+        "locked": false,
+        "node": "24.24.0",
+        "setupMs": 1577
+      },
+      "fixtures": {
+        "betrayed-alliance": "ready"
+      },
+      "filesLeft": 0
+    },
+    {
+      "id": "office",
+      "name": "TAF Office",
+      "repository": "lowtolerance/TAF",
+      "visibility": "public",
+      "status": "candidate",
+      "scenarios": [
+        {
+          "id": "app-suite",
+          "title": "Editors, files, recovery, clipboard and dialogs",
+          "kind": "suite",
+          "status": "passed",
+          "durationMs": 3608,
+          "tests": {
+            "tests": 14,
+            "passed": 14,
+            "failed": 0,
+            "skipped": 0
+          },
+          "metrics": {
+            "process": {
+              "source": "/proc",
+              "sampleMs": 250,
+              "samples": 14,
+              "cpuMs": 3230,
+              "meanRssBytes": 241551945,
+              "peakRssBytes": 486641664,
+              "peakProcesses": 3
+            },
+            "cleanup": {
+              "processesLeft": 0
+            }
+          }
+        },
+        {
+          "id": "model-suite",
+          "title": "Markdown, formulas, CSV, workbooks, decks and charts",
+          "kind": "suite",
+          "status": "passed",
+          "durationMs": 571,
+          "tests": {
+            "tests": 15,
+            "passed": 15,
+            "failed": 0,
+            "skipped": 0
+          },
+          "metrics": {
+            "process": {
+              "source": "/proc",
+              "sampleMs": 250,
+              "samples": 2,
+              "cpuMs": 340,
+              "meanRssBytes": 75737088,
+              "peakRssBytes": 150016000,
+              "peakProcesses": 2
+            },
+            "cleanup": {
+              "processesLeft": 0
+            }
+          }
+        },
+        {
+          "id": "terminal-profiles",
+          "title": "Input delay, bytes, frames and cleanup in each capability profile",
+          "kind": "probe",
+          "profile": "classic-cp437",
+          "support": "degraded",
+          "profileNote": "Some chart glyphs have no CP437 form",
+          "status": "passed",
+          "metrics": {
+            "method": "A letter typed into a new document, or deleted, until the page shows it",
+            "calls": 3,
+            "startupMs": {
+              "samples": 3,
+              "p50": 1.802,
+              "p95": 2.914,
+              "p99": 2.914,
+              "max": 2.914
+            },
+            "inputLatencyMs": {
+              "samples": 120,
+              "p50": 0.476,
+              "p95": 0.616,
+              "p99": 0.816,
+              "max": 0.856,
+              "roundsP95": [
+                0.721,
+                0.611,
+                0.536
+              ]
+            },
+            "bytesPerSecondPerCaller": {
+              "mean": 1268.11,
+              "min": 1235.9,
+              "max": 1300.79
+            },
+            "blockedWrites": 0,
+            "appCpuPercent": {
+              "mean": 2.67,
+              "min": 1.99,
+              "max": 3.18
+            },
+            "eventLoopP99Ms": {
+              "mean": 5.84,
+              "min": 5.8,
+              "max": 5.91
+            },
+            "process": {
+              "source": "/proc",
+              "sampleMs": 250,
+              "samples": 35,
+              "cpuMs": 420,
+              "meanRssBytes": 81424384,
+              "peakRssBytes": 85905408,
+              "peakProcesses": 1
+            },
+            "cleanup": {
+              "sessionsLeft": 0,
+              "processesLeft": 0,
+              "heapGrowthBytes": 187696,
+              "heapAfterRounds": [
+                7923976,
+                7930064,
+                8107640
+              ],
+              "resourcesBefore": 0,
+              "resourcesAfter": 0
+            }
+          },
+          "durationMs": 8829
+        },
+        {
+          "id": "terminal-profiles",
+          "title": "Input delay, bytes, frames and cleanup in each capability profile",
+          "kind": "probe",
+          "profile": "xterm-256",
+          "support": "full",
+          "status": "passed",
+          "metrics": {
+            "method": "A letter typed into a new document, or deleted, until the page shows it",
+            "calls": 3,
+            "startupMs": {
+              "samples": 3,
+              "p50": 1.855,
+              "p95": 2.338,
+              "p99": 2.338,
+              "max": 2.338
+            },
+            "inputLatencyMs": {
+              "samples": 120,
+              "p50": 0.486,
+              "p95": 0.628,
+              "p99": 0.816,
+              "max": 0.835,
+              "roundsP95": [
+                0.593,
+                0.812,
+                0.569
+              ]
+            },
+            "bytesPerSecondPerCaller": {
+              "mean": 1619.25,
+              "min": 1579.29,
+              "max": 1663.05
+            },
+            "blockedWrites": 0,
+            "appCpuPercent": {
+              "mean": 2.72,
+              "min": 2.05,
+              "max": 3.34
+            },
+            "eventLoopP99Ms": {
+              "mean": 5.88,
+              "min": 5.82,
+              "max": 5.95
+            },
+            "process": {
+              "source": "/proc",
+              "sampleMs": 250,
+              "samples": 35,
+              "cpuMs": 410,
+              "meanRssBytes": 80122558,
+              "peakRssBytes": 84094976,
+              "peakProcesses": 1
+            },
+            "cleanup": {
+              "sessionsLeft": 0,
+              "processesLeft": 0,
+              "heapGrowthBytes": 201264,
+              "heapAfterRounds": [
+                7893064,
+                7913208,
+                8076912
+              ],
+              "resourcesBefore": 0,
+              "resourcesAfter": 0
+            }
+          },
+          "durationMs": 8835
+        },
+        {
+          "id": "terminal-profiles",
+          "title": "Input delay, bytes, frames and cleanup in each capability profile",
+          "kind": "probe",
+          "profile": "web-truecolor",
+          "support": "full",
+          "status": "passed",
+          "metrics": {
+            "method": "A letter typed into a new document, or deleted, until the page shows it",
+            "calls": 3,
+            "startupMs": {
+              "samples": 3,
+              "p50": 2.129,
+              "p95": 4.451,
+              "p99": 4.451,
+              "max": 4.451
+            },
+            "inputLatencyMs": {
+              "samples": 120,
+              "p50": 0.475,
+              "p95": 0.628,
+              "p99": 0.674,
+              "max": 0.822,
+              "roundsP95": [
+                0.668,
+                0.622,
+                0.535
+              ]
+            },
+            "bytesPerSecondPerCaller": {
+              "mean": 2220.41,
+              "min": 2167.82,
+              "max": 2275.46
+            },
+            "blockedWrites": 0,
+            "appCpuPercent": {
+              "mean": 2.73,
+              "min": 1.96,
+              "max": 3.43
+            },
+            "eventLoopP99Ms": {
+              "mean": 5.88,
+              "min": 5.81,
+              "max": 5.96
+            },
+            "process": {
+              "source": "/proc",
+              "sampleMs": 250,
+              "samples": 35,
+              "cpuMs": 410,
+              "meanRssBytes": 80652112,
+              "peakRssBytes": 84070400,
+              "peakProcesses": 1
+            },
+            "cleanup": {
+              "sessionsLeft": 0,
+              "processesLeft": 0,
+              "heapGrowthBytes": 200240,
+              "heapAfterRounds": [
+                7886040,
+                7924472,
+                8074872
+              ],
+              "resourcesBefore": 0,
+              "resourcesAfter": 0
+            }
+          },
+          "durationMs": 8841
+        },
+        {
+          "id": "terminal-profiles",
+          "title": "Input delay, bytes, frames and cleanup in each capability profile",
+          "kind": "probe",
+          "profile": "wide-truecolor",
+          "support": "full",
+          "status": "passed",
+          "metrics": {
+            "method": "A letter typed into a new document, or deleted, until the page shows it",
+            "calls": 3,
+            "startupMs": {
+              "samples": 3,
+              "p50": 3.291,
+              "p95": 4.492,
+              "p99": 4.492,
+              "max": 4.492
+            },
+            "inputLatencyMs": {
+              "samples": 120,
+              "p50": 0.683,
+              "p95": 0.85,
+              "p99": 1.021,
+              "max": 1.219,
+              "roundsP95": [
+                0.791,
+                0.85,
+                0.87
+              ]
+            },
+            "bytesPerSecondPerCaller": {
+              "mean": 2233.22,
+              "min": 2182.54,
+              "max": 2287.28
+            },
+            "blockedWrites": 0,
+            "appCpuPercent": {
+              "mean": 3.22,
+              "min": 2.44,
+              "max": 3.87
+            },
+            "eventLoopP99Ms": {
+              "mean": 6.05,
+              "min": 5.98,
+              "max": 6.14
+            },
+            "process": {
+              "source": "/proc",
+              "sampleMs": 250,
+              "samples": 35,
+              "cpuMs": 480,
+              "meanRssBytes": 84478947,
+              "peakRssBytes": 92934144,
+              "peakProcesses": 1
+            },
+            "cleanup": {
+              "sessionsLeft": 0,
+              "processesLeft": 0,
+              "heapGrowthBytes": 144712,
+              "heapAfterRounds": [
+                8027136,
+                7982712,
+                8212304
+              ],
+              "resourcesBefore": 0,
+              "resourcesAfter": 0
+            }
+          },
+          "durationMs": 8883
+        },
+        {
+          "id": "terminal-profiles",
+          "title": "Input delay, bytes, frames and cleanup in each capability profile",
+          "kind": "probe",
+          "profile": "classic-slow",
+          "support": "degraded",
+          "profileNote": "Some chart glyphs have no CP437 form",
+          "status": "passed",
+          "metrics": {
+            "method": "A letter typed into a new document, or deleted, until the page shows it",
+            "calls": 3,
+            "startupMs": {
+              "samples": 3,
+              "p50": 1.805,
+              "p95": 2.762,
+              "p99": 2.762,
+              "max": 2.762
+            },
+            "inputLatencyMs": {
+              "samples": 120,
+              "p50": 3.975,
+              "p95": 13.901,
+              "p99": 130.785,
+              "max": 130.816,
+              "roundsP95": [
+                13.955,
+                13.901,
+                13.749
+              ]
+            },
+            "bytesPerSecondPerCaller": {
+              "mean": 1221.16,
+              "min": 1194.18,
+              "max": 1252.8
+            },
+            "blockedWrites": 0,
+            "appCpuPercent": {
+              "mean": 2.37,
+              "min": 1.81,
+              "max": 3.04
+            },
+            "eventLoopP99Ms": {
+              "mean": 5.84,
+              "min": 5.77,
+              "max": 5.88
+            },
+            "process": {
+              "source": "/proc",
+              "sampleMs": 250,
+              "samples": 40,
+              "cpuMs": 400,
+              "meanRssBytes": 80673587,
+              "peakRssBytes": 84561920,
+              "peakProcesses": 1
+            },
+            "cleanup": {
+              "sessionsLeft": 0,
+              "processesLeft": 0,
+              "heapGrowthBytes": 199272,
+              "heapAfterRounds": [
+                7927472,
+                7934368,
+                8116672
+              ],
+              "resourcesBefore": 0,
+              "resourcesAfter": 0
+            }
+          },
+          "durationMs": 10003
+        },
+        {
+          "id": "large-sheets",
+          "title": "Large sparse sheets",
+          "kind": "planned",
+          "status": "untested",
+          "reason": "No existing test opens one. A size budget has to be agreed first."
+        },
+        {
+          "id": "remote-storage",
+          "title": "Storage kept apart for remote callers",
+          "kind": "planned",
+          "status": "untested",
+          "reason": "Office offers local files only. The host contract does not exist yet."
+        },
+        {
+          "id": "physical-clipboard",
+          "title": "OSC 52 clipboard and Shift selection on real terminals",
+          "kind": "manual",
+          "status": "untested",
+          "reason": "Needs a person at a real client. Record it in evidence/ to change this."
+        }
+      ],
+      "pin": {
+        "revision": "3cbf466cb34d9e9bc79f9027041fffd4583a2c37",
+        "ref": "integration/taf-1.3-alpha.1",
+        "taf": {
+          "method": "self",
+          "version": "1.3.0",
+          "revision": "3cbf466cb34d9e9bc79f9027041fffd4583a2c37",
+          "sourceDigest": "3400dbe07903b0252e50a21b4d85289c0b3fc583ec02b1101ae06788dde48800"
+        },
+        "locked": true,
+        "node": "24.24.0",
+        "setupMs": 762
+      },
+      "fixtures": {},
+      "filesLeft": 0
+    },
+    {
+      "id": "sqlite-browser",
+      "name": "SQLite Browser",
+      "repository": "lowtolerance/TAF",
+      "visibility": "public",
+      "status": "candidate",
+      "scenarios": [
+        {
+          "id": "app-suite",
+          "title": "Browse, chart, CSV, read-only policy and cancelled queries",
+          "kind": "suite",
+          "status": "passed",
+          "durationMs": 2519,
+          "tests": {
+            "tests": 10,
+            "passed": 10,
+            "failed": 0,
+            "skipped": 0
+          },
+          "metrics": {
+            "process": {
+              "source": "/proc",
+              "sampleMs": 250,
+              "samples": 10,
+              "cpuMs": 2250,
+              "meanRssBytes": 163670426,
+              "peakRssBytes": 182632448,
+              "peakProcesses": 3
+            },
+            "cleanup": {
+              "processesLeft": 0
+            }
+          }
+        },
+        {
+          "id": "terminal-profiles",
+          "title": "Input delay, bytes, frames and cleanup in each capability profile",
+          "kind": "probe",
+          "profile": "classic-cp437",
+          "support": "full",
+          "status": "passed",
+          "metrics": {
+            "method": "Down or Up in the sample table, until the new row number is on screen",
+            "calls": 3,
+            "startupMs": {
+              "samples": 3,
+              "p50": 29.348,
+              "p95": 32.369,
+              "p99": 32.369,
+              "max": 32.369
+            },
+            "inputLatencyMs": {
+              "samples": 120,
+              "p50": 0.326,
+              "p95": 0.433,
+              "p99": 0.528,
+              "max": 1.819,
+              "roundsP95": [
+                0.461,
+                0.433,
+                0.402
+              ]
+            },
+            "bytesPerSecondPerCaller": {
+              "mean": 6641.77,
+              "min": 6581.34,
+              "max": 6740.62
+            },
+            "blockedWrites": 0,
+            "appCpuPercent": {
+              "mean": 2.02,
+              "min": 1.46,
+              "max": 2.79
+            },
+            "eventLoopP99Ms": {
+              "mean": 5.72,
+              "min": 5.7,
+              "max": 5.75
+            },
+            "process": {
+              "source": "/proc",
+              "sampleMs": 250,
+              "samples": 33,
+              "cpuMs": 420,
+              "meanRssBytes": 122286452,
+              "peakRssBytes": 130183168,
+              "peakProcesses": 2
+            },
+            "cleanup": {
+              "sessionsLeft": 0,
+              "processesLeft": 0,
+              "heapGrowthBytes": 95088,
+              "heapAfterRounds": [
+                6569744,
+                6629752,
+                6672192
+              ],
+              "resourcesBefore": 1,
+              "resourcesAfter": 0
+            }
+          },
+          "durationMs": 8386
+        },
+        {
+          "id": "terminal-profiles",
+          "title": "Input delay, bytes, frames and cleanup in each capability profile",
+          "kind": "probe",
+          "profile": "xterm-256",
+          "support": "full",
+          "status": "passed",
+          "metrics": {
+            "method": "Down or Up in the sample table, until the new row number is on screen",
+            "calls": 3,
+            "startupMs": {
+              "samples": 3,
+              "p50": 32.474,
+              "p95": 33.042,
+              "p99": 33.042,
+              "max": 33.042
+            },
+            "inputLatencyMs": {
+              "samples": 120,
+              "p50": 0.313,
+              "p95": 0.459,
+              "p99": 0.508,
+              "max": 0.55,
+              "roundsP95": [
+                0.39,
+                0.442,
+                0.468
+              ]
+            },
+            "bytesPerSecondPerCaller": {
+              "mean": 6986.32,
+              "min": 6924.73,
+              "max": 7096.95
+            },
+            "blockedWrites": 0,
+            "appCpuPercent": {
+              "mean": 1.91,
+              "min": 1.5,
+              "max": 2.6
+            },
+            "eventLoopP99Ms": {
+              "mean": 5.71,
+              "min": 5.69,
+              "max": 5.75
+            },
+            "process": {
+              "source": "/proc",
+              "sampleMs": 250,
+              "samples": 33,
+              "cpuMs": 430,
+              "meanRssBytes": 122112310,
+              "peakRssBytes": 130138112,
+              "peakProcesses": 2
+            },
+            "cleanup": {
+              "sessionsLeft": 0,
+              "processesLeft": 0,
+              "heapGrowthBytes": 75432,
+              "heapAfterRounds": [
+                6531736,
+                6593088,
+                6633608
+              ],
+              "resourcesBefore": 1,
+              "resourcesAfter": 0
+            }
+          },
+          "durationMs": 8396
+        },
+        {
+          "id": "terminal-profiles",
+          "title": "Input delay, bytes, frames and cleanup in each capability profile",
+          "kind": "probe",
+          "profile": "web-truecolor",
+          "support": "full",
+          "status": "passed",
+          "metrics": {
+            "method": "Down or Up in the sample table, until the new row number is on screen",
+            "calls": 3,
+            "startupMs": {
+              "samples": 3,
+              "p50": 31.688,
+              "p95": 32.262,
+              "p99": 32.262,
+              "max": 32.262
+            },
+            "inputLatencyMs": {
+              "samples": 120,
+              "p50": 0.31,
+              "p95": 0.412,
+              "p99": 0.454,
+              "max": 0.72,
+              "roundsP95": [
+                0.441,
+                0.393,
+                0.36
+              ]
+            },
+            "bytesPerSecondPerCaller": {
+              "mean": 9330.46,
+              "min": 9247.68,
+              "max": 9471.25
+            },
+            "blockedWrites": 0,
+            "appCpuPercent": {
+              "mean": 1.89,
+              "min": 1.43,
+              "max": 2.68
+            },
+            "eventLoopP99Ms": {
+              "mean": 5.7,
+              "min": 5.66,
+              "max": 5.71
+            },
+            "process": {
+              "source": "/proc",
+              "sampleMs": 250,
+              "samples": 33,
+              "cpuMs": 400,
+              "meanRssBytes": 122011276,
+              "peakRssBytes": 130826240,
+              "peakProcesses": 2
+            },
+            "cleanup": {
+              "sessionsLeft": 0,
+              "processesLeft": 0,
+              "heapGrowthBytes": 74320,
+              "heapAfterRounds": [
+                6528936,
+                6579840,
+                6632864
+              ],
+              "resourcesBefore": 1,
+              "resourcesAfter": 0
+            }
+          },
+          "durationMs": 8399
+        },
+        {
+          "id": "terminal-profiles",
+          "title": "Input delay, bytes, frames and cleanup in each capability profile",
+          "kind": "probe",
+          "profile": "wide-truecolor",
+          "support": "full",
+          "status": "passed",
+          "metrics": {
+            "method": "Down or Up in the sample table, until the new row number is on screen",
+            "calls": 3,
+            "startupMs": {
+              "samples": 3,
+              "p50": 31.92,
+              "p95": 32.966,
+              "p99": 32.966,
+              "max": 32.966
+            },
+            "inputLatencyMs": {
+              "samples": 120,
+              "p50": 0.518,
+              "p95": 0.712,
+              "p99": 1.308,
+              "max": 5.654,
+              "roundsP95": [
+                0.748,
+                0.64,
+                0.636
+              ]
+            },
+            "bytesPerSecondPerCaller": {
+              "mean": 15005.33,
+              "min": 14874.13,
+              "max": 15220.3
+            },
+            "blockedWrites": 0,
+            "appCpuPercent": {
+              "mean": 2.77,
+              "min": 2.42,
+              "max": 3.35
+            },
+            "eventLoopP99Ms": {
+              "mean": 5.94,
+              "min": 5.92,
+              "max": 5.95
+            },
+            "process": {
+              "source": "/proc",
+              "sampleMs": 250,
+              "samples": 34,
+              "cpuMs": 500,
+              "meanRssBytes": 124029892,
+              "peakRssBytes": 138665984,
+              "peakProcesses": 3
+            },
+            "cleanup": {
+              "sessionsLeft": 0,
+              "processesLeft": 0,
+              "heapGrowthBytes": 8504,
+              "heapAfterRounds": [
+                6595088,
+                6663832,
+                6696536
+              ],
+              "resourcesBefore": 1,
+              "resourcesAfter": 0
+            }
+          },
+          "durationMs": 8449
+        },
+        {
+          "id": "terminal-profiles",
+          "title": "Input delay, bytes, frames and cleanup in each capability profile",
+          "kind": "probe",
+          "profile": "classic-slow",
+          "support": "full",
+          "status": "passed",
+          "metrics": {
+            "method": "Down or Up in the sample table, until the new row number is on screen",
+            "calls": 3,
+            "startupMs": {
+              "samples": 3,
+              "p50": 34.257,
+              "p95": 34.494,
+              "p99": 34.494,
+              "max": 34.494
+            },
+            "inputLatencyMs": {
+              "samples": 120,
+              "p50": 33.053,
+              "p95": 37.067,
+              "p99": 462.935,
+              "max": 462.956,
+              "roundsP95": [
+                37.067,
+                37.025,
+                37.031
+              ]
+            },
+            "bytesPerSecondPerCaller": {
+              "mean": 5646.71,
+              "min": 5592.84,
+              "max": 5735.76
+            },
+            "blockedWrites": 5,
+            "appCpuPercent": {
+              "mean": 1.63,
+              "min": 1.27,
+              "max": 2.19
+            },
+            "eventLoopP99Ms": {
+              "mean": 5.72,
+              "min": 5.7,
+              "max": 5.73
+            },
+            "process": {
+              "source": "/proc",
+              "sampleMs": 250,
+              "samples": 40,
+              "cpuMs": 420,
+              "meanRssBytes": 121661440,
+              "peakRssBytes": 130617344,
+              "peakProcesses": 2
+            },
+            "cleanup": {
+              "sessionsLeft": 0,
+              "processesLeft": 0,
+              "heapGrowthBytes": 88768,
+              "heapAfterRounds": [
+                6575192,
+                6637344,
+                6679008
+              ],
+              "resourcesBefore": 1,
+              "resourcesAfter": 0
+            }
+          },
+          "durationMs": 10005
+        },
+        {
+          "id": "large-data",
+          "title": "A database larger than memory",
+          "kind": "planned",
+          "status": "untested",
+          "reason": "No existing test opens one. A size budget has to be agreed first."
+        },
+        {
+          "id": "physical-terminals",
+          "title": "Real terminals and browser downloads",
+          "kind": "manual",
+          "status": "untested",
+          "reason": "Needs a person at a real client. Record it in evidence/ to change this."
+        }
+      ],
+      "pin": {
+        "revision": "3cbf466cb34d9e9bc79f9027041fffd4583a2c37",
+        "ref": "integration/taf-1.3-alpha.1",
+        "taf": {
+          "method": "self",
+          "version": "1.3.0",
+          "revision": "3cbf466cb34d9e9bc79f9027041fffd4583a2c37",
+          "sourceDigest": "3400dbe07903b0252e50a21b4d85289c0b3fc583ec02b1101ae06788dde48800"
+        },
+        "locked": true,
+        "node": "24.24.0",
+        "setupMs": 748
+      },
+      "fixtures": {},
+      "filesLeft": 0
+    }
+  ]
+}

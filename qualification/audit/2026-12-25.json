@@ -1,0 +1,1114 @@
+{
+  "schema": 1,
+  "takenAt": "2026-12-26T02:58:08.276Z",
+  "candidate": {
+    "id": "1.3.0",
+    "revision": "3cbf466cb34d9e9bc79f9027041fffd4583a2c37",
+    "version": "1.3.0",
+    "ref": "integration/taf-1.3-alpha.1",
+    "packageDigest": "cc747a2b7356884f85bfffb8c53c4df2930dacd4f9e8f80c2e97152399923ce4",
+    "note": "Release candidate under review in PR #25. Read only: this program never changes it."
+  },
+  "repositories": [
+    {
+      "repository": "lowtolerance/TAF",
+      "visibility": "public",
+      "defaultBranch": "main",
+      "head": "784fff1aff632326fe371cade26f71d204c48385",
+      "pins": [],
+      "dependencies": [
+        {
+          "name": "@types/node",
+          "range": "22.20.8",
+          "kind": "devDependencies"
+        },
+        {
+          "name": "@types/ssh2",
+          "range": "1.15.6",
+          "kind": "devDependencies"
+        },
+        {
+          "name": "@types/ws",
+          "range": "8.18.2",
+          "kind": "devDependencies"
+        },
+        {
+          "name": "@xterm/headless",
+          "range": "6.0.0",
+          "kind": "devDependencies"
+        },
+        {
+          "name": "ssh2",
+          "range": "1.17.0",
+          "kind": "devDependencies"
+        },
+        {
+          "name": "typescript",
+          "range": "5.9.3",
+          "kind": "devDependencies"
+        },
+        {
+          "name": "ws",
+          "range": "8.23.4",
+          "kind": "devDependencies"
+        }
+      ],
+      "branches": {
+        "total": 49,
+        "withPullRequest": 30,
+        "mergedIntoDefault": 7,
+        "list": [
+          {
+            "name": "dist/v1.0.0",
+            "sha": "68fc5928cebbb0429f70bd6c41f8edd3dedc523c",
+            "date": "2026-12-22T01:49:18+00:00",
+            "version": "1.0.0",
+            "ahead": 1
+          },
+          {
+            "name": "docs/2027-architecture-roadmap",
+            "sha": "9efab2d64128234f5aebe13acf94a57b7a3e2c8d",
+            "date": "2026-12-24T23:58:56-05:00",
+            "version": "1.2.0",
+            "ahead": 1,
+            "pullRequest": 38
+          },
+          {
+            "name": "docs/carrier-link",
+            "sha": "0b90f243193f7fd8123f2c9fc255868b6edea069",
+            "date": "2026-12-25T16:54:37-05:00",
+            "version": "1.3.0",
+            "ahead": 18,
+            "pullRequest": 41
+          },
+          {
+            "name": "docs/consolidated-roadmap-1.3-1.4",
+            "sha": "af2684a03ec62804e558c33060f7c088a966a966",
+            "date": "2026-12-23T09:52:09-05:00",
+            "version": "1.1.0",
+            "ahead": 3,
+            "pullRequest": 9
+          },
+          {
+            "name": "docs/link-taf-sci",
+            "sha": "55073254ef78cff0afe5c8b6fdd4866c4d1a957e",
+            "date": "2026-12-24T17:04:12-05:00",
+            "version": "1.3.0",
+            "ahead": 16
+          },
+          {
+            "name": "docs/reference-application-program",
+            "sha": "e903cf4aa70038f13249161d41c7ba3c9f542302",
+            "date": "2026-12-25T18:53:16-05:00",
+            "version": "1.2.0",
+            "ahead": 2,
+            "pullRequest": 43
+          },
+          {
+            "name": "examples/browser",
+            "sha": "db98541cf09e4fed10f26894f9a9546cf3376aa5",
+            "date": "2026-12-25T16:38:06-05:00",
+            "version": "1.3.0",
+            "ahead": 21
+          },
+          {
+            "name": "examples/lookout",
+            "sha": "fea8aef3ee53dd5a26bc54baf992b20afdf7dfe4",
+            "date": "2026-12-22T21:59:50-05:00",
+            "version": "1.2.0-rc.1",
+            "ahead": 1,
+            "pullRequest": 8
+          },
+          {
+            "name": "examples/office",
+            "sha": "a0c6ebff950863f858cc45c674249bf1f0bab72e",
+            "date": "2026-12-25T19:34:35-05:00",
+            "version": "1.3.0",
+            "ahead": 21
+          },
+          {
+            "name": "examples/studio",
+            "sha": "e96ab584a737c0cdcf7a3211fcf323cb1d3df98b",
+            "date": "2026-12-23T16:02:04-05:00",
+            "version": "1.3.0",
+            "ahead": 12,
+            "pullRequest": 32
+          },
+          {
+            "name": "examples/taillight",
+            "sha": "1fde13a203ef63fb487781c90aaec24cb6113d5b",
+            "date": "2026-12-22T18:42:14-05:00",
+            "version": "1.1.0",
+            "ahead": 1,
+            "pullRequest": 7
+          },
+          {
+            "name": "feat/horizontal-overflow",
+            "sha": "98328946a8d646676ad5d2419fbb780ef9beca57",
+            "date": "2026-12-22T09:34:20-05:00",
+            "version": "1.0.0",
+            "ahead": 0
+          },
+          {
+            "name": "feature/audio-engine",
+            "sha": "e33c60b582e0cfb6ef2aeb96c92c3555204332f4",
+            "date": "2026-12-25T19:45:55-05:00",
+            "version": "1.3.1-dev.2",
+            "ahead": 17,
+            "pullRequest": 44
+          },
+          {
+            "name": "feature/audio-fm",
+            "sha": "54686713a54d7833d997b433d08b05855052f336",
+            "date": "2026-12-25T20:27:57-05:00",
+            "version": "1.3.1-dev.2",
+            "ahead": 18,
+            "pullRequest": 46
+          },
+          {
+            "name": "feature/audio-live",
+            "sha": "0e22be2cc11264a13475a6f9131d50c2676fffbb",
+            "date": "2026-12-25T20:55:43-05:00",
+            "version": "1.3.1-dev.2",
+            "ahead": 19,
+            "pullRequest": 47
+          },
+          {
+            "name": "feature/client-profile",
+            "sha": "0ee4a5b1dcf807500a9f0aab99aa63e1af239663",
+            "date": "2026-12-24T18:18:03-05:00",
+            "version": "1.3.0",
+            "ahead": 18,
+            "pullRequest": 36
+          },
+          {
+            "name": "feature/rap-phase-1-qualification",
+            "sha": "17f63cc7581f6af81a2b26339ff1192cd396fdf9",
+            "date": "2026-12-25T21:26:18-05:00",
+            "version": "1.2.0",
+            "ahead": 6,
+            "pullRequest": 45
+          },
+          {
+            "name": "feature/taf-1.2-live",
+            "sha": "0ed76b1628297578376ff0b95d3d51edf65b23d9",
+            "date": "2026-12-23T13:16:42-05:00",
+            "version": "1.2.0",
+            "ahead": 0
+          },
+          {
+            "name": "feature/taf-1.3-accessible-input",
+            "sha": "514ae11b00994faa56d08e0b5ee69afd55a456fe",
+            "date": "2026-12-23T11:51:43-05:00",
+            "version": "1.1.0",
+            "ahead": 18,
+            "pullRequest": 18
+          },
+          {
+            "name": "feature/taf-1.3-animation",
+            "sha": "93d506fc9c40fb56c79aeb106f89719a1d3a7319",
+            "date": "2026-12-23T10:24:31-05:00",
+            "version": "1.1.0",
+            "ahead": 8,
+            "pullRequest": 10
+          },
+          {
+            "name": "feature/taf-1.3-audio",
+            "sha": "a6ab2928eb29482db13d4193d537bf79f1c62938",
+            "date": "2026-12-23T10:23:30-05:00",
+            "version": "1.1.0",
+            "ahead": 6,
+            "pullRequest": 15
+          },
+          {
+            "name": "feature/taf-1.3-compatibility-review",
+            "sha": "50851bdc0ebe29f7f06be8b52b1ec86254311046",
+            "date": "2026-12-23T12:46:28-05:00",
+            "version": "1.1.0",
+            "ahead": 18,
+            "pullRequest": 24
+          },
+          {
+            "name": "feature/taf-1.3-desktop",
+            "sha": "564ddd787dab6d883778a36f5e3e2594f0272dbf",
+            "date": "2026-12-23T11:11:37-05:00",
+            "version": "1.1.0",
+            "ahead": 24,
+            "pullRequest": 13
+          },
+          {
+            "name": "feature/taf-1.3-developer-onboarding",
+            "sha": "fbcc6a80c13c55278c8e7eae43a6014dba5a7c4f",
+            "date": "2026-12-23T12:42:38-05:00",
+            "version": "1.1.0",
+            "ahead": 19,
+            "pullRequest": 23
+          },
+          {
+            "name": "feature/taf-1.3-developer-tools",
+            "sha": "743246b4165e60b59ded7c208ee180a20c873c4c",
+            "date": "2026-12-23T11:52:06-05:00",
+            "version": "1.1.0",
+            "ahead": 18,
+            "pullRequest": 19
+          },
+          {
+            "name": "feature/taf-1.3-foundations",
+            "sha": "457ab36ff3eb52f732048fad4900fe9479acc2ae",
+            "date": "2026-12-23T11:11:04-05:00",
+            "version": "1.1.0",
+            "ahead": 17,
+            "pullRequest": 16
+          },
+          {
+            "name": "feature/taf-1.3-interop",
+            "sha": "a8611fbd8794c4335a672966b5e2c49402e8848f",
+            "date": "2026-12-23T10:24:56-05:00",
+            "version": "1.1.0",
+            "ahead": 7,
+            "pullRequest": 11
+          },
+          {
+            "name": "feature/taf-1.3-interop-reliability",
+            "sha": "da0a5c785aef2f9ba9325a95e916a0b32b169bd6",
+            "date": "2026-12-23T12:42:11-05:00",
+            "version": "1.1.0",
+            "ahead": 19,
+            "pullRequest": 22
+          },
+          {
+            "name": "feature/taf-1.3-live-views",
+            "sha": "2fd954961f38458e587bfefa26fab289354c98b6",
+            "date": "2026-12-23T11:53:00-05:00",
+            "version": "1.1.0",
+            "ahead": 18,
+            "pullRequest": 21
+          },
+          {
+            "name": "feature/taf-1.3-manifest",
+            "sha": "52e2bbafbec9cdae92fd9e4aa481e09d178dceec",
+            "date": "2026-12-23T10:22:52-05:00",
+            "version": "1.1.0",
+            "ahead": 6,
+            "pullRequest": 14
+          },
+          {
+            "name": "feature/taf-1.3-motion-effects",
+            "sha": "cea8add309369025e805a22a354eb0d7ce11a9d7",
+            "date": "2026-12-23T11:51:02-05:00",
+            "version": "1.1.0",
+            "ahead": 18,
+            "pullRequest": 17
+          },
+          {
+            "name": "feature/taf-1.3-panels",
+            "sha": "493c32b75b6b7de314f9dedfe470fca194fbca20",
+            "date": "2026-12-23T10:24:28-05:00",
+            "version": "1.1.0",
+            "ahead": 7,
+            "pullRequest": 12
+          },
+          {
+            "name": "feature/taf-1.3-stress-tests",
+            "sha": "b7b64722de6c198fcf048244bd930a560be2b457",
+            "date": "2026-12-23T12:31:43-05:00",
+            "version": "1.1.0",
+            "ahead": 22,
+            "pullRequest": 20
+          },
+          {
+            "name": "feature/taf-1.3-w2",
+            "sha": "e400881ab85a08e10c2ef7364f1d2b207312b24d",
+            "date": "2026-12-23T09:05:09-05:00",
+            "version": "1.1.0",
+            "ahead": 5
+          },
+          {
+            "name": "feature/taf-1.3.1-jsx-first",
+            "sha": "a5ad6077d64fbd722e650241c8b4e73a1473b22b",
+            "date": "2026-12-23T16:30:38-05:00",
+            "version": "1.3.1-dev.2",
+            "ahead": 16,
+            "pullRequest": 30
+          },
+          {
+            "name": "feature/taf-1.3.1-mouse",
+            "sha": "ad8506ad8dc4226f2f94b687eded70e5cb3a734a",
+            "date": "2026-12-23T14:22:57-05:00",
+            "version": "1.3.0-rc.1",
+            "ahead": 4
+          },
+          {
+            "name": "feature/transport-security",
+            "sha": "2063a8f13db82dc06aec50fd216ca733eed73cca",
+            "date": "2026-12-25T14:31:36-05:00",
+            "version": "1.3.0",
+            "ahead": 18,
+            "pullRequest": 39
+          },
+          {
+            "name": "fix/preview-block-glyphs",
+            "sha": "7c2506629929dc82460f7978a5bdd521094fdc8a",
+            "date": "2026-12-24T16:40:33-05:00",
+            "version": "1.3.0",
+            "ahead": 14
+          },
+          {
+            "name": "fix/preview-input-responsiveness",
+            "sha": "bbe20082141e77cf267f97e851ef0afa82afb052",
+            "date": "2026-12-22T15:17:42-05:00",
+            "version": "1.0.0",
+            "ahead": 0
+          },
+          {
+            "name": "fix/taf-1.3.0-rc.2-cursor",
+            "sha": "717b30e246d0d885f38cf3446c2063828ace0f2f",
+            "date": "2026-12-23T14:42:18-05:00",
+            "version": "1.3.0-rc.2",
+            "ahead": 7
+          },
+          {
+            "name": "integration/taf-1.1",
+            "sha": "1d3bb92c93a3b118dc131beb61c8c4d52d3b84f9",
+            "date": "2026-12-22T16:26:59-05:00",
+            "version": "1.1.0",
+            "ahead": 0
+          },
+          {
+            "name": "integration/taf-1.3-alpha.1",
+            "sha": "3cbf466cb34d9e9bc79f9027041fffd4583a2c37",
+            "date": "2026-12-25T19:45:23-05:00",
+            "version": "1.3.0",
+            "ahead": 22,
+            "pullRequest": 25
+          },
+          {
+            "name": "main",
+            "sha": "784fff1aff632326fe371cade26f71d204c48385",
+            "date": "2026-12-23T14:06:22-05:00",
+            "version": "1.2.0",
+            "ahead": 0
+          },
+          {
+            "name": "planning/taf-1.3",
+            "sha": "144edb474bbd6d69033c62e21343e1404690b90f",
+            "date": "2026-12-23T08:57:52-05:00",
+            "version": "1.1.0",
+            "ahead": 4
+          },
+          {
+            "name": "prep/alpha-13-inputs",
+            "sha": "c2f3b69c517e995e66deeb17802e620a33d5eb68",
+            "date": "2026-12-23T13:51:24-05:00",
+            "version": "1.2.0",
+            "ahead": 0
+          },
+          {
+            "name": "prepare/taf-1.3.0",
+            "sha": "e697443ddc809a8d16f010de4f70f5d8b31b4a1b",
+            "date": "2026-12-23T15:40:33-05:00",
+            "version": "1.3.0",
+            "ahead": 11
+          },
+          {
+            "name": "publish/v1.1.0",
+            "sha": "fb5f6ca51c01d6ffe0db8598c324874c2d6a82a1",
+            "date": "2026-12-22T16:40:54-05:00",
+            "version": "1.1.0",
+            "ahead": 1
+          },
+          {
+            "name": "release/1.0",
+            "sha": "a5cd505249527a4582c51729e7fd64aae33772e6",
+            "date": "2026-12-22T01:43:49+00:00",
+            "version": "1.0.0",
+            "ahead": 0
+          },
+          {
+            "name": "release/1.0.1",
+            "sha": "4cee9ad06200ff65ca9a05c63f6194a1dd2f92d8",
+            "date": "2026-12-22T02:29:52+00:00",
+            "version": "1.0.1",
+            "ahead": 0
+          }
+        ]
+      },
+      "pullRequests": {
+        "open": 30,
+        "draft": 28,
+        "list": [
+          {
+            "number": 47,
+            "title": "Add moving sounds, live streams and in-page audio to the engine",
+            "head": "feature/audio-live",
+            "base": "feature/audio-fm",
+            "sha": "0e22be2cc11264a13475a6f9131d50c2676fffbb",
+            "draft": true,
+            "updatedAt": "2026-12-26T02:39:51Z",
+            "checks": "9 passing"
+          },
+          {
+            "number": 46,
+            "title": "Play Doom, MIDI and Sierra music through an emulated AdLib card",
+            "head": "feature/audio-fm",
+            "base": "feature/audio-engine",
+            "sha": "54686713a54d7833d997b433d08b05855052f336",
+            "draft": true,
+            "updatedAt": "2026-12-26T01:43:06Z",
+            "checks": "9 passing"
+          },
+          {
+            "number": 45,
+            "title": "Reference Application Program, phase 1: cross-repository qualification harness",
+            "head": "feature/rap-phase-1-qualification",
+            "base": "docs/reference-application-program",
+            "sha": "17f63cc7581f6af81a2b26339ff1192cd396fdf9",
+            "draft": true,
+            "updatedAt": "2026-12-26T02:26:21Z",
+            "checks": "11 passing"
+          },
+          {
+            "number": 44,
+            "title": "Add an optional audio engine with synth, sample and tracker playback",
+            "head": "feature/audio-engine",
+            "base": "feature/taf-1.3.1-jsx-first",
+            "sha": "e33c60b582e0cfb6ef2aeb96c92c3555204332f4",
+            "draft": true,
+            "updatedAt": "2026-12-26T01:13:32Z",
+            "checks": "9 passing"
+          },
+          {
+            "number": 43,
+            "title": "Establish TAF Reference Application Program and cross-repository audit",
+            "head": "docs/reference-application-program",
+            "base": "docs/2027-architecture-roadmap",
+            "sha": "e903cf4aa70038f13249161d41c7ba3c9f542302",
+            "draft": true,
+            "updatedAt": "2026-12-25T23:53:20Z",
+            "checks": "9 passing"
+          },
+          {
+            "number": 41,
+            "title": "Link Carrier from the README and 1.3.0 release notes",
+            "head": "docs/carrier-link",
+            "base": "integration/taf-1.3-alpha.1",
+            "sha": "0b90f243193f7fd8123f2c9fc255868b6edea069",
+            "draft": true,
+            "updatedAt": "2026-12-25T21:55:38Z",
+            "checks": "9 passing"
+          },
+          {
+            "number": 39,
+            "title": "Report whether a caller's connection is secure",
+            "head": "feature/transport-security",
+            "base": "integration/taf-1.3-alpha.1",
+            "sha": "2063a8f13db82dc06aec50fd216ca733eed73cca",
+            "draft": true,
+            "updatedAt": "2026-12-25T19:31:50Z",
+            "checks": "9 passing"
+          },
+          {
+            "number": 38,
+            "title": "TAF 2027: proposed 2.0–3.0 architecture and roadmap",
+            "head": "docs/2027-architecture-roadmap",
+            "base": "main",
+            "sha": "9efab2d64128234f5aebe13acf94a57b7a3e2c8d",
+            "draft": true,
+            "updatedAt": "2026-12-25T04:59:00Z",
+            "checks": "9 passing"
+          },
+          {
+            "number": 36,
+            "title": "Detect what each caller's terminal can do",
+            "head": "feature/client-profile",
+            "base": "integration/taf-1.3-alpha.1",
+            "sha": "0ee4a5b1dcf807500a9f0aab99aa63e1af239663",
+            "draft": true,
+            "updatedAt": "2026-12-24T23:18:41Z",
+            "checks": "9 passing"
+          },
+          {
+            "number": 32,
+            "title": "Add Studio, a text-mode animation editor example",
+            "head": "examples/studio",
+            "base": "prepare/taf-1.3.0",
+            "sha": "e96ab584a737c0cdcf7a3211fcf323cb1d3df98b",
+            "draft": true,
+            "updatedAt": "2026-12-23T21:02:11Z",
+            "checks": "9 passing"
+          },
+          {
+            "number": 30,
+            "title": "TAF 1.3.1 · JSX-first application development",
+            "head": "feature/taf-1.3.1-jsx-first",
+            "base": "integration/taf-1.3-alpha.1",
+            "sha": "a5ad6077d64fbd722e650241c8b4e73a1473b22b",
+            "draft": true,
+            "updatedAt": "2026-12-23T21:33:55Z",
+            "checks": "9 passing"
+          },
+          {
+            "number": 25,
+            "title": "TAF 1.3.0 · Final qualified release candidate",
+            "head": "integration/taf-1.3-alpha.1",
+            "base": "main",
+            "sha": "3cbf466cb34d9e9bc79f9027041fffd4583a2c37",
+            "draft": true,
+            "updatedAt": "2026-12-26T00:45:25Z",
+            "checks": "9 passing"
+          },
+          {
+            "number": 24,
+            "title": "TAF 1.3 · Rehearse draft compatibility and verify the shared renderer",
+            "head": "feature/taf-1.3-compatibility-review",
+            "base": "feature/taf-1.3-foundations",
+            "sha": "50851bdc0ebe29f7f06be8b52b1ec86254311046",
+            "draft": true,
+            "updatedAt": "2026-12-23T17:46:49Z",
+            "checks": "4 passing"
+          },
+          {
+            "number": 23,
+            "title": "TAF 1.3 · Verify the generated reader and preserve modified shortcuts",
+            "head": "feature/taf-1.3-developer-onboarding",
+            "base": "feature/taf-1.3-developer-tools",
+            "sha": "fbcc6a80c13c55278c8e7eae43a6014dba5a7c4f",
+            "draft": true,
+            "updatedAt": "2026-12-23T17:42:58Z",
+            "checks": "4 passing"
+          },
+          {
+            "number": 22,
+            "title": "TAF 1.3 · Revoke pending notices and isolate live view callbacks under load",
+            "head": "feature/taf-1.3-interop-reliability",
+            "base": "feature/taf-1.3-live-views",
+            "sha": "da0a5c785aef2f9ba9325a95e916a0b32b169bd6",
+            "draft": true,
+            "updatedAt": "2026-12-23T17:42:36Z",
+            "checks": "4 passing"
+          },
+          {
+            "number": 21,
+            "title": "TAF 1.3 · Offer read-only live views through scoped spectator notifications",
+            "head": "feature/taf-1.3-live-views",
+            "base": "feature/taf-1.3-foundations",
+            "sha": "2fd954961f38458e587bfefa26fab289354c98b6",
+            "draft": true,
+            "updatedAt": "2026-12-23T16:53:08Z",
+            "checks": "4 passing"
+          },
+          {
+            "number": 20,
+            "title": "TAF 1.3 · Exercise concurrent 1.3 callers, fault recovery and repeatable latency budgets",
+            "head": "feature/taf-1.3-stress-tests",
+            "base": "feature/taf-1.3-foundations",
+            "sha": "b7b64722de6c198fcf048244bd930a560be2b457",
+            "draft": true,
+            "updatedAt": "2026-12-23T17:32:03Z",
+            "checks": "4 passing"
+          },
+          {
+            "number": 19,
+            "title": "TAF 1.3 · Scaffold a tested reader app and reusable command menus from a local pack",
+            "head": "feature/taf-1.3-developer-tools",
+            "base": "feature/taf-1.3-foundations",
+            "sha": "743246b4165e60b59ded7c208ee180a20c873c4c",
+            "draft": true,
+            "updatedAt": "2026-12-23T16:52:30Z",
+            "checks": "4 passing"
+          },
+          {
+            "number": 18,
+            "title": "TAF 1.3 · Edit and display whole graphemes in UTF-8 and CP437 fields",
+            "head": "feature/taf-1.3-accessible-input",
+            "base": "feature/taf-1.3-foundations",
+            "sha": "514ae11b00994faa56d08e0b5ee69afd55a456fe",
+            "draft": true,
+            "updatedAt": "2026-12-23T16:52:30Z",
+            "checks": "4 passing"
+          },
+          {
+            "number": 17,
+            "title": "TAF 1.3 · Add vertical transitions and reusable motion effects with per-view budgets",
+            "head": "feature/taf-1.3-motion-effects",
+            "base": "feature/taf-1.3-foundations",
+            "sha": "cea8add309369025e805a22a354eb0d7ce11a9d7",
+            "draft": true,
+            "updatedAt": "2026-12-23T16:51:30Z",
+            "checks": "4 passing"
+          },
+          {
+            "number": 16,
+            "title": "TAF 1.3 foundations — expose typed host services and bound view work",
+            "head": "feature/taf-1.3-foundations",
+            "base": "feature/taf-1.3-animation",
+            "sha": "457ab36ff3eb52f732048fad4900fe9479acc2ae",
+            "draft": true,
+            "updatedAt": "2026-12-23T16:12:31Z",
+            "checks": "4 passing"
+          },
+          {
+            "number": 15,
+            "title": "Start optional TAF 1.3 audio with silent fallback and bounded effects",
+            "head": "feature/taf-1.3-audio",
+            "base": "feature/taf-1.3-w2",
+            "sha": "a6ab2928eb29482db13d4193d537bf79f1c62938",
+            "draft": true,
+            "updatedAt": "2026-12-23T15:23:37Z",
+            "checks": "4 passing"
+          },
+          {
+            "number": 14,
+            "title": "Start TAF 1.3 manifest validation and trusted app discovery",
+            "head": "feature/taf-1.3-manifest",
+            "base": "feature/taf-1.3-w2",
+            "sha": "52e2bbafbec9cdae92fd9e4aa481e09d178dceec",
+            "draft": true,
+            "updatedAt": "2026-12-23T15:23:23Z",
+            "checks": "4 passing"
+          },
+          {
+            "number": 13,
+            "title": "Validate TAF 1.3 discovery, launch and interaction in a small reference app",
+            "head": "feature/taf-1.3-desktop",
+            "base": "feature/taf-1.3-foundations",
+            "sha": "564ddd787dab6d883778a36f5e3e2594f0272dbf",
+            "draft": true,
+            "updatedAt": "2026-12-23T16:11:57Z",
+            "checks": "4 passing"
+          },
+          {
+            "number": 12,
+            "title": "Prototype composable panels and plain-text announcements for TAF 1.3",
+            "head": "feature/taf-1.3-panels",
+            "base": "feature/taf-1.3-w2",
+            "sha": "493c32b75b6b7de314f9dedfe470fca194fbca20",
+            "draft": true,
+            "updatedAt": "2026-12-23T15:27:32Z",
+            "checks": "4 passing"
+          },
+          {
+            "number": 11,
+            "title": "Prototype scoped events, presence and join actions for TAF 1.3",
+            "head": "feature/taf-1.3-interop",
+            "base": "feature/taf-1.3-w2",
+            "sha": "a8611fbd8794c4335a672966b5e2c49402e8848f",
+            "draft": true,
+            "updatedAt": "2026-12-23T15:27:35Z",
+            "checks": "4 passing"
+          },
+          {
+            "number": 10,
+            "title": "Start TAF 1.3 animation with shared timelines and panel transitions",
+            "head": "feature/taf-1.3-animation",
+            "base": "feature/taf-1.3-w2",
+            "sha": "93d506fc9c40fb56c79aeb106f89719a1d3a7319",
+            "draft": true,
+            "updatedAt": "2026-12-23T15:27:39Z",
+            "checks": "4 passing"
+          },
+          {
+            "number": 9,
+            "title": "docs: consolidate TAF 1.3 and 1.4 release roadmap",
+            "head": "docs/consolidated-roadmap-1.3-1.4",
+            "base": "main",
+            "sha": "af2684a03ec62804e558c33060f7c088a966a966",
+            "draft": true,
+            "updatedAt": "2026-12-23T14:52:24Z",
+            "checks": "4 passing"
+          },
+          {
+            "number": 8,
+            "title": "Add Lookout, a live-updatable service monitor example",
+            "head": "examples/lookout",
+            "base": "feature/taf-1.2-live",
+            "sha": "fea8aef3ee53dd5a26bc54baf992b20afdf7dfe4",
+            "draft": false,
+            "updatedAt": "2026-12-23T02:59:53Z",
+            "checks": "4 passing"
+          },
+          {
+            "number": 7,
+            "title": "Add Taillight, a music tracker example",
+            "head": "examples/taillight",
+            "base": "main",
+            "sha": "1fde13a203ef63fb487781c90aaec24cb6113d5b",
+            "draft": false,
+            "updatedAt": "2026-12-23T02:38:23Z",
+            "checks": "4 passing"
+          }
+        ]
+      },
+      "registryPins": [
+        {
+          "app": "taf",
+          "lane": "candidate",
+          "ref": "integration/taf-1.3-alpha.1",
+          "revision": "3cbf466cb34d9e9bc79f9027041fffd4583a2c37",
+          "refNow": "3cbf466cb34d9e9bc79f9027041fffd4583a2c37"
+        },
+        {
+          "app": "taf",
+          "lane": "declared",
+          "ref": "v1.2.0",
+          "revision": "a7997d026cd7eee58c8e0b826dc1c540606d6376",
+          "refNow": "a7997d026cd7eee58c8e0b826dc1c540606d6376"
+        },
+        {
+          "app": "office",
+          "lane": "candidate",
+          "ref": "integration/taf-1.3-alpha.1",
+          "revision": "3cbf466cb34d9e9bc79f9027041fffd4583a2c37",
+          "refNow": "3cbf466cb34d9e9bc79f9027041fffd4583a2c37"
+        },
+        {
+          "app": "office",
+          "lane": "declared",
+          "ref": "examples/office",
+          "revision": "a0c6ebff950863f858cc45c674249bf1f0bab72e",
+          "refNow": "a0c6ebff950863f858cc45c674249bf1f0bab72e"
+        },
+        {
+          "app": "sqlite-browser",
+          "lane": "candidate",
+          "ref": "integration/taf-1.3-alpha.1",
+          "revision": "3cbf466cb34d9e9bc79f9027041fffd4583a2c37",
+          "refNow": "3cbf466cb34d9e9bc79f9027041fffd4583a2c37"
+        },
+        {
+          "app": "sqlite-browser",
+          "lane": "declared",
+          "ref": "v1.2.0",
+          "revision": "a7997d026cd7eee58c8e0b826dc1c540606d6376",
+          "refNow": "a7997d026cd7eee58c8e0b826dc1c540606d6376"
+        }
+      ]
+    },
+    {
+      "repository": "lowtolerance/Nightline",
+      "visibility": "private",
+      "defaultBranch": "main",
+      "head": "797614d9c4e26a53cd89e28dc9d0fbbaad32fd81",
+      "defaultPin": {
+        "revision": "a7997d026cd7eee58c8e0b826dc1c540606d6376",
+        "version": "1.2.0",
+        "relation": "22 commits behind, 77 source files differ"
+      },
+      "branches": {
+        "total": 52,
+        "withPullRequest": 14,
+        "mergedIntoDefault": 19
+      },
+      "pullRequests": {
+        "open": 14,
+        "draft": 12
+      },
+      "registryPins": [
+        {
+          "app": "nightline",
+          "lane": "candidate",
+          "ref": "integration/taf-1.3-alpha.1",
+          "revision": "36cbbc4fbcbe9cacbe673e749df64883ba94ceaf",
+          "refNow": "36cbbc4fbcbe9cacbe673e749df64883ba94ceaf"
+        },
+        {
+          "app": "nightline",
+          "lane": "declared",
+          "ref": "main",
+          "revision": "f2b769daa7acad0e6ff424cd20675ae3e969335b",
+          "refNow": "797614d9c4e26a53cd89e28dc9d0fbbaad32fd81"
+        }
+      ],
+      "withheld": true
+    },
+    {
+      "repository": "lowtolerance/Dungeon-Caller-Crawl",
+      "visibility": "private",
+      "defaultBranch": "main",
+      "head": "f201a37414f70de74043354bc86ff3d5716fe676",
+      "defaultPin": {
+        "revision": "a7997d026cd7eee58c8e0b826dc1c540606d6376",
+        "version": "1.2.0",
+        "relation": "22 commits behind, 77 source files differ"
+      },
+      "branches": {
+        "total": 35,
+        "withPullRequest": 8,
+        "mergedIntoDefault": 18
+      },
+      "pullRequests": {
+        "open": 8,
+        "draft": 7
+      },
+      "registryPins": [
+        {
+          "app": "dcc",
+          "lane": "candidate",
+          "ref": "integration/taf-1.3-alpha.1",
+          "revision": "de65df77544cf2e0911738b0e0756b0298b71ded",
+          "refNow": "de65df77544cf2e0911738b0e0756b0298b71ded"
+        },
+        {
+          "app": "dcc",
+          "lane": "declared",
+          "ref": "main",
+          "revision": "f201a37414f70de74043354bc86ff3d5716fe676",
+          "refNow": "f201a37414f70de74043354bc86ff3d5716fe676"
+        }
+      ],
+      "withheld": true
+    },
+    {
+      "repository": "lowtolerance/Carrier",
+      "visibility": "public",
+      "defaultBranch": "main",
+      "head": "9c5d91d5842db27006739d6d46432a2b97fad785",
+      "defaultPin": {
+        "revision": "fe1bf97a4618898ee10a2fe8b8a9a80b69aa7385",
+        "version": "1.3.0",
+        "relation": "5 commits behind, 8 source files differ"
+      },
+      "pins": [
+        {
+          "revision": "fe1bf97a4618898ee10a2fe8b8a9a80b69aa7385",
+          "version": "1.3.0",
+          "branches": 1,
+          "relation": "5 commits behind, 8 source files differ"
+        }
+      ],
+      "dependencies": [
+        {
+          "name": "@lowtolerance/taf",
+          "range": "git+https://github.com/lowtolerance/TAF.git#fe1bf97a4618898ee10a2fe8b8a9a80b69aa7385",
+          "kind": "dependencies"
+        },
+        {
+          "name": "typescript",
+          "range": "5.9.3",
+          "kind": "devDependencies"
+        },
+        {
+          "name": "ws",
+          "range": "8.23.4",
+          "kind": "devDependencies"
+        }
+      ],
+      "branches": {
+        "total": 1,
+        "withPullRequest": 0,
+        "mergedIntoDefault": 0,
+        "list": [
+          {
+            "name": "main",
+            "sha": "9c5d91d5842db27006739d6d46432a2b97fad785",
+            "date": "2026-12-25T16:50:32-05:00",
+            "taf": {
+              "revision": "fe1bf97a4618898ee10a2fe8b8a9a80b69aa7385",
+              "version": "1.3.0"
+            },
+            "ahead": 0
+          }
+        ]
+      },
+      "pullRequests": {
+        "open": 0,
+        "draft": 0,
+        "list": []
+      },
+      "registryPins": [
+        {
+          "app": "carrier",
+          "lane": "candidate",
+          "ref": "main",
+          "revision": "9c5d91d5842db27006739d6d46432a2b97fad785",
+          "refNow": "9c5d91d5842db27006739d6d46432a2b97fad785"
+        },
+        {
+          "app": "carrier",
+          "lane": "declared",
+          "ref": "main",
+          "revision": "9c5d91d5842db27006739d6d46432a2b97fad785",
+          "refNow": "9c5d91d5842db27006739d6d46432a2b97fad785"
+        }
+      ]
+    },
+    {
+      "repository": "lowtolerance/TAF-DOOM",
+      "visibility": "public",
+      "defaultBranch": "main",
+      "head": "80ab460a1fbab13e8ea27271dfdafd66ffabfe6b",
+      "defaultPin": {
+        "revision": "7c2506629929dc82460f7978a5bdd521094fdc8a",
+        "version": "1.3.0",
+        "relation": "8 commits behind, 8 source files differ"
+      },
+      "pins": [
+        {
+          "revision": "7c2506629929dc82460f7978a5bdd521094fdc8a",
+          "version": "1.3.0",
+          "branches": 2,
+          "relation": "8 commits behind, 8 source files differ"
+        }
+      ],
+      "dependencies": [
+        {
+          "name": "@lowtolerance/taf",
+          "range": "git+https://github.com/lowtolerance/TAF.git#7c2506629929dc82460f7978a5bdd521094fdc8a",
+          "kind": "dependencies"
+        }
+      ],
+      "branches": {
+        "total": 2,
+        "withPullRequest": 1,
+        "mergedIntoDefault": 0,
+        "list": [
+          {
+            "name": "feature/audio",
+            "sha": "c72964af9f611d50e61d79ad9977306f4ace0602",
+            "date": "2026-12-25T20:55:46-05:00",
+            "taf": {
+              "revision": "7c2506629929dc82460f7978a5bdd521094fdc8a",
+              "version": "1.3.0"
+            },
+            "ahead": 1,
+            "pullRequest": 1
+          },
+          {
+            "name": "main",
+            "sha": "80ab460a1fbab13e8ea27271dfdafd66ffabfe6b",
+            "date": "2026-12-25T17:05:54-05:00",
+            "taf": {
+              "revision": "7c2506629929dc82460f7978a5bdd521094fdc8a",
+              "version": "1.3.0"
+            },
+            "ahead": 0
+          }
+        ]
+      },
+      "pullRequests": {
+        "open": 1,
+        "draft": 1,
+        "list": [
+          {
+            "number": 1,
+            "title": "Play Doom's music and sounds through TAF's audio engine",
+            "head": "feature/audio",
+            "base": "main",
+            "sha": "c72964af9f611d50e61d79ad9977306f4ace0602",
+            "draft": true,
+            "updatedAt": "2026-12-26T02:39:54Z",
+            "checks": "none"
+          }
+        ]
+      },
+      "registryPins": [
+        {
+          "app": "taf-doom",
+          "lane": "candidate",
+          "ref": "main",
+          "revision": "80ab460a1fbab13e8ea27271dfdafd66ffabfe6b",
+          "refNow": "80ab460a1fbab13e8ea27271dfdafd66ffabfe6b"
+        },
+        {
+          "app": "taf-doom",
+          "lane": "declared",
+          "ref": "main",
+          "revision": "80ab460a1fbab13e8ea27271dfdafd66ffabfe6b",
+          "refNow": "80ab460a1fbab13e8ea27271dfdafd66ffabfe6b"
+        }
+      ]
+    },
+    {
+      "repository": "lowtolerance/TAF-SCI",
+      "visibility": "public",
+      "defaultBranch": "main",
+      "head": "7e3dcd7332d860a61ce8c6319a1b7557253f110b",
+      "defaultPin": {
+        "revision": "784fff1aff632326fe371cade26f71d204c48385",
+        "version": "1.2.0",
+        "relation": "not on the candidate's history, 77 source files differ"
+      },
+      "pins": [
+        {
+          "revision": "54686713a54d7833d997b433d08b05855052f336",
+          "version": "1.3.1-dev.2",
+          "branches": 1,
+          "relation": "not on the candidate's history, 20 source files differ"
+        },
+        {
+          "revision": "784fff1aff632326fe371cade26f71d204c48385",
+          "version": "1.2.0",
+          "branches": 1,
+          "relation": "not on the candidate's history, 77 source files differ"
+        }
+      ],
+      "dependencies": [
+        {
+          "name": "@lowtolerance/taf",
+          "range": "git+https://github.com/lowtolerance/TAF.git#784fff1aff632326fe371cade26f71d204c48385",
+          "kind": "dependencies"
+        }
+      ],
+      "branches": {
+        "total": 2,
+        "withPullRequest": 1,
+        "mergedIntoDefault": 0,
+        "list": [
+          {
+            "name": "feature/audio",
+            "sha": "d46436d83954168f02f340ff43e9aa45070d1c43",
+            "date": "2026-12-25T20:55:47-05:00",
+            "taf": {
+              "revision": "54686713a54d7833d997b433d08b05855052f336",
+              "version": "1.3.1-dev.2"
+            },
+            "ahead": 1,
+            "pullRequest": 2
+          },
+          {
+            "name": "main",
+            "sha": "7e3dcd7332d860a61ce8c6319a1b7557253f110b",
+            "date": "2026-12-24T16:48:55-05:00",
+            "taf": {
+              "revision": "784fff1aff632326fe371cade26f71d204c48385",
+              "version": "1.2.0"
+            },
+            "ahead": 0
+          }
+        ]
+      },
+      "pullRequests": {
+        "open": 1,
+        "draft": 1,
+        "list": [
+          {
+            "number": 2,
+            "title": "Play a game's music through TAF's audio engine",
+            "head": "feature/audio",
+            "base": "main",
+            "sha": "d46436d83954168f02f340ff43e9aa45070d1c43",
+            "draft": true,
+            "updatedAt": "2026-12-26T02:40:00Z",
+            "checks": "none"
+          }
+        ]
+      },
+      "registryPins": [
+        {
+          "app": "taf-sci",
+          "lane": "candidate",
+          "ref": "main",
+          "revision": "7e3dcd7332d860a61ce8c6319a1b7557253f110b",
+          "refNow": "7e3dcd7332d860a61ce8c6319a1b7557253f110b"
+        },
+        {
+          "app": "taf-sci",
+          "lane": "declared",
+          "ref": "main",
+          "revision": "7e3dcd7332d860a61ce8c6319a1b7557253f110b",
+          "refNow": "7e3dcd7332d860a61ce8c6319a1b7557253f110b"
+        }
+      ]
+    }
+  ]
+}

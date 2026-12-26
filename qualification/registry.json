@@ -1,0 +1,918 @@
+{
+  "schema": 1,
+  "charter": "docs/reference-application-program.md, TAF draft PR #43",
+  "recorded": "2026-12-25",
+  "taf": {
+    "repository": "lowtolerance/TAF",
+    "candidates": {
+      "1.3.0": {
+        "revision": "3cbf466cb34d9e9bc79f9027041fffd4583a2c37",
+        "version": "1.3.0",
+        "ref": "integration/taf-1.3-alpha.1",
+        "packageDigest": "cc747a2b7356884f85bfffb8c53c4df2930dacd4f9e8f80c2e97152399923ce4",
+        "note": "Release candidate under review in PR #25. Read only: this program never changes it."
+      },
+      "1.2.0": {
+        "revision": "a7997d026cd7eee58c8e0b826dc1c540606d6376",
+        "version": "1.2.0",
+        "ref": "v1.2.0",
+        "packageDigest": "d8ac705776c3ec8510b100335a3d14f3d30b1d241f4d11c3f0d129fd31f42083",
+        "note": "Current stable release."
+      }
+    }
+  },
+  "lanes": {
+    "candidate": {
+      "title": "Every app on the TAF candidate",
+      "taf": "1.3.0"
+    },
+    "declared": {
+      "title": "Every app on its default branch, with the TAF it pins today",
+      "taf": "declared"
+    }
+  },
+  "apps": [
+    {
+      "id": "taf",
+      "name": "TAF",
+      "repository": "lowtolerance/TAF",
+      "visibility": "public",
+      "license": "MIT",
+      "maintainer": "lowtolerance",
+      "status": "candidate",
+      "node": {
+        "min": "22.5.0"
+      },
+      "adapter": "taf",
+      "transports": [
+        "memory",
+        "stdio",
+        "web",
+        "ssh",
+        "telnet"
+      ],
+      "lanes": {
+        "candidate": {
+          "revision": "3cbf466cb34d9e9bc79f9027041fffd4583a2c37",
+          "ref": "integration/taf-1.3-alpha.1",
+          "taf": "self"
+        },
+        "declared": {
+          "revision": "a7997d026cd7eee58c8e0b826dc1c540606d6376",
+          "ref": "v1.2.0",
+          "taf": "self"
+        }
+      },
+      "profiles": [
+        {
+          "id": "classic-cp437",
+          "support": "full"
+        },
+        {
+          "id": "xterm-256",
+          "support": "full"
+        },
+        {
+          "id": "web-truecolor",
+          "support": "full"
+        },
+        {
+          "id": "wide-truecolor",
+          "support": "full"
+        },
+        {
+          "id": "classic-slow",
+          "support": "full"
+        }
+      ],
+      "scenarios": [
+        {
+          "id": "core-suite",
+          "title": "Core test suite",
+          "kind": "suite",
+          "command": [
+            "npm",
+            "test"
+          ],
+          "timeoutSec": 600
+        },
+        {
+          "id": "client-transports",
+          "title": "SSH, WebSocket and Telnet clients on loopback",
+          "kind": "suite",
+          "command": [
+            "npm",
+            "run",
+            "check:clients"
+          ]
+        },
+        {
+          "id": "package",
+          "title": "Packed release installs offline and runs",
+          "kind": "suite",
+          "command": [
+            "npm",
+            "run",
+            "check:package"
+          ],
+          "timeoutSec": 600
+        },
+        {
+          "id": "foundations",
+          "title": "Host services and interop checks",
+          "kind": "suite",
+          "command": [
+            "npm",
+            "run",
+            "check:foundations"
+          ],
+          "lanes": [
+            "candidate"
+          ]
+        },
+        {
+          "id": "callers-200",
+          "title": "200 callers typing and bursting, in memory",
+          "kind": "load",
+          "command": [
+            "node",
+            "--expose-gc",
+            "scripts/bench-callers.js",
+            "--callers",
+            "200",
+            "--rounds",
+            "3"
+          ],
+          "lanes": [
+            "candidate"
+          ],
+          "timeoutSec": 900,
+          "json": {
+            "sequentialInputMs.p95": "runs.*.sequentialMs.p95",
+            "burstInputMs.p95": "runs.*.burstMs.p95",
+            "queueHighWater": "runs.*.highWater"
+          }
+        },
+        {
+          "id": "mixed-200",
+          "title": "200 synthetic BBS and game callers, in memory",
+          "kind": "load",
+          "command": [
+            "node",
+            "scripts/bench-mixed.js",
+            "--seed",
+            "42",
+            "--cycles",
+            "3"
+          ],
+          "lanes": [
+            "candidate"
+          ],
+          "timeoutSec": 300,
+          "json": {
+            "menuInputMs.p95": "stats.menu.inputMs.p95",
+            "chatInputMs.p95": "stats.chat.inputMs.p95",
+            "gameInputMs.p95": "stats.game.inputMs.p95",
+            "queueHighWater": "highWater"
+          }
+        },
+        {
+          "id": "terminal-profiles",
+          "title": "Input delay, bytes, frames and cleanup in each capability profile",
+          "kind": "probe"
+        },
+        {
+          "id": "physical-terminals",
+          "title": "Windows Terminal, a Unix terminal, OpenSSH, SyncTERM",
+          "kind": "manual",
+          "reason": "Needs a person at a real client. Record it in evidence/ to change this."
+        },
+        {
+          "id": "screen-reader",
+          "title": "Menus, forms and dialogs with a screen reader",
+          "kind": "manual",
+          "reason": "Needs a person at a real client. Record it in evidence/ to change this."
+        }
+      ]
+    },
+    {
+      "id": "nightline",
+      "name": "Nightline",
+      "repository": "lowtolerance/Nightline",
+      "visibility": "private",
+      "license": "MIT for bbs/. Confirm before reusing code",
+      "maintainer": "lowtolerance",
+      "status": "candidate",
+      "node": {
+        "min": "24.0.0"
+      },
+      "directory": "bbs",
+      "vendoredTaf": "bbs/vendor/taf",
+      "transports": [
+        "web",
+        "ssh",
+        "telnet"
+      ],
+      "lanes": {
+        "candidate": {
+          "revision": "36cbbc4fbcbe9cacbe673e749df64883ba94ceaf",
+          "ref": "integration/taf-1.3-alpha.1",
+          "taf": "vendor"
+        },
+        "declared": {
+          "revision": "797614d9c4e26a53cd89e28dc9d0fbbaad32fd81",
+          "ref": "main",
+          "taf": "declared",
+          "tafRevision": "a7997d026cd7eee58c8e0b826dc1c540606d6376"
+        }
+      },
+      "scenarios": [
+        {
+          "id": "board-suite",
+          "title": "Login, social, doors, files, mail and recovery",
+          "kind": "suite",
+          "command": [
+            "npm",
+            "test"
+          ],
+          "timeoutSec": 900
+        },
+        {
+          "id": "loopback-reconnect",
+          "title": "Web, SSH and Telnet callers on loopback, with drops and resizes",
+          "kind": "suite",
+          "command": [
+            "node",
+            "tools/taf/qualification/network.test.mjs"
+          ],
+          "cwd": "."
+        },
+        {
+          "id": "dos-smoke",
+          "title": "Whole-board smoke test with a DOS door",
+          "kind": "suite",
+          "command": [
+            "npm",
+            "run",
+            "test:smoke"
+          ],
+          "needs": [
+            "command:dosbox-x"
+          ],
+          "timeoutSec": 600,
+          "known": "the test script is out of date, not the board. Nightline draft PR #67 fixes it"
+        },
+        {
+          "id": "callers-100",
+          "title": "100 web callers reading and chatting",
+          "kind": "load",
+          "command": [
+            "node",
+            "--disable-warning=ExperimentalWarning",
+            "test/load.mjs",
+            "100",
+            "30"
+          ],
+          "timeoutSec": 600,
+          "extract": {
+            "inputLatencyMs.p50": "timed actions \\(ms\\) \\{ p50: (\\d+)",
+            "inputLatencyMs.p95": "timed actions \\(ms\\) \\{ p50: \\d+, p95: (\\d+)",
+            "inputLatencyMs.p99": "timed actions \\(ms\\) \\{[^}]*p99: (\\d+)",
+            "serverRssMB": "activity: \\{[^}]*rssMB: (\\d+)",
+            "serverLoopP99Ms": "activity: \\{ maxLagP99ms: (\\d+)",
+            "nodesLeft": "after disconnect: \\{ nodes: (\\d+)"
+          }
+        },
+        {
+          "id": "update-rollback",
+          "title": "Update an installed board and roll it back",
+          "kind": "planned",
+          "reason": "Needs an isolated Windows installation. The board suite covers live-update rollback only."
+        },
+        {
+          "id": "physical-terminals",
+          "title": "Browser, phone, SyncTERM, OpenSSH, Windows Terminal",
+          "kind": "manual",
+          "reason": "Needs a person at a real client. Record it in evidence/ to change this."
+        }
+      ],
+      "tafPins": [
+        {
+          "file": "bbs/src/dcc-remote/manifest.json",
+          "field": "taf"
+        }
+      ]
+    },
+    {
+      "id": "dcc",
+      "name": "Dungeon-Caller-Crawl",
+      "repository": "lowtolerance/Dungeon-Caller-Crawl",
+      "visibility": "private",
+      "license": "Unlicensed. Private source",
+      "maintainer": "lowtolerance",
+      "status": "candidate",
+      "node": {
+        "min": "24.0.0"
+      },
+      "transports": [
+        "wire protocol over TLS",
+        "web preview"
+      ],
+      "lanes": {
+        "candidate": {
+          "revision": "de65df77544cf2e0911738b0e0756b0298b71ded",
+          "ref": "integration/taf-1.3-alpha.1",
+          "taf": "package"
+        },
+        "declared": {
+          "revision": "f201a37414f70de74043354bc86ff3d5716fe676",
+          "ref": "main",
+          "taf": "declared",
+          "tafRevision": "a7997d026cd7eee58c8e0b826dc1c540606d6376"
+        }
+      },
+      "scenarios": [
+        {
+          "id": "game-suite",
+          "title": "Rules, deterministic replay, saves and spectator delay of 120 seconds",
+          "kind": "suite",
+          "command": [
+            "npm",
+            "run",
+            "test:game"
+          ]
+        },
+        {
+          "id": "taf-suite",
+          "title": "Screens on TAF",
+          "kind": "suite",
+          "command": [
+            "npm",
+            "run",
+            "test:taf"
+          ]
+        },
+        {
+          "id": "service-suite",
+          "title": "Remote BBS sign-in, recovery, protocol and spectator privacy",
+          "kind": "suite",
+          "command": [
+            "npm",
+            "run",
+            "test:service"
+          ]
+        },
+        {
+          "id": "callers-100",
+          "title": "100 crawlers with every screen drawn",
+          "kind": "load",
+          "command": [
+            "npm",
+            "run",
+            "test:load"
+          ],
+          "extract": {
+            "worldTickMs.p95": "World\\s+p50 [\\d.]+ ms\\s+p95 ([\\d.]+)",
+            "roundMs.p50": "World \\+ inputs \\+ all screens\\s+p50 ([\\d.]+)",
+            "roundMs.p95": "World \\+ inputs \\+ all screens\\s+p50 [\\d.]+ ms\\s+p95 ([\\d.]+)",
+            "roundMs.max": "World \\+ inputs \\+ all screens.*max ([\\d.]+)"
+          }
+        },
+        {
+          "id": "soak-60s",
+          "title": "One player through live updates and rollbacks for a minute",
+          "kind": "load",
+          "command": [
+            "node",
+            "scripts/soak.mjs",
+            "60"
+          ],
+          "timeoutSec": 180,
+          "json": {
+            "inputLatencyMs.p50": "keys.p50",
+            "inputLatencyMs.p99": "keys.p99",
+            "cpuPercent": "cpuPercent",
+            "rssGrowthBytes": "rssDelta",
+            "heapGrowthBytes": "heapDelta"
+          }
+        },
+        {
+          "id": "physical-terminals",
+          "title": "A board caller on real terminals",
+          "kind": "manual",
+          "reason": "Needs a person at a real client. Record it in evidence/ to change this."
+        }
+      ]
+    },
+    {
+      "id": "carrier",
+      "name": "Carrier",
+      "repository": "lowtolerance/Carrier",
+      "visibility": "public",
+      "license": "MIT",
+      "maintainer": "lowtolerance",
+      "status": "candidate",
+      "node": {
+        "min": "22.5.0"
+      },
+      "adapter": "carrier",
+      "transports": [
+        "stdio",
+        "web"
+      ],
+      "lanes": {
+        "candidate": {
+          "revision": "9c5d91d5842db27006739d6d46432a2b97fad785",
+          "ref": "main",
+          "taf": "package"
+        },
+        "declared": {
+          "revision": "9c5d91d5842db27006739d6d46432a2b97fad785",
+          "ref": "main",
+          "taf": "declared",
+          "tafRevision": "fe1bf97a4618898ee10a2fe8b8a9a80b69aa7385"
+        }
+      },
+      "profiles": [
+        {
+          "id": "classic-cp437",
+          "support": "degraded",
+          "note": "Drawn with the CP437 option"
+        },
+        {
+          "id": "xterm-256",
+          "support": "full"
+        },
+        {
+          "id": "web-truecolor",
+          "support": "full"
+        },
+        {
+          "id": "wide-truecolor",
+          "support": "full"
+        },
+        {
+          "id": "classic-slow",
+          "support": "degraded",
+          "note": "Drawn with the CP437 option"
+        }
+      ],
+      "scenarios": [
+        {
+          "id": "app-suite",
+          "title": "Pages, keyboard and mouse, sandbox, private-address guard and limits",
+          "kind": "suite",
+          "command": [
+            "npm",
+            "test"
+          ],
+          "timeoutSec": 600
+        },
+        {
+          "id": "terminal-profiles",
+          "title": "Input delay, bytes, frames and cleanup in each capability profile",
+          "kind": "probe"
+        },
+        {
+          "id": "todomvc",
+          "title": "Unmodified TodoMVC builds",
+          "kind": "planned",
+          "reason": "The README reports 20 working builds. Their files are not in the repository, so nothing here can repeat it."
+        },
+        {
+          "id": "live-sites",
+          "title": "Current public websites and Gemini capsules",
+          "kind": "manual",
+          "reason": "Results would change from day to day, and this harness makes no outside requests while testing."
+        },
+        {
+          "id": "physical-terminals",
+          "title": "Pictures and canvas on real terminals",
+          "kind": "manual",
+          "reason": "Needs a person at a real client. Record it in evidence/ to change this."
+        }
+      ]
+    },
+    {
+      "id": "taf-doom",
+      "name": "TAF-DOOM",
+      "repository": "lowtolerance/TAF-DOOM",
+      "visibility": "public",
+      "license": "GPL-2.0-or-later. Never copy into TAF",
+      "maintainer": "lowtolerance",
+      "status": "candidate",
+      "node": {
+        "min": "22.5.0"
+      },
+      "adapter": "doom",
+      "transports": [
+        "stdio",
+        "web",
+        "telnet",
+        "door process"
+      ],
+      "lanes": {
+        "candidate": {
+          "revision": "80ab460a1fbab13e8ea27271dfdafd66ffabfe6b",
+          "ref": "main",
+          "taf": "package"
+        },
+        "declared": {
+          "revision": "80ab460a1fbab13e8ea27271dfdafd66ffabfe6b",
+          "ref": "main",
+          "taf": "declared",
+          "tafRevision": "7c2506629929dc82460f7978a5bdd521094fdc8a"
+        }
+      },
+      "fixtures": [
+        {
+          "id": "freedoom",
+          "title": "Freedoom 0.13.0",
+          "license": "BSD-3-Clause",
+          "kind": "script",
+          "command": [
+            "node",
+            "scripts/get-game.js"
+          ],
+          "path": "games",
+          "sha256": {
+            "freedoom1.wad": "7323bcc168c5a45ff10749b339960e98314740a734c30d4b9f3337001f9e703d"
+          }
+        }
+      ],
+      "profiles": [
+        {
+          "id": "classic-cp437",
+          "support": "degraded",
+          "note": "16 colors"
+        },
+        {
+          "id": "xterm-256",
+          "support": "full"
+        },
+        {
+          "id": "web-truecolor",
+          "support": "full"
+        },
+        {
+          "id": "wide-truecolor",
+          "support": "full"
+        },
+        {
+          "id": "classic-slow",
+          "support": "degraded",
+          "note": "16 colors. Doom should skip frames, not fall behind"
+        }
+      ],
+      "scenarios": [
+        {
+          "id": "app-suite",
+          "title": "36 levels, save and load, frame pacing, slow callers and the door process",
+          "kind": "suite",
+          "command": [
+            "npm",
+            "test"
+          ],
+          "needs": [
+            "fixture:freedoom"
+          ],
+          "timeoutSec": 600
+        },
+        {
+          "id": "terminal-profiles",
+          "title": "Input delay, bytes, frames and cleanup in each capability profile",
+          "kind": "probe",
+          "needs": [
+            "fixture:freedoom"
+          ],
+          "actions": 60,
+          "paceMs": 250
+        },
+        {
+          "id": "original-wads",
+          "title": "doom.wad and doom2.wad",
+          "kind": "manual",
+          "reason": "Commercial files. They cannot be fetched or shared."
+        },
+        {
+          "id": "ssh-callers",
+          "title": "A caller over SSH",
+          "kind": "manual",
+          "reason": "The repository has no SSH host to start."
+        },
+        {
+          "id": "physical-terminals",
+          "title": "SyncTERM, Windows Terminal, kitty key releases",
+          "kind": "manual",
+          "reason": "Needs a person at a real client. Record it in evidence/ to change this."
+        }
+      ]
+    },
+    {
+      "id": "taf-sci",
+      "name": "TAF-SCI",
+      "repository": "lowtolerance/TAF-SCI",
+      "visibility": "public",
+      "license": "MIT",
+      "maintainer": "lowtolerance",
+      "status": "candidate",
+      "node": {
+        "min": "22.5.0"
+      },
+      "adapter": "sci",
+      "transports": [
+        "stdio",
+        "web"
+      ],
+      "lanes": {
+        "candidate": {
+          "revision": "7e3dcd7332d860a61ce8c6319a1b7557253f110b",
+          "ref": "main",
+          "taf": "package"
+        },
+        "declared": {
+          "revision": "7e3dcd7332d860a61ce8c6319a1b7557253f110b",
+          "ref": "main",
+          "taf": "declared",
+          "tafRevision": "784fff1aff632326fe371cade26f71d204c48385"
+        }
+      },
+      "fixtures": [
+        {
+          "id": "betrayed-alliance",
+          "title": "Betrayed Alliance: Book 1",
+          "license": "Free to play. Not redistributed here",
+          "kind": "git",
+          "repository": "Slattstudio/BetrayedAllianceBook1",
+          "revision": "62a7116b4ec5e4db6bfd43d20ea9d9f425e737e0",
+          "path": "games/betrayed-alliance",
+          "write": {
+            "taf-sci.json": {
+              "name": "Betrayed Alliance: Book 1",
+              "glyphs": {
+                "#": "A",
+                "$": "B"
+              }
+            }
+          }
+        }
+      ],
+      "profiles": [
+        {
+          "id": "classic-cp437",
+          "support": "degraded",
+          "note": "16 colors and shading"
+        },
+        {
+          "id": "xterm-256",
+          "support": "full"
+        },
+        {
+          "id": "web-truecolor",
+          "support": "full"
+        },
+        {
+          "id": "wide-truecolor",
+          "support": "full"
+        },
+        {
+          "id": "classic-slow",
+          "support": "degraded",
+          "note": "16 colors and shading"
+        }
+      ],
+      "scenarios": [
+        {
+          "id": "app-suite",
+          "title": "Formats, parser, menus, save and restore",
+          "kind": "suite",
+          "command": [
+            "npm",
+            "test"
+          ],
+          "needs": [
+            "fixture:betrayed-alliance"
+          ]
+        },
+        {
+          "id": "terminal-profiles",
+          "title": "Input delay, bytes, frames and cleanup in each capability profile",
+          "kind": "probe",
+          "needs": [
+            "fixture:betrayed-alliance"
+          ],
+          "paceMs": 150
+        },
+        {
+          "id": "all-rooms",
+          "title": "All 93 room scripts",
+          "kind": "planned",
+          "reason": "The README reports it, but the check is not in the repository."
+        },
+        {
+          "id": "sixel",
+          "title": "Original pixels on a Sixel terminal",
+          "kind": "manual",
+          "reason": "Needs a person at a real client. Record it in evidence/ to change this."
+        },
+        {
+          "id": "sierra-games",
+          "title": "Any of Sierra's own games",
+          "kind": "manual",
+          "reason": "Commercial files. They cannot be fetched or shared."
+        },
+        {
+          "id": "playthrough",
+          "title": "The free game from start to end",
+          "kind": "manual",
+          "reason": "Nobody has finished it in this interpreter."
+        }
+      ]
+    },
+    {
+      "id": "office",
+      "name": "TAF Office",
+      "repository": "lowtolerance/TAF",
+      "visibility": "public",
+      "license": "MIT",
+      "maintainer": "lowtolerance",
+      "status": "candidate",
+      "node": {
+        "min": "22.13.0"
+      },
+      "adapter": "office",
+      "transports": [
+        "stdio",
+        "web preview"
+      ],
+      "lanes": {
+        "candidate": {
+          "revision": "3cbf466cb34d9e9bc79f9027041fffd4583a2c37",
+          "ref": "integration/taf-1.3-alpha.1",
+          "taf": "self"
+        },
+        "declared": {
+          "revision": "a0c6ebff950863f858cc45c674249bf1f0bab72e",
+          "ref": "examples/office",
+          "taf": "self"
+        }
+      },
+      "profiles": [
+        {
+          "id": "classic-cp437",
+          "support": "degraded",
+          "note": "Some chart glyphs have no CP437 form"
+        },
+        {
+          "id": "xterm-256",
+          "support": "full"
+        },
+        {
+          "id": "web-truecolor",
+          "support": "full"
+        },
+        {
+          "id": "wide-truecolor",
+          "support": "full"
+        },
+        {
+          "id": "classic-slow",
+          "support": "degraded",
+          "note": "Some chart glyphs have no CP437 form"
+        }
+      ],
+      "scenarios": [
+        {
+          "id": "app-suite",
+          "title": "Editors, files, recovery, clipboard and dialogs",
+          "kind": "suite",
+          "command": [
+            "node",
+            "--test",
+            "test/office/app.test.js"
+          ]
+        },
+        {
+          "id": "model-suite",
+          "title": "Markdown, formulas, CSV, workbooks, decks and charts",
+          "kind": "suite",
+          "command": [
+            "node",
+            "--test",
+            "test/office/models.test.js"
+          ]
+        },
+        {
+          "id": "terminal-profiles",
+          "title": "Input delay, bytes, frames and cleanup in each capability profile",
+          "kind": "probe"
+        },
+        {
+          "id": "large-sheets",
+          "title": "Large sparse sheets",
+          "kind": "planned",
+          "reason": "No existing test opens one. A size budget has to be agreed first."
+        },
+        {
+          "id": "remote-storage",
+          "title": "Storage kept apart for remote callers",
+          "kind": "planned",
+          "reason": "Office offers local files only. The host contract does not exist yet."
+        },
+        {
+          "id": "physical-clipboard",
+          "title": "OSC 52 clipboard and Shift selection on real terminals",
+          "kind": "manual",
+          "reason": "Needs a person at a real client. Record it in evidence/ to change this."
+        }
+      ]
+    },
+    {
+      "id": "sqlite-browser",
+      "name": "SQLite Browser",
+      "repository": "lowtolerance/TAF",
+      "visibility": "public",
+      "license": "MIT",
+      "maintainer": "lowtolerance",
+      "status": "candidate",
+      "node": {
+        "min": "24.22.0"
+      },
+      "adapter": "sqlite",
+      "transports": [
+        "stdio",
+        "web preview"
+      ],
+      "lanes": {
+        "candidate": {
+          "revision": "3cbf466cb34d9e9bc79f9027041fffd4583a2c37",
+          "ref": "integration/taf-1.3-alpha.1",
+          "taf": "self"
+        },
+        "declared": {
+          "revision": "a7997d026cd7eee58c8e0b826dc1c540606d6376",
+          "ref": "v1.2.0",
+          "taf": "self"
+        }
+      },
+      "profiles": [
+        {
+          "id": "classic-cp437",
+          "support": "full"
+        },
+        {
+          "id": "xterm-256",
+          "support": "full"
+        },
+        {
+          "id": "web-truecolor",
+          "support": "full"
+        },
+        {
+          "id": "wide-truecolor",
+          "support": "full"
+        },
+        {
+          "id": "classic-slow",
+          "support": "full"
+        }
+      ],
+      "scenarios": [
+        {
+          "id": "app-suite",
+          "title": "Browse, chart, CSV, read-only policy and cancelled queries",
+          "kind": "suite",
+          "command": [
+            "node",
+            "--test",
+            "test/sqlite/app.test.js",
+            "test/sqlite/database.test.js"
+          ],
+          "needs": [
+            "feature:sqlite-authorizer"
+          ]
+        },
+        {
+          "id": "terminal-profiles",
+          "title": "Input delay, bytes, frames and cleanup in each capability profile",
+          "kind": "probe",
+          "needs": [
+            "feature:sqlite-authorizer"
+          ]
+        },
+        {
+          "id": "large-data",
+          "title": "A database larger than memory",
+          "kind": "planned",
+          "reason": "No existing test opens one. A size budget has to be agreed first."
+        },
+        {
+          "id": "physical-terminals",
+          "title": "Real terminals and browser downloads",
+          "kind": "manual",
+          "reason": "Needs a person at a real client. Record it in evidence/ to change this."
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,746 @@
+{
+  "schema": 1,
+  "kind": "mixed",
+  "lane": "candidate",
+  "laneTitle": "Every app on the TAF candidate",
+  "tafCandidate": {
+    "id": "1.3.0",
+    "revision": "3cbf466cb34d9e9bc79f9027041fffd4583a2c37",
+    "version": "1.3.0",
+    "ref": "integration/taf-1.3-alpha.1",
+    "packageDigest": "cc747a2b7356884f85bfffb8c53c4df2930dacd4f9e8f80c2e97152399923ce4",
+    "note": "Release candidate under review in PR #25. Read only: this program never changes it."
+  },
+  "startedAt": "2026-12-26T06:33:34.232Z",
+  "finishedAt": "2026-12-26T07:35:10.398Z",
+  "harness": {
+    "revision": "646928b62434798222f53301fa6f42366ef17c25",
+    "modified": false
+  },
+  "host": {
+    "platform": "linux",
+    "arch": "x64",
+    "release": "6.18.44-fc-v5705",
+    "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+    "cores": 2,
+    "memoryBytes": 8413274112,
+    "ci": null,
+    "processMetrics": "/proc"
+  },
+  "workload": {
+    "name": "soak",
+    "about": "The smoke mix for 12 hours, the charter's target for a release candidate. Use --seconds for a shorter one.",
+    "seconds": 3600,
+    "warmupSeconds": 600,
+    "rampSeconds": 10,
+    "seed": 42,
+    "parts": [
+      {
+        "app": "taf",
+        "callers": 10,
+        "profile": "classic-cp437",
+        "paceMs": 500
+      },
+      {
+        "app": "sqlite-browser",
+        "callers": 5,
+        "profile": "web-truecolor",
+        "paceMs": 1000
+      },
+      {
+        "app": "office",
+        "callers": 5,
+        "profile": "xterm-256",
+        "paceMs": 500
+      },
+      {
+        "app": "carrier",
+        "callers": 2,
+        "profile": "web-truecolor",
+        "paceMs": 1000
+      },
+      {
+        "app": "taf-doom",
+        "callers": 2,
+        "profile": "web-truecolor",
+        "paceMs": 500
+      },
+      {
+        "app": "taf-sci",
+        "callers": 2,
+        "profile": "classic-cp437",
+        "paceMs": 500
+      },
+      {
+        "app": "nightline",
+        "callers": 20,
+        "like": "callers-100",
+        "command": [
+          "node",
+          "--disable-warning=ExperimentalWarning",
+          "test/load.mjs",
+          "{callers}",
+          "{seconds}"
+        ],
+        "adjust": [
+          {
+            "file": "bbs/bbs.config.js",
+            "find": "idleTimeoutMs: 15 * 60 * 1000",
+            "replace": "idleTimeoutMs: 7 * 24 * 60 * 60 * 1000",
+            "why": "Idle callers stay connected for a week, not 15 minutes. The load tool keeps a third of its callers idle"
+          },
+          {
+            "file": "bbs/src/db.js",
+            "find": "(10, 'New user', 45,",
+            "replace": "(10, 'New user', 0,",
+            "why": "New callers have no limit per call, not 45 minutes"
+          }
+        ]
+      },
+      {
+        "app": "dcc",
+        "callers": 1,
+        "like": "soak-60s",
+        "title": "1 player, live updates",
+        "command": [
+          "node",
+          "scripts/soak.mjs",
+          "{seconds}"
+        ],
+        "heap": true
+      }
+    ]
+  },
+  "apps": [
+    {
+      "id": "taf",
+      "name": "TAF",
+      "repository": "lowtolerance/TAF",
+      "visibility": "public",
+      "status": "candidate",
+      "pin": {
+        "revision": "3cbf466cb34d9e9bc79f9027041fffd4583a2c37",
+        "ref": "integration/taf-1.3-alpha.1",
+        "taf": {
+          "method": "self",
+          "version": "1.3.0",
+          "revision": "3cbf466cb34d9e9bc79f9027041fffd4583a2c37",
+          "sourceDigest": "3400dbe07903b0252e50a21b4d85289c0b3fc583ec02b1101ae06788dde48800"
+        },
+        "locked": true,
+        "node": "24.24.0",
+        "setupMs": 749
+      },
+      "scenarios": [
+        {
+          "id": "mixed-1",
+          "title": "10 callers",
+          "kind": "probe",
+          "callers": 10,
+          "profile": "classic-cp437",
+          "status": "passed",
+          "metrics": {
+            "method": "A key press, until the new count is on screen, with a clock redrawing ten times a second",
+            "calls": 10,
+            "startupMs": {
+              "samples": 10,
+              "p50": 0.674,
+              "p95": 0.896,
+              "p99": 0.896,
+              "max": 0.896
+            },
+            "inputLatencyMs": {
+              "samples": 71871,
+              "p50": 0.141,
+              "p95": 0.176,
+              "p99": 0.2,
+              "max": 4.138,
+              "roundsP95": [
+                0.176
+              ]
+            },
+            "bytesPerSecondPerCaller": {
+              "mean": 19220.77,
+              "min": 19220.77,
+              "max": 19220.77
+            },
+            "blockedWrites": 0,
+            "appCpuPercent": {
+              "mean": 2.88,
+              "min": 2.88,
+              "max": 2.88
+            },
+            "eventLoopP99Ms": {
+              "mean": 5.76,
+              "min": 5.76,
+              "max": 5.76
+            },
+            "process": {
+              "source": "/proc",
+              "sampleMs": 250,
+              "samples": 14446,
+              "cpuMs": 104230,
+              "meanRssBytes": 178634138,
+              "peakRssBytes": 188104704,
+              "peakProcesses": 1
+            },
+            "cleanup": {
+              "sessionsLeft": 0,
+              "processesLeft": 0,
+              "heapGrowthBytes": -14824,
+              "heapAfterRounds": [],
+              "resourcesBefore": 0,
+              "resourcesAfter": 0
+            },
+            "memoryTrend": {
+              "of": "live heap",
+              "megabytesPerHour": 0.7,
+              "fittedSeconds": 3000,
+              "points": 101,
+              "firstMB": 7.8,
+              "lastMB": 8.4
+            }
+          },
+          "durationMs": 3615277
+        }
+      ]
+    },
+    {
+      "id": "sqlite-browser",
+      "name": "SQLite Browser",
+      "repository": "lowtolerance/TAF",
+      "visibility": "public",
+      "status": "candidate",
+      "pin": {
+        "revision": "3cbf466cb34d9e9bc79f9027041fffd4583a2c37",
+        "ref": "integration/taf-1.3-alpha.1",
+        "taf": {
+          "method": "self",
+          "version": "1.3.0",
+          "revision": "3cbf466cb34d9e9bc79f9027041fffd4583a2c37",
+          "sourceDigest": "3400dbe07903b0252e50a21b4d85289c0b3fc583ec02b1101ae06788dde48800"
+        },
+        "locked": true,
+        "node": "24.24.0",
+        "setupMs": 737
+      },
+      "scenarios": [
+        {
+          "id": "mixed-2",
+          "title": "5 callers",
+          "kind": "probe",
+          "callers": 5,
+          "profile": "web-truecolor",
+          "status": "passed",
+          "metrics": {
+            "method": "Down or Up in the sample table, until the new row number is on screen",
+            "calls": 5,
+            "startupMs": {
+              "samples": 5,
+              "p50": 30.598,
+              "p95": 35.101,
+              "p99": 35.101,
+              "max": 35.101
+            },
+            "inputLatencyMs": {
+              "samples": 17954,
+              "p50": 0.236,
+              "p95": 0.287,
+              "p99": 0.327,
+              "max": 2.61,
+              "roundsP95": [
+                0.287
+              ]
+            },
+            "bytesPerSecondPerCaller": {
+              "mean": 533.6,
+              "min": 533.6,
+              "max": 533.6
+            },
+            "blockedWrites": 0,
+            "appCpuPercent": {
+              "mean": 0.54,
+              "min": 0.54,
+              "max": 0.54
+            },
+            "eventLoopP99Ms": {
+              "mean": 5.6,
+              "min": 5.6,
+              "max": 5.6
+            },
+            "process": {
+              "source": "/proc",
+              "sampleMs": 250,
+              "samples": 14469,
+              "cpuMs": 20050,
+              "meanRssBytes": 346213370,
+              "peakRssBytes": 347938816,
+              "peakProcesses": 6
+            },
+            "cleanup": {
+              "sessionsLeft": 0,
+              "processesLeft": 0,
+              "heapGrowthBytes": 133112,
+              "heapAfterRounds": [],
+              "resourcesBefore": 1,
+              "resourcesAfter": 0
+            },
+            "memoryTrend": {
+              "of": "live heap",
+              "megabytesPerHour": 0.3,
+              "fittedSeconds": 3000,
+              "points": 101,
+              "firstMB": 7.6,
+              "lastMB": 7.8
+            }
+          },
+          "durationMs": 3621213
+        }
+      ]
+    },
+    {
+      "id": "office",
+      "name": "TAF Office",
+      "repository": "lowtolerance/TAF",
+      "visibility": "public",
+      "status": "candidate",
+      "pin": {
+        "revision": "3cbf466cb34d9e9bc79f9027041fffd4583a2c37",
+        "ref": "integration/taf-1.3-alpha.1",
+        "taf": {
+          "method": "self",
+          "version": "1.3.0",
+          "revision": "3cbf466cb34d9e9bc79f9027041fffd4583a2c37",
+          "sourceDigest": "3400dbe07903b0252e50a21b4d85289c0b3fc583ec02b1101ae06788dde48800"
+        },
+        "locked": true,
+        "node": "24.24.0",
+        "setupMs": 740
+      },
+      "scenarios": [
+        {
+          "id": "mixed-3",
+          "title": "5 callers",
+          "kind": "probe",
+          "callers": 5,
+          "profile": "xterm-256",
+          "status": "passed",
+          "metrics": {
+            "method": "A letter typed into a new document, or deleted, until the page shows it",
+            "calls": 5,
+            "startupMs": {
+              "samples": 5,
+              "p50": 0.866,
+              "p95": 1.016,
+              "p99": 1.016,
+              "max": 1.016
+            },
+            "inputLatencyMs": {
+              "samples": 35994,
+              "p50": 0.347,
+              "p95": 0.421,
+              "p99": 0.528,
+              "max": 3.268,
+              "roundsP95": [
+                0.421
+              ]
+            },
+            "bytesPerSecondPerCaller": {
+              "mean": 185.84,
+              "min": 185.84,
+              "max": 185.84
+            },
+            "blockedWrites": 0,
+            "appCpuPercent": {
+              "mean": 0.85,
+              "min": 0.85,
+              "max": 0.85
+            },
+            "eventLoopP99Ms": {
+              "mean": 5.7,
+              "min": 5.7,
+              "max": 5.7
+            },
+            "process": {
+              "source": "/proc",
+              "sampleMs": 250,
+              "samples": 14442,
+              "cpuMs": 31000,
+              "meanRssBytes": 173436665,
+              "peakRssBytes": 205606912,
+              "peakProcesses": 1
+            },
+            "cleanup": {
+              "sessionsLeft": 0,
+              "processesLeft": 0,
+              "heapGrowthBytes": 373376,
+              "heapAfterRounds": [],
+              "resourcesBefore": 0,
+              "resourcesAfter": 0
+            },
+            "memoryTrend": {
+              "of": "live heap",
+              "megabytesPerHour": 0.6,
+              "fittedSeconds": 3000,
+              "points": 101,
+              "firstMB": 10.6,
+              "lastMB": 11.5
+            }
+          },
+          "durationMs": 3614384
+        }
+      ]
+    },
+    {
+      "id": "carrier",
+      "name": "Carrier",
+      "repository": "lowtolerance/Carrier",
+      "visibility": "public",
+      "status": "candidate",
+      "pin": {
+        "revision": "9c5d91d5842db27006739d6d46432a2b97fad785",
+        "ref": "main",
+        "taf": {
+          "method": "package",
+          "version": "1.3.0",
+          "revision": "3cbf466cb34d9e9bc79f9027041fffd4583a2c37",
+          "packageDigest": "cc747a2b7356884f85bfffb8c53c4df2930dacd4f9e8f80c2e97152399923ce4"
+        },
+        "locked": false,
+        "node": "24.24.0",
+        "setupMs": 2139
+      },
+      "scenarios": [
+        {
+          "id": "mixed-4",
+          "title": "2 callers",
+          "kind": "probe",
+          "callers": 2,
+          "profile": "web-truecolor",
+          "status": "passed",
+          "metrics": {
+            "method": "One line of scrolling in a 400-paragraph page, until the page has moved",
+            "calls": 2,
+            "startupMs": {
+              "samples": 2,
+              "p50": 55.513,
+              "p95": 59.962,
+              "p99": 59.962,
+              "max": 59.962
+            },
+            "inputLatencyMs": {
+              "samples": 7159,
+              "p50": 0.433,
+              "p95": 0.549,
+              "p99": 0.799,
+              "max": 3.341,
+              "roundsP95": [
+                0.549
+              ]
+            },
+            "bytesPerSecondPerCaller": {
+              "mean": 2201.99,
+              "min": 2201.99,
+              "max": 2201.99
+            },
+            "blockedWrites": 0,
+            "appCpuPercent": {
+              "mean": 0.53,
+              "min": 0.53,
+              "max": 0.53
+            },
+            "eventLoopP99Ms": {
+              "mean": 5.65,
+              "min": 5.65,
+              "max": 5.65
+            },
+            "process": {
+              "source": "/proc",
+              "sampleMs": 250,
+              "samples": 14445,
+              "cpuMs": 20020,
+              "meanRssBytes": 143860621,
+              "peakRssBytes": 156499968,
+              "peakProcesses": 1
+            },
+            "cleanup": {
+              "sessionsLeft": 0,
+              "processesLeft": 0,
+              "heapGrowthBytes": 298728,
+              "heapAfterRounds": [],
+              "resourcesBefore": 2,
+              "resourcesAfter": 1
+            },
+            "memoryTrend": {
+              "of": "live heap",
+              "megabytesPerHour": 0.2,
+              "fittedSeconds": 2970,
+              "points": 100,
+              "firstMB": 16.9,
+              "lastMB": 17
+            }
+          },
+          "durationMs": 3615153
+        }
+      ]
+    },
+    {
+      "id": "taf-doom",
+      "name": "TAF-DOOM",
+      "repository": "lowtolerance/TAF-DOOM",
+      "visibility": "public",
+      "status": "candidate",
+      "pin": {
+        "revision": "80ab460a1fbab13e8ea27271dfdafd66ffabfe6b",
+        "ref": "main",
+        "taf": {
+          "method": "package",
+          "version": "1.3.0",
+          "revision": "3cbf466cb34d9e9bc79f9027041fffd4583a2c37",
+          "packageDigest": "cc747a2b7356884f85bfffb8c53c4df2930dacd4f9e8f80c2e97152399923ce4"
+        },
+        "locked": true,
+        "node": "24.24.0",
+        "setupMs": 1136
+      },
+      "scenarios": [
+        {
+          "id": "mixed-5",
+          "title": "2 callers",
+          "kind": "probe",
+          "callers": 2,
+          "profile": "web-truecolor",
+          "status": "passed",
+          "metrics": {
+            "method": "A turn key, until the first frame after the player has turned",
+            "calls": 2,
+            "startupMs": {
+              "samples": 2,
+              "p50": 165.64,
+              "p95": 166.595,
+              "p99": 166.595,
+              "max": 166.595
+            },
+            "inputLatencyMs": {
+              "samples": 13902,
+              "p50": 17.54,
+              "p95": 48.096,
+              "p99": 55.906,
+              "max": 58.743,
+              "roundsP95": [
+                48.096
+              ]
+            },
+            "bytesPerSecondPerCaller": {
+              "mean": 212117.79,
+              "min": 212117.79,
+              "max": 212117.79
+            },
+            "framesPerSecond": {
+              "mean": 35,
+              "min": 35,
+              "max": 35
+            },
+            "blockedWrites": 0,
+            "appCpuPercent": {
+              "mean": 6.48,
+              "min": 6.48,
+              "max": 6.48
+            },
+            "eventLoopP99Ms": {
+              "mean": 6.11,
+              "min": 6.11,
+              "max": 6.11
+            },
+            "app": {
+              "painted": 126000,
+              "skipped": 0,
+              "quality": 1
+            },
+            "process": {
+              "source": "/proc",
+              "sampleMs": 250,
+              "samples": 14430,
+              "cpuMs": 234150,
+              "meanRssBytes": 211252230,
+              "peakRssBytes": 239009792,
+              "peakProcesses": 1
+            },
+            "cleanup": {
+              "sessionsLeft": 0,
+              "processesLeft": 0,
+              "heapGrowthBytes": -678096,
+              "heapAfterRounds": [],
+              "resourcesBefore": 0,
+              "resourcesAfter": 0
+            },
+            "memoryTrend": {
+              "of": "live heap",
+              "megabytesPerHour": -0.4,
+              "fittedSeconds": 3000,
+              "points": 101,
+              "firstMB": 6.9,
+              "lastMB": 6.2
+            }
+          },
+          "durationMs": 3611363
+        }
+      ]
+    },
+    {
+      "id": "taf-sci",
+      "name": "TAF-SCI",
+      "repository": "lowtolerance/TAF-SCI",
+      "visibility": "public",
+      "status": "candidate",
+      "pin": {
+        "revision": "7e3dcd7332d860a61ce8c6319a1b7557253f110b",
+        "ref": "main",
+        "taf": {
+          "method": "package",
+          "version": "1.3.0",
+          "revision": "3cbf466cb34d9e9bc79f9027041fffd4583a2c37",
+          "packageDigest": "cc747a2b7356884f85bfffb8c53c4df2930dacd4f9e8f80c2e97152399923ce4"
+        },
+        "locked": false,
+        "node": "24.24.0",
+        "setupMs": 1395
+      },
+      "scenarios": [
+        {
+          "id": "mixed-6",
+          "title": "2 callers",
+          "kind": "probe",
+          "callers": 2,
+          "profile": "classic-cp437",
+          "status": "passed",
+          "metrics": {
+            "method": "A letter typed at the game's own name prompt, or deleted, until the picture shows it",
+            "calls": 2,
+            "startupMs": {
+              "samples": 2,
+              "p50": 349.455,
+              "p95": 385.919,
+              "p99": 385.919,
+              "max": 385.919
+            },
+            "inputLatencyMs": {
+              "samples": 14152,
+              "p50": 8.833,
+              "p95": 16.922,
+              "p99": 17.132,
+              "max": 22.086,
+              "roundsP95": [
+                16.922
+              ]
+            },
+            "bytesPerSecondPerCaller": {
+              "mean": 93.7,
+              "min": 93.7,
+              "max": 93.7
+            },
+            "blockedWrites": 0,
+            "appCpuPercent": {
+              "mean": 1.52,
+              "min": 1.52,
+              "max": 1.52
+            },
+            "eventLoopP99Ms": {
+              "mean": 5.75,
+              "min": 5.75,
+              "max": 5.75
+            },
+            "process": {
+              "source": "/proc",
+              "sampleMs": 250,
+              "samples": 14436,
+              "cpuMs": 55590,
+              "meanRssBytes": 223917892,
+              "peakRssBytes": 229404672,
+              "peakProcesses": 1
+            },
+            "cleanup": {
+              "sessionsLeft": 0,
+              "processesLeft": 0,
+              "heapGrowthBytes": -886568,
+              "heapAfterRounds": [],
+              "resourcesBefore": 0,
+              "resourcesAfter": 0
+            },
+            "memoryTrend": {
+              "of": "live heap",
+              "megabytesPerHour": 0.3,
+              "fittedSeconds": 3000,
+              "points": 101,
+              "firstMB": 8.9,
+              "lastMB": 9.2
+            }
+          },
+          "durationMs": 3612774
+        }
+      ]
+    },
+    {
+      "id": "nightline",
+      "name": "Nightline",
+      "repository": "lowtolerance/Nightline",
+      "visibility": "private",
+      "status": "candidate",
+      "pin": {
+        "revision": "36cbbc4fbcbe9cacbe673e749df64883ba94ceaf",
+        "ref": "integration/taf-1.3-alpha.1",
+        "taf": {
+          "method": "vendor",
+          "version": "1.3.0",
+          "revision": "3cbf466cb34d9e9bc79f9027041fffd4583a2c37",
+          "codeDigest": "8861148bf4e6443f2aa6a40b1e5407c11bad0f509b0f82e580e57d944a445643",
+          "alsoUpdated": [
+            "bbs/src/dcc-remote/manifest.json"
+          ]
+        },
+        "locked": true,
+        "node": "24.24.0",
+        "setupMs": 4318
+      },
+      "scenarios": [
+        {
+          "id": "mixed-7",
+          "title": "20 callers",
+          "kind": "load",
+          "status": "passed"
+        }
+      ],
+      "withheld": "Measurements are left out because the repository is private"
+    },
+    {
+      "id": "dcc",
+      "name": "Dungeon-Caller-Crawl",
+      "repository": "lowtolerance/Dungeon-Caller-Crawl",
+      "visibility": "private",
+      "status": "candidate",
+      "pin": {
+        "revision": "de65df77544cf2e0911738b0e0756b0298b71ded",
+        "ref": "integration/taf-1.3-alpha.1",
+        "taf": {
+          "method": "package",
+          "version": "1.3.0",
+          "revision": "3cbf466cb34d9e9bc79f9027041fffd4583a2c37",
+          "packageDigest": "cc747a2b7356884f85bfffb8c53c4df2930dacd4f9e8f80c2e97152399923ce4"
+        },
+        "locked": true,
+        "node": "24.24.0",
+        "setupMs": 1108
+      },
+      "scenarios": [
+        {
+          "id": "mixed-8",
+          "title": "1 player, live updates",
+          "kind": "load",
+          "status": "passed"
+        }
+      ],
+      "withheld": "Measurements are left out because the repository is private"
+    }
+  ],
+  "completedSeconds": 3683
+}
