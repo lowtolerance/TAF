@@ -21,7 +21,9 @@ const approved = new Map<string,PackageBinding<Application<unknown>>>();
 const load = (path:string) => import(pathToFileURL(resolve(path)).href);
 const sha = (file:string)=>createHash('sha256').update(readFileSync(file)).digest('hex');
 const guideHash = sha(kit), readerHash = sha(reader);
-store.install(kit,{sha256:guideHash,dryRun:true});
+const staged = store.install(kit,{sha256:guideHash,dryRun:true});
+// The older W9c and 1.4 RC guide bytes retain their own immutable pins.
+assert.equal(staged.manifest.version,'0.2.0');
 assert.equal(existsSync(folder),false);
 for (const [file,sha256,id,host,module] of [
   [kit,guideHash,'example.kit-guide','node_modules/@lowtolerance/taf-kit/example/app.js','example/app.js'],

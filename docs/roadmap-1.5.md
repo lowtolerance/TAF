@@ -16,6 +16,12 @@ The GitHub audit covered 51 branch names and 32 open PRs. Snapshot the reviewed 
 | [#43](https://github.com/lowtolerance/TAF/pull/43), [#45](https://github.com/lowtolerance/TAF/pull/45) at 3bafbab and #49 at c6334a2 | Reference program, qualification harness and frozen ecosystem rehearsal have different pins. Use G1–8 to find shared gaps. Rerun at candidate pins, track licenses and keep application code out of core. |
 | [#9](https://github.com/lowtolerance/TAF/pull/9), [original W11](roadmap.md#15-w11), [#38](https://github.com/lowtolerance/TAF/pull/38) at 9efab2d | Reconcile the former 1.5+ backlog below. The longer-range architecture remains a proposal. Workstream numbers in this document are specific to 1.5. |
 
+### Upstream change after the fork
+
+[PR #50 advanced to 7d6d54f](https://github.com/lowtolerance/TAF/commit/7d6d54f601d4d526b7ff8477520d5d38d5a67b5e) during this cycle. The private 1.4 RC1 adds kit localization, client checks, the Bird count consumer and matched rollback and media workloads. Its 43-file delta contains no core src changes. Keep those changes and their qualification evidence separate pending review. The 1.5 kit's metadata changes its archive digest. Use guide app 0.2.0 here so the W9c 0.1.0 and RC1 0.1.1 pins remain valid.
+
+At the next controlled intake, reconcile the kit's peer range, app pin and lockfiles. Combine check:w10 with check:sdk in verify, retain the RC archive checks in their original context, rerun both external consumers, and compare the same workload profiles at exact pins. Check both upgrade and rollback between verified guide archives before considering any promotion.
+
 ## What real apps need
 
 * [Nightline #81](https://github.com/lowtolerance/Nightline/pull/81) at 7503bcc. The command catalog in bbs/src/apps/catalog.js and the revision, caller and conference checks in bbs/src/documents.js motivate a host-mediated intent with an explicit recipient and versioned document handle. Base and Deck exchange reviewed copies. Commander, IRC and Reader show why network destinations, secrets, share confirmation and notification policy belong to the host. The timed mix excludes network apps. Keep its hardware hold separate.
