@@ -1,7 +1,7 @@
 // Outside the repository, using the exact TAF archive created by the CLI.
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
-import {mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync} from 'node:fs';
+import {mkdirSync, symlinkSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
@@ -71,6 +71,13 @@ try {
   writeFileSync(stale,'export const cues = ["Old"]');
   assert.equal(cli(false,'build').error.code,'TAF_SOURCE');
   rmSync(stale);
+  const outside = join(tmp,'outside');
+  mkdirSync(outside);
+  writeFileSync(join(outside,'unrelated.ts'),'export const outside = true');
+  const link = join(directory,'src/linked');
+  symlinkSync(outside,link,'junction');
+  assert.equal(cli(false,'build').error.code,'TAF_SOURCE');
+  rmSync(link,{recursive:true});
   await exercisePreview(previewProject,directory);
   await exercisePreview(outerPreview,directory);
   const outer = spawnSync(process.execPath,[join(import.meta.dirname,'../src/dev/cli.js'),

@@ -42,7 +42,7 @@ export function compile(directory) {
   check(parsed.errors);
   const options = {...parsed.options, noEmitOnError:true, newLine:ts.NewLineKind.LineFeed};
   if (options.module !== ts.ModuleKind.NodeNext || !options.outDir || resolve(options.outDir) !== join(directory,'dist') || options.noEmit ||
-      options.emitDeclarationOnly || options.incremental || options.composite || options.outFile)
+      parsed.projectReferences?.length || options.emitDeclarationOnly || options.incremental || options.composite || options.outFile)
     throw new ProjectError('TAF_CONFIG','Use module "NodeNext", outDir "dist" and a single emitting project without incremental or composite output.');
   const program = ts.createProgram(parsed.fileNames,options);
   const sources = program.getSourceFiles().filter(s=>!s.isDeclarationFile && !program.isSourceFileFromExternalLibrary(s));

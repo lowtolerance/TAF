@@ -1,0 +1,90 @@
+# Build and test a TAF app
+
+These tools are available in the private 1.5 development build. Use a trusted checkout with Node 24 or 26 and npm. Node 22.5 remains supported. No account or AI service is needed.
+
+## Run Set List
+
+From the repository root, choose a new folder under an existing parent.
+
+```sh
+npm ci --ignore-scripts
+npm run create -- ../set-list --template tsx
+cd ../set-list
+npm run dev -- --size 40x14 --inspect --reader
+```
+
+Open the printed loopback URL. Enter or a click on **Next cue** advances from Intro to Verse. Switch to a wider preset. The cue stays selected. The inspector shows the mounted SetList component, allocated bounds and keyboard focus. Shift+Esc reaches the reading view. Try a second tab for an independent caller. Editing `src/cues.ts` restarts both sessions at Intro. Stop the preview with Ctrl+C.
+
+Run the following commands in the generated folder. You can keep the browser open while trying the terminal in a second shell. With interactive input, press Enter, then Tab and Enter to quit. Use the explicit ANSI profile only with a CP437-capable terminal. The capture command works in a UTF-8 shell too.
+
+```sh
+npm start
+npm run --silent capture -- --profile ansi --size 40x14 --key enter
+npm run --silent capture -- --profile web --size 40x14 --click 18,8 --resize 80x25 --json
+npm test
+npm run validate
+npm run build
+npm run package
+```
+
+The captures should both show **2 / 4  Verse**. At 40×14 the Next cue button contains cell (18,8), with zero-based coordinates. The automated tests locate the rendered label so the tests survive layout changes. The generated package is `taf-example.set-list-0.1.0.tgz`. The ID is illustrative. Change it before distribution.
+
+For JavaScript, use `npm run create -- ../counter --template jsx` from the checkout. The generated [JSX counter](../src/dev/templates/jsx/app.jsx) uses the same commands and test harness. Expect **Count  1** after Enter. The [TSX starter](../src/dev/templates/tsx/app.tsx) separates typed data, presentation and application lifetime. Both use a project-local compiler pinned in the lockfile. The first scaffold may need npm access for TypeScript. The framework archive stays in vendor. With a populated npm cache you can reinstall with `npm ci --offline --ignore-scripts`. The basic, Horizon and Reader templates retain their existing offline workflows.
+
+## Inspect, break and repair
+
+Run `npm run --silent api -- --json`. Search api.modules for the package specifier and read its package-relative declaration for signatures. The index lists explicit typed exports, intrinsic JSX aliases with prop type names, profiles and examples. Helpers without declarations and full property schemas are outside this first index. The compiler checks for drift in CI.
+
+In Set List, temporarily change the first string in the typed array in `src/cues.ts` to the number 5. Run `npm run --silent build -- --json`. Expect exit code 1, `error.code` equal to `TAF_COMPILE` and a TS2322 diagnostic in the file. Restore the string and rerun the same command. The CLI leaves prior output alone on compiler failure. Packaging always recompiles so a broken build cannot silently reuse those files.
+
+| Project-local command | Behavior |
+| --- | --- |
+| `taf run [entry]` or `taf start [entry]` | Run an exported application on stdio. Use `--profile ansi` for CP437/16 colors, `modern` for UTF-8/truecolor or omit for local defaults. Try `--plain` for described views. |
+| `taf dev [entry]` | One browser worker per caller. Existing size, watcher, inspection, reader, audio and locale options apply. Use the project's installed CLI so the app and host share a framework instance. |
+| `taf capture [entry]` | Source or compiled entry. Choose web cells (default), modern or ansi. Replay ordered, repeatable `--key`, `--text`, `--click COL,ROW`, `--resize COLSxROWS` and `--advance MS`. Use `--plain` with byte profiles. |
+| `taf build` | One emitting NodeNext ESM project. Export a default app function from src/app, set rootDir to src and outDir to dist. Keep one source extension per stem. Exclude declarations, maps, incremental output and project references. |
+| `taf test` | Build first, then run src/check.mjs and files ending in .test.js, .test.mjs or .test.cjs under test with Node. Bounded to 60 seconds and 1 MiB per output stream. |
+| `taf validate [file]` or `taf check [file]` | Data-only schema 1 validation. Default target 1.3.0. The generated JSX/TSX npm scripts select `--target 1.4.0` for their runtime needs. A compatible range cannot prove API usage or grants. |
+| `taf package --target 1.4.0` | Validate and compile in memory. Optionally repeat `--asset assets/name`. Return filename, digest, file count and byte size. Local creation only. |
+| `taf api` | List this installation's typed public entry points without executing project code. |
+
+The last six rows support `--json`. Each report has schema 1, command, ok and a payload named capture, build, tests, manifest, bundle or api. A failed suite returns tests.passed false with captured runner output. Other failures return error.code, message and diagnostics. Check the process exit code. Compiler diagnostics have one-based source positions when available. Treat source, test output, application errors and captures as private development data.
+
+## Programmatic use
+
+Import the Node-only SDK in a script in the app folder. This example exercises source in the preview and compiled code in the harness. The SDK itself has no runtime dependency on TypeScript. Compilation looks up the project's compiler.
+
+```js
+import { buildProject, previewProject, validateProject } from '@lowtolerance/taf/dev'
+import { captureApp } from '@lowtolerance/taf/testing'
+
+validateProject({target:'1.4.0'})
+buildProject()
+const {default: app} = await import('./dist/app.js')
+const server = await previewProject({size:'40x14', inspect:true, reader:true})
+try {
+  console.log(server.url)
+  for (const profile of ['ansi','web']) {
+    const report = await captureApp(app, {
+      profile, steps:[{key:'enter'}, {resize:[40,14]}, {key:'tab'}],
+    })
+    console.log(report.text, report.semantics.find(item => item.focused))
+  }
+} finally {
+  await server.close()
+}
+```
+
+The [developer declarations](../src/dev/index.d.ts) also expose scaffold, apiIndex, testProject and packageProject. Paths default to the current project. previewProject binds loopback and accepts port 0 for an available port. When the project owns another SDK installation its preview uses that local copy. The server is for trusted code only. Build, test and packaging are synchronous developer operations. Keep them off a caller's render and input paths.
+
+The [testing declarations](../src/testing/index.d.ts) describe detached snapshots, application results, services and createTestClock. Each step waits for the next input read or exit. The default cooperative deadline is five seconds. The CLI worker also has a 15-second outer limit. Each run accepts up to 1,024 steps and 4 MiB of byte output. The test clock advances pending reads and decoder timers in whole milliseconds. New timers wait for the next tick. Inject time and seeded randomness into application logic explicitly. Global timers, animation seek and external I/O are outside the simulated clock.
+
+**Compare the right output.** The text and frame describe logical cells before encoding. Plain text comes from decoded announcements. wireBase64 holds the actual bytes through the capture boundary for byte transports. Decode with the matching encoding and play through a terminal parser. A resize sequence also needs its geometry history. The [CP437 regression test](https://github.com/lowtolerance/TAF/blob/integration/taf-1.5-dev/test/testing/capture.test.js) demonstrates fixed-size replay with xterm.js. Compare frames and wire bytes separately from variable timing diagnostics. Only the programmatic API returns the app's result.
+
+## Local archive and migration
+
+The builder writes a standard gzip USTAR with sorted paths, fixed metadata, a minimal private ESM package.json, schema 1 taf.json, all emitted JavaScript including unused included sources, and named assets. Keep test fixtures, keys and private code outside the compiler include set. There is no npm lifecycle step or automatic bundling of third-party modules. Hosts must independently supply any runtime imports. Use a fixed compiler, Node version and identical source and asset bytes for repeat builds. Changes under the same app ID and version cannot overwrite the local file. Atomic creation requires local hard-link support.
+
+Use [package review](package-cli.md) with the same explicit target, a trusted digest and a disposable store. A matching digest identifies bytes. Verify the publisher and required services separately. The host still binds an approved function to the exact ID, symbolic entry, version and digest. No command here enables remote discovery, executes an arbitrary archive or confines malicious JavaScript.
+
+Existing projects can keep their build scripts. To adopt the new commands, install a reviewed development archive, follow the generated [compiler configuration](../src/dev/templates/jsx/tsconfig.json), add a test entry and call the new commands in npm scripts. Projects using custom transforms, extra outputs or other layouts can use the testing SDK independently. The runtime entry and the 1.3 manifest default remain unchanged. See [the roadmap](roadmap-1.5.md) for the remaining gates.

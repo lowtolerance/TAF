@@ -18,6 +18,8 @@ For an explicit terminal protocol, run `node src/dev/cli.js start examples/reade
 
 ## Start a project
 
+For the 1.5 [end-to-end workflow](sdk.md), try `npm run create -- ../set-list --template tsx`.
+
 For a new component-based UI, start with the JSX counter. From the checkout, choose one of these commands. Each creates a new directory under an existing parent and installs the project. An existing destination is left untouched.
 
 ```sh
@@ -33,6 +35,7 @@ In the new project, run `npm run dev` for the browser or `npm start` in an inter
 | --- | --- | --- |
 | `basic` (default) | `src/app.js` | Plain JavaScript, offline install |
 | `jsx` | `src/app.jsx` | TypeScript as a development dependency, downloaded if absent from the npm cache |
+| `tsx` | `src/app.tsx` | Set List with a typed data module, same compiler requirement as JSX |
 | `horizon` | `src/app.js` | Animated cell drawing, offline install |
 | `reader` | `src/app.js` | Command menu, plain mode, an app descriptor and a headless test, offline install |
 
@@ -46,9 +49,9 @@ Open `src/app.jsx` in the generated JSX project. The application renders `<Count
 
 The `Counter` component in `src/Counter.jsx` receives `value`, `onIncrement` and `onQuit` as props. To reuse it, pass a different pair of callbacks from the parent. Each instance gets its own place in the focus order.
 
-The live loader and compiled entry both use `import { Counter } from './Counter.js'`. In JSX and TSX files a missing relative `.js` import resolves to a sibling `.jsx`, then `.tsx`. A real `.js` file takes priority. The starter builds to a separate `dist` folder and checks props under strict TypeScript settings.
+The live loader and compiled entry both use `import { Counter } from './Counter.js'`. In JSX and TSX files a missing relative `.js` import resolves to a sibling `.jsx`, then `.tsx`, then `.ts`. A real `.js` file takes priority. The starter builds to a separate `dist` folder and checks props under strict TypeScript settings.
 
-Run `npm test` in the generated project to build `dist/app.js` and run `src/check.mjs` against it. One session sends Enter and another clicks the rendered button in a compact view. Both start at zero and exit at one. Use `npm run build` for compilation alone.
+Run `npm test` in the generated project to build `dist/app.js` and run `src/check.mjs` against it. Byte and cell sessions increment, resize and exit at one. A compact session clicks the rendered button. Use `npm run build` for compilation alone.
 
 For an example with multiple components, see [the friends panel](../examples/animation/app.jsx). A `Friend` renders one row and `FriendsPanel` groups the rows inside a timeline. The toggle sits outside the timeline and stays usable during a wipe.
 
@@ -56,7 +59,7 @@ Run `npm run animation` from the framework checkout to try the compiled example.
 
 For your own app, keep the entry point in JSX or TSX when using the live loader. Use the [automatic JSX transform](views.md#try-a-view) to compile source for distribution. Start the generated entry with `npx --no-install taf start dist/app.js`. The runtime needs no JSX compiler. For a JavaScript host that imports a JSX component, precompile the components before loading the host.
 
-The generated JSX counter includes a preview descriptor. Run `npx --no-install taf check --target 1.4.0` in the project, then `npm run build` and `npm pack --offline --ignore-scripts` to include the compiled app. Use the [package commands](package-cli.md) with a separate 1.4.0 store and [bind the approved entry](packages.md#launch-for-one-caller) at the host.
+The generated JSX counter includes a preview descriptor. Run `npx --no-install taf check --target 1.4.0` in the project, then `npm run package` to produce a local archive from current compiler output. Use the [package commands](package-cli.md) with a separate 1.4.0 store and [bind the approved entry](packages.md#launch-for-one-caller) at the host.
 
 ## Inspect JSX components
 

@@ -61,7 +61,11 @@ export async function projectCommand(command,args) {
     let parsed;
     try {
       parsed = parseArgs({args,options:{...commands[command],json:flag},allowPositionals:true,tokens:true});
-    } catch { throw new ProjectError('TAF_OPTIONS','Invalid options for taf '+command+'. See taf --help.'); }
+    } catch {
+      if (args.some(a=>a==='--locale' || a.startsWith('--locale=')))
+        throw new ProjectError('TAF_OPTIONS','Use taf locale check to validate translations. Choose a locale with taf dev or taf start.');
+      throw new ProjectError('TAF_OPTIONS','Invalid options for taf '+command+'. See taf --help.');
+    }
     const {positionals,values:flags,tokens} = parsed;
     const singles = tokens.filter(t=>t.kind==='option' && !commands[command][t.name]?.multiple).map(t=>t.name);
     if (singles.length!==new Set(singles).size || positionals.length>(['validate','check','capture'].includes(command)?1:0))
