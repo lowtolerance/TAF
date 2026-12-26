@@ -10,6 +10,12 @@ TAF is an ESM terminal application framework. This branch develops 1.5 against a
 4. Replay a short trace with `npm run --silent capture -- --profile ansi --size 40x14 --key enter --inspect --json`. Repeat with `--profile web`. Check capture.text, frame attributes, semantics and queue diagnostics. Use decoded wireBase64 for CP437 claims. Never copy real caller data into fixtures.
 5. Use `npm run --silent build -- --json` for compiler diagnostics. Fix the source at the reported file, line and column. Rerun the same interaction and `npm test`, then `npm run validate` and `npm run package`. Check the local archive, digest and grants. Do not publish or activate it.
 
+## Regression checks
+
+- In Set List, run `npm run --silent capture -- --size 40x14 --tap 18,8 --key enter --record example.trace.json`. Use synthetic data and a new file. A trace includes inputs, screen contents and, for byte transports, the transcript. Review it before sharing.
+- Run `npm run --silent capture -- --replay example.trace.json --inspect --json` after editing. For `TAF_REPLAY`, inspect error.step (0 is startup), error.diff.cells and error.diff.semanticIndices. Repair the first mismatch and replay before updating a reference.
+- Test motion with `advance`, `reducedMotion` and an observed mode. Check `assertAccessible` and `assertCleanCapture`. Scope optional resource counters to each caller. Read [the testing guide](docs/sdk.md#record-and-replay) for budgets and limits.
+
 ## Framework changes
 
 - Preserve the single input reader, keyed state, focus, lifecycle cleanup, clipping and shared screen. Keep terminal protocols out of application logic. Pair every pointer action with a keyboard path. Respect plain mode, reduced motion and caller-specific grants.

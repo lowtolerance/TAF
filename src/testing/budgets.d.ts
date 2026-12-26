@@ -12,6 +12,8 @@ export interface CaptureLifecycle {
   timersAfter: number;
   /** Outstanding timers created during this run. Only available for createTestClock(). */
   newTimers?: number;
+  /** Explicit caller-scoped counts sampled after the application has settled. */
+  resources?: Record<string, number>;
 }
 
 /** Checks the caller-local clock, session, transport and queue overflows. */

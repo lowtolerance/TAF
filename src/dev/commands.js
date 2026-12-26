@@ -79,7 +79,10 @@ async function capture(entry,flags,tokens) {
           'Recording already exists. Choose a new filename.' : 'Could not write the recording. Choose a writable directory.');
       }
     }
-    return result.capture;
+    const stepsRun = trace?.steps.length ?? result.trace?.steps.length;
+    return {capture:result.capture,...(stepsRun !== undefined && {
+      trace:{mode:recording ? 'record' : 'replay',steps:stepsRun,checkpoints:stepsRun+1},
+    })};
   } finally {
     clearTimeout(timeout);
     await worker.terminate();
@@ -133,9 +136,11 @@ export async function projectCommand(command,args) {
         return report({tests},tests.output.trimEnd(),tests.passed);
       }
       case 'capture': {
-        const result = await capture(file,flags,tokens);
+        const data = await capture(file,flags,tokens);
+        const {capture:result,trace} = data;
         const detail = result.inspector ? '\n'+result.inspector.summary+'\n'+formatInspection(result.inspector) : '';
-        return report({capture:result},result.text+detail);
+        const status = trace ? '\n'+(trace.mode==='record'?'Recorded':'Verified')+' '+trace.checkpoints+' checkpoints.' : '';
+        return report(data,result.text+detail+status);
       }
     }
   } catch (error) {

@@ -41,6 +41,8 @@ export interface CaptureOptions {
   inspect?: boolean;
   plain?: boolean;
   clock?: TestClock;
+  /** Per-session resource probes called after cleanup. Each count should return to zero. */
+  resources?: Readonly<Record<string, () => number>>;
   steps?: readonly CaptureStep[];
   /** Wall-clock deadline for cooperative apps, independent of the logical clock. */
   timeoutMs?: number;

@@ -55,7 +55,7 @@ export function readTrace(value) {
 
 export async function recordApp(app, {
   profile='web', cols=80, rows=25, plain=false, steps=[], next,
-  mouse, reducedMotion=false, seed, services, inspect, timeoutMs,
+  mouse, reducedMotion=false, seed, services, resources, inspect, timeoutMs,
 } = {}) {
   if (next !== undefined && (typeof next !== 'function' || steps.length))
     throw TypeError('Use either steps or a synchronous next function');
@@ -64,7 +64,7 @@ export async function recordApp(app, {
   const options = {profile,cols,rows,plain,mouse,reducedMotion,...(seed !== undefined && {seed})};
   const trace = {schema:1,options,steps:[],checkpoints:[]};
   let bytes = sizeOf(trace);
-  const capture = await runCapture(app,{...options,services,inspect,timeoutMs},(view,i) => {
+  const capture = await runCapture(app,{...options,services,resources,inspect,timeoutMs},(view,i) => {
     const point = {snapshot:snapshotCapture(view),exited:view.exited};
     bytes += sizeOf(point)+1;
     charge(bytes);
@@ -94,12 +94,19 @@ function verify(point,actual,i) {
   }
 }
 
-export async function replayApp(app,trace,{services,inspect,timeoutMs}={}) {
+export async function replayApp(app,trace,{services,resources,inspect,timeoutMs}={}) {
   const {options,steps,checkpoints} = readTrace(trace);
-  const capture = await runCapture(app,{...options,services,inspect,timeoutMs},(view,i) => {
+  let at = 0;
+  const capture = await runCapture(app,{...options,services,resources,inspect,timeoutMs},(view,i) => {
+    at = Math.min(i+1,steps.length);
     // The final byte transcript is available once runCapture returns.
     if (i < steps.length) verify(checkpoints[i],{snapshot:snapshotCapture(view),exited:view.exited},i);
     return steps[i];
+  }).catch(error => {
+    if (error?.code === 'TAF_REPLAY') throw error;
+    const where = at ? 'at step '+at : 'at startup';
+    throw Object.assign(Error('Replay failed '+where+'. '+(error?.message ?? 'Application failure'),{cause:error}),
+      {code:'TAF_REPLAY',step:at});
   });
   verify(checkpoints.at(-1),{
     snapshot:snapshotCapture(capture,{wire:options.profile!=='web'}),exited:capture.exited,

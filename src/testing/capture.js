@@ -140,7 +140,7 @@ export function captureApp(app, options) {
 // owns a second session reader or a different render or input path.
 export async function runCapture(app, {
   profile='web', cols=80, rows=25, plain=false, clock=createTestClock(), services={},
-  steps=[], mouse, inspect=false, timeoutMs=5000, reducedMotion=false, seed,
+  steps=[], mouse, inspect=false, timeoutMs=5000, reducedMotion=false, seed, resources,
 } = {}, driver) {
   if (typeof app !== 'function') throw TypeError('Expected an application function');
   if (!Array.isArray(steps) || steps.length > 1024) throw RangeError('Expected at most 1024 capture steps');
@@ -156,6 +156,10 @@ export async function runCapture(app, {
     if ('random' in services) throw TypeError('Choose either a seed or a random service');
     services = {...services,random:createTestRandom(seed)};
   }
+  const probes = Object.entries(resources ?? {});
+  if (probes.length > 32 || probes.some(([name,read])=>
+    !/^[a-z][a-z0-9._-]{0,47}$/i.test(name) || typeof read !== 'function'))
+    throw TypeError('Use up to 32 named resource counters');
   const timersBefore = clock.pending;
   const countTimers = trackTimers.get(clock)?.();
   const wire = new MemoryTransport({cols,rows,caps,cells});
@@ -214,6 +218,7 @@ export async function runCapture(app, {
     collect();
   }
   const lifecycle = {};
+  let captured = false;
   try {
     await settle();
     for (let i = 0; ; i++) {
@@ -231,6 +236,7 @@ export async function runCapture(app, {
     const raw = Buffer.concat(chunks,bytes);
     const text = plain ? caps.decode(raw) :
       Array.from({length:rows},(_,y) => ch.slice(y*cols,(y+1)*cols).join('')).join('\n');
+    captured = true;
     return {profile,cols,rows,text,semantics,wireBase64:raw.toString('base64'),
       frame:{...frame,fg:[...fg],bg:[...bg],at:[...at]},diagnostics:session.diagnostics,
       lifecycle,...(inspector && {inspector}),exited:!!outcome,result:outcome?.result};
@@ -245,6 +251,12 @@ export async function runCapture(app, {
         if ('error' in outcome && !(outcome.error instanceof Disconnected)) throw outcome.error;
       } finally { stop.abort(); }
     }
+    // Run only for a successful capture. A probe must not mask an app fault.
+    if (captured && probes.length) lifecycle.resources = Object.fromEntries(probes.map(([key,read]) => {
+      const count = read();
+      if (!Number.isSafeInteger(count) || count < 0) throw TypeError('Invalid resource count for '+key);
+      return [key,count];
+    }));
     Object.assign(lifecycle,{
       sessionClosed:session.closed, transportClosed:wire.closed, settled:!!outcome,
       reading:session.reading, transferring:session.transferring,

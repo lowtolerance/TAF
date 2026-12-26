@@ -35,6 +35,10 @@ export function assertCleanCapture({lifecycle,diagnostics}) {
   })) {
     if (measure(actual,metric)) failures.push({metric,actual,limit:0});
   }
+  for (const [name,actual] of Object.entries(lifecycle.resources ?? {})) {
+    const metric = 'resources.'+name;
+    if (measure(actual,metric)) failures.push({metric,actual,limit:0});
+  }
   check('TAF_CAPTURE_LIFECYCLE',failures);
 }
 

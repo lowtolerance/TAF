@@ -123,7 +123,11 @@ try {
   assert.equal(saved.inspector.motion.mode,'reduced');
   assert.equal(cli(false,'capture','dist/app.js','--record',fileName).error.code,'TAF_TRACE');
   assert.equal(cli(false,'capture','--replay',fileName,'--key','enter').error.code,'TAF_OPTIONS');
-  const replay = () => cli(true,'capture','--replay',fileName).capture;
+  function replay() {
+    const report = cli(true,'capture','--replay',fileName);
+    assert.deepEqual(report.trace,{mode:'replay',steps:2,checkpoints:3});
+    return report.capture;
+  }
   assert.equal(replay().text,saved.text);
   writeFileSync(input,original.replace('Verse','Wrong'));
   const mismatch = cli(false,'capture','--replay',fileName).error;
@@ -135,7 +139,7 @@ try {
   assert.equal(replay().text,saved.text);
   const bytes = cli(true,'capture','dist/app.js','--profile','ansi','--key','enter','--record','ansi.trace.json').capture;
   assert.equal(cli(true,'capture','dist/app.js','--replay','ansi.trace.json').capture.wireBase64,bytes.wireBase64);
-  console.log('Installed W4 passed adaptive size, tap, CP437 transcript, step 1 divergence and repair.');
+  console.log('Installed W4 passed compact layout, tap, CP437 transcript, step 1 divergence and repair.');
   const project = join(directory,'package.json');
   const settings = readFileSync(project,'utf8');
   writeFileSync(project,JSON.stringify({...JSON.parse(settings),type:'commonjs'}));

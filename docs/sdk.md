@@ -41,7 +41,7 @@ In Set List, temporarily change the first string in the typed array in `src/cues
 | --- | --- |
 | `taf run [entry]` or `taf start [entry]` | Run an exported application on stdio. Use `--profile ansi` for CP437/16 colors, `modern` for UTF-8/truecolor or omit for local defaults. Try `--plain` for described views. |
 | `taf dev [entry]` | One browser worker per caller. Existing size, watcher, inspection, reader, audio and locale options apply. Use the project's installed CLI so the app and host share a framework instance. |
-| `taf capture [entry]` | Source or compiled entry. Choose web cells (default), modern or ansi. Replay ordered, repeatable `--key`, `--text`, `--click COL,ROW`, `--resize COLSxROWS` and `--advance MS`. Use `--plain` with byte profiles. Add `--inspect` for the same bounded JSX report as the browser. |
+| `taf capture [entry]` | Source or compiled entry. Choose web cells (default), modern or ansi. Replay ordered, repeatable `--key`, `--text`, `--click COL,ROW`, web `--tap COL,ROW`, `--resize COLSxROWS` and `--advance MS`. Use `--plain` with byte profiles. Add `--inspect` for the same bounded JSX report as the browser. |
 | `taf build` | One emitting NodeNext ESM project. Export a default app function from src/app, set rootDir to src and outDir to dist. Keep one source extension per stem. Exclude declarations, maps, incremental output and project references. |
 | `taf test` | Build first, then run src/check.mjs and files ending in .test.js, .test.mjs or .test.cjs under test with Node. Bounded to 60 seconds and 1 MiB per output stream. |
 | `taf validate [file]` or `taf check [file]` | Data-only schema 1 validation. Default target 1.3.0. The generated JSX/TSX npm scripts select `--target 1.4.0` for their runtime needs. A compatible range cannot prove API usage or grants. |
@@ -77,9 +77,58 @@ try {
 
 The [developer declarations](../src/dev/index.d.ts) also expose scaffold, apiIndex, testProject and packageProject. Paths default to the current project. previewProject binds loopback and accepts port 0 for an available port. When the project owns another SDK installation its preview uses that local copy. The server is for trusted code only. Build, test and packaging are synchronous developer operations. Keep them off a caller's render and input paths.
 
-The [testing declarations](../src/testing/index.d.ts) describe detached snapshots, application results, services and createTestClock. Each step waits for the next input read or exit. The default cooperative deadline is five seconds. The CLI worker also has a 15-second outer limit. Each run accepts up to 1,024 steps and 4 MiB of byte output. The test clock advances pending reads and decoder timers in whole milliseconds. New timers wait for the next tick. Inject time and seeded randomness into application logic explicitly. Global timers, animation seek and external I/O are outside the simulated clock.
+The [testing declarations](../src/testing/index.d.ts) describe detached snapshots, application results, services and createTestClock. Each step waits for the next input read or exit. The default cooperative deadline is five seconds. The CLI worker also has a 15-second outer limit. Each run accepts up to 1,024 steps and 4 MiB of byte output. The caller-local clock advances pending reads, decoder timers and scheduled runView paints in whole milliseconds. New timers wait for the next tick. An explicit view `now` overrides the default time source. Use `--seed 42` or `seed:42` to grant a fresh deterministic `ui.services.random` function. Explicit random services and seeds are mutually exclusive. The runner leaves global timers, Math.random and external I/O unchanged.
 
 **Compare the right output.** The text and frame describe logical cells before encoding. Plain text comes from decoded announcements. wireBase64 holds the actual bytes through the capture boundary for byte transports. Decode with the matching encoding and play through a terminal parser. A resize sequence also needs its geometry history. The [CP437 regression test](https://github.com/lowtolerance/TAF/blob/integration/taf-1.5-dev/test/testing/capture.test.js) demonstrates fixed-size replay with xterm.js. Compare frames and wire bytes separately from variable timing diagnostics. Only the programmatic API returns the app's result.
+
+## Record and replay
+
+Try this in a generated Set List project. Work with trusted code and synthetic data. Choose a new local file for each recording.
+
+```sh
+npm run --silent capture -- --size 40x14 --tap 18,8 --key enter --reduced-motion --record cues.trace.json
+npm run --silent capture -- --replay cues.trace.json --inspect --json
+```
+
+Expect **3 / 4  Chorus** and three verified checkpoints. Change Verse to Wrong in `src/cues.ts` and rerun the second command. Even though the last cue would match, the command exits with code 1 and reports `error.code` equal to `TAF_REPLAY`, `error.step` equal to 1 and the changed cells and semantic indices in `error.diff`. Restore Verse and rerun. Step 0 denotes startup. If an action itself throws, replay reports that step and keeps the cause in the SDK.
+
+Use `--profile ansi --key enter --record classic.trace.json` for traditional byte output. The trace stores initial settings, input, each settled logical frame, semantics, exit status and the final byte transcript for byte profiles. A checkpoint represents an input wait or normal exit. Use `--advance` for specific animation samples. Unobserved intermediate paints are outside this comparison. A web tap injects the primary press and release used by the browser after gesture recognition. Device hit testing, gestures and browser audio still need browser checks.
+
+Replay uses the trace's settings and input. You can choose an entry, `--export`, `--inspect` and `--json`. A trace cannot choose executable code or service grants. Only replay known synthetic traces since input can trigger actions. Schema 1 files are limited to 12 MiB. Recording uses exclusive file creation. Source, inspector data, service objects, timing diagnostics and application return values are excluded. **Input, including typed passwords, displayed text and encoded output may be sensitive.** Never record a real caller. Generated projects ignore `*.trace.json` in Git. Review a fixture before deliberately adding it to a test suite.
+
+### Test from code
+
+After `npm run build`, save this as a local .mjs script in the generated project and run it with Node.
+
+```js
+import app from './dist/app.js'
+import {
+  recordApp, replayApp, assertAccessible, assertCleanCapture, assertCaptureBudget,
+  snapshotCapture, assertSnapshot
+} from '@lowtolerance/taf/testing'
+
+const {capture, trace} = await recordApp(app, {
+  profile:'ansi', cols:40, rows:14, reducedMotion:true, inspect:true,
+  steps:[{key:'enter'}, {resize:[20,8]}, {key:'tab'}]
+})
+assertAccessible(capture, {focus:'Quit', actions:['Next cue','Quit'], motion:'reduced'})
+const replay = await replayApp(app, JSON.parse(JSON.stringify(trace)))
+for (const report of [capture,replay]) assertCleanCapture(report)
+assertSnapshot(snapshotCapture(capture), snapshotCapture(replay))
+console.log(assertCaptureBudget([capture,replay], {overflows:0, blockedWrites:0, flushes:10}))
+```
+
+For response-driven input, supply a synchronous `next(snapshot, index)` in place of `steps`. Return a single step or undefined to finish. The callback sees a detached snapshot and runs only while the app is active. Replay dispatches the selected inputs without the callback. The ordinary `captureApp` path retains only the last logical frame.
+
+| Check | Scope |
+| --- | --- |
+| `snapshotCapture(report)`, `diffSnapshots(expected, actual, {limit:8})` | JSON-safe runs of glyphs, foreground, background and attributes, cursor, geometry and semantic items. Counts cover every change. Examples use zero-based columns and rows. Add `{wire:true}` to both snapshots to check exact bytes, including plain announcements. |
+| `assertSnapshot(expected, actual)` | Throws `TAF_SNAPSHOT` with a bounded diff. Approve a new reference only after reviewing the changes. The [meter fixture](https://github.com/lowtolerance/TAF/blob/integration/taf-1.5-dev/test/testing/fixtures/status-ansi.json) includes actual ANSI output. |
+| `assertAccessible(report, expected)` | Checks named controls, focus, labels and available actions. Motion assertions require `inspect:true`. Plain sessions force motion off. These checks cover reported semantics. Review keyboard operation, contrast and real assistive clients separately. |
+| `assertCleanCapture(report)` | Checks session, reader, transfers, transport listeners, queue overflow, outstanding test timers and optional resource counts after teardown. Use caller-local probes such as `resources:{subscriptions:()=>hub.stats().subscriptions}` with an isolated hub. Each must return zero after cleanup. Global timers, external I/O and the process heap need separate monitoring. |
+| `summarizeCaptures(reports)`, `assertCaptureBudget(reports, limits)` | Bound total flushes, bytes, overflows, deferred flushes and blocked writes or the maximum queue depth. Web cell frames have zero wire bytes. Latency limits are opt-in. `p95CallerMaxMs` is the nearest-rank p95 of each timed caller's maximum input-to-flush delay. A timing gate requires measured samples. |
+
+Use `{baseline:summarizeCaptures(previous), maxRegressionPct:10}` for a relative timing gate. Match the hardware, code under test, workload and input sequence. The SDK checks OS, architecture, Node version, profile, final size and input sample mix. A shared CI machine can fluctuate. CI runs a small concurrent replay with deterministic budgets. From the TAF checkout, `npm run bench:testing` runs five batches of 200 simulated callers across Night Harbor and Checklist. Its elapsed time includes trace validation and comparisons. Measure application and network latency separately.
 
 ## Local archive and migration
 

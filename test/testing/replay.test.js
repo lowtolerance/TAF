@@ -154,3 +154,14 @@ test('reject malformed or oversized recordings before calling the app and detect
     return true;
   });
 });
+
+test('a newly failing action retains its original cause and reports the failing step',async () => {
+  const {trace} = await recordApp(counter,{steps:[{key:'enter'}]});
+  const fault = Error('unavailable');
+  function broken(ui) {
+    return runView(ui,()=>h('column',{},h('text',{},'Count 0'),
+      h('button',{onActivate:()=>{ throw fault; }},'Add'),
+      h('button',{},'Done')),{pointer:true});
+  }
+  await assert.rejects(replayApp(broken,trace),e=>e.code==='TAF_REPLAY' && e.step===1 && e.cause===fault);
+});

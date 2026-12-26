@@ -85,7 +85,7 @@ export function writeStarter(dir,name,template,filename) {
   } else if (template === 'horizon') copyFileSync(join(root,'examples/horizon/app.js'),join(dir,entry));
   else writeFileSync(join(dir,entry),basic);
   writeFileSync(join(dir,'package.json'),JSON.stringify(project,null,2)+'\n');
-  writeFileSync(join(dir,'.gitignore'),'node_modules/\n' + (typed ? 'dist/\n/taf-*.tgz\n' : ''));
+  writeFileSync(join(dir,'.gitignore'),'node_modules/\n' + (typed ? 'dist/\n/taf-*.tgz\n*.trace.json\n' : ''));
   writeFileSync(join(dir,'README.md'),[
     '# '+name, '', 'Use Node.js '+manifest.engines.node.slice(2)+' or newer. Run `npm ci` after moving this folder.',
     'Keep the TAF archive in `vendor/` and the lockfile with your source.', '',
@@ -95,6 +95,7 @@ export function writeStarter(dir,name,template,filename) {
       'Run `npx --no-install taf check --target 1.4.0` to validate the preview descriptor. Change the example ID and version in `taf.json` before distributing your own app.',
       'Run `npm run validate` and `npm run package` to generate a local .tgz and its SHA-256 digest. Review the files and grants before installation.',
       'Use `npm run --silent capture -- --profile ansi --key enter --json` to inspect a simulated caller and `npm run --silent api -- --json` for public names.',
+      'Record a synthetic regression check with `npm run capture -- --key enter --record cue.trace.json`. Run `npm run capture -- --replay cue.trace.json` after editing. Use a new filename for each recording. Review inputs and frame text before sharing.',
       'Press Enter or click the first button. Press Tab and Enter to quit.',
       template === 'jsx' ? 'Edit `src/Counter.jsx` for the UI. CounterApp owns local state.' : 'Edit `src/cues.ts` for the cue list and update `src/check.mjs` to match.',
       'Run `npm run dev -- --inspect` to see the component tree, hook names and keyboard focus.',

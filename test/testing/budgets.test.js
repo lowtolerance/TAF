@@ -118,3 +118,36 @@ test('missing samples, malformed limits and incomplete reports cannot pass a bud
   assert.throws(() => summarizeCaptures([]),/nonempty/);
   assert.throws(() => summarizeCaptures([{...idle,diagnostics:{}}]),/measurement/);
 });
+
+test('caller-scoped probes detect orphaned subscriptions and voices after actual teardown',async () => {
+  const {createHub} = await import('@lowtolerance/taf/interop');
+  const {createAudio} = await import('@lowtolerance/taf/audio');
+  const {recordApp,replayApp} = await import('@lowtolerance/taf/testing');
+  const hub = createHub();
+  const voices = new Set();
+  const adapter = {start:token=>voices.add(token),stop:token=>voices.delete(token)};
+  const resources = {subscriptions:()=>hub.stats().subscriptions,voices:()=>voices.size};
+  let port,audio;
+  const open = scoped => async ui => {
+    const signal = scoped ? ui.signal : undefined;
+    port = hub.open({user:'test',app:'check',subscribe:['test.news.v1'],signal});
+    port.subscribe('test.news.v1',()=>{});
+    audio = createAudio({granted:true,consent:true,effects:true,adapter,assets:['click'],signal});
+    assert.ok(audio.play('click').active);
+    await ui.key();
+  };
+  const {capture,trace} = await recordApp(open(true),{resources});
+  assertCleanCapture(capture);
+  assert.deepEqual(capture.lifecycle.resources,{subscriptions:0,voices:0});
+  assert.doesNotMatch(JSON.stringify(trace),/voices|subscriptions/);
+  try {
+    const leaked = await replayApp(open(false),trace,{resources});
+    assert.throws(()=>assertCleanCapture(leaked),{
+      code:'TAF_CAPTURE_LIFECYCLE',failures:[
+        {metric:'resources.subscriptions',actual:1,limit:0},{metric:'resources.voices',actual:1,limit:0},
+      ],
+    });
+  } finally { audio.dispose(); port.close(); }
+  await assert.rejects(captureApp(()=>{}, {resources:{invalid:()=>NaN}}),/resource count/);
+  await assert.rejects(captureApp(()=>{ throw Error('app failed'); },{resources:{bad:()=>NaN}}),/app failed/);
+});

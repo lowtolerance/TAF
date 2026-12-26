@@ -19,7 +19,7 @@ export type RecordOptions = Omit<CaptureOptions, 'clock' | 'steps'> & (
   /** Choose each input from detached evidence. Return undefined to finish recording. */
   | {steps?: never; next(snapshot: CaptureSnapshot, index: number): CaptureStep | undefined}
 );
-export type ReplayOptions = Pick<CaptureOptions, 'inspect' | 'timeoutMs'>;
+export type ReplayOptions = Pick<CaptureOptions, 'inspect' | 'timeoutMs' | 'resources'>;
 export function recordApp<R>(app: Application<R>, options?: RecordOptions): Promise<Recording<R>>;
 export function recordApp<R, S extends object>(app: Application<R,S>, options: RecordOptions & {services:S}): Promise<Recording<R>>;
 /** Rejects at the first divergence with code TAF_REPLAY, step (0 for startup) and a snapshot diff. */
