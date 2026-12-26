@@ -1,5 +1,8 @@
 import type {Json} from '../services/settings.js';
 
+/** Positive safe integer or lowercase hyphenated UUID. Compare for exact equality only. */
+export type DocumentRevision = number|string;
+
 export interface ExchangeScope {
   readonly tenant:string;
   readonly user:string;
@@ -10,8 +13,8 @@ export interface ExchangeScope {
 }
 
 export interface ExchangeOptions {
-  /** Check host ACLs on every call. Return a stable JSON representation for each positive revision. */
-  readonly read:(scope:ExchangeScope,ref:string)=>{readonly revision:number;readonly type:string;readonly data:Json}|undefined;
+  /** Check host ACLs on every call. Return a stable JSON representation for each revision. */
+  readonly read:(scope:ExchangeScope,ref:string)=>{readonly revision:DocumentRevision;readonly type:string;readonly data:Json}|undefined;
   /** Lifetime from issue, in milliseconds. Default 60000, maximum 3600000. */
   readonly ttlMs?:number;
   /** UTF-8 bytes of serialized JSON per document. Default 16384, maximum 1048576. */
@@ -22,14 +25,14 @@ export interface ExchangeOptions {
 
 export interface DocumentTicket {
   readonly type:string;
-  readonly revision:number;
+  readonly revision:DocumentRevision;
   /** Invalidate both the ticket and any recipient's read handle. */
   readonly revoke:()=>void;
 }
 
 export interface SharedDocument {
   readonly type:string;
-  readonly revision:number;
+  readonly revision:DocumentRevision;
   /** Return a detached copy after checking both applications and the pinned revision. */
   readonly read:()=>Json;
 }

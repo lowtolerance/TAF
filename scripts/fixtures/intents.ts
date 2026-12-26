@@ -10,6 +10,7 @@ import {MemoryTransport} from '@lowtolerance/taf/transport/memory';
 import {Link} from '@lowtolerance/taf/ui/link';
 
 const writer = 'example.editor', reader = 'example.reader';
+const revision = 'd7ec8784-9bbd-4277-ae7c-01cbd04d6380';
 const open = openItem(reader);
 const view = viewDocument(reader,['text/plain']);
 const count = defineIntent({
@@ -23,7 +24,7 @@ export const intents:IntentOptions = {
   authorize:q=>q.source===writer && q.target===reader && q.user==='demo' && q.tenant==='local',
   authorizeInput:(q,value)=>q.action!=='open' || value==='index',
   exchange:{read:(scope,ref)=>scope.user==='demo' && ref==='draft'
-    ? {type:'text/plain',revision:7,data:'First draft'} : undefined},
+    ? {type:'text/plain',revision,data:'First draft'} : undefined},
 };
 let visited = false, held:SharedDocument|undefined;
 const read:BoundApplication = ui=>{
@@ -39,7 +40,7 @@ const read:BoundApplication = ui=>{
     case 'view-document': {
       const {document} = port.receive(view);
       assert.ok(document);
-      assert.equal(document.revision,7);
+      assert.equal(document.revision,revision);
       assert.equal(document.read(),'First draft');
       held=document;
       return 'opened';

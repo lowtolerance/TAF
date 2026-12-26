@@ -212,3 +212,19 @@ test('faults, promises and reentrant redemption fail closed and cannot leak priv
   ticket.revoke();
   assert.equal(listeners(caller),0);
 });
+
+test('an opaque revision is preserved and changes invalidate even an identical Office export',()=>{
+  const caller=scope();
+  let revision='a746e320-f864-4195-b209-91439b68eb77';
+  const exchange=createExchange({read:()=>({...note(),revision})});
+  const ticket=exchange.issue(caller,'report');
+  assert.equal(ticket.revision,revision);
+  const shared=exchange.redeem(ticket,caller,[mime],allow);
+  assert.equal(shared.revision,revision);
+  assert.deepEqual(shared.read(),note().data);
+  revision='7a5d7782-48df-4d31-957a-8925312c9914';
+  unavailable(shared.read);
+  for (revision of ['123','',ticket.revision.toUpperCase(),ticket.revision+'\n','../../secret',-1,1.2])
+    unavailable(()=>exchange.issue(caller,'report'));
+  assert.equal(listeners(caller),0);
+});

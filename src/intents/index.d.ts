@@ -1,7 +1,7 @@
 import type {Json} from '../services/settings.js';
 import type {Destination,Navigation} from '../ui/routes.js';
 import type {DocumentTicket,SharedDocument,ExchangeOptions} from './exchange.js';
-export type {DocumentTicket,SharedDocument,ExchangeOptions,ExchangeScope} from './exchange.js';
+export type {DocumentRevision,DocumentTicket,SharedDocument,ExchangeOptions,ExchangeScope} from './exchange.js';
 
 export interface IntentAddress {
   readonly app:string;

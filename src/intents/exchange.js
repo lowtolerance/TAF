@@ -12,6 +12,13 @@ export function validMediaType(value) {
   return typeof value==='string' && value.length<=96 && /^[a-z][a-z0-9-]*\/[a-z0-9][a-z0-9.+_-]*$/.test(value);
 }
 
+// Preserve opaque UUID revisions used by document stores as well as
+// numeric settings revisions. Never coerce or order either representation.
+function validRevision(value) {
+  return (Number.isSafeInteger(value) && value>0) || (typeof value==='string' && value.length===36 &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value));
+}
+
 function identity(input) {
   const scope = fields(input,scopeKeys);
   if (!principal(scope.tenant) || !principal(scope.user) || !app(scope.source) || !app(scope.target) ||
@@ -83,7 +90,7 @@ export function createExchange(options) {
       check(slot);
       const result = sync(read(slot.scope,slot.ref));
       const {type,revision,data} = fields(result,['type','revision','data']);
-      if (!validMediaType(type) || !Number.isSafeInteger(revision) || revision<1) throw unavailable();
+      if (!validMediaType(type) || !validRevision(revision)) throw unavailable();
       const value = copy(sync(data),maxBytes), hash = digest(JSON.stringify(value));
       check(slot);
       if (!slot.hash) Object.assign(slot,{type,revision,hash});
