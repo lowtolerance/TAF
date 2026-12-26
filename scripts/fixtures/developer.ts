@@ -1,5 +1,5 @@
 // External consumer checks for the two opt-in, Node-only developer entry points.
-import {debugSession, formatDebug, type DebugReport, apiSpec, qualifyProject, type QualificationReport, apiIndex, previewProject, packageProject, buildProject, testProject, validateProject, scaffold} from '@lowtolerance/taf/dev';
+import {captureProject,openPreviewSession,openProjectSources,debugSession, formatDebug, type DebugReport, apiSpec, qualifyProject, type QualificationReport, apiIndex, previewProject, packageProject, buildProject, testProject, validateProject, scaffold} from '@lowtolerance/taf/dev';
 import {captureApp, createTestClock, type CaptureStep, recordApp, replayApp, assertAccessible,
   assertSnapshot, snapshotCapture, diffSnapshots, assertCleanCapture, assertCaptureBudget,
   summarizeCaptures, createTestRandom, type InteractionTrace} from '@lowtolerance/taf/testing';
@@ -48,4 +48,22 @@ export async function rehearsal(folder:string) {
     if (report.bundle.sha256!==sha256 || !apiSpec({component:'button'}).components[0].properties.onActivate) throw Error('Invalid contracts');
     return {manifest,entry,sha256,result,byteCount,summary,changes,sample,modules:apiIndex().modules.length};
   } finally { await preview.close(); }
+}
+
+export async function embedded(directory:string, signal:AbortSignal) {
+  const sources = openProjectSources({directory,writable:true});
+  const path = sources.list()[0];
+  const item = sources.read(path);
+  sources.save(path,item);
+  const trace = await captureProject({directory,profile:'ansi',debug:true,signal,steps:[{key:'tab'}]});
+  assertCleanCapture(trace);
+  const preview = await openPreviewSession({directory,signal,inspect:true,
+    onFrame({frame,semantics}) {
+      if (!frame.cols || !semantics.length) throw Error('Expected a visible view');
+    }});
+  try {
+    preview.key({name:'enter'});
+    preview.resize(40,14);
+  } finally { await preview.close(); }
+  return preview.finished;
 }

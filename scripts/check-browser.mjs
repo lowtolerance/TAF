@@ -152,7 +152,36 @@ async function checkHotPreview(template) {
   }
 }
 
-let server, survey, deck, guide, workbench, catalog, harbor, workspace;
+// Use only the bundled samples and the same keys a terminal caller sends.
+// The live app starts at dawn independently of the simulated night capture.
+async function checkStudio(page,wait) {
+  async function key(name,label) {
+    await page.keyboard.press(name);
+    await wait(label);
+  }
+  await wait('TAF STUDIO');
+  await wait('Dawn   /');
+  await key('Enter','Night   /');
+  await key('c','ANSI16 / CP437');
+  await wait('Night   /');
+  await key('3','Panorama');
+  await key('4','input enter');
+  await key('5','Budget');
+  await key('l','Esc stops');
+  await wait('Dawn   /');
+  await key('Enter','Night   /');
+  await key('Escape','Components / live');
+  await wait('Panorama');
+  await key('1','light-table/app.jsx');
+  await key('Enter','Arrows and PgUp');
+  await key('Escape','FILES');
+  await key('6','Project tools');
+  await key('Enter','ansi  Tab, resize and cleanup passed');
+  await wait('web  Tab, resize and cleanup passed');
+  console.log('TAF Studio passed keyboard simulation, CP437 profile, inspection, live input, source browsing and sample tests');
+}
+
+let server, survey, deck, guide, workbench, catalog, harbor, workspace, studio;
 try {
   await checkHotPreview('jsx');
   await checkHotPreview('tsx');
@@ -168,6 +197,8 @@ try {
   const catalogSource = 'examples/catalog/app.jsx';
   catalog = await startServer({apps:[{name:'Catalog',icon:'code',path:catalogSource,entry:resolve(root,catalogSource),exportName:'default'}],
     port:0,watch:false,inspect:true,reader:true});
+  studio = await startServer({apps:[examples.find(app=>app.name==='TAF Studio')],
+    port:0,watch:false,reader:true,size:'100x27'});
   const desk = 'packages/kit/example/workspace.jsx';
   workspace = await startServer({apps:[{name:'Liner Notes',icon:'code',path:desk,
     entry:resolve(root,desk),exportName:'default'}],port:0,watch:false,inspect:true,reader:true,size:'75x21'});
@@ -435,6 +466,8 @@ try {
       await press('[ L EN ]');
       await wait('APPLICATION CATALOG');
       assert.equal(await transcript.getAttribute('lang'),'en');
+      await page.goto(studio.url);
+      await checkStudio(page,wait);
       await page.goto(workspace.url);
       await wait('LINER NOTES');
       assert.equal(await page.locator('#size').inputValue(),'75x21');
@@ -510,4 +543,5 @@ try {
   await catalog?.close();
   await harbor?.close();
   await workspace?.close();
+  await studio?.close();
 }

@@ -11,6 +11,8 @@ export { buildProject, ProjectError };
 export { debugSession, formatDebug } from './debug.js';
 export { apiIndex, apiSpec } from './api.js';
 export { scaffold } from './project.js';
+export { captureProject } from './capture.js';
+export { openProjectSources } from './sources.js';
 
 export { validateProject, testProject };
 export { qualifyProject } from './qualify.js';
@@ -34,3 +36,5 @@ export function packageProject({directory = process.cwd(), target = '1.3.0', ass
   // Include exactly the current successful emit. Never crawl or trust dist/.
   return bundleProject({directory,target,files:compile(directory),assets});
 }
+
+export * from './embedded.js';

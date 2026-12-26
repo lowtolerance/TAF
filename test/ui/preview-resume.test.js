@@ -79,10 +79,10 @@ test('preserve keyed component state and focus, recreate other hooks and retire 
 });
 
 test('identified widgets restore drafts, cursor and scroll, controlled props still win', async t => {
-  const render = value => () => h('column',{},
+  const render = (value,initialCursor) => () => h('column',{},
     h('list',{id:'choice',h:2,items:['One','Two','Three','Four']}),
     h('checkbox',{id:'flag'},'Active'),
-    h('editor',{id:'notes',h:2,defaultValue:'first\nsecond\nthird',value}));
+    h('editor',{id:'notes',h:2,defaultValue:'first\nsecond\nthird',value,initialCursor}));
   const old = launch(t,render());
   await old.send('down','down','down','tab',' ','tab','!','left');
   const saved = old.preview.save();
@@ -90,7 +90,7 @@ test('identified widgets restore drafts, cursor and scroll, controlled props sti
   assert.deepEqual(saved.widgets[0].state,{sel:3,top:2});
   assert.equal(saved.widgets[1].state.checked,true);
   assert.equal(saved.widgets[2].state.top,1);
-  const next = launch(t,render(),saved);
+  const next = launch(t,render(undefined,{line:1,column:1}),saved);
   assert.equal(next.preview.status,'preserved');
   assert.deepEqual(next.preview.save(),saved);
   assert.deepEqual(next.frame().cursor,old.frame().cursor);

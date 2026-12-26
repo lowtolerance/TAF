@@ -191,6 +191,8 @@ export interface DragPointerReader {
 }
 
 export interface ViewHost {
+  /** Host preference available before starting a nested app or first render. */
+  readonly reducedMotion?:boolean;
   openPointer?(options:{drag:true}): DragPointerReader | undefined;
   openPointer?(): PointerReader | undefined;
   readonly inputPending?: boolean;

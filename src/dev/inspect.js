@@ -14,7 +14,7 @@ function location(source) {
   return file+':'+line+':'+column;
 }
 
-const kinds = new Set(['row','column','box','form','container','stack','text','button','surface',
+const kinds = new Set(['row','column','box','layer','form','container','stack','text','button','surface',
   'input','checkbox','list','menu','tabs','editor','table','progress','formError','status']);
 
 // Breakpoint names are static developer metadata, like component names. Copy

@@ -1,4 +1,4 @@
-# Data entry in TAF 0.3
+# Data entry in TAF
 
 Run `npm run logbook` in a 56×17 or larger terminal. Select the MHz column with Right, press Space to sort, then Home and Enter to edit the lowest frequency. Press Tab three times to reach Notes. Add a line, press Ctrl+S to save and F2 to switch themes. Data lasts for this session. [Signal Logbook](../examples/logbook/app.jsx) uses a child app for editing and the same view loop as [Checklist](../examples/checklist/app.jsx).
 
@@ -94,6 +94,22 @@ Columns have one cell between them. A column with `w` starts at that fixed width
 | Ctrl+Z / Ctrl+Y | Undo or redo an edit |
 
 Use `defaultValue` for local state or supply `value` and update it from `onChange`. The event contains the whole text. History holds up to 100 edits. A new edit after undo discards redo. Replacing a controlled value, changing the length limit, resetting the form or unmounting the editor resets history. `maxLength` counts code points, including line feeds. Both input and editor support `readOnly` for navigation without changes.
+
+### Open a file at a source location
+
+The editor starts at the end of its text. To open at the beginning, supply `initialCursor={{line:1,column:1}}`. To show a TypeScript diagnostic, pass its one-based line and UTF-16 column. The focused editor scrolls the insertion point into view.
+
+```jsx
+<Editor id={documentId} value={source} onChange={e => setSource(e.value)}
+        initialCursor={{line:12, column:7}}
+        textProfile={{width:'grapheme', encoding:'utf8'}} />
+```
+
+Both coordinates must be safe integers. TAF clamps the line to the document, then the column to that line. A position inside a grapheme moves to its beginning, even when a CP437 terminal displays a single fallback character. Set `textProfile` to keep navigation and deletion on grapheme boundaries too.
+
+TAF applies the initial position when mounting the editor, resetting its form or replacing the controlled text. Returning the current edit from `onChange`, changing only `initialCursor` or resizing preserves the caret. For a new jump within unchanged source, mount the editor with a new `id`. This starts a fresh undo history. A compatible hot reload restores the saved caret.
+
+### Paste and place the caret
 
 In 0.5, `view.dispatch({name:'paste', text})` inserts a block as one undoable edit. The browser preview sends this event for clipboard paste. Tabs become two spaces. Line breaks become spaces in single-line fields and never submit a form. Input is limited to 8,192 UTF-16 units per event and the field's remaining capacity. For an editor, `view.dispatch({name:'place', row, col})` moves the caret to zero-based cell coordinates within its visible area, accounting for horizontal scrolling and wide characters.
 

@@ -98,7 +98,7 @@ function restoreWidget(node,old) {
     initWidget(fresh);
     const state = node.state = fresh.state;
     if (state.value === old.value && (state.units?.encoding ?? null) === old.encoding) {
-      state.cursor = Math.min(state.cursor,old.cursor);
+      state.cursor = Math.min(state.units?.chars.length ?? [...state.value].length,old.cursor);
       if (type === 'editor') Object.assign(state,{top:old.top,left:old.left});
     }
     return;

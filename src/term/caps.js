@@ -71,7 +71,7 @@ export function nearest16(c) {
   return best;
 }
 
-function classic(c) {
+export function classicColor(c) {
   return c<16 ? c : nearest16(indexedRGB(c,PALETTE16));
 }
 
@@ -91,7 +91,7 @@ export function sameColor(a, b, caps, tol = 0) {
   if (a < 0x1000000 || b < 0x1000000) {
     // a palette index against an RGB color: compare on a 16-color terminal only
     if (caps.color !== 16 || a < 0 || b < 0) return false;
-    return classic(a) === classic(b);
+    return classicColor(a) === classicColor(b);
   }
   if (caps.color === 'truecolor') {
     return Math.abs(((a >> 16) & 255) - ((b >> 16) & 255)) <= tol &&
@@ -108,7 +108,7 @@ function colorCode(c, isBg, caps) {
   if (rgbColor && caps.color === 'truecolor')
     return `${isBg ? 48 : 38};2;${(c >> 16) & 255};${(c >> 8) & 255};${c & 255}`;
   if (rgbColor && caps.color === 256) return `${isBg ? 48 : 38};5;${nearest256(c)}`;
-  const idx = caps.color===16 ? classic(c) : rgbColor ? nearest16(c) : c;
+  const idx = caps.color===16 ? classicColor(c) : rgbColor ? nearest16(c) : c;
   if (idx > 15) return `${isBg ? 48 : 38};5;${idx}`; // 256-color index passed directly
   if (idx < 8) return String((isBg ? 40 : 30) + idx);
   if (isBg) return caps.boldBright ? String(40 + idx - 8) : String(100 + idx - 8);

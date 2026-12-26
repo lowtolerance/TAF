@@ -21,6 +21,7 @@ const topics = {
   Stepdeck:['presentation','navigation'], Catalog:['localization','launch','accessibility'],
   Workbench:['commands','panels'], 'Night Harbor':['animation','reduced-motion'],
   TinyCode:['surface','graphics'], 'Light Table':['layers','graphics','subcells','reduced-motion'],
+  'TAF Studio':['developer','editor','graphics','inspection','testing'],
 };
 function references() {
   return examples.map(({name,path,exportName})=>({

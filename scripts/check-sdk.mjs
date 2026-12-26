@@ -94,6 +94,7 @@ try {
   assert.match(hint,/taf build/);
   writeFileSync(join(directory,'installed.mjs'),`
     export {previewProject} from '@lowtolerance/taf/dev';
+    export {captureApp,assertCleanCapture,assertAccessible} from '@lowtolerance/taf/testing';
     export {createPackageStore} from '@lowtolerance/taf/packages';
   `);
   const {previewProject,createPackageStore} = await import(pathToFileURL(join(directory,'installed.mjs')));
@@ -223,6 +224,34 @@ try {
   console.log('Installed W9 verified API discovery, TS2322 repair, ANSI and web captures, 3 replay checkpoints and identical bundle SHA-256',bundle.sha256);
   assert.deepEqual(cli(true,'package',...target).bundle,bundle);
   assert.equal(bundle.files,4);
+  // Drive the packed reference app via the installed testing SDK. Change
+  // the TSX starter in this disposable project only, then repair it entirely
+  // through the same editor and shortcuts used by a local developer.
+  assert.equal(JSON.parse(settings).scripts.studio,'taf studio .');
+  const {projectStudio} = await import(pathToFileURL(join(local,'examples/studio/app.js')));
+  const {captureApp,assertCleanCapture,assertAccessible} = await import(pathToFileURL(join(directory,'installed.mjs')));
+  const studio = projectStudio({directory,trust:true,writable:true});
+  async function visit(...keys) {
+    const steps = keys.map(key=>({key}));
+    const result = await captureApp(studio,{steps,timeoutMs:90000,cols:100,rows:27,inspect:true});
+    assertCleanCapture(result);
+    assertAccessible(result);
+    return result.text;
+  }
+  assert.match(await visit('v'),/Manifest valid/);
+  const badCue = original.replace("'Verse'",'5');
+  assert.notEqual(badCue,original);
+  writeFileSync(input,badCue);
+  const repairedInStudio = await visit('b','tab','enter','enter','delete',..."'Verse'",'f2','escape','2','enter','3');
+  assert.equal(readFileSync(input,'utf8'),original);
+  assert.match(repairedInStudio,/2 \/ 4  Verse/);
+  assert.match(repairedInStudio,/state\[0\] = 1/);
+  assert.match(await visit('t','tab','enter'),/Tests passed/);
+  const packaged = await visit('k','tab','enter');
+  assert.match(packaged,/Package verified/);
+  assert.ok(packaged.includes(bundle.sha256));
+  console.log('Installed W11 verified source jump, repair, saved preview, inspection, tests and matching package SHA-256.');
+
   const store = createPackageStore(join(tmp,'store'),{target:'1.4.0'});
   const file = join(directory,bundle.file);
   assert.equal(store.install(file,{sha256:bundle.sha256,dryRun:true}).manifest.entry,'set-list');

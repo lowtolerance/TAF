@@ -2,7 +2,7 @@ import {getHeapStatistics} from 'node:v8';
 import {debugView} from '../ui/view-debug.js';
 import {presentation} from '../session/presentation.js';
 
-const kinds = new Set(['row','column','box','form','container','stack','text','button','surface',
+const kinds = new Set(['row','column','box','layer','form','container','stack','text','button','surface',
   'input','checkbox','list','menu','tabs','editor','table','progress','formError','status']);
 const phases = new Set(['input','capture','bubble','activate','change','sort','widget','form','focus',
   'blur','scroll','pointer','resize','prevent','root','handled','unhandled','error']);

@@ -22,6 +22,10 @@ For application links, read [navigation and intents](docs/intents.md). Reuse the
 - Run `npm run --silent capture -- --replay example.trace.json --debug --json` after editing. For `TAF_REPLAY`, inspect error.step (0 is startup), error.diff.cells and error.diff.semanticIndices. Match error.debug.events to that step and check focus, activation and the next frame. [Diagnostics](docs/sdk.md#debug-a-session) are opt-in. Only select reviewed synthetic values and keep timing out of goldens. Repair the first mismatch and replay before updating a reference.
 - Test motion with `advance`, `reducedMotion` and an observed mode. Check `assertAccessible` and `assertCleanCapture`. Scope optional resource counters to each caller. Read [the testing guide](docs/sdk.md#record-and-replay) for budgets and limits.
 
+## Studio changes
+
+- Keep [Studio](docs/studio.md) on public imports. Keep the loopback gallery limited to bundled samples. Use a disposable TSX starter for source edits and trusted execution. Exercise read-only denial, stale drafts, compiler jumps, preview teardown and exact bundle comparison. Run `npm run check:sdk` and `npm run bench:studio`.
+
 ## Graphics changes
 
 - Use [Layer and Surface](docs/graphics.md) on the shared Screen. Check the true paint order, source-order keyboard focus, modal ownership, stale pointer reports, clipped wide glyphs and caret occlusion. Compare both still and animated frames in Light Table. Run `npm run bench:graphics` and report encoded bytes separately from timing.
