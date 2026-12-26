@@ -274,9 +274,12 @@ test('preview plays, scrubs, and opens the paused frame for editing', async t =>
   await app.until(/Preview/);
   for (const letter of 'cab') await app.until(new RegExp(letter.repeat(4)));
   await app.keys(' ');
-  await app.until(/Paused/);
+  await app.until(/Paused\./);
+  // Let the last scheduled playback repaint finish before the click.
+  await new Promise(resolve => setTimeout(resolve,100));
+  app.text();
   const last = timelineBlocks(project,78)[2];
-  await app.click(1+last.x,18);
+  await app.click(1+last.x,19);
   await app.until(/Paused on frame 3/);
   await app.until(/cccc/);
   await app.keys('right');
@@ -290,7 +293,7 @@ test('preview plays, scrubs, and opens the paused frame for editing', async t =>
   await app.until(/once/);
   await new Promise(resolve => setTimeout(resolve,500));
   app.text(); // Take the final frame, since TAF rejects clicks on an older one.
-  await app.click(1+last.x,18);
+  await app.click(1+last.x,19);
   await app.until(/Frame 3 /);
   for (const entry of [...entries.slice(1),'none']) {
     await app.keys('e');
