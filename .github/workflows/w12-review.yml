@@ -30,9 +30,10 @@ jobs:
       - run: cd taf && node --test test/security/*.test.js test/packages/*.test.js test/dev/registry-security.test.js && npm run bench:security
       - run: cd taf && npm run check:archives
       - run: |
+          npm sbom --prefix taf --sbom-format cyclonedx --package-lock-only > development.cdx.json
           for d in taf taf/packages/audio taf/packages/kit; do
             if test -f "$d/package-lock.json"; then
-              (cd "$d" && npm sbom --sbom-format cyclonedx --package-lock-only) > "$(basename "$d").cdx.json"
+              (cd "$d" && npm sbom --sbom-format cyclonedx --omit=dev) > "$(basename "$d").cdx.json"
               (cd "$d" && npm audit --package-lock-only --audit-level=low)
             fi
           done
