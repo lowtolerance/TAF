@@ -97,7 +97,7 @@ TAF sessions implement timeouts and cancellation. A custom host should implement
 
 ## Focus and events
 
-Give each stateful control a unique, stable string `id` if the tree can change. Otherwise TAF uses its structural position, prefixed with the reserved character `@`. JSX keys remain metadata. A control keeps its state while its id and element type stay mounted. Removing a control discards its local state. Controlled values can outlive a control.
+Give each stateful control a unique, stable string `id` if the tree can change. Otherwise TAF uses its structural position, prefixed with the reserved character `@`. JSX keys identify [component instances](components.md) independently of widget IDs. Use [focus scopes](focus.md) to remember a group’s last control. A control keeps its state while its id and element type stay mounted. Removing a control discards its local state. Controlled values can outlive a control.
 
 1. The first enabled, visible control receives focus unless `initialFocus` names another eligible control. Tab and Shift+Tab wrap in tree order. Disabled subtrees, fully clipped controls, empty lists and lists with no enabled options are skipped. A custom text, box, surface, row or column can opt in with `focusable`.
 2. Keys travel from the root to the focused element through `onKeyCapture`, then back up through `onKey`. The event exposes `key`, `target` and `currentTarget` ids for routing. Inspect `key.name`, `key.ch` and `key.ctrl`. Shift+Tab decodes as `backtab`. A virtual host can also send `{ name:'tab', shift:true }`.
@@ -322,7 +322,7 @@ view.draw(screen, menu)
 console.log(view.focused, screen.ch.slice(20, 40).join('').trim()) // files > Write
 ```
 
-Use one controller per app instance. `view.draw(screen, tree, bounds?)` updates the back buffer and cursor. Clear any old content you own first. Call `view.focus(id)`, `view.next()` or `view.previous()` to move focus. Await `view.dispatch(key)` before drawing again. It resolves to true for consumed keys. The controller's `onKey(event)` and `onResize(key)` options receive no render context. See the session tests in `test/ui/session.test.js` in the checkout for examples using memory transports.
+Use one controller per app instance. Call `view.dispose()` when finished to release component effects, pointer capture and motion resources. `view.draw(screen, tree, bounds?)` updates the back buffer and cursor. Clear any old content you own first. Call `view.focus(id)`, `view.next()` or `view.previous()` to move focus. Await `view.dispatch(key)` before drawing again. It resolves to true for consumed keys. The controller's `onKey(event)` and `onResize(key)` options receive no render context. See the session tests in `test/ui/session.test.js` in the checkout for examples using memory transports.
 
 ### Horizontal text overflow
 

@@ -29,6 +29,8 @@ interface Bounds extends Style {
   center?: boolean;
   id?: string;
   disabled?: boolean;
+  /** Prefer this eligible control on initial entry. Existing focus wins on redraw. */
+  autoFocus?: boolean;
   focusStyle?: Style;
   onKeyCapture?: Handler<KeyEvent>;
   onKey?: Handler<KeyEvent>;

@@ -9,3 +9,5 @@ export const List: 'list', Menu: 'menu', Tabs: 'tabs';
 export const Progress: 'progress', Status: 'status';
 export const Form: 'form', FormError: 'formError', Table: 'table', Editor: 'editor';
 export * from './ui/theme.js';
+export * from './ui/components.js';
+export * from './ui/focus.js';

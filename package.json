@@ -1,6 +1,6 @@
 {
   "name": "@lowtolerance/taf",
-  "version": "1.4.0-dev.1",
+  "version": "1.4.0-dev.2",
   "description": "Textmode Application Framework",
   "private": true,
   "license": "MIT",
@@ -16,6 +16,9 @@
     "src",
     "examples",
     "docs/views.md",
+    "docs/components.md",
+    "docs/focus.md",
+    "docs/workbench.md",
     "docs/widgets.md",
     "docs/data-entry.md",
     "docs/development.md",
@@ -44,7 +47,9 @@
     "./locale": "./src/services/locale.js"
   },
   "scripts": {
-    "verify": "npm test && npm run check:foundations && npm run check:jsx && npm run check:dev && npm run check:clients && npm run check:package",
+    "verify": "npm test && npm run check:foundations && npm run check:jsx && npm run check:dev && npm run check:clients && node scripts/check-workbench.mjs && npm run check:package",
+    "workbench": "node src/dev/cli.js start examples/workbench/app.js",
+    "workbench:web": "node src/dev/cli.js dev examples/workbench/app.jsx --inspect",
     "kit:setup": "npm ci --prefix packages/kit --offline --ignore-scripts --no-audit --no-fund",
     "kit": "npm run kit:setup && node src/dev/cli.js start packages/kit/example/app.js",
     "kit:web": "npm run kit:setup && node src/dev/cli.js dev packages/kit/example/app.jsx",

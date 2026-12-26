@@ -98,6 +98,12 @@ export function pointerRouter() {
     dragEnabled = false;
   }
 
+  function dispose() {
+    invalidate();
+    nodes = [];
+    scope = undefined;
+  }
+
   function mount(frame, surface, modal) {
     if (screen !== surface || cols !== surface.cols || rows !== surface.rows || modal?.id !== scope?.id) {
       invalidate();
@@ -224,7 +230,7 @@ export function pointerRouter() {
     return perform(target, pointerCommand(target,part,col,row),stamp);
   }
 
-  return {mount, dispatch, invalidate, cancel() { held = undefined; },
+  return {mount, dispatch, invalidate, dispose, cancel() { held = undefined; },
     get dragEnabled() { return dragEnabled; },
     get drag() { return held?.drag; },
     get revision() { return revision; }};

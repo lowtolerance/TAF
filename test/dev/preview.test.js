@@ -3,10 +3,12 @@ import { once } from 'node:events';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { Worker } from 'node:worker_threads';
 import { examples, scaffold } from '../../src/dev/project.js';
-import { cleanInput } from '../../src/dev/server.js';
+import { cleanInput, startServer } from '../../src/dev/server.js';
+import { formatInspection, inspectionReport } from '../../src/dev/inspect.js';
 
 test('project creation rejects missing or occupied destinations and unknown templates', t => {
   const dir = mkdtempSync(join(tmpdir(),'taf-existing-'));
@@ -36,13 +38,13 @@ test('preview accepts only bounded, normalized browser events', () => {
     assert.equal(cleanInput({type:'keys',keys:[...keys,item]}),null);
 });
 
-function preview(t,app) {
+function preview(t,app,inspect) {
   const worker = new Worker(new URL('../../src/dev/worker.js',import.meta.url),{
-    workerData:{app,cols:80,rows:25},execArgv:[],
+    workerData:{app,cols:80,rows:25,inspect},execArgv:[],
   });
   t.after(() => worker.terminate());
   return async (...messages) => {
-    const result = once(worker,'message',{signal:AbortSignal.timeout(5000)});
+    const result = once(worker,'message',{signal:AbortSignal.timeout(10000)});
     for (const message of messages) worker.postMessage(message);
     return (await result)[0];
   };
@@ -51,6 +53,43 @@ function preview(t,app) {
 const drain = {type:'drain'};
 const keys = (...names) => ({type:'keys',keys:names.map(name =>
   name.length === 1 ? {name:'char',ch:name} : {name})});
+
+test('the inspector limits metadata and omits app data and absolute paths', () => {
+  const component = {name:'Field', depth:2, props:{private:'private'}, id:'private-id',
+    hooks:['useRef','private',...Array(20).fill('useState')],
+    source:{fileName:'C:\\private\\entry.tsx',lineNumber:3,columnNumber:8}};
+  const report = inspectionReport({components:[
+    {...component,name:'\x1b[2Jprivate',source:{...component.source,fileName:'/private/bad\nfile.jsx'}},
+    ...Array(40).fill(component),
+  ],focusIndex:-1,focusCount:0});
+  assert.equal(report.summary,'41 components · No focus');
+  const text = formatInspection(report);
+  assert.doesNotMatch(JSON.stringify(report),/private|bad/);
+  assert.match(text,/^    Anonymous  useRef/);
+  assert.match(text,/entry\.tsx:3:8/);
+  assert.match(text,/… 9 more$/);
+  assert.equal(text.split('\n').length,33);
+  assert.doesNotMatch(text,/private|\x1b|bad/);
+  assert.ok(text.length<8192);
+});
+
+test('JSX inspection is opt-in per preview, reports focus and omits secrets and input', async t => {
+  await assert.rejects(startServer({apps:[],inspect:true,host:'0.0.0.0',port:0,watch:false}),/loopback/);
+  const app = {entry:fileURLToPath(new URL('./fixtures/inspect.jsx',import.meta.url)),exportName:'default'};
+  const inspected = preview(t,app,true), normal = preview(t,app);
+  const [first,other] = await Promise.all([inspected(),normal()]);
+  assert.equal(first.type,'frame',first.message);
+  assert.equal(other.type,'frame',other.message);
+  assert.equal('inspector' in other,false);
+  assert.equal(first.inspector.summary,'2 components · Focus 1 of 2');
+  assert.match(formatInspection(first.inspector),/^Form  inspect.jsx:\d+:\d+\n  Field  useState  inspect.jsx:\d+:\d+$/);
+  const typed = await inspected(keys(...'secret'),drain);
+  assert.deepEqual(typed.inspector,first.inspector);
+  const second = await inspected(keys('tab'),drain);
+  assert.equal(second.inspector.summary,'2 components · Focus 2 of 2');
+  assert.doesNotMatch(JSON.stringify(second.inspector),/secret|private|fixtures/i);
+  assert.equal('inspector' in await normal(keys('tab'),drain),false);
+});
 
 test('Horizon publishes colored cell snapshots, handles queued input and exits', async t => {
   const receive = preview(t,examples.find(app => app.name === 'Horizon'));

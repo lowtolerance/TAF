@@ -11,7 +11,7 @@ const {chromium} = load('playwright-core');
 const browser = await chromium.launch(process.env.TAF_CHROMIUM
   ? {executablePath:process.env.TAF_CHROMIUM,headless:true}
   : {channel:'chrome',headless:true});
-let server, survey, deck, guide;
+let server, survey, deck, guide, workbench;
 try {
   server = await startServer({apps:[examples.find(app=>app.name==='Checklist')],port:0,watch:false});
   const path = 'examples/surface/app.js';
@@ -19,6 +19,9 @@ try {
   deck = await startServer({apps:[examples.find(app=>app.name==='Stepdeck')],port:0,watch:false});
   const source = 'packages/kit/example/app.jsx';
   guide = await startServer({apps:[{name:'Field guide',icon:'code',path:source,entry:resolve(root,source),exportName:'default'}],port:0,watch:false});
+  const jsx = 'examples/workbench/app.jsx';
+  workbench = await startServer({apps:[{name:'Workbench',icon:'code',path:jsx,entry:resolve(root,jsx),exportName:'default'}],
+    port:0, watch:false, inspect:true});
   for (const touch of [false,true]) {
     const page = await browser.newPage({
       viewport:touch ? {width:412,height:860} : {width:1366,height:900},
@@ -175,8 +178,37 @@ try {
       await press('Reset divider');
       await wait('Index 24  /  55 Page');
       await wait('Counter.jsx');
+      assert.equal(await page.locator('#inspector').isVisible(),false);
+      await page.goto(workbench.url);
+      await wait('SESSION TIMERS');
+      await page.locator('#inspector').waitFor({state:'visible'});
+      const components = page.locator('#componentTree');
+      const rootRow = components.locator('li').first();
+      assert.equal(await rootRow.locator('strong').textContent(),'Workbench');
+      assert.match(await rootRow.locator('small').textContent(),/app.jsx:\d+:/);
+      assert.match(await rootRow.locator('span').textContent(),/useReducer/);
+      const timer = components.locator('li').filter({has:page.locator('strong',{hasText:/^Timer$/})}).first();
+      assert.match(await timer.locator('span').textContent(),/useContext.*useEffect/);
+      assert.ok(await components.evaluate(el=>el.scrollWidth<=el.clientWidth));
+      assert.match(await page.locator('#inspectionSummary').textContent(),/Focus 4 of 7/);
+      await press('Start');
+      await wait('Pause');
+      await press('Reverse');
+      await page.waitForFunction(()=> {
+        const text = window.lastFrame.ch.join('');
+        return text.indexOf('Build') < text.indexOf('Design') && text.indexOf('Design') < text.indexOf('Pause');
+      });
+      await press('Add Review');
+      await wait('Drop Review');
+      await page.waitForFunction(()=>document.querySelector('#inspectionSummary').textContent.includes('of 9'));
+      await press('Drop Review');
+      await wait('Add Review');
+      await page.waitForFunction(()=>document.querySelector('#inspectionSummary').textContent.includes('of 7'));
+      await tap(page.locator('#restart'));
+      await wait('SESSION TIMERS');
+      await wait('Pause',false);
       assert.deepEqual(errors,[]);
-      console.log('Chrome',browser.version(),touch?'emulated touch':'mouse and wheel','passed cancel, resize, Escape, confirm, surface coordinates, child selection, opt-in Web Audio and JSX kit drag');
+      console.log('Chrome',browser.version(),touch?'emulated touch':'mouse and wheel','passed cancel, resize, Escape, confirm, surface coordinates, child selection, opt-in Web Audio, JSX kit drag, keyed timers and live inspection');
     } catch (err) {
       console.error(errors,await page.evaluate(()=>window.lastFrame?.ch.join('').trim() ?? document.body.innerText));
       throw err;
@@ -188,4 +220,5 @@ try {
   await survey?.close();
   await deck?.close();
   await guide?.close();
+  await workbench?.close();
 }

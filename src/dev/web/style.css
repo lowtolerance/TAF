@@ -61,6 +61,24 @@ footer { gap:12px; justify-content:space-between; padding:18px 1px 30px }
 #controls button:hover kbd { border-color:#b5a6ff }
 kbd { display:inline-block; text-align:center; font:500 12px var(--mono); min-width:25px; padding:4px 7px; line-height:15px; color:#45475a; background:white; border:1px solid #d9dbe7; box-shadow:0 1px 1px #bbc0d388; border-radius:5px }
 #state { color:#6f7285; font:12px var(--mono) }
+#inspector { margin:-10px 0 24px; background:white; border:1px solid #dcdee8; border-radius:10px }
+#inspector summary { padding:13px 16px; cursor:pointer; color:#403771; font-size:14px; font-weight:600 }
+#inspectionSummary { margin-left:12px; color:#616477; font:12px var(--mono) }
+#componentTree { margin:0; padding:6px 15px; max-height:22rem; overflow:auto; list-style:none; border-top:1px solid #e7e8ef; color:#343548; font:13px/1.45 var(--mono) }
+#componentTree li { display:flex; flex-wrap:wrap; align-items:baseline; column-gap:8px; padding-block:8px; overflow-wrap:anywhere }
+#componentTree li+li { border-top:1px solid #f0f0f6 }
+#componentTree small { margin-left:auto; color:#63677d; font-size:11px }
+#componentTree span { flex-basis:100%; color:#5942ac; margin-top:4px; font-size:12px; word-spacing:2px }
+@media(min-width:1180px) {
+  main:has(#inspector:not([hidden])) {
+    width:min(1480px,95vw); display:grid; grid-template-columns:minmax(0,1fr) clamp(316px,26vw,360px); column-gap:18px;
+  }
+  #apps, footer { grid-column:1/-1 }
+  #inspector { grid-area:2/2; align-self:start; margin:0; min-width:0 }
+  #inspectionSummary { display:block; margin:6px 0 0 14px }
+  #componentTree { max-height:clamp(340px,calc(100svh - 330px),610px) }
+}
+@media(max-width:500px) { #inspectionSummary { display:block; margin:6px 0 0 14px } }
 #panel.expanded { position:fixed; inset:0; z-index:2; border:none; border-radius:0 }
 .expanded #stage { height:calc(100dvh - 56px) }
 #mobile { position:absolute; left:0; bottom:0; opacity:0; width:1px; height:1px; font-size:16px; pointer-events:none }

@@ -1,5 +1,11 @@
 # TAF changelog
 
+## 1.4.0-dev.2 (unreleased)
+
+- Add [per-view JSX state, reducers, effects, refs, memoization and context](docs/components.md). Stable keys preserve component state during reorder. Manual controllers gain `dispose()`, `inspect()` and an invalidation callback.
+- Add [focus scopes](docs/focus.md) with remembered child focus, optional arrow navigation and `autoFocus`.
+- Inspect source locations, component nesting, hooks and focus with [the local inspector](docs/development.md#inspect-jsx-components). Try the updated counter starter and [Workbench](docs/workbench.md) on a terminal or in the browser.
+
 ## 1.4.0-dev.1 (unreleased)
 
 - Bring the JSX starter, diagnostics, examples and opt-in preview audio from Track B into 1.4 alongside Office. The starter typechecks its components in separate files.

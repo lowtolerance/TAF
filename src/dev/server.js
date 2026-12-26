@@ -70,8 +70,9 @@ function observe(project, changed) {
 
 // Browser requests can select a registered app by index, never a filename.
 // Every stream gets an independent worker and one revocable input capability.
-export async function startServer({apps, project, host='127.0.0.1', port=3000, watch=true, allowedHost}) {
+export async function startServer({apps, project, host='127.0.0.1', port=3000, watch=true, allowedHost, inspect=false}) {
   if (!['127.0.0.1','localhost','0.0.0.0'].includes(host)) throw new Error('Invalid preview host');
+  if (inspect && host === '0.0.0.0') throw new Error('Keep --inspect on the loopback interface.');
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new RangeError('Invalid port');
   const clients = new Map();
   const names = new Set(['localhost','127.0.0.1','[::1]']);
@@ -119,7 +120,7 @@ export async function startServer({apps, project, host='127.0.0.1', port=3000, w
       pointerRevision = undefined;
       send({type:'ready',id,revision,generation:++generation});
       const current = worker = new Worker(new URL('./worker.js',import.meta.url),{
-        workerData:{app,cols,rows}, execArgv:[],
+        workerData:{app,cols,rows,inspect}, execArgv:[],
       });
       const fail = message => {
         if (worker !== current) return;

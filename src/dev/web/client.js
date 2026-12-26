@@ -44,6 +44,44 @@ const color = (n,base) => n < 0 ? base : n < 256 ? palette[n] : '#'+(n&0xffffff)
 let frame, blink = true, painted, paintedBlink, paintedDpr;
 canvas.addEventListener('contextrestored', () => { painted = undefined; schedulePaint(); });
 
+let shownTree;
+function inspect(report) {
+  const inspector = $('inspector');
+  if (!report && inspector.hidden) return;
+  inspector.hidden = !report;
+  const tree = $('componentTree'), summary = $('inspectionSummary');
+  const title = report?.summary ?? '';
+  if (summary.textContent !== title) summary.textContent = title;
+  const signature = report && JSON.stringify([report.tree,report.note]);
+  if (shownTree === signature) return;
+  shownTree = signature;
+  tree.replaceChildren();
+  if (!report) return;
+  for (const {depth,label,calls,location} of report.tree) {
+    const row = document.createElement('li');
+    row.style.paddingLeft = Math.min(60,depth*12)+'px';
+    const name = document.createElement('strong');
+    name.textContent = label;
+    row.append(name);
+    if (location) {
+      const source = document.createElement('small');
+      source.textContent = location;
+      row.append(source);
+    }
+    if (calls.length) {
+      const list = document.createElement('span');
+      list.textContent = calls.join(' ');
+      row.append(list);
+    }
+    tree.append(row);
+  }
+  if (report.note) {
+    const note = document.createElement('li');
+    note.textContent = report.note;
+    tree.append(note);
+  }
+}
+
 // A font's line glyphs can leave gaps when its aspect ratio differs from
 // the grid. Draw TAF's border sets all the way to the adjoining cell.
 const borders = new Map();
@@ -124,6 +162,7 @@ function paint() {
     ctx.globalAlpha=1;
   }
   painted = frame;
+  if (session) inspect(frame.inspector);
   canvas.classList.toggle('mouse', !!frame.pointerRevision);
   canvas.classList.toggle('drag', !!frame.pointerDrag);
   paintedDpr = dpr;
@@ -163,6 +202,7 @@ function state(mode,message) {
   $('status').textContent = message;
 }
 function show(title,detail,mode) {
+  inspect();
   $('notice').hidden=false;
   $('headline').textContent=title;
   $('detail').textContent=detail;

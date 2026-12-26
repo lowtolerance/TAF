@@ -70,7 +70,26 @@ export interface MotionScope {
   readonly motion: MotionController;
 }
 
+export interface ComponentInspection {
+  readonly components: readonly {
+    readonly name:string;
+    readonly depth:number;
+    readonly hooks:readonly string[];
+    readonly source?:{readonly fileName:string; readonly lineNumber:number; readonly columnNumber:number};
+  }[];
+  /** Zero-based index, or -1 when no control has focus. */
+  readonly focusIndex:number;
+  readonly focusCount:number;
+}
+export interface ComponentController {
+  inspect(): ComponentInspection;
+  /** Release component effects and motion resources. Safe to call more than once. */
+  dispose(): void;
+}
 export interface ViewOptions {
+  /** Schedule a later draw for a manual host. Synchronous updates coalesce. */
+  onInvalidate?():void;
+  onInspect?(snapshot:ComponentInspection):void;
   /** Set to true to expose pointer dispatch on this controller. */
   pointer?: boolean;
   motion?: MotionOptions;
@@ -83,6 +102,7 @@ export interface ViewOptions {
 
 export interface ViewController {
   readonly focused: string | undefined;
+  /** Focus a control or return to a FocusScope's last eligible descendant. */
   focus(id: string): boolean;
   nextUpdateIn(): number | undefined;
   next(): boolean;
@@ -121,8 +141,8 @@ export interface PointerViewController extends ViewController {
 export interface SemanticView {
   describe(): import('./semantics.js').SemanticItem[];
 }
-export function createView(options: ViewOptions & {pointer:true}): PointerViewController & MotionScope & SemanticView;
-export function createView(options?: ViewOptions): ViewController & MotionScope & SemanticView;
+export function createView(options: ViewOptions & {pointer:true}): PointerViewController & MotionScope & SemanticView & ComponentController;
+export function createView(options?: ViewOptions): ViewController & MotionScope & SemanticView & ComponentController;
 
 // UI-only TypeScript projects can omit both Node and DOM declarations.
 type ReadSignal = typeof globalThis extends {AbortSignal: {prototype: infer S}} ? S : never;
@@ -189,6 +209,7 @@ export interface DispatchOptions {
 }
 export function createDispatchBudget(options?: DispatchOptions): {begin(): void; spent(): boolean};
 export interface RunOptions<T> extends DispatchOptions {
+  onInspect?(snapshot:ComponentInspection):void;
   /** Enable clicks and vertical scroll when the host grants mouse input. */
   pointer?: boolean;
   motion?: MotionOptions;

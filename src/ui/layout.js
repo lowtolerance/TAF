@@ -76,6 +76,8 @@ function measure(children) {
       if (type === 'box' && typeof props.title === 'string')
         w = Math.max(w, strWidth(literal(props.title))+6);
     } else if (type === 'surface') {
+      if (props.onDrag !== undefined && (typeof props.onDrag !== 'function' || !props.id))
+        throw TypeError('Expected an onDrag handler and a stable surface id');
       ({cols:w, rows:h} = surfaceFrame(props));
     } else if (type === 'text') {
       if (props.children.some(item => typeof item !== 'string'))
@@ -130,7 +132,7 @@ function flow(node, area) {
 
 // A single geometry pass feeds both painting and focus traversal. The original
 // absolute positioning rules apply at the root and inside a box.
-export function layout(screen, tree, bounds, timelines) {
+export function layout(screen, tree, bounds, timelines, components) {
   const {cols:w, rows:h} = screen;
   const root = region({x:0, y:0, w, h, left:0, top:0, right:w, bottom:h}, bounds);
   const nodes = [];
@@ -156,6 +158,6 @@ export function layout(screen, tree, bounds, timelines) {
       visit(node.children, inner, node);
     }
   }
-  visit(measure(normalize(tree, timelines)), root);
+  visit(measure(normalize(tree, timelines, components)), root);
   return {root,nodes};
 }

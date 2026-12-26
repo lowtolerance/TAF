@@ -34,9 +34,11 @@ To use a local build in an existing project, run `npm install ../TAF` or install
 
 ## Compose a JSX app
 
-Open `src/app.jsx` in the generated JSX project. Keep the counter in the exported application function so every session owns its state. The live loader and compiled entry both use `import { Counter } from './Counter.js'`. In JSX and TSX files a missing relative `.js` import resolves to a sibling `.jsx`, then `.tsx`. A real `.js` file takes priority. The starter builds to a separate `dist` folder and checks props under strict TypeScript settings.
+Open `src/app.jsx` in the generated JSX project. The application renders `<CounterApp />` inside `runView`. Each mounted instance calls `useState(0)` to keep its own count. Choosing Increment calls `setCount(n => n + 1)` and schedules a redraw. Open two preview tabs and increment one to see how each session keeps its own state.
 
 The `Counter` component in `src/Counter.jsx` receives `value`, `onIncrement` and `onQuit` as props. To reuse it, pass a different pair of callbacks from the parent. Each instance gets its own place in the focus order.
+
+The live loader and compiled entry both use `import { Counter } from './Counter.js'`. In JSX and TSX files a missing relative `.js` import resolves to a sibling `.jsx`, then `.tsx`. A real `.js` file takes priority. The starter builds to a separate `dist` folder and checks props under strict TypeScript settings.
 
 Run `npm test` in the generated project to build `dist/app.js` and run `src/check.mjs` against it. One session sends Enter and another clicks the rendered button in a compact view. Both start at zero and exit at one. Use `npm run build` for compilation alone.
 
@@ -45,6 +47,16 @@ For an example with multiple components, see [the friends panel](../examples/ani
 Run `npm run animation` from the framework checkout to try the compiled example. Press Enter or click the toggle, switch motion with M, and shrink the view below 48 columns. The compact version keeps the handles and online status. Use `npm run build:jsx` after editing the example. CI checks that the generated JavaScript matches its source.
 
 For your own app, keep the entry point in JSX or TSX when using the live loader. Use the [automatic JSX transform](views.md#try-a-view) to compile source for distribution. Start the generated entry with `npx --no-install taf start dist/app.js`. The runtime needs no JSX compiler. For a JavaScript host that imports a JSX component, precompile the components before loading the host.
+
+## Inspect JSX components
+
+In the generated project, run `npm run dev -- --inspect`. The **JSX inspector** appears beside the preview on wide screens and below it on smaller screens. The first row shows `CounterApp` with its `useState` hook. The indented `Counter` row shows the child. Press Tab in the terminal to move from Increment to Quit. The focus indicator changes from 1 of 2 to 2 of 2.
+
+The live JSX and TSX loader includes the file name, line and column of the JSX element that created each component. Compiled JavaScript can omit these locations. In a checkout, try `node src/dev/cli.js dev examples/animation/app.jsx --inspect`. For a terminal session in the generated project, run `npm start -- --inspect` and quit the app normally. The CLI prints the last report to standard error after restoring your terminal.
+
+Inspection is off by default. Browser inspection runs on loopback only. Each tab receives its own report with the rendered frame. It shows up to 32 components, 12 indentation levels and eight hook names per component. Reports omit props, keys, widget IDs, state values, typed input, screen text and directory paths. The preview still displays the application's normal output. Use trusted local apps and disposable test data.
+
+For a headless test, call `view.inspect()` after `view.draw(...)`, or pass `onInspect(snapshot)` in the options for `createView` or `runView`. Each snapshot contains `components` in render order, `focusCount` and a zero-based `focusIndex` (`-1` with no focus). A component includes its name, depth, hook names and optional source location. The programmatic API preserves source paths supplied by the JSX compiler. Keep those paths local when writing your own reports.
 
 ## Compose the 1.4 kit
 
@@ -179,6 +191,7 @@ To rerun a single stage, use the corresponding command.
 | Command | Coverage |
 | --- | --- |
 | `npm test` | In-memory applications, rendering, keyboard input, host adapters and SQLite where supported |
+| `node scripts/check-workbench.mjs` | [200 simulated JSX sessions](workbench.md#check-caller-isolation) with CP437 and cell input |
 | `npm run check:jsx` | Generated examples match the JSX source |
 | `npm run check:dev` | Temporary loopback server, tab isolation, input, reload, error recovery and SQLite uploads where supported |
 | `npm run check:clients` | SSH, Telnet and WebSocket sessions on loopback, with rendering, input, nested dialogs and resize checked in xterm.js |

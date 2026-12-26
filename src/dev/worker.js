@@ -4,6 +4,7 @@ import { runApp } from '../runtime/index.js';
 import { Disconnected, TerminalSession } from '../session/index.js';
 import { previewAudio } from './preview-audio.js';
 import { loadApp } from './load.js';
+import { inspectSession } from './inspect.js';
 
 // A snapshot is already detached from the app. Encode changes of ink once
 // per run, leaving one entry per cell (including empty wide continuations).
@@ -22,7 +23,9 @@ function encode({cols,rows,ch,fg,bg,at,cursor,pointerRevision,pointerDrag}) {
 const transport = Object.assign(new EventEmitter(), {
   cols:workerData.cols, rows:workerData.rows, cells:true,
   write(frame) {
-    port.postMessage(encode(frame));
+    const snapshot = encode(frame);
+    if (report) snapshot.inspector = report();
+    port.postMessage(snapshot);
     // Do not enqueue snapshots while the server is writing a previous one.
     // TerminalSession will coalesce any intervening animation ticks.
     return false;
@@ -30,6 +33,7 @@ const transport = Object.assign(new EventEmitter(), {
   close() { transport.emit('close'); },
 });
 const session = new TerminalSession(transport,{mouse:true});
+const report = workerData.inspect === true ? inspectSession(session) : undefined;
 const audio = workerData.app.icon === 'database' ? null : previewAudio(data => port.postMessage(data));
 port.on('message', message => {
   if (message.type === 'close') { audio?.dispose(); session.close(); }

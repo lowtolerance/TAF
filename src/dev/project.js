@@ -84,7 +84,8 @@ export function writeStarter(dir,name,template,filename) {
     'Edit `'+entry+'` and save to restart the preview. A restart clears in-memory state.', '',
     template === 'jsx' ? [
       'Click Increment or press Enter. Press Tab and Enter to quit.',
-      'The Counter component in `src/Counter.jsx` renders values and calls actions. The app keeps the count local to each session.',
+      'The Counter component in `src/Counter.jsx` renders values and calls actions. CounterApp keeps the count local to this instance with useState.',
+      'Run `npm run dev -- --inspect` to see the component tree, hook names and keyboard focus.',
       'Run `npm test` to compile the app and check keyboard and mouse activation in memory.',
       'Use `npm run build` to compile JSX, then `npx --no-install taf start dist/app.js` to try the compiled entry without a JSX loader.',
     ].join('\n\n')
@@ -103,6 +104,7 @@ export const examples = [
   ['Checklist','checklist/app.js','checklist','check'],
   ['Office','office/app.js','default','code'],
   ['Stepdeck','stepdeck/app.js','default','code'],
+  ['Workbench','workbench/app.js','default','code'],
   ['TinyCode','tinycode/gallery.js','gallery','code'],
 ].map(([name,path,exportName,icon]) => ({
   name, entry:join(root,'examples',path), path:'examples/'+path, exportName, icon,

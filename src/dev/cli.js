@@ -5,6 +5,7 @@ import { parseManifest } from '../services/manifest.js';
 import { readFileSync, existsSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { examples, manifest, root, scaffold } from './project.js';
 import { loadApp } from './load.js';
+import { formatInspection, inspectSession } from './inspect.js';
 import { startServer } from './server.js';
 import { runApp } from '../runtime/index.js';
 import { TerminalSession, Disconnected } from '../session/index.js';
@@ -13,9 +14,9 @@ import { stdioTransport } from '../transport/stdio.js';
 const usage = `TAF ${manifest.version}
   taf create <new-directory> [--template basic|jsx|horizon|reader]
   taf check [taf.json]
-  taf start [src/app.js] [--export name] [--mouse sgr|legacy|none]
-  taf dev [src/app.js] [--export name] [--port 3000] [--host 127.0.0.1] [--no-watch]
-  taf dev --examples
+  taf start [src/app.js] [--export name] [--mouse sgr|legacy|none] [--inspect]
+  taf dev [src/app.js] [--export name] [--port 3000] [--host 127.0.0.1] [--no-watch] [--inspect]
+  taf dev --examples [--inspect]
   taf sqlite [database.sqlite] [--csv new-file.csv]
   taf sqlite [database.sqlite] --web [--port 3000]
 
@@ -26,10 +27,11 @@ async function main() {
     help:{type:'boolean',short:'h'},version:{type:'boolean',short:'v'},
     examples:{type:'boolean'},template:{type:'string'},export:{type:'string'},
     web:{type:'boolean'},mouse:{type:'string'},csv:{type:'string'},
-    port:{type:'string'},host:{type:'string'},'no-watch':{type:'boolean'},
+    port:{type:'string'},host:{type:'string'},'no-watch':{type:'boolean'},inspect:{type:'boolean'},
   }});
   if (flags.version) return console.log(manifest.version);
   if (flags.help || !command) return console.log(usage);
+  if (flags.inspect && !['dev','start'].includes(command)) throw new Error(usage);
   if (rest.length || (flags.mouse !== undefined &&
       (command !== 'start' || !['sgr','legacy','none'].includes(flags.mouse)))) throw new Error(usage);
   if (command === 'check') {
@@ -86,15 +88,24 @@ async function main() {
     const terminal = stdioTransport();
     const services = sqlite ? {database:app.database,title:app.title} : {};
     if (flags.csv) services.download=(_,csv)=>writeFileSync(flags.csv,csv,{flag:'wx',mode:0o600});
-    try { await runApp(new TerminalSession(terminal,{mouse:flags.mouse}),fn,services); }
+    let report;
+    try {
+      const session = new TerminalSession(terminal,{mouse:flags.mouse});
+      if (flags.inspect) report = inspectSession(session);
+      await runApp(session,fn,services);
+    }
     catch (error) { if (!(error instanceof Disconnected)) throw error; }
     finally { terminal.close(); }
+    if (report) {
+      const last = report();
+      console.error(last ? 'TAF · '+last.summary+'\n'+formatInspection(last) : 'TAF · No view inspected');
+    }
     return;
   }
   const watch=!sqlite && !flags['no-watch'];
   const server = await startServer({
     apps:flags.examples ? gallery : [app],
-    host:flags.host, port:Number(flags.port ?? 3000), watch,
+    host:flags.host, port:Number(flags.port ?? 3000), watch, inspect:flags.inspect,
     project:flags.examples ? root : process.cwd(),
     allowedHost:process.env.CODEX_PREVIEW_HOST,
   });

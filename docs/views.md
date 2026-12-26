@@ -2,6 +2,8 @@
 
 TAF draws a view into a `Screen`. With `draw()`, your application owns state, input, resizing and when to flush. For layout, focus, controls and an automatic input loop, see [Interactive views](widgets.md).
 
+For state that follows a component through redraws, see [hooks and composition](components.md). The [Workbench walkthrough](workbench.md) covers keyed rows, timers and focus restoration.
+
 ## Try a view
 
 The checkout includes runnable JavaScript for all examples. With Node 22.5 or newer, run `npm run demo:jsx` for the Signal Atlas receiver, `npm run tinycode` for the textmode gallery, `npm run checklist` for the widget demo or `npm run logbook` for [forms and tables](data-entry.md). None requires a compiler at runtime.
@@ -102,7 +104,7 @@ Keep subscriptions, command state and permission checks outside the component. E
 
 ## Drawing contract
 
-- Components are trusted synchronous functions. They receive props with the original children. Their return values can include elements, fragments, arrays, text and numbers. TAF ignores null, undefined and boolean children, preserves zero, and flattens arrays in order. Keys are metadata. Each draw resolves the tree anew.
+- Components are trusted synchronous functions. They receive props with the original children. Their return values can include elements, fragments, arrays, text and numbers. TAF ignores null, undefined and boolean children, preserves zero, and flattens arrays in order. Interactive views use keys for component identity. Stateless draws resolve each tree anew.
 - `draw(screen, view, bounds?)` reads the current dimensions, clips to the screen and paints siblings in order. It leaves the cursor and front buffer alone. It never reads keys, renders bytes or flushes. A later sibling can cover an earlier one.
 - Positions are zero-based cell offsets from the parent content origin. Coordinates `x` and `y` default to zero. Nonnegative `w` and `h` default to the remaining extent. Negative offsets clip without moving the origin. A box consumes one cell per edge. All bounds are integers.
 - Styles `fg`, `bg` and `at` inherit individually. Use TAF palette indices, packed RGB or `-1` for default colors. Attributes use the existing bit flags. A literal zero overrides an inherited setting.
