@@ -2,23 +2,20 @@ import { createRequire } from 'node:module';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
-// NodeNext callers write the output path in their source. Resolve an absent
-// relative .js import beside a JSX entry without changing normal JS imports.
+// Preserve 1.4 resolution for real .js files and the existing JSX fallbacks.
+// The project builder rejects ambiguous sibling sources before emitting.
 export async function resolve(specifier, context, next) {
-  try { return await next(specifier, context); }
-  catch (error) {
-    if (error.code !== 'ERR_MODULE_NOT_FOUND' || !/^[.]{1,2}\/.*\.js$/.test(specifier) ||
-        !context.parentURL?.startsWith('file:') || !/\.[jt]sx$/.test(context.parentURL)) throw error;
-    for (const suffix of ['.jsx','.tsx']) {
-      try { return await next(specifier.slice(0,-3) + suffix, context); }
-      catch (candidate) { if (candidate.code !== 'ERR_MODULE_NOT_FOUND') throw candidate; }
-    }
-    throw error;
+  if (!/^[.]{1,2}\/.*\.js$/.test(specifier) || !context.parentURL?.startsWith('file:') ||
+      !/\.(?:[jt]sx|ts)$/.test(context.parentURL)) return next(specifier,context);
+  for (const suffix of ['.js','.jsx','.tsx','.ts']) {
+    try { return await next(specifier.slice(0,-3)+suffix,context); }
+    catch (error) { if (error.code !== 'ERR_MODULE_NOT_FOUND') throw error; }
   }
+  return next(specifier,context);
 }
 
 export async function load(url, context, next) {
-  if (!url.startsWith('file:') || !/\.[jt]sx$/.test(url)) return next(url,context);
+  if (!url.startsWith('file:') || !/\.(?:[jt]sx|ts)$/.test(url)) return next(url,context);
   let ts;
   try { ts = createRequire(url)('typescript'); }
   catch { throw new Error('JSX preview requires TypeScript. Run npm install --save-dev typescript'); }

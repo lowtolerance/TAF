@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "id": "example.set-list",
+  "label": "Set List",
+  "entry": "set-list",
+  "version": "0.1.0",
+  "taf": "^1.4.0",
+  "actions": ["next", "quit"]
+}

@@ -1,5 +1,6 @@
+import { ProjectError } from './compiler.js';
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -31,7 +32,7 @@ export default function app(ui) {
 // Pack the actual installed framework. The starter can be moved, archived
 // and installed offline independently of the checkout or a registry release.
 export function scaffold(folder, template = 'basic') {
-  if (!['basic','horizon','jsx','reader'].includes(template)) throw new Error('Choose basic, horizon, jsx or reader');
+  if (!['basic','horizon','jsx','tsx','reader'].includes(template)) throw new Error('Choose basic, horizon, jsx, tsx or reader');
   if (!folder) throw new Error('Provide a new directory, for example taf create my-app');
   const dir = resolve(folder);
   const name = basename(dir).toLowerCase().replace(/[^0-9a-z-]+/g,'-').replace(/^-+|-+$/g,'') || 'taf-app';
@@ -42,7 +43,7 @@ export function scaffold(folder, template = 'basic') {
     mkdirSync(vendor);
     const [pkg] = JSON.parse(npm(root,['pack','--offline','--json','--pack-destination',vendor]));
     writeStarter(stage,name,template,pkg.filename);
-    npm(stage, ['install','--package-lock','--include=dev',template === 'jsx' ? '--prefer-offline' : '--offline']);
+    npm(stage, ['install','--package-lock','--include=dev',['jsx','tsx'].includes(template) ? '--prefer-offline' : '--offline']);
     if (existsSync(dir)) throw new Error('Directory appeared during creation: ' + dir);
     renameSync(stage,dir);
     return dir;
@@ -55,21 +56,25 @@ export function scaffold(folder, template = 'basic') {
 export function writeStarter(dir,name,template,filename) {
   const src = join(dir,'src');
   mkdirSync(src);
-  const entry = template === 'jsx' ? 'src/app.jsx' : 'src/app.js';
+  const typed = ['jsx','tsx'].includes(template);
+  const entry = typed ? 'src/app.'+template : 'src/app.js';
   const project = {
     name, version:'0.1.0', private:true, type:'module', engines:manifest.engines,
     scripts:{dev:'taf dev '+entry, start:'taf start '+entry},
     dependencies:{[manifest.name]:'file:vendor/'+filename},
   };
-  if (template === 'jsx') {
-    const from = join(root,'src','dev','templates','jsx');
-    for (const file of ['app.jsx','Counter.jsx','check.mjs']) copyFileSync(join(from,file),join(src,file));
+  if (typed) {
+    const from = join(root,'src','dev','templates',template);
+    const files = template === 'jsx' ? ['app.jsx','Counter.jsx'] : ['app.tsx','cues.ts'];
+    for (const file of [...files,'check.mjs']) copyFileSync(join(from,file),join(src,file));
     copyFileSync(join(from,'taf.json'),join(dir,'taf.json'));
     project.files = ['taf.json','src','dist','tsconfig.json','vendor'];
-    copyFileSync(join(from,'tsconfig.json'),join(dir,'tsconfig.json'));
+    copyFileSync(join(root,'src/dev/templates/jsx/tsconfig.json'),join(dir,'tsconfig.json'));
     project.devDependencies = {typescript:manifest.devDependencies.typescript};
-    project.scripts.build = 'tsc -p tsconfig.json';
-    project.scripts.test = 'npm run build && node --test src/check.mjs';
+    Object.assign(project.scripts,{
+      build:'taf build', test:'taf test', capture:'taf capture', api:'taf api',
+      validate:'taf validate --target 1.4.0', package:'taf package --target 1.4.0',
+    });
   } else if (template === 'reader') {
     const from = join(root,'examples','reader');
     mkdirSync(join(src,'locales'));
@@ -80,17 +85,18 @@ export function writeStarter(dir,name,template,filename) {
   } else if (template === 'horizon') copyFileSync(join(root,'examples/horizon/app.js'),join(dir,entry));
   else writeFileSync(join(dir,entry),basic);
   writeFileSync(join(dir,'package.json'),JSON.stringify(project,null,2)+'\n');
-  writeFileSync(join(dir,'.gitignore'),'node_modules/\n' + (template === 'jsx' ? 'dist/\n' : ''));
+  writeFileSync(join(dir,'.gitignore'),'node_modules/\n' + (typed ? 'dist/\n/taf-*.tgz\n' : ''));
   writeFileSync(join(dir,'README.md'),[
     '# '+name, '', 'Use Node.js '+manifest.engines.node.slice(2)+' or newer. Run `npm ci` after moving this folder.',
     'Keep the TAF archive in `vendor/` and the lockfile with your source.', '',
     'Run `npm run dev` and open the printed URL for a browser preview. Use `npm start` for a terminal session.',
     'Edit `'+entry+'` and save to restart the preview. A restart clears in-memory state.', '',
-    template === 'jsx' ? [
+    typed ? [
       'Run `npx --no-install taf check --target 1.4.0` to validate the preview descriptor. Change the example ID and version in `taf.json` before distributing your own app.',
-      'Build before running `npm pack --offline --ignore-scripts` so the archive includes compiled JavaScript.',
-      'Click Increment or press Enter. Press Tab and Enter to quit.',
-      'The Counter component in `src/Counter.jsx` renders values and calls actions. CounterApp keeps the count local to this instance with useState.',
+      'Run `npm run validate` and `npm run package` to generate a local .tgz and its SHA-256 digest. Review the files and grants before installation.',
+      'Use `npm run --silent capture -- --profile ansi --key enter --json` to inspect a simulated caller and `npm run --silent api -- --json` for public names.',
+      'Press Enter or click the first button. Press Tab and Enter to quit.',
+      template === 'jsx' ? 'Edit `src/Counter.jsx` for the UI. CounterApp owns local state.' : 'Edit `src/cues.ts` for the cue list and update `src/check.mjs` to match.',
       'Run `npm run dev -- --inspect` to see the component tree, hook names and keyboard focus.',
       'Run `npm test` to compile the app and check keyboard and mouse activation in memory.',
       'Use `npm run build` to compile JSX, then `npx --no-install taf start dist/app.js` to try the compiled entry without a JSX loader.',
@@ -117,3 +123,10 @@ export const examples = [
 ].map(([name,path,exportName,icon]) => ({
   name, entry:join(root,'examples',path), path:'examples/'+path, exportName, icon,
 }));
+
+export function sourceEntry(directory, entry) {
+  const path = entry ?? ['src/app.js','src/app.jsx','src/app.tsx'].find(p=>existsSync(resolve(directory,p)));
+  if (!path || !statSync(resolve(directory,path),{throwIfNoEntry:false})?.isFile())
+    throw new ProjectError('TAF_ENTRY','Missing app entry. Supply an app file or create src/app.js, src/app.jsx or src/app.tsx.');
+  return resolve(directory,path);
+}

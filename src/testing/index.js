@@ -1,0 +1,187 @@
+import {setImmediate as turn, setTimeout as delay} from 'node:timers/promises';
+import {runApp} from '../runtime/index.js';
+import {Disconnected, TerminalSession} from '../session/index.js';
+import {makeCaps} from '../term/caps.js';
+import {MemoryTransport} from '../transport/memory.js';
+
+// The decoder and the session share a caller-local clock. Tests may pass it
+// to application code explicitly. Global timers and other callers are untouched.
+export function createTestClock() {
+  const timers = new Map();
+  let time = 0, serial = 0;
+  function deadline(ms) {
+    if (!Number.isSafeInteger(ms) || ms < 0 || !Number.isSafeInteger(time + ms))
+      throw RangeError('Expected a nonnegative number of whole milliseconds');
+    return time + ms;
+  }
+  return {
+    now:() => time,
+    get pending() { return timers.size; },
+    setTimeout(fn,ms) {
+      if (typeof fn !== 'function') throw TypeError('Expected a timer callback');
+      timers.set(++serial, {fn, at:deadline(ms)});
+      return serial;
+    },
+    clearTimeout(id) { timers.delete(id); },
+    advance(ms) {
+      const target = deadline(ms);
+      // One tick per step, in deadline order. Newly armed timers run on
+      // a subsequent advance so a repeating zero timer cannot trap a test.
+      time = target;
+      for (const [id,timer] of [...timers].sort((a,b) => a[1].at-b[1].at)) {
+        if (timer.at > target) break;
+        if (timers.delete(id)) timer.fn();
+      }
+    },
+  };
+}
+
+const keys = {
+  enter:'\r', tab:'\t', backtab:'\x1b[Z', escape:'\x1b', backspace:'\x7f',
+  home:'\x1b[H', end:'\x1b[F', up:'\x1b[A', down:'\x1b[B', right:'\x1b[C', left:'\x1b[D',
+  insert:'\x1b[2~', delete:'\x1b[3~', pageup:'\x1b[5~', pagedown:'\x1b[6~',
+  ...Object.fromEntries([11,12,13,14,15,17,18,19,20,21,23,24].map((n,i) => ['f'+(i+1),'\x1b['+n+'~'])),
+};
+
+function pair(value) {
+  return Array.isArray(value) && value.length === 2 &&
+    Number.isInteger(value[0]) && Number.isInteger(value[1]);
+}
+
+function dispatch(step, wire, frame, clock, mouse) {
+  if (!step || typeof step !== 'object' || Object.keys(step).length !== 1)
+    throw TypeError('Expected one operation per step');
+  const [op] = Object.keys(step);
+  const value = step[op];
+  if (op === 'advance') return clock.advance(value);
+  if (op === 'resize') {
+    if (!pair(value) || value[0] < 1 || value[1] < 1 || value[0] > 300 || value[1] > 120)
+      throw RangeError('Expected resize [cols,rows] between 1x1 and 300x120');
+    return wire.resize(...value);
+  }
+  if (op === 'click') {
+    if (!mouse || (wire.cells && !frame.pointerRevision))
+      throw Error('Click requires a pointer-enabled view and mouse input');
+    if (!pair(value) || value[0] < 0 || value[1] < 0 || value[0] >= wire.cols || value[1] >= wire.rows)
+      throw RangeError('Expected a zero-based click [col,row] inside the terminal');
+    const [col,row] = value;
+    for (const action of ['press','release']) {
+      if (wire.cells) wire.send({kind:'pointer',action,col,row,revision:frame.pointerRevision,
+        button:0,deltaRows:0,ctrl:false,alt:false,shift:false});
+      else wire.send(wire.caps.encode('\x1b[<0;'+(col+1)+';'+(row+1)+(action==='press'?'M':'m')));
+    }
+    return;
+  }
+  if (op === 'key' && typeof value === 'string' && Object.hasOwn(keys,value)) {
+    if (wire.cells) wire.send({name:value});
+    else {
+      wire.send(wire.caps.encode(keys[value]));
+      // Byte terminals must disambiguate a standalone ESC from a CSI prefix.
+      if (value === 'escape') clock.advance(50);
+    }
+    return;
+  }
+  if (op !== 'key' && op !== 'text') throw TypeError('Expected key, text, click, resize or advance');
+  const text = op === 'key' && value === 'space' ? ' ' : value;
+  if (typeof text !== 'string' || !text || text.length > 1024 || /\p{Cc}|\p{Cs}/u.test(text))
+    throw TypeError('Expected 1 to 1024 printable characters');
+  if (op === 'key' && [...text].length !== 1) throw TypeError('Unknown key. Use a key name or one character');
+  if (wire.cells) for (const ch of text) wire.send({name:'char',ch});
+  else wire.send(wire.caps.encode(text));
+}
+
+function snapshot(screen) {
+  return {...screen.snapshot(), cursor:{...screen.cursor}};
+}
+
+// Only the last presented logical frame survives. A transport transcript is
+// separate because CP437 fallback and color downgrade occur during encoding.
+export async function captureApp(app, {
+  profile='web', cols=80, rows=25, plain=false, clock=createTestClock(), services={},
+  steps=[], mouse, timeoutMs=5000,
+} = {}) {
+  if (typeof app !== 'function') throw TypeError('Expected an application function');
+  if (!Array.isArray(steps) || steps.length > 1024) throw RangeError('Expected at most 1024 capture steps');
+  if (['setTimeout','clearTimeout','advance'].some(method => typeof clock?.[method] !== 'function'))
+    throw TypeError('Expected a test clock. Use createTestClock()');
+  if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 0x7fffffff)
+    throw RangeError('Expected a positive capture timeout in milliseconds');
+  const cells = profile === 'web', caps = makeCaps(profile);
+  if (mouse === undefined) mouse = !plain && (cells || steps.some(s => s?.click !== undefined));
+  if (typeof mouse !== 'boolean' || (plain && mouse)) throw TypeError('Invalid mouse option for capture');
+  const wire = new MemoryTransport({cols,rows,caps,cells});
+  const chunks = [];
+  let frame, semantics = [], bytes = 0, outcome;
+  function collect() {
+    for (const chunk of wire.take()) {
+      if (cells) frame = chunk;
+      else {
+        bytes += chunk.length;
+        if (bytes > 4*1024*1024) throw RangeError('Capture exceeds 4 MiB. Shorten the trace');
+        chunks.push(chunk);
+      }
+    }
+  }
+  // Capture byte screens at flush time too. Reading the back buffer after
+  // exit can accidentally record an unflushed edit or a restored parent.
+  class CaptureSession extends TerminalSession {
+    flush() {
+      super.flush();
+      if (!cells) frame = snapshot(this.screen);
+      collect();
+    }
+  }
+  const session = new CaptureSession(wire, {
+    mouse,plain,clock,diagnostics:true,onSemantics:items => { semantics = items; },
+  });
+  frame = snapshot(session.screen);
+  const deadline = performance.now() + timeoutMs;
+  // Observe rejections immediately, including during disconnect and timeouts.
+  const finished = runApp(session,app,services).then(
+    result => { outcome = {result}; }, error => { outcome = {error}; });
+  let timedOut = false;
+  function checkTime() {
+    if (performance.now() < deadline) return;
+    timedOut = true;
+    throw Error('Capture timed out waiting for input or exit');
+  }
+  async function settle() {
+    await turn();
+    while (!outcome && !(session.reading && !session.queue.length)) {
+      checkTime();
+      await delay(1);
+    }
+    if (outcome && 'error' in outcome) throw outcome.error;
+    checkTime();
+    collect();
+  }
+  try {
+    await settle();
+    for (const [i,step] of steps.entries()) {
+      if (outcome) throw Error('Application exited before step '+(i+1));
+      dispatch(step,wire,frame,clock,mouse);
+      // A delivered click settles the active reader synchronously. Byte
+      // sessions without a pointer owner silently discard the SGR reports.
+      if (step.click && session.reading) throw Error('Click requires a pointer-enabled view');
+      await settle();
+    }
+    const {cols,rows,ch,fg,bg,at} = frame;
+    const raw = Buffer.concat(chunks,bytes);
+    const text = plain ? caps.decode(raw) :
+      Array.from({length:rows},(_,y) => ch.slice(y*cols,(y+1)*cols).join('')).join('\n');
+    return {profile,cols,rows,text,semantics,wireBase64:raw.toString('base64'),
+      frame:{...frame,fg:[...fg],bg:[...bg],at:[...at]},diagnostics:session.diagnostics,
+      exited:!!outcome,result:outcome?.result};
+  } finally {
+    session.close();
+    if (!outcome && !timedOut) {
+      const stop = new AbortController();
+      try {
+        const budget = Math.max(1,Math.ceil(deadline-performance.now()));
+        await Promise.race([finished,delay(budget,null,{signal:stop.signal})]);
+        if (!outcome) throw Error('Capture timed out waiting for application teardown');
+        if ('error' in outcome && !(outcome.error instanceof Disconnected)) throw outcome.error;
+      } finally { stop.abort(); }
+    }
+  }
+}

@@ -1,0 +1,125 @@
+// Outside the repository, using the exact TAF archive created by the CLI.
+import assert from 'node:assert/strict';
+import {spawnSync} from 'node:child_process';
+import {mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {pathToFileURL} from 'node:url';
+import {scaffold,previewProject as outerPreview} from '@lowtolerance/taf/dev';
+
+const tmp = mkdtempSync(join(tmpdir(),'taf sdk '));
+
+async function exercisePreview(previewProject,directory) {
+  const server = await previewProject({directory,watch:false,inspect:true,reader:true,size:'40x14'});
+  const signal = AbortSignal.timeout(30000);
+  try {
+    assert.match(server.url,/^http:\/\/127\.0\.0\.1:/);
+    const stream = await fetch(server.url+'/events?app=0&cols=40&rows=14',{signal});
+    assert.equal(stream.status,200);
+    const reader = stream.body.pipeThrough(new TextDecoderStream()).getReader();
+    let buffer = '';
+    async function receive() {
+      for (;;) {
+        while (!buffer.includes('\n\n')) {
+          const {value,done} = await reader.read();
+          assert.equal(done,false);
+          buffer += value;
+        }
+        const i = buffer.indexOf('\n\n'), part = buffer.slice(0,i);
+        buffer = buffer.slice(i+2);
+        if (part.startsWith('data: ')) return JSON.parse(part.slice(6));
+      }
+    }
+    const {id,generation} = await receive();
+    const first = await receive();
+    assert.equal(first.type,'frame',first.message);
+    assert.match(first.ch.join(''),/1 \/ 4  Intro/);
+    assert.ok(first.inspector.tree.some(c=>c.label==='SetList'));
+    const res = await fetch(server.url+'/input',{method:'POST',signal,
+      headers:{'content-type':'application/json'},
+      body:JSON.stringify({id,generation,type:'keys',keys:[{name:'enter'}]})});
+    assert.equal(res.status,204);
+    assert.match((await receive()).ch.join(''),/2 \/ 4  Verse/);
+    await reader.cancel();
+  } finally { await server.close(); }
+}
+
+try {
+  const directory = scaffold(join(tmp,'stage cues'),'tsx');
+  const local = join(directory,'node_modules/@lowtolerance/taf');
+  const pkg = JSON.parse(readFileSync(join(local,'package.json'),'utf8'));
+  function cli(ok,...args) {
+    const run = spawnSync(process.execPath,[join(local,pkg.bin.taf),...args,'--json'],{
+      cwd:directory,encoding:'utf8',timeout:90000,maxBuffer:4*1024*1024,
+    });
+    assert.equal(run.status,ok ? 0 : 1,run.stderr+' '+run.stdout.slice(0,2000));
+    const report = JSON.parse(run.stdout);
+    assert.equal(report.schema,1);
+    assert.equal(report.ok,ok);
+    return report;
+  }
+  const {api} = cli(true,'api');
+  for (const item of api.modules) assert.ok(existsSync(join(local,item.declaration)));
+  assert.ok(api.modules.some(m=>m.specifier.endsWith('/testing') && m.values.includes('captureApp')));
+  writeFileSync(join(directory,'installed.mjs'),`
+    export {previewProject} from '@lowtolerance/taf/dev';
+    export {createPackageStore} from '@lowtolerance/taf/packages';
+  `);
+  const {previewProject,createPackageStore} = await import(pathToFileURL(join(directory,'installed.mjs')));
+  // Preserve 1.4 preview resolution. Refuse to build an ambiguous project.
+  const stale = join(directory,'src/cues.js');
+  writeFileSync(stale,'export const cues = ["Old"]');
+  assert.equal(cli(false,'build').error.code,'TAF_SOURCE');
+  rmSync(stale);
+  await exercisePreview(previewProject,directory);
+  await exercisePreview(outerPreview,directory);
+  const outer = spawnSync(process.execPath,[join(import.meta.dirname,'../src/dev/cli.js'),
+    'capture','--plain','--key','enter','--json'],{cwd:directory,encoding:'utf8',timeout:30000});
+  assert.equal(outer.status,0,outer.stderr+outer.stdout.slice(0,300));
+  assert.match(JSON.parse(outer.stdout).capture.text,/Verse/);
+
+  const target = ['--target','1.4.0'];
+  const original = readFileSync(join(directory,'src/cues.ts'),'utf8');
+  const input = join(directory,'src/cues.ts');
+  assert.equal(cli(false,'validate').error.code,'TAF_MANIFEST');
+  assert.equal(cli(true,'validate',...target).manifest.id,'example.set-list');
+  assert.equal(cli(true,'test').tests.passed,true);
+  const {capture:ansi} = cli(true,'capture','dist/app.js','--profile','ansi','--key','enter','--resize','40x14');
+  assert.match(ansi.text,/2 \/ 4  Verse/);
+  assert.ok(Buffer.from(ansi.wireBase64,'base64').includes(0xdb));
+  const {capture:web} = cli(true,'capture','--profile','web','--size','40x14','--click','18,8');
+  assert.equal(web.text,ansi.text);
+  assert.equal(web.wireBase64,'');
+  assert.equal(web.diagnostics.overflows,0);
+  assert.ok(!('result' in web));
+  assert.equal(cli(false,'capture','--profile','bad').error.code,'TAF_CAPTURE');
+  const project = join(directory,'package.json');
+  const settings = readFileSync(project,'utf8');
+  writeFileSync(project,JSON.stringify({...JSON.parse(settings),type:'commonjs'}));
+  assert.equal(cli(false,'package',...target).error.code,'TAF_CONFIG');
+  writeFileSync(project,settings);
+  const output = join(directory,'dist/cues.js');
+  const good = readFileSync(output,'utf8');
+  writeFileSync(input,'export const cues: string[] = [5]\n');
+  const failure = cli(false,'build').error;
+  assert.equal(failure.code,'TAF_COMPILE');
+  assert.ok(failure.diagnostics.some(d=>d.file==='src/cues.ts' && d.line===1 && d.code==='TS2322'));
+  assert.equal(readFileSync(output,'utf8'),good);
+  assert.equal(cli(false,'package',...target).error.code,'TAF_COMPILE');
+  writeFileSync(input,original);
+  assert.deepEqual(cli(true,'build').build.files,['dist/app.js','dist/cues.js']);
+  writeFileSync(join(directory,'dist/stale.js'),'throw Error("stale")');
+  writeFileSync(join(directory,'.env'),'PRIVATE=omitted');
+  const {bundle} = cli(true,'package',...target);
+  assert.deepEqual(cli(true,'package',...target).bundle,bundle);
+  assert.equal(bundle.files,4);
+  const store = createPackageStore(join(tmp,'store'),{target:'1.4.0'});
+  const file = join(directory,bundle.file);
+  assert.equal(store.install(file,{sha256:bundle.sha256,dryRun:true}).manifest.entry,'set-list');
+  assert.equal(existsSync(join(tmp,'store')),false);
+  store.install(file,{sha256:bundle.sha256});
+  assert.equal(Buffer.from(store.readFile('example.set-list',bundle.sha256,'dist/cues.js')).toString(),good);
+  console.log('Installed SDK passed preview, ANSI and cell replay, compile failure, repair, test and verified local packaging.',bundle);
+} finally {
+  rmSync(tmp,{force:true,recursive:true,maxRetries:5});
+}
