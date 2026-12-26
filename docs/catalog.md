@@ -2,7 +2,7 @@
 
 Browse the applications approved for one caller, inspect a package and open a child in the same terminal. The interactive sample uses two built-in applications. It runs without a package directory or network connection.
 
-Looking for new releases to install? Use [the operator registry](registry.md) outside caller sessions. A repository entry never grants caller access. Use [createSecurityHost](security.md#launch-an-approved-application) for signed receipts, runtime authorization and revocable services.
+Looking for new releases to install? Use [the operator registry](registry.md) outside caller sessions. A repository entry never grants caller access. For app-to-app links or read-only exchange, see [navigation and intents](intents.md). Use [createSecurityHost](security.md#launch-an-approved-application) for signed receipts, runtime authorization and revocable services.
 
 ## Try the sample
 

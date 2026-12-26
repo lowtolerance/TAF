@@ -72,6 +72,11 @@ try {
   assert.equal(JSON.parse(readFileSync(join(directory,'package.json'))).scripts.registry,'taf registry');
   const security = api.modules.find(m=>m.specifier.endsWith('/security'));
   assert.deepEqual(security.values,['createSecurityHost','openPermissionAudit','signSnapshot','verifySnapshot']);
+  const intents = api.modules.find(m=>m.specifier.endsWith('/intents'));
+  assert.deepEqual(intents.values,['defineIntent','intentsFor','openItem','viewDocument']);
+  assert.ok(intents.types.includes('IntentPort') && intents.types.includes('DocumentTicket'));
+  assert.deepEqual(api.modules.find(m=>m.specifier.endsWith('/ui/routes')).values,['canonicalPath','createNavigation']);
+  assert.deepEqual(api.modules.find(m=>m.specifier.endsWith('/ui/link')).values,['Link']);
   const testing = api.modules.find(m=>m.specifier.endsWith('/testing'));
   for (const name of ['captureApp','recordApp','replayApp','assertSnapshot','assertAccessible',
     'assertCleanCapture','assertCaptureBudget']) assert.ok(testing.values.includes(name),name);

@@ -20,6 +20,7 @@ const fields = {
   actor:principal, tenant:principal, app:dotted, version, sha256:hex, reviewId:hex,
   publisher:dotted, keyId:hex, source:dotted, snapshot:hex, trustId:hex, storeId:hex,
   service, operation:service, grants:null, previousGrants:null,
+  peer:dotted, intent:service, intentVersion:/^[1-9][0-9]{0,4}$/,
   reason:/^[A-Z][A-Z0-9_]{0,63}$/,
 };
 

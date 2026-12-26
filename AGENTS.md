@@ -14,6 +14,8 @@ For repository work, use [the registry guide](docs/registry.md). Browse offline 
 
 Use [the signed workflow](docs/security.md) with ephemeral in-memory keys and disposable stores for tests. Keep real private keys outside projects, arguments, fixtures and diagnostics. A signed plan writes an audit event. Never use a live approval log for rehearsals. Exercise denial, stale approvals, revocation, pending reads and retained services. Bind trusted host functions only.
 
+For application links, read [navigation and intents](docs/intents.md). Reuse the public router and Link. Test both direct invocation and history under a changed caller policy. Allow only signed host bindings, declare the action, and await the complete child lifetime. Use disposable read-only document tickets. Keep payloads and private references out of URLs and audit events. Check restored focus, denied replies and stale reads.
+
 ## Regression checks
 
 - In Set List, run `npm run --silent capture -- --size 40x14 --tap 18,8 --key enter --record example.trace.json`. Use synthetic data and a new file. A trace includes inputs, screen contents and, for byte transports, the transcript. Review it before sharing.

@@ -22,6 +22,8 @@ The 1.4 snapshot brings the JSX-first starter, components and tooling from Track
 
 **Authorize caller access.** Follow [signed releases and authorized launches](docs/security.md) to bind a publisher to an app namespace, review grants, audit decisions and cancel access for a single caller. Run `npm run bench:security` for a disposable 200-caller rehearsal. Only trusted host code runs.
 
+**Link applications.** Use [caller-local navigation and signed intents](docs/intents.md) for keyboard-accessible links, versioned requests and replies, and revocable document or asset access. Run `npm run check:package` for the installed editor and reader rehearsal or `npm run bench:intents` for 200 synthetic callers opening children.
+
 **Browse approved apps.** Run `npm ci`, then `npm run catalog` for a terminal or `npm run catalog:web` for the browser. Press P to toggle the plain layout. Open Workbench or Community board with Enter and return with Escape. The [JSX catalog](docs/catalog.md) uses built-in demos. Connect it to [verified local packages](docs/packages.md) for a caller-specific list.
 
 **Try stateful JSX.** Run `npm ci` and `npm run workbench:web` for the [Workbench demo](docs/workbench.md) with a live component inspector, or `npm run workbench` for a keyboard session. Start a timer with Enter and reverse the rows with R. The timer and focus follow the task. Learn about [hooks and cleanup](docs/components.md), [focus scopes](docs/focus.md) and [developer tools](docs/development.md#inspect-jsx-components).

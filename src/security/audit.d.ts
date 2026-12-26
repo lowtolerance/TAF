@@ -16,6 +16,9 @@ export interface AuditEvent {
   readonly storeId?:string;
   readonly service?:string;
   readonly operation?:string;
+  readonly peer?:string;
+  readonly intent?:string;
+  readonly intentVersion?:string;
   readonly grants?:readonly string[];
   readonly previousGrants?:readonly string[];
   readonly reason?:string;

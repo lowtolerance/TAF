@@ -4,6 +4,8 @@ These tools are available in the private 1.5 development build. Use a trusted ch
 
 After packaging, [rehearse signed deployment](security.md#rehearse-with-a-disposable-publisher) with a disposable publisher and a separate operator trust policy.
 
+Use [application intents](intents.md) for typed, signed app-to-app requests and the standalone route registry for menu navigation. The SDK index lists `/intents`, `/ui/routes` and `/ui/link`.
+
 ## Run Set List
 
 From the repository root, choose a new folder under an existing parent.

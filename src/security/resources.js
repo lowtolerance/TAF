@@ -14,7 +14,7 @@ function requireValid(ok) {
   if (!ok) throw TypeError('Invalid resource configuration');
 }
 
-function fields(value,allowed) {
+export function fields(value,allowed) {
   requireValid(value && typeof value==='object' && !isProxy(value) &&
     [Object.prototype,null].includes(Object.getPrototypeOf(value)));
   const result = Object.create(null);
@@ -52,7 +52,7 @@ function handlersOf(input) {
   return handlers;
 }
 
-function copy(value,limit) {
+export function copy(value,limit) {
   return JSON.parse(encodeJSON(value,limit,item=>{
     // Neither proxies nor arrays with inherited serialization hooks cross
     // the boundary. The shared encoder also rejects accessors and sparse arrays.
@@ -69,7 +69,7 @@ export function createResources(options={}) {
   const supports = service=>stored(service) || handlers.has(service);
   let outstanding = 0;
 
-  function open({tenant,user,app,generation,signal},grants,check,deny) {
+  function invocation({tenant,user,app,generation,signal},grants,check,deny) {
     requireValid(signal instanceof AbortSignal && !signal.aborted && Array.isArray(grants) &&
       typeof check==='function' && typeof deny==='function');
     const scope = {tenant,user,app,generation};
@@ -83,9 +83,13 @@ export function createResources(options={}) {
       if (signal.aborted) deny(service,operation,'REVOKED');
     }
 
-    function enter(service,operation) {
+    function charge(service,operation) {
       if (calls>=maxCalls) deny(service,operation,'CALL_LIMIT');
       calls++;
+    }
+
+    function enter(service,operation) {
+      charge(service,operation);
       live(service,operation);
     }
 
@@ -204,8 +208,11 @@ export function createResources(options={}) {
       requireValid(supports(service) && !Object.hasOwn(services,service));
       services[service] = stored(service) ? storage(service) : broker(service);
     }
-    return Object.freeze(services);
+    return {services:Object.freeze(services),charge,maxBytes};
   }
 
-  return Object.freeze({supports,open});
+  // Host-provided intent ports share the same per-invocation call and
+  // message budgets. Neither the counter nor mutable state reaches an app.
+  const open = (...args)=>invocation(...args).services;
+  return Object.freeze({supports,open,invocation});
 }

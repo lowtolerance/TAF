@@ -1,3 +1,4 @@
+import type {IntentOptions} from '../intents/index.js';
 import type {PackageBinding,PackageReport} from '../packages/store.js';
 import type {RegistryOptions} from '../registry/index.js';
 import type {Application} from '../runtime/index.js';
@@ -44,6 +45,8 @@ export interface SecurityHostOptions {
   /** Dedicated runtime event log. Defaults to sharing the approval log. */
   readonly activity?:string;
   readonly resources?:ResourceOptions;
+  /** Opt in to caller-scoped, signed inter-application dispatch. */
+  readonly intents?:IntentOptions;
   readonly limits?:InvocationLimits;
 }
 export interface AuthorizedCatalog {

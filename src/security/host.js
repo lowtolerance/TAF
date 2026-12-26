@@ -7,6 +7,7 @@ import {check,PackageError} from '../packages/files.js';
 import {applicationScopes} from '../runtime/scope.js';
 import {openPermissionAudit} from './audit.js';
 import {admissions,storeId} from './admission.js';
+import {createIntentRouter} from '../intents/router.js';
 import {createResources} from './resources.js';
 
 const principal = s=>typeof s==='string' && /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$/.test(s);
@@ -27,7 +28,7 @@ function budgets(input={}) {
 
 // Only authenticated host code constructs this object. Applications receive
 // neither the authorization callback nor the store, registry or audit handles.
-export function createSecurityHost({registry,bindings,authorize,limits,resources,activity}={}) {
+export function createSecurityHost({registry,bindings,authorize,limits,resources,activity,intents}={}) {
   check(registry && typeof registry.trust==='string' && typeof registry.audit==='string' &&
     typeof registry.store==='string' && bindings instanceof Map && typeof authorize==='function',
     'Signed registry, audit, host bindings and authorization are required');
@@ -41,6 +42,14 @@ export function createSecurityHost({registry,bindings,authorize,limits,resources
   const catalog = createRegistry(options);
   const packages = createPackageStore(directory,{target});
   const broker = createResources(resources);
+  check(intents===undefined || !broker.supports('intents'),'Conflicting intents service');
+  const route = intents===undefined ? undefined : createIntentRouter(intents,{
+    targets,
+    launch(ctx,inbound,push) {
+      const {tenant,actor:user} = ctx.event;
+      return forCaller({tenant,user,signal:ctx.signal},inbound).launch(inbound.contract.app,push);
+    },
+  });
   const budget = budgets(limits);
   const active = new Set();
   let closed = false, generation = 0, poll;
@@ -81,7 +90,8 @@ export function createSecurityHost({registry,bindings,authorize,limits,resources
     if (!permits({...who,action:'launch'})) return;
     const services = new Map();
     for (const service of grants) {
-      if (broker.supports(service) && permits({...who,action:'grant',service})) services.set(service,true);
+      if ((broker.supports(service) || (route && service==='intents')) &&
+          permits({...who,action:'grant',service})) services.set(service,true);
     }
     return {who,services};
   }
@@ -91,13 +101,37 @@ export function createSecurityHost({registry,bindings,authorize,limits,resources
     return packages.catalog(entries,id=>permissions(caller,records.get(id))?.services);
   }
 
+  // The same catalog validates dependencies and required services before
+  // discovery and again at launch. Never enumerate an unapproved peer.
+  function targets(ctx) {
+    check(ctx.valid('send'),'Intent access denied');
+    const records = inventory();
+    if (!current(ctx,records)) {
+      stop(ctx,'AUTHORIZATION_CHANGED');
+      throw denied();
+    }
+    const available = new Map();
+    for (const {id} of selection(ctx.caller,records).discover()) {
+      const record = records.get(id);
+      const permitted = permissions(ctx.caller,record);
+      if (permitted?.services.has('intents') &&
+          permits({...permitted.who,action:'service',service:'intents',operation:'receive'}))
+        available.set(id,{...record,canRead:()=>
+          permits({...permitted.who,action:'service',service:'intents',operation:'read'})});
+    }
+    return available;
+  }
+
   function current(lease,records) {
+    if (lease.inbound && !lease.inbound.live()) return false;
     for (const [id,prior] of lease.graph) {
       const r = records.get(id);
       if (!r || r.receipt.reviewId!==prior.receipt.reviewId || r.binding.app!==prior.binding.app ||
           r.origin.proof.keyId!==prior.origin.proof.keyId) return false;
       const allowed = permissions(lease.caller,r);
-      if (!allowed || r.report.manifest.requires.some(s=>!allowed.services.has(s)) ||
+      if (!allowed || (lease.inbound && id===lease.event.app &&
+          !permits({...allowed.who,action:'service',service:'intents',operation:'receive'})) ||
+          r.report.manifest.requires.some(s=>!allowed.services.has(s)) ||
           (id===lease.event.app && lease.event.grants.some(s=>!allowed.services.has(s)))) return false;
     }
     return true;
@@ -126,7 +160,7 @@ export function createSecurityHost({registry,bindings,authorize,limits,resources
     return records;
   }
 
-  function open(caller,records,id,grants) {
+  function open(caller,records,id,grants,inbound) {
     const {tenant,user} = caller;
     const graph = new Map();
     let expiry = Date.now()+budget.maxDurationMs;
@@ -144,7 +178,11 @@ export function createSecurityHost({registry,bindings,authorize,limits,resources
       publisher:origin.publisher,keyId:origin.proof.keyId,source:origin.id,reviewId:receipt.reviewId,
       storeId:storeKey,grants:Object.keys(grants).sort()};
     const controller = new AbortController();
-    const lease = {event,graph,controller,caller};
+    const enabled = route && event.grants.includes('intents');
+    if (inbound) check(enabled && inbound.contract.app===id && inbound.review===receipt.reviewId &&
+      inbound.binding===graph.get(id).binding.app && report.manifest.actions.includes(inbound.contract.action),
+      'Intent binding changed');
+    const lease = {event,graph,controller,caller,inbound,signal:controller.signal};
     const list = [...active];
     if (active.size>=budget.maxActive || list.filter(x=>x.event.app===id).length>=budget.maxPerApp ||
         list.filter(x=>x.event.actor===user && x.event.tenant===tenant).length>=budget.maxPerCaller)
@@ -152,23 +190,32 @@ export function createSecurityHost({registry,bindings,authorize,limits,resources
     if (!current(lease,graph) || expiry<=Date.now()) throw denied();
     const scope = {app:id,user,tenant,generation:++generation,signal:controller.signal};
     const who = {app:id,user,tenant,version:event.version,sha256:event.sha256,publisher:event.publisher};
-    function refuse(service,operation,reason) {
-      try { audit.record({...event,action:'service',service,operation,outcome:'denied',reason}); }
+    function refuse(service,operation,reason,meta) {
+      try { audit.record({...event,...meta,action:'service',service,operation,outcome:'denied',reason}); }
       catch { stop(lease,'AUDIT_FAILED'); }
       throw denied();
     }
-    function guard(service,operation,phase) {
+    function guard(service,operation,phase,meta) {
       if (controller.signal.aborted || Date.now()>=expiry || !current(lease,graph)) {
         stop(lease,'AUTHORIZATION_CHANGED');
         refuse(service,operation,'REVOKED');
       }
       if (!permits({...who,action:'service',service,operation})) refuse(service,operation,'SERVICE_DENIED');
       if (!phase) {
-        try { audit.record({...event,action:'service',service,operation,outcome:'allowed'}); }
+        try { audit.record({...event,...meta,action:'service',service,operation,outcome:'allowed'}); }
         catch { stop(lease,'AUDIT_FAILED'); throw denied(); }
       }
     }
-    const services = broker.open(scope,event.grants,guard,refuse);
+    const grantsForBroker = enabled ? event.grants.filter(s=>s!=='intents') : event.grants;
+    const {services,charge,maxBytes} = broker.invocation(scope,grantsForBroker,guard,refuse);
+    if (enabled) Object.assign(lease,{
+      stack:[...(inbound?.source.stack ?? []),id],maxBytes,
+      valid:operation=>!controller.signal.aborted && Date.now()<expiry && current(lease,graph) &&
+        permits({...who,action:'service',service:'intents',operation}),
+      attempt:operation=>charge('intents',operation),
+      allow:(operation,meta)=>guard('intents',operation,undefined,meta),
+      deny:(operation,meta)=>refuse('intents',operation,'INTENT_DENIED',meta),
+    });
     audit.record({...event,action:'launch',outcome:'allowed'});
     if (Date.now()>=expiry || caller.signal?.aborted || closed) throw denied();
     active.add(lease);
@@ -178,7 +225,9 @@ export function createSecurityHost({registry,bindings,authorize,limits,resources
       poll = setInterval(()=>{ try { refresh(); } catch { /* refresh has already withdrawn access */ } },budget.refreshMs);
       poll.unref();
     }
-    return {services,expiry,signal:controller.signal,disconnect:()=>stop(lease,'CALLER_GONE'),finish(ok) {
+    return {services,expiry,signal:controller.signal,
+      run:(ui,fn)=>enabled ? route(lease,ui,fn,inbound) : fn(ui),
+      disconnect:()=>stop(lease,'CALLER_GONE'),finish(ok) {
       controller.abort();
       clearTimeout(lease.timer);
       lease.onAbort?.[Symbol.dispose]();
@@ -189,7 +238,7 @@ export function createSecurityHost({registry,bindings,authorize,limits,resources
     }};
   }
 
-  function forCaller({tenant,user,signal}) {
+  function forCaller({tenant,user,signal},inbound) {
     check(principal(tenant) && principal(user) && (signal===undefined || signal instanceof AbortSignal),
       'Expected an authenticated caller');
     const caller = {tenant,user,signal};
@@ -215,7 +264,7 @@ export function createSecurityHost({registry,bindings,authorize,limits,resources
           const {records,selected} = snapshot();
           check(seen.get(id)===records.get(id)?.receipt.reviewId,'Catalog changed. Refresh before launching');
           const value = await selected.launch(id,(fn,grants)=>{
-            lease = open(caller,records,id,grants);
+            lease = open(caller,records,id,grants,inbound);
             let started = false;
             const child = async ui=>{
               check(!started,'Invocation already started');
@@ -224,7 +273,7 @@ export function createSecurityHost({registry,bindings,authorize,limits,resources
               check(Date.now()<lease.expiry,'Invocation expired');
               ui.signal.throwIfAborted();
               const connection = addAbortListener(ui.signal,lease.disconnect);
-              try { return await fn(ui); }
+              try { return await lease.run(ui,fn); }
               finally { connection[Symbol.dispose](); }
             };
             applicationScopes.set(child,lease.signal);
@@ -246,7 +295,7 @@ export function createSecurityHost({registry,bindings,authorize,limits,resources
   }
 
   return Object.freeze({
-    catalog:forCaller,
+    catalog:caller=>forCaller(caller),
     get active() { return active.size; },
     refresh() { refresh(); },
     revoke({tenant,user,app}) {

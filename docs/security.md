@@ -115,6 +115,10 @@ A named operation is available only when the manifest declares its service, the 
 - Changing policy in memory affects subsequent authorization calls. For immediate withdrawal, deny future launches in host policy and call `host.revoke({tenant,user,app})` to cancel matching invocations, including dependents. Omit the app for a caller-wide withdrawal. Invoke `host.refresh()` after store or file-policy changes. The host also refreshes active callers periodically. File changes can take up to a polling interval plus scheduling delay to be observed. Verification failure during refresh withdraws active access. Recreate the host to change source paths, pinned digests or the archive deny list.
 - Cancellation aborts pending terminal reads, resource operations and child views. A cooperative child returns to its parent. An already-started side effect cannot be undone by cancellation. Host operations must honor the signal. A revoked invocation holds its slot until its callback settles. On shutdown call `host.close()`, wait for launches to finish and close owned adapters and supervised processes.
 
+### Invoke another application
+
+Enable [application intents](intents.md#bind-two-signed-applications) on this host and approve the `intents` service for both apps. Access the port with `intentsFor(ui)` inside the actual bound function. This special grant is bound to the view, separate from ordinary named handlers. The child gets its own grants. A shared document ticket carries no storage adapter. An active intent also consumes service calls and a child invocation slot. Audit records can include `peer`, `intent` and `intentVersion`.
+
 ## Resource budgets
 
 | Scope | Default | Enforcement |
