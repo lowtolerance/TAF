@@ -1,6 +1,12 @@
 # TAF | consolidated release roadmap
 **Architecture audit and proposed release plan · 23 December 2026 · Revised for cross-app interaction and 1.2 integration**
 
+## 1.4 development · JSX and W7
+
+The 1.4 branch combines the Office candidate at `3cbf466` and the complete JSX-first work from #30 at `a5ad607`. JSX is the primary authoring path for this milestone. Each new kit control ships JSX source, compiled JS, types, keyboard input and semantic output. Keep the same core usable without a compiler or a pointer. The manifest compatibility target remains 1.3.0 pending review.
+
+The first implementation covers [the component kit](../packages/kit/README.md), [drag and capture](views.md#drag-across-a-surface), multi-file JSX development and offline consumer tests. Keep #48 on its frozen 1.3 candidate. Review the independent client profile and transport changes in #36 and #39, audio packages in #44, #46 and #47 and the application qualification work in #45 separately. W8 through W10 and physical client qualification remain ahead. This branch is for development only.
+
 ## Decision summary
 
 TAF 1.2.0 shipped after Windows qualification and soak review. This document records the original plan. [TAF 1.3.0](release.md) combines the framework drafts and mouse support. Application deployment remains separate. Preserve existing APIs and keep process isolation distinct from a security sandbox.

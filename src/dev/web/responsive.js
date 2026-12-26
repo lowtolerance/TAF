@@ -2,6 +2,8 @@
 // flight, combine adjacent key events into the server's bounded key batches.
 export function inputQueue(current, send, failed) {
   let pending = [], running = false;
+  const sameMove = (entry,session,data) => entry?.session === session && entry.data.type === 'mouse' &&
+    entry.data.event.action === 'move' && entry.data.event.revision === data.event.revision;
   async function drain() {
     if (running) return;
     running = true;
@@ -21,6 +23,10 @@ export function inputQueue(current, send, failed) {
     if (data.type === 'keys' && tail?.session === session && tail.data.type === 'keys' &&
         tail.data.keys.length + data.keys.length <= 128) {
       tail.data = {type:'keys',keys:[...tail.data.keys,...data.keys]};
+    } else if (data.type === 'mouse' && data.event.action === 'move' &&
+        sameMove(tail,session,data) && sameMove(pending.at(-2),session,data)) {
+      // Keep the first and latest positions so a return to origin still drags.
+      tail.data = data;
     } else pending.push({session,data});
     void drain();
   };
@@ -49,28 +55,46 @@ export function bindMouse(canvas, visible, send) {
       shift:e.shiftKey, ctrl:e.ctrlKey, alt:e.altKey};
   }
   const reset = () => { held = undefined; };
+  function cancel() {
+    const frame = visible();
+    if (held?.drag && frame?.pointerDrag && frame.pointerRevision)
+      send({type:'mouse',event:{...held.last,action:'cancel',revision:frame.pointerRevision}});
+    reset();
+  }
   canvas.addEventListener('pointerdown',e => {
     if (!e.isPrimary || e.button !== 0) return;
-    reset();
+    if (held && held.id !== e.pointerId) return;
+    if (held) cancel();
     const event = report(e,'press');
     if (!event) return;
     e.preventDefault();
     canvas.focus({preventScroll:true});
     canvas.setPointerCapture(e.pointerId);
-    held = e.pointerId;
+    held = {id:e.pointerId,drag:visible()?.pointerDrag,last:event};
+    send({type:'mouse',event});
+  });
+  canvas.addEventListener('pointermove',e => {
+    if (!held?.drag || held.id !== e.pointerId || !visible()?.pointerDrag) return;
+    if (!(e.buttons & 1)) return cancel();
+    const event = report(e,'move');
+    if (!event || (held.last.col === event.col && held.last.row === event.row)) return;
+    held.last = event;
     send({type:'mouse',event});
   });
   canvas.addEventListener('pointerup',e => {
-    if (held === undefined || held !== e.pointerId) return;
+    if (!held || held.id !== e.pointerId) return;
     // Use the visible frame for each report. Only the widget router can
     // determine whether a neighboring animation preserved the held part.
-    reset();
     const event = report(e,'release');
-    if (e.button === 0 && event) send({type:'mouse',event});
+    if (e.button !== 0 || !event) return cancel();
+    reset();
+    send({type:'mouse',event});
   });
   for (const name of ['pointercancel','lostpointercapture']) {
-    canvas.addEventListener(name,e => { if (held === e.pointerId) reset(); });
+    canvas.addEventListener(name,e => { if (held?.id === e.pointerId) cancel(); });
   }
+  canvas.addEventListener('blur',cancel);
+  canvas.ownerDocument?.defaultView?.addEventListener('blur',cancel);
   canvas.addEventListener('wheel',e => {
     if (!e.deltaY || e.ctrlKey) return; // Leave browser zoom alone.
     const event = report(e,'wheel');

@@ -1,6 +1,6 @@
 import { character } from './character.js';
 import { presentation } from './presentation.js';
-import { mouseInput } from './mouse.js';
+import { isPointerMove, mouseInput } from './mouse.js';
 import { createEventDecoder } from '../term/events.js';
 import { byteMode } from '../modes/bytes.js';
 import { Screen } from '../term/screen.js';
@@ -103,7 +103,7 @@ export class TerminalSession {
         if (event.kind === 'key') this.#push(event.key);
         else if (event.kind === 'pointer') this.#mouse.receive(event);
       }, () => ({cols:this.cols, rows:this.rows, revision:this.#mouse.revision}),
-      {...options,pointer:mouse}) : createDecoder(key => this.#push(key), options);
+      {...options,pointer:mouse,drag:mouse === 'sgr'}) : createDecoder(key => this.#push(key), options);
       this.#listen('data', data => {
         if ((typeof data !== 'string' && !(data instanceof Uint8Array)) || data.length > 65536) return this.close();
         if (this.#mode) return this.#mode.input(data);
@@ -185,6 +185,15 @@ export class TerminalSession {
     if (this.closed) return;
     if (this.#pending) return this.#pending.resolve(this.#deliver(key));
     if (key.name === 'resize' && this.#queue.at(-1)?.name === 'resize') return;
+    // Keep the first and latest contiguous moves so an out-and-back gesture
+    // still moves. At capacity, discrete events take priority over samples.
+    if (isPointerMove(key)) {
+      if (isPointerMove(this.#queue.at(-1)) && isPointerMove(this.#queue.at(-2))) this.#queue.pop();
+      else if (this.#queue.length >= this.#maxKeys) return;
+    } else if (this.#queue.length >= this.#maxKeys) {
+      const move = this.#queue.findIndex(isPointerMove);
+      if (move >= 0) this.#queue.splice(move,1);
+    }
     if (this.#queue.length >= this.#maxKeys) {
       if (this.#stats) this.#stats.overflows++;
       return this.close();
@@ -332,6 +341,7 @@ export class TerminalSession {
     if (t.cells) {
       output = {...s.snapshot(), cursor:{...s.cursor}};
       if (revision) output.pointerRevision = revision;
+      if (revision && this.#mouse.drag) output.pointerDrag = true;
     } else {
       const text = s.render(t.caps);
       if (!text) return;

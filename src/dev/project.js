@@ -63,7 +63,7 @@ export function writeStarter(dir,name,template,filename) {
   };
   if (template === 'jsx') {
     const from = join(root,'src','dev','templates','jsx');
-    for (const file of ['app.jsx','check.mjs']) copyFileSync(join(from,file),join(src,file));
+    for (const file of ['app.jsx','Counter.jsx','check.mjs']) copyFileSync(join(from,file),join(src,file));
     copyFileSync(join(from,'tsconfig.json'),join(dir,'tsconfig.json'));
     project.devDependencies = {typescript:manifest.devDependencies.typescript};
     project.scripts.build = 'tsc -p tsconfig.json';
@@ -84,7 +84,7 @@ export function writeStarter(dir,name,template,filename) {
     'Edit `'+entry+'` and save to restart the preview. A restart clears in-memory state.', '',
     template === 'jsx' ? [
       'Click Increment or press Enter. Press Tab and Enter to quit.',
-      'The Counter component in `src/app.jsx` renders values and calls actions. The app keeps the count local to each session.',
+      'The Counter component in `src/Counter.jsx` renders values and calls actions. The app keeps the count local to each session.',
       'Run `npm test` to compile the app and check keyboard and mouse activation in memory.',
       'Use `npm run build` to compile JSX, then `npx --no-install taf start dist/app.js` to try the compiled entry without a JSX loader.',
     ].join('\n\n')

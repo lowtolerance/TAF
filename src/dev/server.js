@@ -33,13 +33,13 @@ function cleanKey(key) {
   return null;
 }
 
-export function cleanInput(data) {
+export function cleanInput(data, drag = false) {
   if (data?.type === 'audio' && typeof data.enabled === 'boolean' &&
       Number.isSafeInteger(data.nonce) && data.nonce > 0)
     return {type:'audio',enabled:data.enabled,nonce:data.nonce};
   if (data?.type === 'export') return {type:'export'};
   if (data?.type === 'mouse') {
-    const event = normalizePointer(data.event,180,60);
+    const event = normalizePointer(data.event,180,60,drag);
     return event ? {type:'mouse',event} : null;
   }
   if (data?.type === 'pointer' && Number.isInteger(data.x) && Number.isInteger(data.y) &&
@@ -85,7 +85,7 @@ export async function startServer({apps, project, host='127.0.0.1', port=3000, w
 
   function connect(res, app, cols, rows) {
     const id = randomUUID();
-    let worker, pulse, uploading, pointerRevision, generation = 0;
+    let worker, pulse, uploading, pointerRevision, pointerDrag, generation = 0;
     const drains = new Map();
     res.writeHead(200,{'Content-Type':'text/event-stream','X-Accel-Buffering':'no'});
     const send = message => res.write('data: '+JSON.stringify(message)+'\n\n');
@@ -142,6 +142,7 @@ export async function startServer({apps, project, host='127.0.0.1', port=3000, w
         send(data);
         if (data.type !== 'frame') return stop();
         pointerRevision = data.cols === cols && data.rows === rows ? data.pointerRevision : undefined;
+        pointerDrag = data.pointerDrag;
         acknowledge(current,'drain',16);
       });
     }
@@ -160,6 +161,7 @@ export async function startServer({apps, project, host='127.0.0.1', port=3000, w
         if (data.type==='export' && app.icon!=='database') return false;
         if (data.type==='pointer' && (app.icon!=='database' || data.x>=cols || data.y>=rows)) return false;
         if (data.type === 'mouse' && (data.event.revision !== pointerRevision ||
+            (!pointerDrag && ['move','cancel'].includes(data.event.action)) ||
             data.event.col >= cols || data.event.row >= rows)) return false;
         if (data.type === 'resize') {
           pointerRevision = undefined;
@@ -234,9 +236,12 @@ export async function startServer({apps, project, host='127.0.0.1', port=3000, w
         chunks.push(chunk);
       }
       const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-      const input = cleanInput(body);
+      const client = clients.get(body?.id);
+      // Treat late moves after a resize or modal as stale input (409).
+      // Only the current frame can grant motion, checked in client.input.
+      const input = cleanInput(body,true);
       if (!input) return done(400);
-      if (!clients.get(body.id)?.input(input,body.generation)) return done(409);
+      if (!client?.input(input,body.generation)) return done(409);
       return done(204);
     }
     done(404);

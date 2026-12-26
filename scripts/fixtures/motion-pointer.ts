@@ -3,7 +3,7 @@ import { runApp, type Application } from '@lowtolerance/taf/runtime';
 import { TerminalSession } from '@lowtolerance/taf/session';
 import { MemoryTransport } from '@lowtolerance/taf/transport/memory';
 import { runView } from '@lowtolerance/taf';
-import { createView, createElement, type PointerInput, type SurfacePointerEvent, Timeline, createTimeline, type TimelineSpec } from '@lowtolerance/taf';
+import { createView, createElement, type PointerInput, type DragPointerInput, type SurfacePointerEvent, Timeline, createTimeline, type TimelineSpec } from '@lowtolerance/taf';
 import { Screen } from '@lowtolerance/taf/term/screen';
 import { composeTransition } from '@lowtolerance/taf/ui/transition';
 
@@ -82,3 +82,21 @@ export function checkTypes() {
   // @ts-expect-error a wheel report has no button
   pointer.dispatchPointer({...press, action:'wheel', button:0, deltaRows:1});
 }
+
+// Opt in explicitly for a manual loop. The legacy reader stays exhaustive.
+const motionWire = new MemoryTransport({cells:true});
+const motionSession = new TerminalSession(motionWire,{mouse:true});
+try {
+  await runApp(motionSession, async ui => {
+    const reader = ui.openPointer?.({drag:true})!;
+    reader.flush(12);
+    const {pointerRevision, pointerDrag} = motionWire.take().at(-1)!;
+    assert.equal(pointerDrag,true);
+    const move: DragPointerInput = {...press,button:0,deltaRows:0,action:'move',revision:pointerRevision!};
+    motionWire.send(move);
+    const report = await reader.read(1000);
+    assert.ok(report?.kind === 'pointer' && report.action === 'move');
+    assert.equal(report.revision,12);
+    reader.close();
+  });
+} finally { motionSession.close(); }

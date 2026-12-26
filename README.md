@@ -4,7 +4,9 @@ See the [1.2 live update guide](docs/live.md) for opt-in presentation reloads an
 
 Build keyboard-driven terminal applications with optional mouse input in JavaScript. TAF handles ANSI and CP437 rendering, input, resizing, sessions and nested applications. The same app can run on a local terminal, in memory or over a host-provided WebSocket, SSH or Telnet connection.
 
-**TAF 1.3.1 development** explores JSX-first authoring on the qualified 1.3.0 candidate. The stable release remains 1.2.0. TAF ships as an ES module package with TypeScript declarations and zero runtime dependencies. The framework supports Node.js 22.5 and newer. Use Node.js 24.22 or newer for the full SQLite Browser.
+**TAF 1.4 development** brings the JSX-first starter, components and tooling from Track B together with the 1.3.0 candidate and Office. The stable release remains 1.2.0. TAF ships as an ES module package with TypeScript declarations and zero runtime dependencies. The framework supports Node.js 22.5 and newer. Use Node.js 24.22 or newer for the full SQLite Browser.
+
+**Start with the 1.4 JSX field guide.** Run `npm ci` and `npm run kit:web` in the checkout or use `npm run kit` for a terminal. Expand Components, open a chapter and drag the divider. Tab and the arrow keys work too. The [guide source](packages/kit/example/app.jsx) composes four controls from the [optional kit](packages/kit/README.md). To start your own app, run `npm run create -- ../my-app --template jsx`.
 
 **Build with JSX.** Try [Stepdeck](examples/stepdeck/app.jsx) with `npm run stepdeck:web` or `npm run stepdeck`. Switch on **Sound** in the browser preview if you want to hear the beat. Choose **Play**, then click any pad or use arrows and Enter. A single JSX surface covers all 64 pads. Open the [walkthrough](docs/development.md#stepdeck) to see how to build a reusable grid, call a child app and inspect frame timing.
 
@@ -21,7 +23,7 @@ This checkout includes [responsive input and regions](docs/widgets.md#responsive
 In an existing project, install the package from your local copy of the development archive. Then start the sample music catalog in a terminal.
 
 ```sh
-npm install ./lowtolerance-taf-1.3.1-dev.2.tgz
+npm install ./lowtolerance-taf-1.4.0-dev.1.tgz
 npx --no-install taf sqlite
 ```
 

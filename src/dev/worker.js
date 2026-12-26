@@ -7,7 +7,7 @@ import { loadApp } from './load.js';
 
 // A snapshot is already detached from the app. Encode changes of ink once
 // per run, leaving one entry per cell (including empty wide continuations).
-function encode({cols,rows,ch,fg,bg,at,cursor,pointerRevision}) {
+function encode({cols,rows,ch,fg,bg,at,cursor,pointerRevision,pointerDrag}) {
   const styles = [];
   for (let i = 0; i < ch.length; i++) {
     if (!i || fg[i] !== fg[i-1] || bg[i] !== bg[i-1] || at[i] !== at[i-1])
@@ -15,6 +15,7 @@ function encode({cols,rows,ch,fg,bg,at,cursor,pointerRevision}) {
   }
   const snapshot = {type:'frame',cols,rows,ch,styles,cursor};
   if (pointerRevision !== undefined) snapshot.pointerRevision = pointerRevision;
+  if (pointerDrag) snapshot.pointerDrag = true;
   return snapshot;
 }
 

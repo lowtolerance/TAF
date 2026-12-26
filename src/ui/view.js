@@ -259,7 +259,11 @@ function buildView({initialFocus, onKey, onResize, theme, pointer = false,
   if (router) {
     controller.dispatchPointer = dispatchPointer;
     controller.invalidatePointer = router.invalidate;
-    Object.defineProperty(controller, 'revision', {get:() => router.revision});
+    Object.defineProperties(controller, {
+      revision:{get:() => router.revision},
+      dragEnabled:{get:() => router.dragEnabled},
+      drag:{get:() => router.drag},
+    });
   }
   return {controller,motion};
 }
@@ -317,6 +321,7 @@ export async function runView(ui, render, options = {}) {
   },animation,invalidate,output);
   const context = {
     motion:view.motion,
+    get drag() { return view.drag; },
     get cols() { return ui.cols; },
     get rows() { return ui.rows; },
     get focused() { return view.focused; },
@@ -333,7 +338,8 @@ export async function runView(ui, render, options = {}) {
   // Keep one read and one settlement handler across any number of repaints.
   // Racing the same read on every frame would retain a listener per update.
   const lifetime = new AbortController();
-  let read, ready = false, delayedWake, pointer;
+  const reuseTree = options.reuseTree === true && options.coalesceFrames === true;
+  let read, ready = false, delayedWake, pointer, lastWidth, lastHeight, lastRevision;
   const input = cancel => pointer ? pointer.read(tickMs,cancel) : ui.key(tickMs,cancel);
   const settled = () => { ready = true; invalidate(); };
   activeMotion.set(ui,motion);
@@ -348,15 +354,27 @@ export async function runView(ui, render, options = {}) {
       const started = options.onFrame ? performance.now() : 0;
       const rebuild = dirty;
       dirty = false;
-      if (options.clear !== false) ui.screen.clear(options.theme?.base);
+      if (!reuseTree && options.clear !== false) ui.screen.clear(options.theme?.base);
+      const previous = tree;
       if (rebuild) tree = render(context);
-      view.draw(ui.screen, tree);
-      // Always remount between events so focus, controlled values and modal
-      // transitions are current. Only intermediate presentation is optional.
       const queued = ui.inputPending === true;
       const coalesced = !!(options.coalesceFrames && batching && queued && !yieldDue && !done);
+      // Default to remounting even the same object. A renderer can explicitly
+      // reuse an immutable tree during a burst, never across a presentation,
+      // resize or input handoff. Every key is still dispatched in order.
+      const reuse = reuseTree && coalesced && tree === previous &&
+        lastWidth === ui.cols && lastHeight === ui.rows && lastRevision === view.revision;
+      if (!reuse) {
+        if (reuseTree && options.clear !== false) ui.screen.clear(options.theme?.base);
+        view.draw(ui.screen, tree);
+        if (reuseTree) {
+          lastWidth = ui.cols;
+          lastHeight = ui.rows;
+          lastRevision = view.revision;
+        }
+      }
       if (!coalesced) {
-        if (pointer) pointer.flush(view.revision);
+        if (pointer) pointer.flush(view.revision, {drag:view.dragEnabled});
         else ui.flush();
       }
       options.onFrame?.({durationMs:performance.now()-started, coalesced, yieldDue});

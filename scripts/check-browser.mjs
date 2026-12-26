@@ -8,13 +8,17 @@ import {startServer} from '../src/dev/server.js';
 
 const load = createRequire(resolve(process.argv[2] || '.', 'package.json'));
 const {chromium} = load('playwright-core');
-const browser = await chromium.launch({channel:'chrome', headless:true});
-let server, survey, deck;
+const browser = await chromium.launch(process.env.TAF_CHROMIUM
+  ? {executablePath:process.env.TAF_CHROMIUM,headless:true}
+  : {channel:'chrome',headless:true});
+let server, survey, deck, guide;
 try {
   server = await startServer({apps:[examples.find(app=>app.name==='Checklist')],port:0,watch:false});
   const path = 'examples/surface/app.js';
   survey = await startServer({apps:[{name:'Survey',icon:'code',path,entry:resolve(root,path),exportName:'default'}],port:0,watch:false});
   deck = await startServer({apps:[examples.find(app=>app.name==='Stepdeck')],port:0,watch:false});
+  const source = 'packages/kit/example/app.jsx';
+  guide = await startServer({apps:[{name:'Field guide',icon:'code',path:source,entry:resolve(root,source),exportName:'default'}],port:0,watch:false});
   for (const touch of [false,true]) {
     const page = await browser.newPage({
       viewport:touch ? {width:412,height:860} : {width:1366,height:900},
@@ -139,8 +143,40 @@ try {
       await wait('Backbeat');
       await page.waitForFunction(()=>window.contexts.length===2 && window.contexts.every(ctx=>ctx.state==='closed'));
       assert.equal(await sound.getAttribute('aria-pressed'),'false');
+      await page.goto(guide.url);
+      await wait('FIELD GUIDE');
+      await page.locator('#size').selectOption('80x25');
+      await page.waitForFunction(()=>window.lastFrame.cols===80 && window.lastFrame.rows===25);
+      await wait('Index 24  /  55 Page');
+      await press('Components');
+      await press('A first component');
+      await wait('Counter.jsx');
+      const [x,y] = await position('╬');
+      const dx = await page.evaluate(()=>document.querySelector('#screen').getBoundingClientRect().width/80*6);
+      if (touch) {
+        const cdp = await page.context().newCDPSession(page);
+        const drag = (type,touchPoints) => cdp.send('Input.dispatchTouchEvent',{type,touchPoints});
+        await drag('touchStart',[{x,y}]);
+        await drag('touchMove',[{x:x+dx,y}]);
+        await wait('Release to resize');
+        await drag('touchEnd',[]);
+        await cdp.detach();
+      } else {
+        await page.mouse.move(x,y);
+        await page.mouse.down();
+        await page.mouse.move(x+dx,y,{steps:5});
+        await wait('Release to resize');
+        await page.mouse.up();
+      }
+      await wait('Index 30  /  49 Page');
+      await page.keyboard.press('ArrowLeft');
+      await wait('Index 29  /  50 Page');
+      await press('[ View ]');
+      await press('Reset divider');
+      await wait('Index 24  /  55 Page');
+      await wait('Counter.jsx');
       assert.deepEqual(errors,[]);
-      console.log('Chrome',browser.version(),touch?'emulated touch':'mouse and wheel','passed cancel, resize, Escape, confirm, surface coordinates, child selection and opt-in Web Audio');
+      console.log('Chrome',browser.version(),touch?'emulated touch':'mouse and wheel','passed cancel, resize, Escape, confirm, surface coordinates, child selection, opt-in Web Audio and JSX kit drag');
     } catch (err) {
       console.error(errors,await page.evaluate(()=>window.lastFrame?.ch.join('').trim() ?? document.body.innerText));
       throw err;
@@ -151,4 +187,5 @@ try {
   await server?.close();
   await survey?.close();
   await deck?.close();
+  await guide?.close();
 }

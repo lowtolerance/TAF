@@ -134,7 +134,9 @@ export function paint(screen, {root,nodes}, focused, theme = {}, marquee) {
     style = node.style;
     if (type === 'surface') {
       surface(screen, put, area, props);
-      if (props.onPointer) {
+      if (props.onDrag !== undefined && (typeof props.onDrag !== 'function' || !props.id))
+        throw TypeError('Expected an onDrag handler and a stable surface id');
+      if (props.onPointer || props.onDrag) {
         // A frame can resize in place. Retain the dimensions actually painted,
         // which may be smaller than the surface's allocated layout slot.
         node.pointerCols = props.frame.cols;

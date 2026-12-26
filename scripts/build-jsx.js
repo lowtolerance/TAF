@@ -5,7 +5,9 @@ import ts from 'typescript';
 const check = process.argv.includes('--check');
 const sources = ['components/cell-grid.jsx', 'atlas-jsx/pilot.jsx', 'tinycode/gallery.jsx', 'checklist/app.jsx',
   'logbook/app.jsx', 'surface/app.jsx', 'stepdeck/app.jsx', 'animation/app.jsx',
-  'office/app.jsx', 'office/dialogs.jsx', 'office/deck.jsx'];
+  'office/app.jsx', 'office/dialogs.jsx', 'office/deck.jsx',
+  '../packages/kit/navigation.jsx', '../packages/kit/document.jsx', '../packages/kit/split.jsx',
+  '../packages/kit/example/app.jsx'];
 for (const name of sources) {
   const input = new URL('../examples/' + name, import.meta.url);
   const output = new URL(input.href.replace(/\.jsx$/, '.js'));

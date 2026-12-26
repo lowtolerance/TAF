@@ -1,5 +1,12 @@
 # TAF changelog
 
+## 1.4.0-dev.1 (unreleased)
+
+- Bring the JSX starter, diagnostics, examples and opt-in preview audio from Track B into 1.4 alongside Office. The starter typechecks its components in separate files.
+- Build with the separate TAF Kit package and try its field guide. Compose menus, lazy trees, split panes and document readers in JSX.
+- Add `Text` and `Surface` aliases and [captured primary drag events](docs/views.md#drag-across-a-surface). Keyboard, click and wheel paths remain available.
+- Let Office reuse unchanged JSX trees on coalesced intermediate frames during large pastes.
+
 ## Unreleased
 
 - Try [TAF Office](examples/office/README.md) with `npm run office`. It edits Markdown, CSV, workbook, slide and SQLite files using only the public API.

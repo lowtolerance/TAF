@@ -148,7 +148,33 @@ The handler receives a `SurfacePointerEvent` exported by `@lowtolerance/taf`. It
 - `action:'wheel'` carries `button:null` and `deltaRows:-1` for up or `1` for down. The wheel leaves focus in place.
 - Both include `type:'pointer'`, the surface ID in `target`, zero-based `screenCol` and `screenRow`, and boolean `shift`, `ctrl` and `alt`.
 
-TAF awaits the handler. Returning nothing or `true` handles the gesture. Returning `false` declines a click or lets a wheel step reach `onScroll`. A surface with `onPointer` receives gestures directly without a synthetic Enter. Add `focusable` and an `onKey` handler for keyboard access. A surface without `onPointer` keeps its existing behavior. Right-click and drag have no default action.
+TAF awaits the handler. Returning nothing or `true` handles the gesture. Returning `false` declines a click or lets a wheel step reach `onScroll`. A surface with `onPointer` receives gestures directly without a synthetic Enter. Add `focusable` and an `onKey` handler for keyboard access. A surface without either pointer handler keeps its existing behavior. Right-click and drag have no default action.
+
+## Drag across a surface
+
+Give the surface a stable ID and enable `pointer:true`. Import `Surface` and `Text` alongside `Row` and `Column` from `@lowtolerance/taf`. These aliases and the lowercase elements share the same layout and input behavior.
+
+```jsx
+<Surface id="selection" frame={frame} focusable onKey={keyboard}
+  onPointer={e => {
+    if (e.action === 'wheel') return false
+    select(e.col, e.row)
+  }}
+  onDrag={e => {
+    if (e.action === 'end' && inside(e.col, e.row))
+      selectRange(e.startCol, e.startRow, e.col, e.row)
+  }}
+  describe={describeSelection} />
+```
+
+Primary movement captures the gesture for the pressed surface. Moving across another control cannot activate it. A stationary press and release is still a single click. The separate `onDrag` callback receives a `SurfaceDragEvent` and may be asynchronous.
+
+- `action` is `move` or `end`. The first report can be an end when only the endpoints arrive. Returning to the start after a move still counts as a drag.
+- `startCol` and `startRow` identify the pressed cell. `previousCol` and `previousRow` give the preceding point, initially the press. Draw a segment from there to `col` and `row` when intermediate moves are combined.
+- Local coordinates are zero-based from the logical frame origin. During capture they can be negative or exceed the frame. Check or clip before indexing. `screenCol` and `screenRow` stay on screen.
+- `target` is the original ID. `button` is zero. Shift, Alt and Ctrl have the same boolean fields as a click.
+
+Use `context.drag` in a render callback or `view.drag` on a pointer controller for a temporary preview. Commit a reversible change on `end`. A key, resize, changed source bounds, modal takeover, loss of capture or input handoff clears the preview without an end. Keys still reach their normal handlers. Keep the capture geometry stable until release and provide a keyboard alternative.
 
 ## TinyCode
 

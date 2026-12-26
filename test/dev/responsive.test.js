@@ -37,6 +37,25 @@ test('a replaced session never receives old queued keys', async () => {
   release(); await turn();
 });
 
+test('slow preview HTTP coalesces adjacent moves only within one revision', async () => {
+  const session = {}, sent = [], release = [];
+  const push = inputQueue(()=>session,(_,data)=>{
+    sent.push(data);
+    return new Promise(resolve=>release.push(resolve));
+  },assert.fail);
+  const mouse = (action,col,revision=1)=>({type:'mouse',event:{action,col,revision}});
+  const keys = {type:'keys',keys:[{name:'left'}]};
+  push(mouse('press',0));
+  for (let i=1; i<=1040; i++) push(mouse('move',i%80));
+  push(keys);
+  push(mouse('move',4));
+  push(mouse('move',5,2));
+  push(mouse('release',7,2));
+  while (release.length) { release.shift()(); await turn(); }
+  assert.deepEqual(sent,[mouse('press',0),mouse('move',1),mouse('move',0),keys,mouse('move',4),
+    mouse('move',5,2),mouse('release',7,2)]);
+});
+
 test('animation bursts paint only the newest snapshot, once per display frame', () => {
   const callbacks=[], painted=[];
   let latest=0;

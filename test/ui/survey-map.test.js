@@ -9,10 +9,16 @@ import survey from '../../examples/surface/app.js';
 function start(t, mouse) {
   const wire = new MemoryTransport({cells:true});
   const session = new TerminalSession(wire,{mouse});
-  t.after(() => session.close());
   const done = runApp(session,survey);
+  t.after(async () => {
+    session.close();
+    await done.catch(() => {});
+  });
   async function read() {
-    await turn();
+    // The bounded dispatcher can yield between any two keys under load.
+    const deadline = performance.now()+4000;
+    do { await turn(); } while (!session.reading && performance.now() < deadline);
+    assert.ok(session.reading,'Survey did not finish dispatching input');
     const frame = wire.take().at(-1);
     return {...frame,text:frame.ch.join('')};
   }

@@ -1,6 +1,6 @@
 {
   "name": "@lowtolerance/taf",
-  "version": "1.3.1-dev.2",
+  "version": "1.4.0-dev.1",
   "description": "Textmode Application Framework",
   "private": true,
   "license": "MIT",
@@ -45,6 +45,10 @@
   },
   "scripts": {
     "verify": "npm test && npm run check:foundations && npm run check:jsx && npm run check:dev && npm run check:clients && npm run check:package",
+    "kit:setup": "npm ci --prefix packages/kit --offline --ignore-scripts --no-audit --no-fund",
+    "kit": "npm run kit:setup && node src/dev/cli.js start packages/kit/example/app.js",
+    "kit:web": "npm run kit:setup && node src/dev/cli.js dev packages/kit/example/app.jsx",
+    "pretest": "npm run kit:setup",
     "test": "node examples/run.js --check && node --test",
     "create": "node src/dev/cli.js create",
     "dev": "node src/dev/cli.js dev --examples",

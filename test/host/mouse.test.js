@@ -13,6 +13,7 @@ import { stdioTransport } from '@lowtolerance/taf/transport/stdio';
 import { checklist } from '../../examples/checklist/app.js';
 
 const enable = '\x1b[?1006h\x1b[?1000h', disable = '\x1b[?1000l\x1b[?1006l';
+const enableDrag = '\x1b[?1006h\x1b[?1002h', disableDrag = '\x1b[?1002l\x1b[?1006l';
 const press = '\x1b[<0;1;1M', release = '\x1b[<0;1;1m';
 const sample = (revision, action = 'press', col = 0, row = 0) => ({
   kind:'pointer', revision, action, col, row, button:0, deltaRows:0,
@@ -130,6 +131,104 @@ test('a changed or unpresented layout rejects stale clicks but preserves keyboar
   });
 });
 
+test('SGR motion follows the active frame and resets on mode change, child, transfer and exit', async t => {
+  const {wire,session,output} = pair(t);
+  const move = '\x1b[<32;2;3M';
+  await runApp(session,async ui=>{
+    const reader = ui.openPointer();
+    reader.flush(1);
+    assert.ok(output().startsWith(enable));
+    wire.send(move);
+    assert.equal(session.queue.length,0);
+    reader.flush(1,{drag:true});
+    assert.equal(output(),disable+enableDrag);
+    wire.send(press+move+release);
+    assert.deepEqual(await reader.read(),sample(1));
+    assert.deepEqual(await reader.read(),sample(1,'move',1,2));
+    assert.deepEqual(await reader.read(),sample(1,'release'));
+    reader.flush(2,{drag:true});
+    assert.equal(output(),'');
+    await ui.push(()=>assert.equal(output(),disableDrag));
+    reader.flush(2,{drag:true});
+    assert.ok(output().startsWith(enableDrag));
+    await session.binary(io=>io.write(Buffer.from('payload')));
+    assert.ok(output().startsWith(disableDrag+'payload'));
+    reader.flush(2,{drag:true});
+    assert.ok(output().startsWith(enableDrag));
+    reader.flush(3);
+    assert.equal(output(),disableDrag+enable);
+    reader.flush(4,{drag:true});
+    output();
+  });
+  assert.equal(output(),disableDrag);
+
+  const classic = pair(t,{caps:makeCaps('ansi',{encoding:'cp437'})},{mouse:'legacy'});
+  await runApp(classic.session,ui=>ui.openPointer().flush(1,{drag:true}));
+  assert.doesNotMatch(classic.output(),/\?100[26]/);
+});
+
+test('motion is bounded under load and never displaces discrete reports or crosses keys', async t => {
+  for (const maxKeys of [3,7]) {
+    const {wire,session} = pair(t,{cells:true},{maxKeys,diagnostics:true});
+    await runApp(session,async ui=>{
+      const reader = ui.openPointer();
+      reader.flush(1);
+      const [first] = wire.take();
+      assert.equal(first.pointerDrag,undefined);
+      for (const action of ['move','cancel']) wire.send(sample(first.pointerRevision,action));
+      assert.equal(session.queue.length,0);
+      reader.flush(1,{drag:true});
+      const [active] = wire.take();
+      const token = active.pointerRevision;
+      assert.equal(active.pointerDrag,true);
+      assert.notEqual(token,first.pointerRevision);
+      wire.send(sample(first.pointerRevision,'move'));
+      wire.send({...sample(token,'move'),button:1});
+      wire.send({...sample(token,'cancel'),deltaRows:1});
+      assert.equal(session.queue.length,0);
+      wire.send(sample(token));
+      for (let col=0;col<2000;col++) wire.send(sample(token,'move',col%80,1));
+      wire.send({name:'left'});
+      for (let col=0;col<2000;col++) wire.send(sample(token,'move',col%80,2));
+      wire.send(sample(token,'release',79,2));
+      assert.equal(session.diagnostics.overflows,0);
+      assert.deepEqual(await reader.read(),sample(1));
+      if (maxKeys===7) {
+        assert.deepEqual(await reader.read(),sample(1,'move',0,1));
+        assert.deepEqual(await reader.read(),sample(1,'move',79,1));
+      }
+      assert.deepEqual(await reader.read(),{kind:'key',key:{name:'left'}});
+      if (maxKeys===7) {
+        assert.deepEqual(await reader.read(),sample(1,'move',0,2));
+        assert.deepEqual(await reader.read(),sample(1,'move',79,2));
+      }
+      assert.deepEqual(await reader.read(),sample(1,'release',79,2));
+      assert.equal(session.queue.length,0);
+      wire.send(sample(token,'cancel'));
+      assert.deepEqual(await reader.read(),sample(1,'cancel'));
+      reader.flush(1);
+      wire.send(sample(token,'move'));
+      assert.equal(session.queue.length,0);
+    });
+  }
+});
+
+test('SGR out-and-back drag in one packet does not become a click', async t => {
+  const {wire,session,output} = pair(t,{},{maxKeys:4});
+  const frame = new Screen(4,2), events = [];
+  const done = runApp(session,ui => runView(ui,({exit}) => h('surface',{
+    id:'strip',frame,focusable:true,
+    onPointer:e=>events.push(e.action),
+    onDrag:e=>events.push([e.action,e.col]),
+    onKey:({key})=>{ if (key.ch==='q') exit(); },
+  }),{pointer:true}));
+  assert.ok(output().startsWith(enableDrag));
+  wire.send(press+'\x1b[<32;2;1M\x1b[<32;3;1M\x1b[<32;1;1M'+release+'q');
+  await done;
+  assert.deepEqual(events,[['move',1],['move',0],['end',0]]);
+  assert.ok(output().endsWith(disableDrag));
+});
+
 test('parent and confirmation use distinct hit maps, including across queued clicks', async t => {
   const {wire,session} = pair(t,{cells:true});
   const result = runApp(session,checklist);
@@ -237,13 +336,15 @@ test('blocked writer drains the reset before any transfer data', async t => {
   const {wire,session,output} = pair(t,{capacity:1});
   await runApp(session,async ui=>{
     const reader = ui.openPointer();
-    reader.flush(1);
-    const transfer = session.binary(io=>io.write(Buffer.from('bytes')));
-    assert.equal(output(),enable);
-    assert.equal(output(),disable);
-    assert.equal(output(),'bytes');
-    await transfer;
-    assert.match(output(),/\x1b\[0m/);
+    for (const drag of [false,true]) {
+      reader.flush(1,{drag});
+      const transfer = session.binary(io=>io.write(Buffer.from('bytes')));
+      assert.equal(output(),drag ? enableDrag : enable);
+      assert.equal(output(),drag ? disableDrag : disable);
+      assert.equal(output(),'bytes');
+      await transfer;
+      assert.match(output(),/\x1b\[0m/);
+    }
     reader.flush(2);
     assert.equal(output(),enable);
     output();
@@ -283,6 +384,28 @@ test('Ctrl+C on a local TTY turns mouse reporting off before leaving the alterna
   input.write('\x03');
   await assert.rejects(result,Disconnected);
   assert.ok(writes.join('').startsWith(disable+'\x1b[0m\x1b[?25h\x1b[?1049l'));
+});
+
+test('local Ctrl+C resets both tracking modes if a switch is still blocked', async () => {
+  for (const drag of [false,true]) {
+    const input = Object.assign(new PassThrough(),{isTTY:true,setRawMode(){}});
+    const writes = [];
+    const output = Object.assign(new EventEmitter(),{
+      isTTY:true, writable:true,
+      write(chunk) { writes.push(chunk.toString()); return writes.length === 1; },
+    });
+    const session = new TerminalSession(stdioTransport({input,output}),{mouse:'sgr'});
+    await assert.rejects(runApp(session,ui=>{
+      const reader = ui.openPointer();
+      reader.flush(1,{drag});
+      reader.flush(2,{drag:!drag});
+      input.write('\x03');
+    }),Disconnected);
+    assert.deepEqual(writes,[
+      '\x1b[?1049h', drag ? enableDrag : enable,
+      '\x1b[?1002l'+disable,'\x1b[0m\x1b[?25h\x1b[?1049l',
+    ]);
+  }
 });
 
 test('128 keys interspersed with clicks survive coalesced redraws in exact order', async t => {

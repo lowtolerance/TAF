@@ -33,9 +33,9 @@ export async function runApp(session, app, services = {}) {
           !output?.mouse?.active && !session.queue.length;
       },
       flush() { active(); session.flush(); },
-      openPointer() {
+      openPointer(options) {
         active();
-        return output?.mouse?.open(signal, active);
+        return output?.mouse?.open(signal, active, options?.drag === true);
       },
       key(ms, cancel) {
         active();

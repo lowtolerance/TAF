@@ -95,7 +95,29 @@ export type SurfacePointerEvent = {
   | {readonly action: 'wheel'; readonly button: null; readonly deltaRows: -1 | 1}
 );
 
+/** Primary-button drag, captured by the original surface until release.
+ * Local coordinates may leave the frame. No movement means a normal click. */
+export interface SurfaceDragEvent {
+  readonly type: 'drag';
+  readonly action: 'move' | 'end';
+  readonly target: string;
+  readonly button: 0;
+  readonly startCol: number;
+  readonly startRow: number;
+  readonly previousCol: number;
+  readonly previousRow: number;
+  readonly col: number;
+  readonly row: number;
+  readonly screenCol: number;
+  readonly screenRow: number;
+  readonly shift: boolean;
+  readonly alt: boolean;
+  readonly ctrl: boolean;
+}
+
 export interface SurfaceProps extends CustomProps {
+  /** Requires a stable id. Commit reversible changes on end. */
+  onDrag?: Handler<SurfaceDragEvent>;
   /** Handles a gesture directly. Return false to allow normal wheel scrolling. */
   onPointer?: (event: SurfacePointerEvent) => boolean | void | Promise<boolean | void>;
   /** Read on demand. Describe the content, independent of animation frames. */

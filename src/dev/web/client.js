@@ -125,6 +125,7 @@ function paint() {
   }
   painted = frame;
   canvas.classList.toggle('mouse', !!frame.pointerRevision);
+  canvas.classList.toggle('drag', !!frame.pointerDrag);
   paintedDpr = dpr;
   paintedBlink = blink;
   if (cursor.visible && blink) {

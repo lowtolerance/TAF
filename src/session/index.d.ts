@@ -9,6 +9,8 @@ export interface CellFrame extends ScreenSnapshot {
   cursor: Screen['cursor'];
   /** Echo this token with pointer input for this frame. Absent for keyboard-only views. */
   pointerRevision?: number;
+  /** Accept primary move and cancel reports only while this flag is present. */
+  pointerDrag?: true;
 }
 
 interface Endpoint extends Pick<EventEmitter, 'on' | 'off'> {

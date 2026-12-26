@@ -1,6 +1,6 @@
 # Developing a TAF app
 
-Use Node.js 22.5 or newer and npm. Run `npm run dev` in a TAF checkout to explore [SQLite Browser](sqlite.md), Horizon, Signal Atlas, Logbook, Checklist, Stepdeck and TinyCode. Open the URL printed by the command. The default is [http://127.0.0.1:3000](http://127.0.0.1:3000). Stop the server with Ctrl+C.
+Use Node.js 22.5 or newer and npm. Run `npm run dev` in a TAF checkout to explore [SQLite Browser](sqlite.md), Horizon, Signal Atlas, Logbook, Checklist, Office, Stepdeck and TinyCode. Open the URL printed by the command. The default is [http://127.0.0.1:3000](http://127.0.0.1:3000). Stop the server with Ctrl+C.
 
 ### Try the mouse
 
@@ -34,7 +34,9 @@ To use a local build in an existing project, run `npm install ../TAF` or install
 
 ## Compose a JSX app
 
-Open `src/app.jsx` in the generated JSX project. Keep the counter in the exported application function so every session owns its state. The `Counter` component receives `value`, `onIncrement` and `onQuit` as props. To reuse it, pass a different pair of callbacks from the parent. Each instance gets its own place in the focus order.
+Open `src/app.jsx` in the generated JSX project. Keep the counter in the exported application function so every session owns its state. The live loader and compiled entry both use `import { Counter } from './Counter.js'`. In JSX and TSX files a missing relative `.js` import resolves to a sibling `.jsx`, then `.tsx`. A real `.js` file takes priority. The starter builds to a separate `dist` folder and checks props under strict TypeScript settings.
+
+The `Counter` component in `src/Counter.jsx` receives `value`, `onIncrement` and `onQuit` as props. To reuse it, pass a different pair of callbacks from the parent. Each instance gets its own place in the focus order.
 
 Run `npm test` in the generated project to build `dist/app.js` and run `src/check.mjs` against it. One session sends Enter and another clicks the rendered button in a compact view. Both start at zero and exit at one. Use `npm run build` for compilation alone.
 
@@ -43,6 +45,12 @@ For an example with multiple components, see [the friends panel](../examples/ani
 Run `npm run animation` from the framework checkout to try the compiled example. Press Enter or click the toggle, switch motion with M, and shrink the view below 48 columns. The compact version keeps the handles and online status. Use `npm run build:jsx` after editing the example. CI checks that the generated JavaScript matches its source.
 
 For your own app, keep the entry point in JSX or TSX when using the live loader. Use the [automatic JSX transform](views.md#try-a-view) to compile source for distribution. Start the generated entry with `npx --no-install taf start dist/app.js`. The runtime needs no JSX compiler. For a JavaScript host that imports a JSX component, precompile the components before loading the host.
+
+## Compose the 1.4 kit
+
+From the source checkout, run `npm run kit:web` for the JSX field guide or `npm run kit` for its compiled terminal entry. Open Components in the index, choose a chapter, drag the divider and use F10 to open the menu. The separate `@lowtolerance/taf-kit` package supplies `MenuBar`, `TreeView`, `SplitPane` and `DocumentView`. See `packages/kit/README.md` in the checkout for installation and examples.
+
+When a full-screen renderer returns the same immutable tree repeatedly during a burst, it can request `{coalesceFrames:true, reuseTree:true}`. TAF dispatches every input and skips mounting that identical object only on intermediate coalesced frames. Every presentation, replacement tree and resize still mounts. Office uses this for rapid typing. Leave reuse off for stateful widgets, mutable frames or components whose handlers, layout or focus targets can change without a new tree.
 
 ## Stepdeck
 

@@ -6,6 +6,9 @@
     "jsx": "react-jsx",
     "jsxImportSource": "@lowtolerance/taf",
     "allowJs": true,
+    "checkJs": true,
+    "strict": true,
+    "noEmitOnError": true,
     "types": [],
     "rootDir": "src",
     "outDir": "dist"

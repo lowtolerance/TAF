@@ -1,6 +1,6 @@
 // Only the host grants a reporting protocol. Widget coordinates always refer
 // to the last presented grid, regardless of the client's encoding or zoom.
-export function normalizePointer(event, cols, rows) {
+export function normalizePointer(event, cols, rows, drag = false) {
   if (!event || event.kind !== 'pointer') return;
   const {col, row, revision, action, button, deltaRows, shift, alt, ctrl} = event;
   if (!Number.isInteger(col) || col < 0 || col >= cols ||
@@ -9,6 +9,8 @@ export function normalizePointer(event, cols, rows) {
       typeof shift !== 'boolean' || typeof alt !== 'boolean' || typeof ctrl !== 'boolean') return;
   if (action === 'wheel') {
     if (button !== null || (deltaRows !== -1 && deltaRows !== 1)) return;
+  } else if (action === 'move' || action === 'cancel') {
+    if (drag !== true || button !== 0 || deltaRows !== 0) return;
   } else if ((action !== 'press' && action !== 'release') ||
              ![0,1,2].includes(button) || deltaRows !== 0) return;
   return {kind:'pointer', col, row, revision, action, button, deltaRows, shift, alt, ctrl};
@@ -18,12 +20,20 @@ export function normalizePointer(event, cols, rows) {
 // post({name:'pointer', ...}) for an independent application protocol.
 const report = Symbol('pointer report');
 const isReport = input => input[report] !== undefined;
+export const isPointerMove = input => input?.[report]?.action === 'move';
+
+function tracking(sgr, mode) {
+  return {
+    enable:Buffer.from((sgr ? '\x1b[?1006h' : '') + '\x1b[?' + mode + 'h'),
+    disable:Buffer.from('\x1b[?' + mode + 'l' + (sgr ? '\x1b[?1006l' : '')),
+  };
+}
 
 export function mouseInput(session, {protocol, enqueue, read, transport}) {
   const sgr = protocol === 'sgr';
-  const enable = Buffer.from((sgr ? '\x1b[?1006h' : '') + '\x1b[?1000h');
-  const disable = Buffer.from('\x1b[?1000l' + (sgr ? '\x1b[?1006l' : ''));
-  let serial = 0, revision = 0, layout, owner, enabled = false;
+  const clicks = tracking(sgr,1000), motion = tracking(sgr,1002);
+  let localReset = clicks.disable;
+  let serial = 0, revision = 0, layout, owner, mode;
 
   // An application revision can recur in another dialog or after a resize.
   // Advertise a fresh session token only when a frame reaches the writer.
@@ -41,8 +51,9 @@ export function mouseInput(session, {protocol, enqueue, read, transport}) {
   }
   function pause() {
     reset();
-    if (enabled) {
-      enabled = false;
+    if (mode) {
+      const {disable} = mode;
+      mode = undefined;
       session.control(disable);
     }
   }
@@ -53,7 +64,7 @@ export function mouseInput(session, {protocol, enqueue, read, transport}) {
     owner = undefined;
     return () => { if (!saved.signal.aborted) owner = saved; };
   }
-  function open(signal, active) {
+  function open(signal, active, defaultDrag = false) {
     if (owner || session.reading || session.transferring) throw Error('Input already in use');
     const life = new AbortController();
     const cancel = AbortSignal.any([life.signal, signal]);
@@ -73,19 +84,23 @@ export function mouseInput(session, {protocol, enqueue, read, transport}) {
     }
     cancel.addEventListener('abort',release,{once:true});
     return Object.freeze({
-      flush(next) {
+      flush(next, {drag = defaultDrag} = {}) {
         check();
         if (!Number.isSafeInteger(next) || next < 0) throw RangeError('Invalid layout revision');
-        if (layout !== next) {
+        const requested = drag === true && (sgr || transport.cells) ? motion : clicks;
+        if (layout !== next || mode !== requested) {
           invalidate();
           layout = next;
         }
-        if (!enabled) {
-          enabled = true;
-          // A local Ctrl+C can close stdio before the session gets a chance
-          // to send its reset, including with output under backpressure.
-          transport.setMouseReset?.(disable);
-          session.control(enable);
+        if (mode !== requested) {
+          const previous = mode;
+          mode = requested;
+          // Ctrl+C can close stdio with a mode switch still queued. Once the
+          // session requests motion, either tracking mode could be active.
+          if (transport.setMouseReset && mode === motion && localReset === clicks.disable)
+            localReset = Buffer.from('\x1b[?1002l\x1b[?1000l\x1b[?1006l');
+          transport.setMouseReset?.(localReset);
+          session.control(previous ? Buffer.concat([previous.disable,mode.enable]) : mode.enable);
         }
         session.flush();
       },
@@ -115,6 +130,7 @@ export function mouseInput(session, {protocol, enqueue, read, transport}) {
     bind(controller) { owner.controller = controller; },
     get active() { return !!owner; },
     get revision() { return revision; },
+    get drag() { return mode === motion; },
     present() {
       if (layout === undefined) return;
       if (!revision) revision = ++serial;
@@ -122,7 +138,7 @@ export function mouseInput(session, {protocol, enqueue, read, transport}) {
     },
     receive(input) {
       if (!revision || input?.revision !== revision) return;
-      const event = normalizePointer(input,session.cols,session.rows);
+      const event = normalizePointer(input,session.cols,session.rows,mode === motion);
       if (event) enqueue({name:'pointer',[report]:event});
     },
   };

@@ -20,7 +20,7 @@ try {
   const files = new Set(pkg.files.map(entry => entry.path));
   for (const name of ['LICENSE','CHANGELOG.md','docs/release.md','docs/live.md','src/runtime/live.js','src/runtime/process.js','src/runtime/process.d.ts','docs/foundations.md','docs/panels.md','src/jsx-runtime.d.ts','src/jsx-dev-runtime.d.ts','src/index.d.ts',
       'src/ui/diagnostics.js','src/ui/diagnostics.d.ts','src/dev/web/percussion.js','src/dev/preview-audio.js',
-      'src/dev/templates/jsx/app.jsx','src/dev/templates/jsx/check.mjs','src/dev/templates/jsx/tsconfig.json',
+      'src/dev/templates/jsx/app.jsx','src/dev/templates/jsx/Counter.jsx','src/dev/templates/jsx/check.mjs','src/dev/templates/jsx/tsconfig.json',
       'examples/stepdeck/app.js','examples/stepdeck/app.jsx','examples/stepdeck/clock.js',
       'examples/components/cell-grid.js','examples/components/cell-grid.jsx','examples/surface/app.js',
       'src/ui/view.d.ts','src/ui/timeline.d.ts','src/ui/timeline.js','src/ui/motion.js','src/ui/motion-layout.js',
@@ -77,13 +77,24 @@ try {
     execFileSync(process.execPath,[script],{cwd:dir,stdio:'inherit',timeout:10000});
   console.log('Verified unmodified TAF 1.1 and 1.2 consumers and the 1.3 byte and cell application.');
 
+  // First prove core alone. Then install the separate peer beside the same
+  // core archive using an empty cache, with no compiler on the runtime path.
+  const [kit] = JSON.parse(npm(join(root,'packages','kit'),'pack','--json','--pack-destination',dir));
+  assert.equal(kit.version,pkg.version);
+  for (const path of ['index.js','index.d.ts','split.jsx','navigation.jsx','document.jsx','example/app.js'])
+    assert.ok(kit.files.some(f => f.path === path),path);
+  npm(dir,'install','--no-save',join(dir,pkg.filename),join(dir,kit.filename));
+  const kitFixture = join(dir,'kit.tsx');
+  copyFileSync(join(root,'scripts/fixtures/kit.tsx'),kitFixture);
+  execFileSync(process.execPath,['node_modules/@lowtolerance/taf-kit/example/check.mjs'],{cwd:dir,stdio:'inherit',timeout:15000});
+
   // UI-only consumers need neither Node nor DOM declarations. Exercise both
   // automatic JSX runtimes against the installed package and its exports.
   const panel = join(dir,'panel.tsx');
   copyFileSync(join(root,'scripts/fixtures/panel.tsx'),panel);
   for (const mode of ['ReactJSX','ReactJSXDev']) {
     const outDir = join(dir,mode);
-    const ui = ts.createProgram([panel], {
+    const ui = ts.createProgram([panel,kitFixture], {
       ...program.getCompilerOptions(), types:[], typeRoots:[], outDir,
       jsx:ts.JsxEmit[mode], jsxImportSource:'@lowtolerance/taf',
     });
@@ -91,7 +102,8 @@ try {
     assert.equal(ts.formatDiagnostics(result.diagnostics,host),'');
     assert.equal(result.emitSkipped,false);
     execFileSync(process.execPath,[join(outDir,'panel.js')],{cwd:dir,stdio:'inherit',timeout:10000});
-    console.log('Verified '+mode+' panel and surface with keyboard and pointer input.');
+    execFileSync(process.execPath,[join(outDir,'kit.js')],{cwd:dir,stdio:'inherit',timeout:10000});
+    console.log('Verified '+mode+' panel, surface and JSX kit with keyboard and pointer input.');
   }
 
   const cli = (...args) => execFileSync(process.execPath,[join(installed,manifest.bin.taf),...args], {

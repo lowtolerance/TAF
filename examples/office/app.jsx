@@ -493,7 +493,7 @@ export default async function office(ui) {
         <surface id="body" frame={page} onPointer={body} />
         <surface id="status" frame={paintBottom(cols)} describe={() => message ?? doc?.status() ?? ''} />
       </column>;
-    },{pointer:true,coalesceFrames:true});
+    },{pointer:true,coalesceFrames:true,reuseTree:true});
   } finally {
     // A dropped connection or closed window must not lose work.
     for (const d of docs) {

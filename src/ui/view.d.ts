@@ -2,7 +2,7 @@ import type { TimelineSpec, TimelinePlayer } from './timeline.js';
 import type { Theme } from './theme.js';
 import type { Screen } from '../term/screen.js';
 import type { Bounds } from './draw.js';
-import type { Tree } from './node.js';
+import type { Tree, SurfaceDragEvent } from './node.js';
 
 export interface KeyInput {
   name: string;
@@ -91,7 +91,7 @@ export interface ViewController {
   dispatch(key: KeyInput): Promise<boolean>;
 }
 
-export type PointerInput = {
+type PointerFields = {
   readonly kind: 'pointer';
   readonly col: number;
   readonly row: number;
@@ -99,7 +99,13 @@ export type PointerInput = {
   readonly shift: boolean;
   readonly ctrl: boolean;
   readonly alt: boolean;
-} & (
+};
+export type DragPointerInput = PointerFields & {
+  readonly action: 'move' | 'cancel';
+  readonly button: 0;
+  readonly deltaRows: 0;
+};
+export type PointerInput = PointerFields & (
   | {readonly action: 'press' | 'release'; readonly button: 0 | 1 | 2; readonly deltaRows: 0}
   | {readonly action: 'wheel'; readonly button: null; readonly deltaRows: -1 | 1}
 );
@@ -107,7 +113,9 @@ export type PointerInput = {
 export interface PointerViewController extends ViewController {
   readonly revision: number;
   invalidatePointer(): void;
-  dispatchPointer(event: PointerInput): Promise<boolean>;
+  readonly dragEnabled: boolean;
+  readonly drag?: SurfaceDragEvent;
+  dispatchPointer(event: PointerInput | DragPointerInput): Promise<boolean>;
 }
 
 export interface SemanticView {
@@ -128,7 +136,14 @@ export interface PointerReader {
   close(): void;
 }
 
+export interface DragPointerReader {
+  flush(revision:number, options?:{drag:boolean}): void;
+  read(ms?:number, cancel?:ReadSignal): Promise<ViewInput | DragPointerInput | null>;
+  close(): void;
+}
+
 export interface ViewHost {
+  openPointer?(options:{drag:true}): DragPointerReader | undefined;
   openPointer?(): PointerReader | undefined;
   readonly inputPending?: boolean;
   readonly screen: Screen;
@@ -154,6 +169,8 @@ export interface ConfirmOptions {
   resize?:string;
 }
 export interface ViewContext<T> {
+  /** Last move of the current gesture. Cleared automatically on release or cancellation. */
+  readonly drag?: SurfaceDragEvent;
   /** Elapsed decorative time, excluding input quiet periods. */
   readonly animationMs: number;
   readonly cols: number;
@@ -176,6 +193,8 @@ export interface RunOptions<T> extends DispatchOptions {
   pointer?: boolean;
   motion?: MotionOptions;
   coalesceFrames?: boolean;
+  /** Skip remounting an identical, immutable tree only on coalesced intermediate frames. */
+  reuseTree?: boolean;
   onFrame?(sample: {durationMs: number; coalesced: boolean; yieldDue: boolean}): void;
   initialFocus?: string;
   theme?: Theme;
