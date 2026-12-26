@@ -1,5 +1,12 @@
 # TAF changelog
 
+## 1.4.0-rc.1 (unreleased)
+
+- Begin W10 qualification. [Install or roll back](docs/release.md) the core, matching kit and independently versioned optional audio package offline.
+- Localize built-in kit control hints and descriptions with the caller’s locale. Include English and Spanish messages.
+- Update the kit's minimum core peer to the matching release candidate. Advance the field guide app to 0.1.1 so a store can retain its pinned 0.1.0 archive.
+- Exercise a strict external JSX app in both transforms, package rollback and removal, the 100,000-line Reader and terminal resize behavior. Compare a 200-caller workload with animation and sound enabled, muted and still.
+
 ## 1.4.0-dev.8 (unreleased)
 
 - Add [responsive JSX](docs/responsive.md) with container measurements, configurable size queries, adaptive stacks, flow wrapping, constrained allocation and grapheme-aware text.

@@ -1,8 +1,10 @@
+import type { KitLocale } from './messages.js';
 import type {Handler, KeyEvent, ListProps, ViewNode} from '@lowtolerance/taf';
 import type {createCommands} from '@lowtolerance/taf/ui/commands';
 
 type Position = Pick<ListProps, 'w' | 'x' | 'y' | 'accessibleLabel' | 'theme' | 'fg' | 'bg' | 'at'> & {
   id: string;
+  locale?: KitLocale;
 };
 export interface MenuGroup {
   label: string;

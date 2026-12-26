@@ -1,3 +1,4 @@
+import type { KitLocale } from './messages.js';
 import type { Handler, Tree, ViewNode } from '@lowtolerance/taf';
 
 export interface PaneSize { w: number; h: number }
@@ -13,6 +14,7 @@ export interface SplitPaneProps extends PaneSize {
   onResize: Handler<number>;
   children: readonly [Pane, Pane];
   accessibleLabel?: string;
+  locale?: KitLocale;
   /** Pass the view's focused id to highlight the divider. */
   focused?: string;
   disabled?: boolean;

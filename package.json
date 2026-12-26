@@ -1,6 +1,6 @@
 {
   "name": "@lowtolerance/taf",
-  "version": "1.4.0-dev.8",
+  "version": "1.4.0-rc.1",
   "description": "Textmode Application Framework",
   "private": true,
   "license": "MIT",
@@ -59,7 +59,10 @@
     "./locale": "./src/services/locale.js"
   },
   "scripts": {
-    "verify": "npm test && npm run check:foundations && npm run check:jsx && npm run check:dev && npm run check:clients && node scripts/check-workbench.mjs && node scripts/bench-animation.mjs --quick && node scripts/bench-responsive.mjs --quick && npm run check:package",
+    "verify": "npm test && npm run check:foundations && npm run check:jsx && npm run check:dev && npm run check:clients && node scripts/check-workbench.mjs && node scripts/bench-animation.mjs --quick && node scripts/bench-responsive.mjs --quick && npm run check:package && npm run check:w10",
+    "check:w10": "node --expose-gc --test scripts/check-w10-clients.mjs && node scripts/qualify-w10.mjs --quick && npm run check:archives",
+    "qualify:w10": "node scripts/qualify-w10.mjs",
+    "check:archives": "node scripts/rehearse-release.mjs",
     "workspace": "npm run kit:setup && node src/dev/cli.js start packages/kit/example/workspace.js",
     "workspace:web": "npm run kit:setup && node src/dev/cli.js dev packages/kit/example/workspace.jsx --inspect --reader",
     "bench:responsive": "node --expose-gc scripts/bench-responsive.mjs",

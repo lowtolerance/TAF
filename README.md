@@ -4,7 +4,7 @@ See the [1.2 live update guide](docs/live.md) for opt-in presentation reloads an
 
 Build keyboard-driven terminal applications with optional mouse input in JavaScript. TAF handles ANSI and CP437 rendering, input, resizing, sessions and nested applications. The same app can run on a local terminal, in memory or over a host-provided WebSocket, SSH or Telnet connection.
 
-**TAF 1.4 development** brings the JSX-first starter, components and tooling from Track B together with the 1.3.0 candidate and Office. The stable release remains 1.2.0. TAF ships as an ES module package with TypeScript declarations and zero runtime dependencies. The framework supports Node.js 22.5 and newer. Use Node.js 24.22 or newer for the full SQLite Browser.
+**TAF 1.4.0-rc.1** is a private test build. See the [migration and rollback guide](docs/release.md) and [W10 qualification record](https://github.com/lowtolerance/TAF/blob/feature/taf-1.4-w7/docs/w10.md) before staging it. TAF ships as an ES module package with TypeScript declarations and zero runtime dependencies. The framework supports Node.js 22.5 and newer. Use Node.js 24.22 or newer for the full SQLite Browser.
 
 **Resize a live workspace.** After `npm ci`, run `npm run workspace:web` to try [Liner Notes](packages/kit/example/workspace.jsx). Type a draft at 40×14, switch to 80×25 and drag the divider. At 132×43 you can browse other records while editing. [Responsive JSX](docs/responsive.md) covers container queries, breakpoints, wrapping and state. See the [200-caller results](docs/responsive-qualification.md) for the simulated workload and its limits.
 
@@ -30,14 +30,14 @@ Build keyboard-driven terminal applications with optional mouse input in JavaScr
 
 **See a full application.** [TAF-SCI](https://github.com/lowtolerance/TAF-SCI) plays 16-color SCI0 adventure games in the terminal or browser preview, with the picture drawn in block characters. It is a separate project with its own releases.
 
-## Try the development build
+## Try the release candidate
 
-This checkout includes [responsive input and regions](docs/widgets.md#responsive-input-and-bounded-dispatch), [live redraws](docs/widgets.md#redraw-when-data-changes) and [terminal fixes](CHANGELOG.md). Build the development package locally with `npm pack --ignore-scripts` from a verified checkout. This branch has no published release.
+This checkout includes [responsive input and regions](docs/widgets.md#responsive-input-and-bounded-dispatch), [live redraws](docs/widgets.md#redraw-when-data-changes) and [terminal fixes](CHANGELOG.md). Build the candidate locally with `npm pack --ignore-scripts` from a verified checkout. This branch has no published release.
 
-In an existing project, install the package from your local copy of the development archive. Then start the sample music catalog in a terminal.
+In an existing project, install the package from your local copy of the candidate archive. Then start the sample music catalog in a terminal.
 
 ```sh
-npm install ./lowtolerance-taf-1.4.0-dev.8.tgz
+npm install --offline --ignore-scripts ./lowtolerance-taf-1.4.0-rc.1.tgz
 npx --no-install taf sqlite
 ```
 

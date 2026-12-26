@@ -1,7 +1,9 @@
 # TAF | consolidated release roadmap
 **Architecture audit and proposed release plan · 23 December 2026 · Revised for cross-app interaction and 1.2 integration**
 
-## 1.4 development · JSX, local packages, SSH keys, audio, animation and responsive layouts
+## 1.4 release candidate · JSX, local packages, SSH keys, audio, animation and responsive layouts
+
+The [W10 qualification record](w10.md) covers the 1.4.0-rc.1 private candidate, its combined workload, offline application rehearsal and remaining physical and downstream gates. The [release guide](release.md) explains installation and rollback.
 
 The 1.4 branch combines the Office candidate at `3cbf466` and the complete JSX-first work from #30 at `a5ad607`. JSX is the primary authoring path for this milestone. Each new kit control ships JSX source, compiled JS, types, keyboard input and semantic output. Keep the same core usable without a compiler or a pointer. The default manifest target remains 1.3.0. Use the explicit 1.4.0 target for preview apps.
 
@@ -349,14 +351,17 @@ These are proposed go/no-go criteria, not measurements claimed by this audit.
 - [ ] Document all public contracts, feature flags, compatibility matrix (including audio and animation), manifest schema, host responsibilities and trust model.
 
 ### 1.4
+
+See the [W10 evidence and open gates](w10.md). A checked item has automated evidence for the stated framework behavior. Physical and downstream checks remain open.
+
 - [ ] Pass A7 proof, revocation and password compatibility tests. Verify browser consent and local native audio on supported Windows and Unix platforms. Ensure remote callers cannot activate host speakers.
-- [ ] Install kit and external application from offline archive via local trusted staging; uninstall/reinstall/upgrade/rollback preserve app/user settings.
-- [ ] Menu bar, tree, split pane and document viewer pass keyboard, pointer, no-mouse, CP437 and semantic scenarios. Reader handles a proposed 100k-line fixture with viewport-bounded rendering; record memory/time, search and logical bookmark restoration. Unsafe links/markup refused.
-- [ ] App manifest invalid versions, missing capabilities, dependency conflicts, stale grants, tampered archive/path traversal and partial install rejected safely; no claim of hostile-code containment.
-- [ ] Locale pack and expanded pseudolocale pass built-in controls; date/time formatting and fallback verified.
+- [x] Install kit and external application from offline archive via local trusted staging; uninstall/reinstall/upgrade/rollback preserve app/user settings.
+- [x] Menu bar, tree, split pane and document viewer pass keyboard, pointer, no-mouse, CP437 and semantic scenarios. Reader handles a proposed 100k-line fixture with viewport-bounded rendering; record memory/time, search and logical bookmark restoration. Unsafe links/markup refused.
+- [x] App manifest invalid versions, missing capabilities, dependency conflicts, stale grants, tampered archive/path traversal and partial install rejected safely; no claim of hostile-code containment.
+- [x] Locale pack and expanded pseudolocale pass built-in controls; date/time formatting and fallback verified.
 - [ ] Nightline: read help/message/bulletin, settings, reconnect, legacy expert mode and host permissions remain intact. DCC: independently verify accessible gameplay scenario with the user, including map traversal, encounters, inventory, notifications and timed-action fairness; reject unsupported interactions from accessibility claim. Lookout and Taillight remain examples, not required runtime dependencies.
 - [ ] Audio expansion: optional engine/archive installs cleanly and can be removed with apps reverting to silent mode; validate supported tracker formats and license/provenance of assets, capped mixing and decoding, independent flow control, enhanced protocol authentication and negotiation, stale/duplicate playback events, disconnect and deployment rollback. Test dynamic music/sound effects alongside gameplay and verify equivalent text without audio; unsupported clients receive no new control/audio bytes.
-- [ ] **Animation toolkit.** Pass the [W10 choreography scenarios](#14-choreography-and-tools) with optional audio enabled and absent. Verify deterministic seeking, interruption, asset limits and unchanged 1.3 behavior after removing the toolkit.
+- [x] **Animation toolkit.** Pass the [W10 choreography scenarios](#14-choreography-and-tools) with optional audio enabled and absent. Verify deterministic seeking, interruption, asset limits and unchanged 1.3 behavior after removing the toolkit.
 - [ ] **Responsive geometry.** Repeat the [W9c workload](responsive-qualification.md) on dedicated hardware. Report writable and blocked latency tails, queue depth, memory trend and teardown. Compare a resize burst with and without motion and sound. Require no lost or reordered edits, stale hits, leaked subscriptions or duplicated voices.
 - [ ] **Responsive clients.** At 40×14, 80×25, 132×43, 160×50 and 240×80 verify deterministic frames, pane-only resizing, keyboard focus, caret, logical selection and anchor, hit testing, modal isolation and semantic equivalence. Include Windows and Linux, real SSH and Telnet clients, physical keyboard and touch, CP437, UTF-8, plain, reduced motion and web. Record unsupported sizes on actual hardware.
 - [ ] Independent external app created from documentation without importing internals; verified archive provenance, public API and package guide, support boundaries recorded.

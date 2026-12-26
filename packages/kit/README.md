@@ -13,7 +13,7 @@ From the TAF source checkout, run `npm ci` and then `npm run kit:web`. Open the 
 
 The guide fits 36×12 and larger screens. Its state stays in memory for one visit. To change a kit component, edit its `.jsx` source and run `npm run build:jsx` in the checkout. The guide imports the kit's compiled public entry.
 
-The archive includes a `taf.json` descriptor for the field guide. Use `--target 1.4.0` with `taf packages` and bind the compiled guide to `example.kit-guide`, entry `guide`, app version `0.1.0` and the approved archive digest. The kit library has its own package version.
+The archive includes a `taf.json` descriptor for the field guide. Use `--target 1.4.0` with `taf packages` and bind the compiled guide to `example.kit-guide`, entry `guide`, app version `0.1.1` and the approved archive digest. The kit library has its own package version. The 1.4 RC changes the archive, so the app version advances from 0.1.0. Keep the previous digest and matching host binding for rollback.
 
 ## Compose a workspace
 
@@ -48,12 +48,26 @@ Choose `axis="columns"` (default) or `axis="rows"`. Supply the actual width and 
 
 Pass the focused ID to highlight the handle. Tab to its stable ID. Arrows along the split move one cell, Shift moves five and Home or End jumps to a limit. A primary drag commits on release. A normal click focuses the divider. For a live position readout, use the render context's `drag` as in the guide. The component's description includes the current size and controls for plain output.
 
-### Offline installation
+### Translate control hints
 
-Use matching development archives. From the checkout run `npm pack --offline --ignore-scripts` and then `npm pack ./packages/kit --offline --ignore-scripts`. Move both archives to your project and install them together.
+Pass a per-caller `locale` to `MenuBar`, `TreeView`, `SplitPane` and `DocumentView`. This translates navigation hints, state announcements, divider instructions and document status. Keep the controllers mounted when changing languages. Supply your own translated content and custom labels. English remains the fallback.
 
-```sh
-npm install --offline --ignore-scripts ./lowtolerance-taf-1.4.0-dev.8.tgz ./lowtolerance-taf-kit-1.4.0-dev.8.tgz
+```jsx
+import {createLocale} from '@lowtolerance/taf/locale'
+import {kitCatalogs, TreeView} from '@lowtolerance/taf-kit'
+
+const locale = createLocale({locale:'es-MX', catalogs:kitCatalogs})
+const folders = <TreeView id="folders" tree={tree} locale={locale} accessibleLabel="Carpetas" />
 ```
 
-The kit ships precompiled JavaScript, JSX source and declarations. Its only peer is TAF. Both packages are private development builds. The core-only starter and older consumers can run without the kit.
+The exported `kitCatalogs.en` and `kitCatalogs.es` contain the namespaced control messages. Combine each with the application's pack for that language. Use `locale={useLocale()}` inside an application that already provides the combined catalogs.
+
+### Offline installation
+
+Use matching release candidate archives. From the checkout run `npm pack --offline --ignore-scripts` and then `npm pack ./packages/kit --offline --ignore-scripts`. Move both archives to your project and install them together.
+
+```sh
+npm install --offline --ignore-scripts ./lowtolerance-taf-1.4.0-rc.1.tgz ./lowtolerance-taf-kit-1.4.0-rc.1.tgz
+```
+
+The kit ships precompiled JavaScript, JSX source and declarations. Its only peer is TAF. Both packages are private release candidates. The core-only starter and older consumers can run without the kit.

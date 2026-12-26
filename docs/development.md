@@ -229,6 +229,10 @@ To rerun a single stage, use the corresponding command.
 | `npm run check:dev` | Temporary loopback server, tab isolation, input, reload, error recovery and SQLite uploads where supported |
 | `npm run check:clients` | SSH, Telnet and WebSocket sessions on loopback, with rendering, input, nested dialogs and resize checked in xterm.js |
 | `npm run check:package` | Offline archive install, declared exports, strict TypeScript consumer, CLI and a portable generated starter |
+| `npm run check:w10` | Portable client checks, three matched short 200-caller runs and the external app rehearsal |
+| `npm run check:archives` | Build private packages and install the external consumer in a disposable project |
+
+Run `npm run kit:setup` and `npm run audio:setup` when starting from a fresh checkout and running only the W10 checks. For the longer comparison, use [the release guide](release.md#run-the-w10-checks). The archive check only keeps build outputs when given an explicit empty destination.
 
 ## Inspect frame times and app lifetimes
 

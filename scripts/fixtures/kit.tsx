@@ -1,11 +1,13 @@
 // External JSX consumer with only the TypeScript ES library.
 import { Column, Text, Surface, createView, type SurfaceDragEvent } from '@lowtolerance/taf';
+import {createLocale} from '@lowtolerance/taf/locale';
 import { Screen } from '@lowtolerance/taf/term/screen';
 import { createCommands } from '@lowtolerance/taf/ui/commands';
 import { renderPlain } from '@lowtolerance/taf/ui/semantics';
 import { createReader, DocumentView, MenuBar, createMenuBar, TreeView, createTreeView,
-  SplitPane } from '@lowtolerance/taf-kit';
+  SplitPane, kitCatalogs } from '@lowtolerance/taf-kit';
 
+const locale = createLocale({locale:'es-MX',catalogs:kitCatalogs});
 const screen = new Screen(40,12);
 const commands = createCommands([{id:'page.home',label:'Home',run() { width = 12; }}]);
 const bar = createMenuBar([{label:'Page',commands}], {shortcut:'f9'});
@@ -17,10 +19,10 @@ function draw() {
   screen.clear();
   view.draw(screen,
     <Column>
-      <MenuBar id="menu" bar={bar} />
-      <SplitPane id="width" w={40} h={10} size={width} onResize={n => { width = n; }}>
-        <TreeView id="index" tree={index} grow={1} />
-        {({w,h}) => <DocumentView id="note" w={w} h={h} reader={reader} wrap="word" />}
+      <MenuBar locale={locale} id="menu" bar={bar} />
+      <SplitPane locale={locale} id="width" w={40} h={10} size={width} onResize={n => { width = n; }}>
+        <TreeView locale={locale} id="index" tree={index} grow={1} />
+        {({w,h}) => <DocumentView locale={locale} id="note" w={w} h={h} reader={reader} wrap="word" />}
       </SplitPane>
       <Text>F9 Menu</Text>
     </Column>);
@@ -28,6 +30,8 @@ function draw() {
 draw();
 if (!view.dragEnabled || !renderPlain(view.describe()).includes('Hello from JSX'))
   throw Error('Packed kit failed to mount');
+if (!renderPlain(view.describe()).includes('Documento') || !renderPlain(view.describe()).includes('Divisor'))
+  throw Error('Packed kit did not load Spanish descriptions');
 await view.dispatch({name:'right'});
 draw();
 if (!screen.ch.join('').includes('First')) throw Error('Tree did not load');

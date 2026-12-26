@@ -43,6 +43,10 @@ The locale tries the canonical tag, its language and then the fallback (English 
 
 Use [translation tools](translation-tools.md) to compare a pack with the source and rehearse long text. Check each target charset separately. The CLI passes `--locale TAG` through `ui.services.locale`. The demos select Spanish for Spanish tags and English otherwise. The [catalog](catalog.md#remember-a-layout) can save a caller's explicit language choice in the same scoped settings record as the layout. It forwards the presentation choices to its built-in demos. For installed apps the host must grant the relevant services explicitly.
 
+## Translate kit controls
+
+For `@lowtolerance/taf-kit`, merge the exported `kitCatalogs.en` and `kitCatalogs.es` messages into the matching app packs. Pass the locale object to `MenuBar`, `TreeView`, `SplitPane` and `DocumentView` using `locale={locale}`. This covers built-in commands, status and spoken descriptions, including the selected level and divider size. Provide application-specific labels separately. Omitted kit messages fall back to English.
+
 ## Choose output per connection
 
 Standard ANSI, CP437 and UTF-8 sessions keep their existing output. A borderless layout still draws to the terminal. Use `taf start src/app.jsx --plain` for a stream of text with no screen redraws. In a host, use `new TerminalSession(transport, {plain:true})` on a byte transport, disable alternate screen mode on the adapter and pass `{plain:true, locale:'es'}` as app services when appropriate.
