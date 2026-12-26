@@ -382,6 +382,14 @@ export class TerminalSession {
     this.#send(output);
   }
 
+  // Fullscreen bitmap hosts only. Never queue stale image data behind a blocked write.
+  tryBitmap(bytes) {
+    if (!(bytes instanceof Uint8Array) || !bytes.length || bytes.length > 1048704 ||
+        this.closed || this.transferring || this.#transport.cells || this.#blocked !== undefined) return false;
+    this.#send(bytes);
+    return !this.closed;
+  }
+
   #send(output) {
     try {
       this.#output.debug?.write(output);
