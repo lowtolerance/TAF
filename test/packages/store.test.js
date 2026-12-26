@@ -51,6 +51,28 @@ test('reviews preserve the original descriptor bytes and require an exact digest
   assert.deepEqual(store.list()[0].grants,['data']);
 });
 
+test('review, install and rollback treat npm hooks and module entries as inert data',t=>{
+  const {dir,store} = fixture(t);
+  const file = join(dir,'scripts.tgz'), marker = join(dir,'unexpected-execution');
+  const script = 'node app.cjs';
+  const scripts = Object.fromEntries(
+    ['prepare','prepack','postpack','preinstall','install','postinstall'].map(name=>[name,script]));
+  const id = 'test.hooks';
+  const bytes = archive(
+    entry('app/taf.json',JSON.stringify({schema:1,id,label:'Hooks',entry:'hooks',taf:'^1.3.0',version:'0.1.0'})),
+    entry('app/package.json',JSON.stringify({name:'hooks',version:'0.1.0',main:'app.cjs',scripts})),
+    entry('app/app.cjs',`require('node:fs').writeFileSync(${JSON.stringify(marker)},'ran')`));
+  writeFileSync(file,bytes);
+  const sha256 = createHash('sha256').update(bytes).digest('hex');
+  store.review(file,{sha256});
+  store.install(file,{sha256});
+  store.remove(id);
+  store.rollback(id,{sha256});
+  assert.deepEqual(JSON.parse(store.readFile(id,sha256,'package.json')).scripts,scripts);
+  assert.deepEqual(store.catalog(new Map(),()=>new Map()).discover(),[]);
+  assert.equal(existsSync(marker),false);
+});
+
 test('malformed, ambiguous or incompatible descriptors cannot hide service requests', t=>{
   const {store,pack} = fixture(t);
   const raw = '{"schema":1,"id":"test.one","version":"1.0.0","entry":"one","label":"One","taf":"1.3.0",';

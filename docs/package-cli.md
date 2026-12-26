@@ -6,6 +6,8 @@ Use `taf packages` to review a trusted local archive, choose services and manage
 
 ## Try a local install
 
+Only run `npm pack` on a source tree you trust. In our Node 22 checks, npm ran a project's `prepare` hook even with `--ignore-scripts`. For a third-party release, review the original archive directly with `taf packages review`. Repacking changes its digest and can execute build code.
+
 Start in a TAF checkout with room for a disposable sibling project and store. The Reader starter targets 1.3.0 and requests no services. These shell commands calculate a digest for the archive you just built yourself.
 
 ```sh

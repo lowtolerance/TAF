@@ -13,13 +13,13 @@ const manifest = entry('package/taf.json','{}');
 const app = entry('package/app.js','export default 1');
 const reject = bytes => assert.throws(() => readArchive(bytes), /^Error: Invalid app archive \([a-zA-Z0-9 .]+\)$/);
 
-test('read a real offline npm pack without running package scripts or loading the app', {timeout:30000}, t => {
+test('read a real offline npm pack including binary data', {timeout:30000}, t => {
   const cwd = mkdtempSync(join(tmpdir(),'taf-pack-'));
   t.after(() => rmSync(cwd,{recursive:true,force:true}));
-  const fail = 'node -e "process.exit(91)"';
+  // Some npm versions run prepare during pack even with --ignore-scripts.
+  // Test lifecycle scripts at the store boundary using a prebuilt archive.
   writeFileSync(join(cwd,'package.json'),JSON.stringify({
     name:'taf-archive-test', version:'1.0.0', private:true,
-    scripts:{prepack:fail,prepare:fail,postpack:fail,install:fail},
   }));
   writeFileSync(join(cwd,'taf.json'),'{}');
   writeFileSync(join(cwd,'app.js'),'throw Error("should never load")');
