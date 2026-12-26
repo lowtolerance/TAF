@@ -428,7 +428,8 @@ export async function taillight(ui) {
         if (exiting || !ui.inputPending) break;
         if (spent) {
           render();
-          await new Promise(done => setTimeout(done));
+          // Yield to I/O without paying a Windows timer tick for each batch.
+          await new Promise(done => setImmediate(done));
           budget.begin();
         }
         key = await ui.key(0);
