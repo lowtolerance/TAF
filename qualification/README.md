@@ -79,9 +79,9 @@ Half of the calls quit from inside the app and half hang up. Both must end clean
 
 Change the length with `--seconds`. Copy a file from `workloads/` to change the mix, and pass its path. Results are saved every ten seconds, so a stopped soak still leaves a report, marked untested. Memory trends need at least five minutes after warm-up.
 
-The trend is of live heap after a forced collection every 30 seconds, for the probes and for Dungeon-Caller-Crawl. Those pauses are part of the measured delay. Nightline's server is a separate process, so its trend is of process size.
+The trend is of live heap after a forced collection every 30 seconds, in the probes, in Dungeon-Caller-Crawl and in Nightline's server. Those pauses are part of the measured delay. Worker threads and memory outside the JavaScript heap are not included.
 
-A workload can change a setting in the disposable checkout with `adjust`. The report lists every change. The soak lifts two of Nightline's limits: 15 idle minutes, because a third of its load tool's callers never type, and 45 minutes per call for new callers.
+A workload can change a setting in the disposable checkout with `adjust`. The report lists every change. The soak has Nightline's server report its own heap, and lifts two of its limits: 15 idle minutes, because a third of its load tool's callers never type, and 45 minutes per call for new callers.
 
 ## Compare two runs
 

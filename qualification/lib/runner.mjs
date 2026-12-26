@@ -23,10 +23,12 @@ async function missing(need,space) {
 }
 
 /** Run one command the way its own repository would, and judge it by exit code, survivors and tests that ran. */
-export async function runCommand(space,scenario,name,{argv = scenario.command,signal,onSample,timeoutMs,sampleMs,heapFile} = {}) {
+export async function runCommand(space,scenario,name,{argv = scenario.command,signal,onSample,timeoutMs,sampleMs,heapFile,heapIn} = {}) {
   const [cmd,args] = command(argv,space.node), cwd = scenario.cwd ? join(space.ws,scenario.cwd) : space.cwd;
-  if (heapFile) args.unshift('--expose-gc','--import',pathToFileURL(join(home,'drivers','heap.mjs')).href);
-  const r = await run(cmd,args,{cwd,env:{...isolatedEnv(join(space.base,'jobs'),{node:space.node}),...(heapFile && {QUALIFY_HEAP:heapFile})},log:space.log(name),timeoutMs:timeoutMs ?? (scenario.timeoutSec ?? 300)*1000,signal,onSample,sampleMs});
+  const sampler = pathToFileURL(join(home,'drivers','heap.mjs')).href;
+  // A tool that starts a server of its own passes these on, through a change to the disposable checkout.
+  if (heapFile && heapIn !== 'server') args.unshift('--expose-gc','--import',sampler);
+  const r = await run(cmd,args,{cwd,env:{...isolatedEnv(join(space.base,'jobs'),{node:space.node}),...(heapFile && {QUALIFY_HEAP:heapFile,QUALIFY_HEAP_MODULE:sampler})},log:space.log(name),timeoutMs:timeoutMs ?? (scenario.timeoutSec ?? 300)*1000,signal,onSample,sampleMs});
   const tests = testCounts(r.output), why = [], failed = failedTests(r.output);
   if (r.timedOut) why.push('timed out');
   else if (r.code !== 0) why.push(r.error ?? 'ended with '+(r.signal ?? 'code '+r.code));
@@ -154,7 +156,7 @@ export async function mixed({root,runDir,registry,profiles,lane,nodes,sources,wo
       const like = app.scenarios.find(s => s.id === part.like), heapFile = part.heap && join(space.base,`heap-${i}.jsonl`);
       adjust(space.ws,part.adjust);
       r = await runCommand(space,{...part,extract:part.extract ?? like?.extract,json:like?.json},'mixed-'+i,
-        {argv:part.command.map(a => a.replace('{seconds}',seconds).replace('{callers}',part.callers)),signal,onSample,sampleMs,timeoutMs:(seconds+600)*1000,heapFile});
+        {argv:part.command.map(a => a.replace('{seconds}',seconds).replace('{callers}',part.callers)),signal,onSample,sampleMs,timeoutMs:(seconds+600)*1000,heapFile,heapIn:part.heap});
       if (heapFile && existsSync(heapFile)) for (const l of readFileSync(heapFile,'utf8').trim().split('\n')) { const m = JSON.parse(l); live.push([m.seconds,m.live]); }
     }
     else r = await probe({space,adapter:app.adapter,profile:profiles[part.profile],name:`mixed-${i}`,callers:part.callers,rounds:1,paceMs:part.paceMs ?? 1000,rampMs:(plan.rampSeconds ?? 5)*1000,

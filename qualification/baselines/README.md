@@ -21,11 +21,11 @@ Figures for Nightline and Dungeon-Caller-Crawl are left out, because their repos
 
 - In the one-hour soak, no app measured by live heap grew by more than 1 MB after warm-up. Dungeon-Caller-Crawl ended lower than it began.
 - TAF Office's heap grows until its undo history is full at 500 steps, then stays level.
+- Nightline's server was checked separately for an hour, with 20 callers. Its live heap levelled off within 20 minutes and its process size nearly did. The committed soak is older than that check, so it shows process size only.
 
 ## What needs a look
 
 - **Nightline smoke test:** the one failure in both lanes. The script counts key presses to find a door, and the door list has grown. Nightline draft PR #67 fixes the script. With that change, all 72 checks passed on this TAF candidate and on Nightline's `main`, DOS doors included.
-- **Nightline memory:** the soak could only watch the size of its processes together with its load tool, and that was still rising slowly after an hour. Live heap was not measured. A longer run should do that.
 
 ## What they do not show
 

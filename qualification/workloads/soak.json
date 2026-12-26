@@ -65,8 +65,15 @@
           "find": "(10, 'New user', 45,",
           "replace": "(10, 'New user', 0,",
           "why": "New callers have no limit per call, not 45 minutes"
+        },
+        {
+          "file": "bbs/test/load-host.mjs",
+          "find": "const args = process.env.PROF ? ['--cpu-prof','--cpu-prof-dir='+tmpdir()] : [];",
+          "replace": "const args = ['--expose-gc','--import',process.env.QUALIFY_HEAP_MODULE]; env.QUALIFY_HEAP = process.env.QUALIFY_HEAP;",
+          "why": "The server reports its own live heap"
         }
-      ]
+      ],
+      "heap": "server"
     },
     {
       "app": "dcc",
