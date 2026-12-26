@@ -119,7 +119,8 @@ function Deck({ctx,state,w,h,act}) {
 // Use the regular editor and nested view lifetime. Navigation and Studio
 // shortcuts cannot consume text destined for the editor.
 function edit(ui,project,name,source,location,changed) {
-  let text=source.text, notice='';
+  let text=source.text;
+  let notice=location.code ? safe(location.code+'  '+location.line+':'+location.column+'  '+location.message) : '';
   const dirty=()=>text!==source.text;
   // Widget length limits normally accept a prefix of a paste. A source
   // editor must either take the whole edit or leave the draft intact.
@@ -152,7 +153,7 @@ function edit(ui,project,name,source,location,changed) {
     return <Layer w={w} h={h}>
       <Header ctx={ctx} project={project} title={(dirty()?'* ':'')+name}/>
       <Editor id="source" accessibleLabel={name} autoFocus w={w} h={h-3} y={1} value={text} initialCursor={location}
-        readOnly={!project.save} onKeyCapture={guard} textProfile={{width:'grapheme',encoding:ctx.encoding}} maxLength={65536}
+        focusStyle={{fg:paper,bg:ink}} readOnly={!project.save} onKeyCapture={guard} textProfile={{width:'grapheme',encoding:ctx.encoding}} maxLength={65536}
         onChange={({value})=>{text=value;notice='';}}/>
       <Status y={h-2} w={w} overflow="ellipsis">{notice || (project.save ?
         'Ctrl+Z undo  Ctrl+Y redo  Tab controls':'Read only  /  Arrows and PgUp PgDn')}</Status>

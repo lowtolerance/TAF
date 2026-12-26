@@ -75,7 +75,8 @@ function Deck({ ctx, state, w, h, act }) {
 // Use the regular editor and nested view lifetime. Navigation and Studio
 // shortcuts cannot consume text destined for the editor.
 function edit(ui, project, name, source, location, changed) {
-    let text = source.text, notice = '';
+    let text = source.text;
+    let notice = location.code ? safe(location.code + '  ' + location.line + ':' + location.column + '  ' + location.message) : '';
     const dirty = () => text !== source.text;
     // Widget length limits normally accept a prefix of a paste. A source
     // editor must either take the whole edit or leave the draft intact.
@@ -113,7 +114,7 @@ function edit(ui, project, name, source, location, changed) {
         const { cols: w, rows: h } = ctx;
         if (w < 40 || h < 10)
             return _jsx(Text, { children: "Resize to 40x10 or Esc" });
-        return _jsxs(Layer, { w: w, h: h, children: [_jsx(Header, { ctx: ctx, project: project, title: (dirty() ? '* ' : '') + name }), _jsx(Editor, { id: "source", accessibleLabel: name, autoFocus: true, w: w, h: h - 3, y: 1, value: text, initialCursor: location, readOnly: !project.save, onKeyCapture: guard, textProfile: { width: 'grapheme', encoding: ctx.encoding }, maxLength: 65536, onChange: ({ value }) => { text = value; notice = ''; } }), _jsx(Status, { y: h - 2, w: w, overflow: "ellipsis", children: notice || (project.save ?
+        return _jsxs(Layer, { w: w, h: h, children: [_jsx(Header, { ctx: ctx, project: project, title: (dirty() ? '* ' : '') + name }), _jsx(Editor, { id: "source", accessibleLabel: name, autoFocus: true, w: w, h: h - 3, y: 1, value: text, initialCursor: location, focusStyle: { fg: paper, bg: ink }, readOnly: !project.save, onKeyCapture: guard, textProfile: { width: 'grapheme', encoding: ctx.encoding }, maxLength: 65536, onChange: ({ value }) => { text = value; notice = ''; } }), _jsx(Status, { y: h - 2, w: w, overflow: "ellipsis", children: notice || (project.save ?
                         'Ctrl+Z undo  Ctrl+Y redo  Tab controls' : 'Read only  /  Arrows and PgUp PgDn') }), _jsxs(Row, { y: h - 1, gap: 1, children: [project.save && _jsx(Button, { id: "save", disabled: !dirty(), onActivate: save, children: "F2 Save" }), _jsx(Button, { id: "back", onActivate: () => back(ctx), children: "Esc Back" })] })] });
     }, { theme, pointer: true, onKey({ key }, ctx) {
             if (key.name === 'escape')
