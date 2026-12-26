@@ -1,7 +1,11 @@
+import { presentation, activeMotion } from '../session/presentation.js';
 import { createElement as h } from './node.js';
 import { charWidth, strWidth } from '../term/width.js';
 import { bindForm, formKey } from './form.js';
 import { layout } from './layout.js';
+import { parentInScope, pointerRouter, scopeFrame, scroll } from './pointer.js';
+import { describeView } from './semantics.js';
+import { viewMotion } from './motion.js';
 import { paint } from './draw.js';
 import { initWidget, widgetKey } from './widgets.js';
 import { literal } from './literal.js';
@@ -11,7 +15,7 @@ import { createTheme } from './theme.js';
 // handler. A child application can own the session while the parent is idle.
 async function route(target, key) {
   const path = [];
-  for (let node = target; node; node = node.parent) path.push(node);
+  for (let node = target; node; node = parentInScope(node)) path.push(node);
   let stopped = false, prevented = false;
   const event = {
     type:'key', key, target:target?.id,
@@ -19,14 +23,19 @@ async function route(target, key) {
     preventDefault() { prevented = true; },
     stopPropagation() { stopped = true; },
   };
-  for (const [phase, nodes] of [['onKeyCapture',path.toReversed()], ['onKey',path]]) {
-    for (const node of nodes) {
-      if (stopped) break;
-      const handler = node.props[phase];
-      if (handler) {
-        event.currentTarget = node.id;
-        await handler(event);
-      }
+  // Walk the same snapshot in both directions without a reversed copy.
+  for (let i = path.length - 1; i >= 0 && !stopped; i--) {
+    const handler = path[i].props.onKeyCapture;
+    if (handler) {
+      event.currentTarget = path[i].id;
+      await handler(event);
+    }
+  }
+  for (let i = 0; i < path.length && !stopped; i++) {
+    const handler = path[i].props.onKey;
+    if (handler) {
+      event.currentTarget = path[i].id;
+      await handler(event);
     }
   }
   return {event, stopped};
@@ -43,16 +52,26 @@ function notify(node, type, related) {
 }
 
 /** One controller per mounted tree. No global focus, event listeners or readers. */
-export function createView({initialFocus, onKey, onResize, theme, now = () => performance.now()} = {}) {
+export function createView(options = {}) {
+  return buildView(options).controller;
+}
+
+function buildView({initialFocus, onKey, onResize, theme, pointer = false,
+  now = () => performance.now(), motion:settings}, clock, wake, output) {
+  const motion = viewMotion(settings, clock ?? {time:now,remaining:()=>0}, wake, output);
   const palette = createTheme(theme);
   let mounted = new Map(), order = [], active, root;
   let changing = false, dispatching = false;
-  let preferred = initialFocus;
-  let marquees = new Map(), deadline = Infinity;
+  let preferred = initialFocus, modal;
+  const router = pointer === true ? pointerRouter() : undefined;
+  const savedFocus = new Map();
+  let marquees, deadline = Infinity;
   const pause = 1000, interval = 150;
 
   function nextUpdateIn() {
-    return Number.isFinite(deadline) ? Math.max(1, Math.ceil(deadline - now())) : undefined;
+    const delay = motion.nextUpdateIn();
+    if (motion.api.mode !== 'full' || !Number.isFinite(deadline)) return delay;
+    return Math.min(delay ?? Infinity, Math.max(1, Math.ceil(deadline - now())));
   }
 
   function change(next) {
@@ -61,6 +80,7 @@ export function createView({initialFocus, onKey, onResize, theme, now = () => pe
     active = next;
     if (next) preferred = next.id;
     if (previous?.id === next?.id && previous?.type === next?.type) return;
+    router?.cancel();
     changing = true;
     try {
       notify(previous, 'blur', next);
@@ -83,11 +103,21 @@ export function createView({initialFocus, onKey, onResize, theme, now = () => pe
 
   function draw(screen, tree, bounds = {}) {
     if (dispatching || changing) throw new Error('Finish the current event before drawing');
-    const frame = layout(screen, tree, bounds);
+    try { mount(screen,tree,bounds); }
+    catch (error) {
+      router?.invalidate();
+      throw error;
+    }
+  }
+
+  function mount(screen, tree, bounds) {
+    const declarations = [];
+    const frame = layout(screen, tree, bounds, declarations);
     const next = new Map(), stops = [];
+    const scope = scopeFrame(frame.nodes);
     for (const node of frame.nodes) {
       const {props, area} = node;
-      const form = node.parent?.form;
+      const form = node.scope === node ? undefined : node.parent?.form;
       const fieldId = form && props.name && node.type !== 'formError'
         ? '@field:' + JSON.stringify([form.id,props.name]) : undefined;
       const id = props.id ?? fieldId ?? node.path;
@@ -100,18 +130,36 @@ export function createView({initialFocus, onKey, onResize, theme, now = () => pe
       const old = prior?.form?.id === form?.id && prior?.props.name === props.name ? prior : undefined;
       if (node.widget) initWidget(node, old?.type === node.type ? old.state : undefined);
       bindForm(node, old);
-      if (!node.visible || node.disabled) continue;
+      if (!node.visible || node.disabled || node.scope !== scope) continue;
       if (node.widget && area.y < area.top && !['menu','list','table','editor'].includes(node.type)) continue;
-      if (node.interactive ?? props.focusable) stops.push(node);
+      if (node.interactive ?? props.focusable) {
+        node.stop = true;
+        stops.push(node);
+      }
+    }
+    if (modal || scope) {
+      if (modal?.id !== scope?.id) {
+        if (active) savedFocus.set(modal?.id, active.id);
+        preferred = savedFocus.get(scope?.id) ?? initialFocus;
+      }
+      for (const id of savedFocus.keys())
+        if (id !== undefined && !next.get(id)?.props.modal) savedFocus.delete(id);
+      modal = scope;
     }
     mounted = next;
     order = stops;
-    root = frame.nodes.find(node => !node.parent && node.visible && !node.disabled);
+    root = modal ? (modal.visible && !modal.disabled ? modal : undefined)
+      : frame.nodes.find(node => !node.parent && node.visible && !node.disabled);
     change(order.find(node => node.id === preferred) ?? order[0]);
-    const time = now(), current = new Map();
+    motion.sample(frame,declarations,mounted,active);
+    let time, current;
     deadline = Infinity;
-    const cursor = paint(screen, frame, active, palette, (key, value, width, length) => {
-      const previous = marquees.get(key);
+    const marquee = (key, value, width, length) => {
+      if (!current) {
+        time = now();
+        current = new Map();
+      }
+      const previous = marquees?.get(key);
       const start = previous?.value === value && previous.width === width ? previous.start : time;
       current.set(key, {value,width,start});
       const distance = length-width;
@@ -121,52 +169,99 @@ export function createView({initialFocus, onKey, onResize, theme, now = () => pe
       const next = offset === 0 ? pause : offset === distance ? cycle : pause+offset*interval;
       deadline = Math.min(deadline, time + next-elapsed);
       return offset;
-    });
+    };
+    const cursor = paint(screen, frame, active, palette, motion.api.mode === 'full' ? marquee : undefined);
+    router?.mount(frame,screen,modal);
     marquees = current;
     if (cursor) screen.showCursor(cursor.x, cursor.y);
     else screen.hideCursor();
+    motion.notify();
+  }
+
+  async function deliver(target, key, result) {
+    if (result === true) return;
+    const {type, value, action} = result;
+    if (type === 'change') target.form?.errors.delete(target.props.name);
+    const detail = {type, value, key, target:target.id};
+    const handler = type === 'change' ? target.props.onChange :
+      type === 'sort' ? target.props.onSort : target.props.onActivate;
+    await handler?.(detail);
+    await action?.(detail);
+  }
+
+  // Both inputs take the same capture, cancellation, form and notification path.
+  async function perform(target, {key, deltaRows, apply, activate, wheel}, revision) {
+    const before = active;
+    const {event, stopped} = await route(target ?? root, key);
+    if (event.defaultPrevented || active !== before) return true;
+    if (revision !== undefined && revision !== router.revision) return false;
+    if (key.name === 'tab' || key.name === 'backtab') {
+      if (move(key.shift || key.name === 'backtab' ? -1 : 1)) return true;
+    }
+    if (!deltaRows && target?.form && await formKey(target, key, focus)) return true;
+    let result;
+    if (deltaRows) {
+      result = await scroll(target,deltaRows,target === active,stopped);
+    } else if (apply) {
+      result = apply();
+    } else {
+      result = target && widgetKey(target,key);
+    }
+    if (result) {
+      await deliver(target,key,result);
+      if (activate && active === target && revision === router.revision)
+        await perform(target,{key:{name:'enter'}},revision);
+      return true;
+    }
+    if (!stopped && !modal && !wheel && onKey) {
+      event.currentTarget = undefined;
+      await onKey(event);
+    }
+    return event.defaultPrevented;
   }
 
   async function dispatch(key) {
     if (dispatching || changing) throw new Error('An event is already in progress');
     dispatching = true;
     try {
+      router?.cancel();
       if (key.name === 'resize') {
+        router?.invalidate();
         await onResize?.(key);
         return true;
       }
-      const target = active;
-      const {event, stopped} = await route(target ?? root, key);
-      if (event.defaultPrevented || active !== target) return true;
-      if (key.name === 'tab' || key.name === 'backtab') {
-        if (move(key.shift || key.name === 'backtab' ? -1 : 1)) return true;
-      }
-      if (target?.form && await formKey(target, key, focus)) return true;
-      const result = target && widgetKey(target, key);
-      if (result) {
-        if (result !== true) {
-          const {type, value, action} = result;
-          if (type === 'change') target.form?.errors.delete(target.props.name);
-          const detail = {type, value, key, target:target.id};
-          const handler = type === 'change' ? target.props.onChange :
-            type === 'sort' ? target.props.onSort : target.props.onActivate;
-          await handler?.(detail);
-          await action?.(detail);
+      const target = active ?? root;
+      const arrow = !key.ctrl && (key.name === 'up' || key.name === 'down');
+      if (target && arrow) {
+        // Preserve normal keyboard wrapping outside nested scrolling regions.
+        for (let node = target; node; node = parentInScope(node)) {
+          if (node.props.onScroll)
+            return await perform(target,{key,deltaRows:key.name === 'up' ? -1 : 1});
         }
-        return true;
       }
-      if (!stopped && onKey) {
-        event.currentTarget = undefined;
-        await onKey(event);
-      }
-      return event.defaultPrevented;
+      return await perform(active,{key});
     } finally { dispatching = false; }
   }
 
-  return {
+  async function dispatchPointer(event) {
+    if (dispatching || changing) throw new Error('An event is already in progress');
+    dispatching = true;
+    try { return await router.dispatch(event,active,focus,perform); }
+    finally { dispatching = false; }
+  }
+
+  const controller = {
+    describe:()=>describeView(mounted.values(),modal,active),
+    motion:motion.api,
     draw, dispatch, focus, nextUpdateIn, next:() => move(1), previous:() => move(-1),
     get focused() { return active?.id; },
   };
+  if (router) {
+    controller.dispatchPointer = dispatchPointer;
+    controller.invalidatePointer = router.invalidate;
+    Object.defineProperty(controller, 'revision', {get:() => router.revision});
+  }
+  return {controller,motion};
 }
 
 /** Per-view elapsed milliseconds for decorative art. Owns no timers or reads. */
@@ -210,14 +305,18 @@ export async function runView(ui, render, options = {}) {
   let done = false, result, wake;
   let dirty = true, tree, animationTimer;
   const invalidate = () => { dirty = true; wake?.(); };
-  const view = createView({
+  const output = presentation.get(ui);
+  const {controller:view,motion} = buildView({
+    pointer:options.pointer,
+    motion:options.motion,
     now:options.now,
     initialFocus:options.initialFocus,
     theme:options.theme,
     onKey:event => options.onKey?.(event, context),
     onResize:() => options.onResize?.(context),
-  });
+  },animation,invalidate,output);
   const context = {
+    motion:view.motion,
     get cols() { return ui.cols; },
     get rows() { return ui.rows; },
     get focused() { return view.focused; },
@@ -234,14 +333,18 @@ export async function runView(ui, render, options = {}) {
   // Keep one read and one settlement handler across any number of repaints.
   // Racing the same read on every frame would retain a listener per update.
   const lifetime = new AbortController();
-  let read, ready = false;
+  let read, ready = false, delayedWake, pointer;
+  const input = cancel => pointer ? pointer.read(tickMs,cancel) : ui.key(tickMs,cancel);
   const settled = () => { ready = true; invalidate(); };
+  activeMotion.set(ui,motion);
   try {
+    if (options.pointer === true) {
+      pointer = ui.openPointer?.();
+      if (pointer) output?.mouse?.bind(view);
+    }
     while (!done) {
       // Capture invalidations from render and focus callbacks now, but
       // finish flushing this frame before drawing the next one.
-      const update = Promise.withResolvers();
-      wake = update.resolve;
       const started = options.onFrame ? performance.now() : 0;
       const rebuild = dirty;
       dirty = false;
@@ -252,7 +355,10 @@ export async function runView(ui, render, options = {}) {
       // transitions are current. Only intermediate presentation is optional.
       const queued = ui.inputPending === true;
       const coalesced = !!(options.coalesceFrames && batching && queued && !yieldDue && !done);
-      if (!coalesced) ui.flush();
+      if (!coalesced) {
+        if (pointer) pointer.flush(view.revision);
+        else ui.flush();
+      }
       options.onFrame?.({durationMs:performance.now()-started, coalesced, yieldDue});
       if (done) break;
       if (yieldDue) {
@@ -260,33 +366,57 @@ export async function runView(ui, render, options = {}) {
         batching = yieldDue = false;
         if (done) break;
       }
-      if (ui.inputPending === false) batching = false;
-      if (!read) {
-        read = Promise.resolve(ui.key(tickMs, lifetime.signal));
-        read.then(settled, settled);
+      const pending = ui.inputPending;
+      if (pending === false) batching = false;
+      let key;
+      // Only the built-in host guarantees a synchronous dequeue. Recheck
+      // after onFrame and any yield. The app signal still covers this read,
+      // but there is no pending waiter to cancel or wake for animation.
+      if (output && pending === true && !read && !dirty) {
+        key = await input();
+        dirty = true;
+      } else {
+        const update = Promise.withResolvers();
+        wake = update.resolve;
+        if (!read) {
+          read = Promise.resolve(input(lifetime.signal));
+          read.then(settled, settled);
+        }
+        // A marquee may appear or disappear during an external redraw.
+        // Wake this frame only, preserving the reader and its idle deadline.
+        const delay = view.nextUpdateIn();
+        if (!dirty && delay !== undefined) {
+          delayedWake = update.resolve;
+          animationTimer = setTimeout(() => {
+            // A blocked display has already accepted a frame. Let drain wake
+            // this view once, unless input or an app refresh gets here first.
+            if (output?.blocked()) output.afterDrain = update.resolve;
+            else update.resolve();
+          }, delay);
+        }
+        // A draw that always invalidates would otherwise starve timers and I/O.
+        if (dirty) await new Promise(resolve => setImmediate(resolve));
+        else await update.promise;
+        if (animationTimer !== undefined) clearTimeout(animationTimer);
+        if (output && output.afterDrain === delayedWake) output.afterDrain = undefined;
+        animationTimer = delayedWake = undefined;
+        wake = undefined;
+        // An invalidation can resolve just before the pending read settles
+        // in this turn. Give the reader its microtask before cosmetic work.
+        if (!ready) await Promise.resolve();
+        if (!ready) continue;
+        key = await read;
+        read = undefined;
+        ready = false;
       }
-      // A marquee may appear or disappear during an external redraw.
-      // Wake this frame only, preserving the reader and its idle deadline.
-      const delay = view.nextUpdateIn();
-      if (!dirty && delay !== undefined) animationTimer = setTimeout(update.resolve, delay);
-      // A draw that always invalidates would otherwise starve timers and I/O.
-      if (dirty) await new Promise(resolve => setImmediate(resolve));
-      await update.promise;
-      if (animationTimer !== undefined) clearTimeout(animationTimer);
-      animationTimer = undefined;
-      wake = undefined;
-      // An invalidation can resolve just before the pending read settles
-      // in this turn. Give the reader its microtask before cosmetic work.
-      if (!ready) await Promise.resolve();
-      if (!ready) continue;
-      const key = await read;
-      read = undefined;
-      ready = false;
       if (!done && key) {
+        const mouse = pointer && key.kind === 'pointer';
+        if (pointer && !mouse) key = key.key;
         if (key.name !== 'resize') animation.input();
         if (!batching) budget.begin();
         batching = true;
-        await view.dispatch(key);
+        if (mouse) await view.dispatchPointer(key);
+        else await view.dispatch(key);
         yieldDue = budget.spent();
       }
     }
@@ -295,7 +425,11 @@ export async function runView(ui, render, options = {}) {
     wake = undefined;
     // An external exit or a failing redraw may leave a key read in flight.
     if (animationTimer !== undefined) clearTimeout(animationTimer);
+    if (output && output.afterDrain === delayedWake) output.afterDrain = undefined;
+    if (activeMotion.get(ui) === motion) activeMotion.delete(ui);
     lifetime.abort();
+    pointer?.close();
+    view.motion.dispose();
   }
 }
 
@@ -316,13 +450,15 @@ export async function run(render, options) {
 
 // A nested app supplies an independent focus order, input ownership and
 // cancellation. The runtime restores the caller's screen and cursor on return.
-export function confirm(ui, message, {title = 'Confirm', theme} = {}) {
+export function confirm(ui, message, {title = 'Confirm', theme, accept = 'OK',
+  cancel = 'Cancel', resize = 'Resize or Esc', pointer = presentation.get(ui)?.mouse?.active} = {}) {
   const text = literal(message);
-  const width = Math.max(24, strWidth(text)+4, strWidth(title)+6);
+  const buttons = strWidth(accept)+strWidth(cancel)+12;
+  const width = Math.max(24,buttons,strWidth(text)+4,strWidth(title)+6);
   return ui.push(child => runView(child, ({cols, rows, exit}) => {
     // Never offer OK with a partially visible question.
-    const compact = h('text', null, 'Resize or Esc');
-    if (cols < 22 || rows < 5) return compact;
+    const compact = h('text', null, resize);
+    if (cols < Math.max(22,buttons) || rows < 5) return compact;
     const lines = [''];
     let used = 0;
     for (const glyph of text) {
@@ -339,10 +475,10 @@ export function confirm(ui, message, {title = 'Confirm', theme} = {}) {
       h('column', {gap:1},
         h('text', {align:'center'}, lines.join('\n')),
         h('row', {justify:'center', gap:2},
-          h('button', {id:'no', onActivate:() => exit(false)}, 'Cancel'),
-          h('button', {id:'yes', onActivate:() => exit(true)}, 'OK'))));
+          h('button', {id:'no', onActivate:() => exit(false)}, cancel),
+          h('button', {id:'yes', onActivate:() => exit(true)}, accept))));
   }, {
-    clear:false, theme,
+    clear:false, theme, pointer,
     onKey({key}, {exit}) { if (key.name === 'escape') exit(false); },
   }));
 }

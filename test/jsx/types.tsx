@@ -1,5 +1,6 @@
 import type { JSX } from '@lowtolerance/taf/jsx-runtime';
 import type { JSX as DevJSX } from '@lowtolerance/taf/jsx-dev-runtime';
+import type { SurfacePointerEvent } from '@lowtolerance/taf/ui/node';
 import { Screen, BOLD, rgb, type ScreenSnapshot } from '@lowtolerance/taf/term/screen';
 import { draw } from '@lowtolerance/taf/ui/draw';
 
@@ -9,6 +10,23 @@ const text: DevJSX.Element = <text {...props}>OK</text>;
 const stage = new Screen(8, 2);
 stage.put(0, 0, 'Demo', { fg: (i, x) => rgb(i, x, 255), at: BOLD });
 const frame: ScreenSnapshot = stage.snapshot();
+const map = <surface frame={frame} onPointer={async e => {
+  const event: SurfacePointerEvent = e;
+  if (e.action === 'wheel') {
+    const delta: -1 | 1 = e.deltaRows;
+    const none: null = e.button;
+    return false;
+  }
+  const primary: 0 = e.button;
+  const zero: 0 = e.deltaRows;
+  // @ts-expect-error Surface coordinates are numeric and read-only.
+  e.col = 1;
+  return true;
+}} />;
+// @ts-expect-error Only a surface has a local pointer handler.
+const notSurface = <text onPointer={() => {}}>Text</text>;
+// @ts-expect-error Pointer callbacks cannot return coordinates.
+const badPointer = <surface frame={frame} onPointer={e => e.row} />;
 const screen = new Screen();
 draw(screen, <box kind="double">{text}<surface y={1} frame={frame} /></box>, { w: 10, h: 5 });
 stage.restore(frame);
@@ -35,6 +53,10 @@ import { Column, Row, Panel, Input, List, Menu, Button, Tabs, Checkbox, Progress
   createView, createElement, runView, confirm, type ViewHost } from '@lowtolerance/taf';
 
 const controller = createView({initialFocus:'edit'});
+declare const hasMouse: boolean;
+createView({pointer:hasMouse});
+// @ts-expect-error A keyboard-only view has no pointer reader.
+createView({pointer:false}).dispatchPointer;
 const widgetTree = <Panel center title="Test">
   <Column padding={1} gap={1} onKeyCapture={e => e.stopPropagation()}>
     <Tabs items={['A', 'B']} />
@@ -93,3 +115,21 @@ const badTheme = createTheme({link:{fg:3}});
 const hasChildren = <formError>Oh</formError>;
 // @ts-expect-error A validator returns text or nothing.
 const invalidRule = <input name="count" validate={() => 3} />;
+
+import { Timeline, createTimeline, type TimelineSpec, type Playback } from '@lowtolerance/taf';
+const motionSpec: TimelineSpec = {id:'arrival',tracks:[
+  {target:'panel',transition:'wipe',durationMs:250},
+  {target:'sprite',property:'frame',from:0,to:1,durationMs:150},
+]};
+const animated = <Timeline spec={motionSpec} revision={1} onMarker={name => name.toUpperCase()}>
+  <Panel id="panel"><surface id="sprite" frame={frame} frames={[frame,frame]} /></Panel>
+</Timeline>;
+const phase: number = createTimeline(motionSpec).sample()[0].value;
+runView(host, ({motion}) => {
+  const playback: Playback | undefined = motion.get('arrival');
+  return animated;
+}, {motion:{mode:'reduced',fps:5},onKey:(_,ctx) => ctx.motion.setMode('off')});
+// @ts-expect-error Timelines require a specification.
+const badTimeline = <Timeline />;
+// @ts-expect-error One channel per track.
+createTimeline({id:'mix',tracks:[{target:'a',durationMs:10,property:'x',from:0,to:2,transition:'wipe'}]});

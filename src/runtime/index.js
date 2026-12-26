@@ -1,3 +1,4 @@
+import { presentation, activeMotion } from '../session/presentation.js';
 import { Disconnected } from '../session/index.js';
 
 const running = new WeakSet();
@@ -12,28 +13,48 @@ export async function runApp(session, app, services = {}) {
   async function enter(fn, grants, parentSignal) {
     const scope = new AbortController();
     const signal = AbortSignal.any([parentSignal, scope.signal]);
+    // A view normally passes the same lifetime signal to every idle read.
+    // Share its composite only inside this app, without retaining old callers.
+    const readSignals = new WeakMap();
     let suspended = false;
     function active() {
       signal.throwIfAborted();
       if (suspended) throw new Error('Application suspended');
     }
+    const output = presentation.get(session);
     const view = Object.freeze({
       signal, services:Object.freeze({...grants}),
       get screen() { active(); return session.screen; },
       get cols() { return session.cols; },
       get rows() { return session.rows; },
       get inputPending() { active(); return session.queue.length > 0; },
-      get canCheckpoint() { return !signal.aborted && !suspended && !session.reading && !session.transferring && !session.queue.length; },
+      get canCheckpoint() {
+        return !signal.aborted && !suspended && !session.reading && !session.transferring &&
+          !output?.mouse?.active && !session.queue.length;
+      },
       flush() { active(); session.flush(); },
+      openPointer() {
+        active();
+        return output?.mouse?.open(signal, active);
+      },
       key(ms, cancel) {
         active();
-        return session.key(ms, cancel ? AbortSignal.any([signal, cancel]) : signal);
+        if (!cancel) return session.key(ms, signal);
+        let combined = readSignals.get(cancel);
+        if (!combined) {
+          combined = AbortSignal.any([signal, cancel]);
+          readSignals.set(cancel, combined);
+        }
+        return session.key(ms, combined);
       },
       async push(child, childServices = {}) {
         active();
         if (session.reading || session.transferring) throw new Error('Finish input or transfer before opening a child');
         const s = session.screen;
         const saved = s.snapshot(), cursor = {...s.cursor};
+        const motion = activeMotion.get(view);
+        motion?.suspend();
+        const resumePointer = output?.mouse?.suspend();
         suspended = true;
         try {
           return await enter(child, childServices, signal);
@@ -48,10 +69,13 @@ export async function runApp(session, app, services = {}) {
               s.hideCursor();
             }
             s.invalidate();
+            resumePointer?.();
+            motion?.resume();
           }
         }
       },
     });
+    presentation.set(view,output);
     try {
       const result = await fn(view);
       active();

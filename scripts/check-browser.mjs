@@ -1,0 +1,105 @@
+// Browser automation is installed only in a temporary CI directory.
+// Start the same local gallery server as the CLI, with one disposable session per page.
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+import {resolve} from 'node:path';
+import {examples, root} from '../src/dev/project.js';
+import {startServer} from '../src/dev/server.js';
+
+const load = createRequire(resolve(process.argv[2] || '.', 'package.json'));
+const {chromium} = load('playwright-core');
+const browser = await chromium.launch({channel:'chrome', headless:true});
+let server, survey;
+try {
+  server = await startServer({apps:[examples.find(app=>app.name==='Checklist')],port:0,watch:false});
+  const path = 'examples/surface/app.js';
+  survey = await startServer({apps:[{name:'Survey',icon:'code',path,entry:resolve(root,path),exportName:'default'}],port:0,watch:false});
+  for (const touch of [false,true]) {
+    const page = await browser.newPage({
+      viewport:touch ? {width:412,height:860} : {width:1366,height:900},
+      deviceScaleFactor:touch ? 2 : 1.25, hasTouch:touch, isMobile:touch,
+    });
+    const errors = [];
+    page.on('pageerror',e=>errors.push(e.message));
+    page.setDefaultTimeout(8000);
+    // Observe public frame messages to locate the visible labels. All input
+    // travels through the browser, canvas hit testing and the real preview host.
+    await page.addInitScript(()=>{
+      window.EventSource = class extends EventSource {
+        constructor(...args) {
+          super(...args);
+          this.addEventListener('message',message=>{
+            const frame = JSON.parse(message.data);
+            if (frame.type==='frame') window.lastFrame = frame;
+          });
+        }
+      };
+    });
+    await page.goto(server.url);
+    const wait = async (label,present=true)=>{
+      await page.waitForFunction(([label,present])=>
+        window.lastFrame?.ch.join('').includes(label)===present,[label,present]);
+      await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))));
+    };
+    async function position(label) {
+      await wait(label);
+      return page.evaluate(label=>{
+        const {ch,cols,rows} = window.lastFrame;
+        const i = ch.join('').indexOf(label);
+        const rect = document.querySelector('#screen').getBoundingClientRect();
+        return [rect.x+(i%cols+label.length/2)*rect.width/cols,
+          rect.y+(Math.floor(i/cols)+0.5)*rect.height/rows];
+      },label);
+    }
+    async function press(label) {
+      const coords = await position(label);
+      if (touch) await page.touchscreen.tap(...coords);
+      else await page.mouse.click(...coords);
+    }
+    const question = 'Delete the selected task?';
+    try {
+      await wait('1 / 4 complete');
+      if (!touch) {
+        await page.mouse.move(...await position('Pick a station'));
+        const sent = page.waitForResponse(r=>r.url().endsWith('/input') && r.request().postData()?.includes('"wheel"'));
+        await page.mouse.wheel(0,120);
+        assert.equal((await sent).status(),204);
+        await press('Toggle');
+        await wait('[x] Tune the receiver');
+        await press('Toggle');
+        await wait('1 / 4 complete');
+      }
+      await press('Delete');
+      await wait(question);
+      await press('Cancel');
+      await wait(question,false);
+      await wait('1 / 4 complete');
+      await page.locator('#size').selectOption('80x25');
+      await page.waitForFunction(()=>window.lastFrame.cols===80 && window.lastFrame.rows===25);
+      await press('Delete');
+      await wait(question);
+      await page.keyboard.press('Escape');
+      await wait(question,false);
+      await press('Delete');
+      await wait(question);
+      await press('OK');
+      await wait(' / 3 complete');
+      await page.goto(survey.url);
+      await wait('Pick a cell');
+      await press('X');
+      await wait('Selected (8,3)');
+      await page.keyboard.press('ArrowRight');
+      await page.keyboard.press('Enter');
+      await wait('Selected (9,3)');
+      assert.deepEqual(errors,[]);
+      console.log('Chrome',browser.version(),touch?'emulated touch':'mouse and wheel','passed cancel, resize, Escape, confirm and surface coordinates');
+    } catch (err) {
+      console.error(errors,await page.evaluate(()=>window.lastFrame?.ch.join('').trim() ?? document.body.innerText));
+      throw err;
+    } finally { await page.close(); }
+  }
+} finally {
+  await browser.close();
+  await server?.close();
+  await survey?.close();
+}

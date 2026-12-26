@@ -1,5 +1,6 @@
 // Check package exports from outside the checkout, with no runtime dependencies.
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, mkdtempSync, rmSync, writeFileSync, readFileSync, renameSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -17,15 +18,16 @@ const npm = (cwd, ...args) => execFileSync(process.execPath, [
 try {
   const [pkg] = JSON.parse(npm(root, 'pack', '--json', '--pack-destination', dir));
   const files = new Set(pkg.files.map(entry => entry.path));
-  for (const name of ['LICENSE','CHANGELOG.md','docs/release.md','docs/live.md','src/runtime/live.js','src/runtime/process.js','src/runtime/process.d.ts','src/jsx-runtime.d.ts','src/jsx-dev-runtime.d.ts','src/index.d.ts',
-      'src/ui/view.d.ts','examples/checklist/app.js','docs/views.md','docs/widgets.md',
+  for (const name of ['LICENSE','CHANGELOG.md','docs/release.md','docs/live.md','src/runtime/live.js','src/runtime/process.js','src/runtime/process.d.ts','docs/foundations.md','docs/panels.md','src/jsx-runtime.d.ts','src/jsx-dev-runtime.d.ts','src/index.d.ts',
+      'src/ui/view.d.ts','src/ui/timeline.d.ts','src/ui/timeline.js','src/ui/motion.js','src/ui/motion-layout.js',
+      'src/session/presentation.js','examples/animation/app.js','examples/checklist/app.js','docs/views.md','docs/widgets.md',
       'src/ui/theme.d.ts','examples/logbook/app.js','docs/data-entry.md',
       'docs/development.md','examples/horizon/app.js','src/dev/cli.js','src/dev/worker.js',
       'docs/sqlite.md','examples/sqlite/app.js','src/sqlite/app.js','src/sqlite/app.d.ts','src/sqlite/runner.js','src/sqlite/database.js',
       'src/dev/web/index.html','src/dev/web/client.js','src/dev/web/style.css','src/dev/web/mark.svg'])
     assert.ok(files.has(name), name);
   for (const path of files)
-    assert.match(path, /^(src\/|examples\/|docs\/(views|widgets|data-entry|development|sqlite|release|live)\.md$|LICENSE$|CHANGELOG\.md$|README\.md$|package\.json$)/);
+    assert.match(path, /^(src\/|examples\/|docs\/(views|widgets|data-entry|development|sqlite|release|live|foundations|panels)\.md$|LICENSE$|CHANGELOG\.md$|README\.md$|package\.json$)/);
 
   writeFileSync(join(dir,'package.json'), '{"private":true,"type":"module"}');
   npm(dir, 'install', '--no-save', join(dir,pkg.filename));
@@ -41,11 +43,23 @@ try {
 
   // Resolve TAF exclusively from the packed install. Borrow the compiler
   // and ambient Node and provider declarations from the checkout.
-  const fixtures = ['consumer.ts','providers.ts'].map(name => {
+  const fixtures = ['providers.ts','foundations.ts','combined.ts','motion-pointer.ts'].map(name => {
     const file = join(dir,name);
     copyFileSync(join(root,'scripts/fixtures',name), file);
     return file;
   });
+  // 1.2 (a7997d0) only appended live-update checks to the 1.1 consumer
+  // (1d3bb92). Run each exact snapshot without Git history or a second copy.
+  const stable = readFileSync(join(root,'scripts/fixtures/consumer.ts'),'utf8').replaceAll('\r\n','\n');
+  for (const [version,source,digest] of [
+    ['1.1', stable.split('\nimport { createLiveResource,')[0], '4d78e850166312cd5599a87f5f0554b7acab8508d1449444860885e486347c58'],
+    ['1.2', stable, '5c873e3a95bdd81cb98edadba09d2cd655a08eda894811769a3ea3934e118279'],
+  ]) {
+    assert.equal(createHash('sha256').update(source).digest('hex'),digest,'Changed '+version+' consumer');
+    const file = join(dir,'consumer-'+version+'.ts');
+    writeFileSync(file,source);
+    fixtures.push(file);
+  }
   const program = ts.createProgram(fixtures, {
     target:ts.ScriptTarget.ES2022, module:ts.ModuleKind.NodeNext, verbatimModuleSyntax:true,
     lib:['lib.es2022.d.ts'], types:['node'], typeRoots:[join(root,'node_modules/@types')],
@@ -55,7 +69,9 @@ try {
   const host = ts.createCompilerHost(program.getCompilerOptions());
   assert.equal(ts.formatDiagnostics(emitted.diagnostics,host), '');
   assert.equal(emitted.emitSkipped, false);
-  execFileSync(process.execPath,['consumer.js'],{cwd:dir,stdio:'inherit',timeout:10000});
+  for (const script of ['consumer-1.1.js','consumer-1.2.js','foundations.js','motion-pointer.js'])
+    execFileSync(process.execPath,[script],{cwd:dir,stdio:'inherit',timeout:10000});
+  console.log('Verified unmodified TAF 1.1 and 1.2 consumers and the 1.3 byte and cell application.');
 
   const cli = (...args) => execFileSync(process.execPath,[join(installed,manifest.bin.taf),...args], {
     cwd:dir, encoding:'utf8', timeout:30000,
@@ -63,6 +79,17 @@ try {
   });
   assert.equal(cli('--version').trim(),manifest.version);
   assert.match(cli('--help'),/taf sqlite/);
+  assert.match(cli('create','reader project','--template','reader'),/npm test/);
+  const reader = join(dir,'reader project');
+  assert.match(cli('check',join(reader,'taf.json')),/example[.]reader@0[.]1[.]0/);
+  npm(reader,'ci');
+  assert.match(npm(reader,'test'),/example[.]reader@0[.]1[.]0/);
+  // Check the exact files delivered to a new developer, including the
+  // exported result, command callbacks and headless transport fixture.
+  const starterProgram = ts.createProgram(['app.js','check.mjs'].map(name=>join(reader,'src',name)), {
+    ...program.getCompilerOptions(), allowJs:true, checkJs:true, noEmit:true,
+  });
+  assert.equal(ts.formatDiagnostics(ts.getPreEmitDiagnostics(starterProgram),host), '');
   cli('create','generated');
   // Move the project and reinstall from its lockfile and vendored archive.
   const starter = join(dir,'moved');
@@ -159,6 +186,8 @@ try {
   `);
   const run = (...args) => execFileSync(process.execPath, args, { cwd:dir, stdio:'inherit', timeout:20000 });
   run('check.mjs');
+  copyFileSync(join(root,'test/services/interop-input.test.js'),join(dir,'interop-input.test.js'));
+  run('--test','interop-input.test.js');
   run(join(installed,'examples','run.js'), '--check');
   run(join(installed,'examples','run.js'), '--jsx', '--check');
   console.log(`Verified ${files.size} files in ${pkg.filename} with an offline install.`);

@@ -1,5 +1,10 @@
+import { character } from './character.js';
+import { presentation } from './presentation.js';
+import { mouseInput } from './mouse.js';
+import { createEventDecoder } from '../term/events.js';
 import { byteMode } from '../modes/bytes.js';
 import { Screen } from '../term/screen.js';
+import { shiftable } from '../term/input.js';
 import { createKeyDecoder } from '../term/decoder.js';
 
 export class Disconnected extends Error {
@@ -17,7 +22,9 @@ export class TerminalSession {
   #transport;
   #clock;
   #decoder;
+  #mouse;
   #mode;
+  #cursorHidden = false;
   #listeners = [];
   #queue = [];
   #pending;
@@ -33,11 +40,19 @@ export class TerminalSession {
   #arrivals;
   #oldest;
 
-  constructor(transport, {clock = globalThis, maxKeys = 1024, diagnostics = false, beforeClose, createDecoder = createKeyDecoder} = {}) {
+  constructor(transport, {clock = globalThis, maxKeys = 1024, diagnostics = false, beforeClose,
+    createDecoder = createKeyDecoder,
+    mouse = transport.cells || createDecoder !== createKeyDecoder ? false : transport.caps?.mouse ?? false} = {}) {
     const {cols, rows} = transport;
     if (!validSize(cols, rows)) throw new RangeError('Invalid terminal dimensions');
     if (!Number.isSafeInteger(maxKeys) || maxKeys < 1) throw new RangeError('Invalid input capacity');
     if (transport.closed) throw new Disconnected();
+    if (mouse === true && !transport.cells) mouse = 'sgr';
+    if (mouse === 'none') mouse = false;
+    if (mouse !== false && (transport.cells ? mouse !== true : !['sgr','legacy'].includes(mouse)))
+      throw TypeError('Invalid session mouse protocol');
+    if (mouse && !transport.cells && createDecoder !== createKeyDecoder)
+      throw TypeError('Mouse reporting requires the built-in decoder');
     this.#transport = transport;
     this.#clock = clock;
     this.#maxKeys = maxKeys;
@@ -48,23 +63,47 @@ export class TerminalSession {
     }
     this.#beforeClose = beforeClose;
     this.screen = new Screen(cols, rows);
+    const output = {
+      blocked:() => this.#blocked !== undefined,
+      // Full snapshots are charged by area. Classic byte clients start slow.
+      fps:() => transport.cells ? Math.max(1,Math.floor(40000/(this.cols*this.rows)))
+        : transport.caps.encoding === 'cp437' ? 5 : 60,
+    };
+    if (mouse) {
+      this.#mouse = mouseInput(this, {
+        protocol:mouse, transport,
+        enqueue:event => this.#push(event),
+        read:(ms, signal) => this.#read(ms, signal),
+      });
+      output.mouse = this.#mouse;
+    }
+    presentation.set(this,output);
 
     if (transport.cells) {
+      if (mouse) this.#listen('pointer',this.#mouse.receive);
       this.#listen('key', key => {
         // Virtual input is normalized by the host. Reject malformed events
         // without retaining unbounded data or arbitrary host object references.
         if (typeof key?.name !== 'string' || !/^[a-z][a-z0-9]{0,31}$/.test(key.name)) return this.close();
         if (key.name === 'char') {
-          if (typeof key.ch !== 'string' || !/^.$/u.test(key.ch)) return this.close();
-          this.#push({name:'char',ch:key.ch});
+          const {ch} = key;
+          if (typeof ch !== 'string' || !/^.$/u.test(ch)) return this.close();
+          this.#push(character(ch,key));
         } else if (key.name === 'tab' && key.shift === true) {
           this.#push({name:'backtab'});
+        } else if (key.shift === true && shiftable.has(key.name)) {
+          this.#push({name:key.name,shift:true});
         } else {
           this.#push(key.ctrl === true ? {name:key.name,ctrl:true} : {name:key.name});
         }
       });
     } else {
-      this.#decoder = createDecoder(key => this.#push(key), {encoding:transport.caps.encoding, clock});
+      const options = {encoding:transport.caps.encoding, clock};
+      this.#decoder = mouse ? createEventDecoder(event => {
+        if (event.kind === 'key') this.#push(event.key);
+        else if (event.kind === 'pointer') this.#mouse.receive(event);
+      }, () => ({cols:this.cols, rows:this.rows, revision:this.#mouse.revision}),
+      {...options,pointer:mouse}) : createDecoder(key => this.#push(key), options);
       this.#listen('data', data => {
         if ((typeof data !== 'string' && !(data instanceof Uint8Array)) || data.length > 65536) return this.close();
         if (this.#mode) return this.#mode.input(data);
@@ -74,6 +113,7 @@ export class TerminalSession {
     }
     this.#listen('resize', ({cols, rows}) => {
       if (!validSize(cols, rows)) return this.close();
+      this.#mouse?.reset();
       this.screen.resize(cols, rows);
       this.#push({name:'resize'});
     });
@@ -89,6 +129,11 @@ export class TerminalSession {
       }
       if (this.#mode) this.#mode.resume();
       else if (this.#dirty) this.flush();
+      if (!this.closed && !output.blocked()) {
+        const wake = output.afterDrain;
+        output.afterDrain = undefined;
+        wake?.();
+      }
     });
     this.#listen('close', () => this.#finish());
   }
@@ -154,6 +199,11 @@ export class TerminalSession {
   // One active reader. Timeout, cancellation, data and close settle the same
   // waiter and synchronously release it before another input can arrive.
   key(ms, signal) {
+    if (!this.closed && this.#mouse?.active) return Promise.reject(new Error('Input already in use'));
+    return this.#read(ms, signal);
+  }
+
+  #read(ms, signal) {
     if (this.closed) return Promise.reject(new Disconnected());
     if (signal?.aborted) return Promise.reject(signal.reason);
     if (this.reading || this.transferring) return Promise.reject(new Error('Input already in use'));
@@ -186,10 +236,16 @@ export class TerminalSession {
     if (this.reading || this.transferring) throw new Error('Input already in use');
     const t = this.#transport;
     if (t.cells || (!raw && t.binary === false)) throw new Error('Unsupported transfer mode');
-    this.#mode = byteMode({
+    const mode = byteMode({
       raw, backspace, observe, encoding:t.caps.encoding, signal:this.signal,
       blocked:() => this.#blocked !== undefined, send:buf => this.#send(buf), close:err => this.close(err),
     });
+    // Queue the reset ahead of all raw/binary output, including a blocked writer.
+    this.#mouse?.pause();
+    this.signal.throwIfAborted();
+    this.#mode = mode;
+    // A completed raw handoff hides the cursor again, even without a redraw.
+    if (raw) this.#cursorHidden = true;
     this.#decoder.reset();
     const resize = this.#queue.some(k => k.name === 'resize');
     this.#queue.length = 0;
@@ -271,13 +327,16 @@ export class TerminalSession {
     this.#dirty = false;
     const t = this.#transport;
     const s = this.screen;
+    const revision = this.#mouse?.present();
     let output;
     if (t.cells) {
       output = {...s.snapshot(), cursor:{...s.cursor}};
+      if (revision) output.pointerRevision = revision;
     } else {
       const text = s.render(t.caps);
       if (!text) return;
       output = t.caps.encode(text);
+      this.#cursorHidden = !s.cursor.visible;
     }
     this.#send(output);
   }
@@ -291,7 +350,7 @@ export class TerminalSession {
     } catch (error) {
       // This may be a drain callback outside the app's call stack. Report the
       // failure through the same cancellation and read path as a line drop.
-      this.close(error);
+      this.#disconnect(error);
     }
   }
 
@@ -313,9 +372,23 @@ export class TerminalSession {
     }
   }
 
-  close(cause) {
+  // A write failure must never retry terminal controls on the broken writer.
+  #disconnect(cause) {
     if (this.closed) return;
     try { this.#finish(cause); }
-    finally { this.#transport.close(); }
+    finally { if (!this.#transport.closed) this.#transport.close(); }
+  }
+
+  close(cause) {
+    if (this.closed) return;
+    if (!this.#transport.closed && !this.transferring && this.#blocked === undefined) {
+      this.#mouse?.pause();
+      // stdio restores its own cursor when leaving the alternate screen.
+      if (this.#cursorHidden && this.#transport.kind !== 'stdio') {
+        this.#cursorHidden = false;
+        this.control(Buffer.from('\x1b[?25h'));
+      }
+    }
+    this.#disconnect(cause);
   }
 }

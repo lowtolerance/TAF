@@ -2,18 +2,24 @@
 
 See the [1.2 live update guide](docs/live.md) for opt-in presentation reloads and application lifetimes.
 
-Build keyboard-driven terminal applications in JavaScript. TAF handles ANSI and CP437 rendering, input, resizing, sessions and nested applications. The same app can run on a local terminal, in memory or over a host-provided WebSocket, SSH or Telnet connection.
+Build keyboard-driven terminal applications with optional mouse input in JavaScript. TAF handles ANSI and CP437 rendering, input, resizing, sessions and nested applications. The same app can run on a local terminal, in memory or over a host-provided WebSocket, SSH or Telnet connection.
 
-**TAF 1.2.0** ships as an ES module package with TypeScript declarations and zero runtime dependencies. The framework supports Node.js 22.5 and newer. Use Node.js 24.22 or newer for the full SQLite Browser.
+**TAF 1.3.0** ships as an ES module package with TypeScript declarations and zero runtime dependencies. The framework supports Node.js 22.5 and newer. Use Node.js 24.22 or newer for the full SQLite Browser.
 
-## Install TAF
+**Try the mouse.** Run `npm run dev` and open **Checklist**, or try `npm run checklist` in a mouse-capable terminal. Scroll over the tasks, click Delete, then click Cancel. Tab, arrows, Enter and Escape still work. For maps and game boards, [pick any cell with one JSX surface](docs/views.md#pick-a-surface-cell). See [enabling mouse input](docs/widgets.md#enable-mouse-input) for terminal profiles and custom hosts.
 
-This checkout includes [responsive input and regions](docs/widgets.md#responsive-input-and-bounded-dispatch), [live redraws](docs/widgets.md#redraw-when-data-changes) and [terminal fixes](CHANGELOG.md). Run `npm pack --ignore-scripts` in the checkout and install the resulting `lowtolerance-taf-1.2.0.tgz` in your project to try the changes.
+**Animation and host services.** Run `npm run animation` to try the [friends panel](examples/animation/app.js). See [timelines and transitions](docs/widgets.md#timelines-and-transitions) for JSX and imperative playback. The [foundation API guide](docs/foundations.md) covers host grants, storage, discovery, commands, accessibility and optional audio.
 
-In an existing project, install the package from your local copy of the archive. Then start the sample music catalog in a terminal.
+**See a full application.** [TAF-SCI](https://github.com/lowtolerance/TAF-SCI) plays 16-color SCI0 adventure games in the terminal or browser preview, with the picture drawn in block characters. It is a separate project with its own releases.
+
+## Install TAF 1.3.0
+
+This checkout includes [responsive input and regions](docs/widgets.md#responsive-input-and-bounded-dispatch), [live redraws](docs/widgets.md#redraw-when-data-changes) and [terminal fixes](CHANGELOG.md). Use a published archive from [GitHub Releases](https://github.com/lowtolerance/TAF/releases) or build the package locally with `npm pack --ignore-scripts` from a verified checkout.
+
+In an existing project, install the package from your local copy of the [verified archive](docs/release.md#install-the-release). Then start the sample music catalog in a terminal.
 
 ```sh
-npm install ./lowtolerance-taf-1.2.0.tgz
+npm install ./lowtolerance-taf-1.3.0.tgz
 npx --no-install taf sqlite
 ```
 
@@ -53,7 +59,7 @@ npm run dev
 
 Press Enter in the preview to increment the counter. Edit `src/app.js` and save. Each change restarts the app and clears its in-memory state. Run `npm start` in a terminal to try the same entry there.
 
-Use `--template jsx` for a JSX counter or `--template horizon` for a drawing loop. Read [the development guide](docs/development.md) for the CLI, live reload, shortcuts and package checks. The server executes local code with your permissions. Only run trusted projects.
+For a keyboard-driven starter with an offline test, try the [reader](docs/development.md#build-from-the-reader-starter) with `--template reader`. Use `--template jsx` for a JSX counter or `--template horizon` for a drawing loop. Read [the development guide](docs/development.md) for the CLI, live reload, shortcuts and package checks. The server executes local code with your permissions. Only run trusted projects.
 
 ## Explore the widgets
 
@@ -83,6 +89,8 @@ await run(({ exit }) =>
 Use `runView(ui, render)` inside an existing TAF application. For manual loops, `createView()` provides focus and event dispatch while `draw()` remains stateless. [Read the layout, focus and widget guide](docs/widgets.md).
 
 ## Try JSX and TinyCode
+
+Run `npm run office` for a word processor, spreadsheet, presentation maker and database in one window. See [TAF Office](examples/office/README.md).
 
 Run `npm run tinycode` on a 66×22 or larger terminal. Use the arrows to choose a textmode sketch, Enter to play it, Space to pause and **S** to inspect its source. The two bundled sketches fit in 140 UTF-8 bytes each. They run as trusted local JavaScript.
 

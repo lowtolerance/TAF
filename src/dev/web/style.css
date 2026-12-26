@@ -108,7 +108,7 @@ dialog p { line-height:1.5; color:#606372; font-size:13px; margin:0; padding-top
 .database main { width:min(94vw,1440px); margin-top:clamp(16px,3vh,36px) }
 .database #panel:not(.expanded) #stage { height:clamp(460px,calc(100svh - 308px),950px) }
 .standalone #panel:not(.expanded) #stage { height:clamp(490px,calc(100svh - 236px),1030px) }
-.database canvas { cursor:pointer }
+.database canvas, canvas.mouse { cursor:pointer }
 .database .bar { background:#191d2c; border-bottom-color:#30354b }
 .database .file { color:#f0f0ff; font-weight:600; font-size:14px }
 .database .file svg { color:#bba6ff }

@@ -192,3 +192,31 @@ test('required updates run during a byte burst even while decorative time is pau
   assert.equal(context.animationMs,0);
   assert.equal(session.queue.length,0);
 });
+
+test('a custom host hint cannot bypass cancellation of a pending read', async t => {
+  const tr = new MemoryTransport({cells:true});
+  const session = new TerminalSession(tr);
+  t.after(()=>session.close());
+  let ctx;
+  const done = runApp(session,ui=>runView({
+    screen:ui.screen, flush:ui.flush, inputPending:true, key:ui.key,
+  },c=>{ ctx=c; return 'idle'; }));
+  assert.equal(session.reading,true);
+  ctx.exit('closed');
+  assert.equal(await done,'closed');
+  assert.equal(session.reading,false);
+});
+
+test('a render invalidation with no incoming key still repaints and releases its reader', async t => {
+  const tr = new MemoryTransport({cells:true});
+  const session = new TerminalSession(tr);
+  t.after(()=>session.close());
+  let renders=0;
+  await runApp(session,ui=>runView(ui,ctx=>{
+    if (++renders === 1) ctx.invalidate();
+    else ctx.exit();
+    return String(renders);
+  }));
+  assert.deepEqual(tr.take().map(f=>f.ch[0]),['1','2']);
+  assert.equal(session.reading,false);
+});

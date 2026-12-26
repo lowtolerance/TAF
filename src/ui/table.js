@@ -94,6 +94,12 @@ export function tableKey(node, {name,ch}) {
   }
   if (name === 'enter') return {type:'activate', value:s.sel};
   if (!s.list.key({name},rows.length,Math.max(2,node.page))) return false;
+  return selectTableRow(node,s.list.sel);
+}
+
+export function selectTableRow(node, position) {
+  const {state:s,props:{rows}} = node;
+  s.list.sel = position;
   s.list.clamp(rows.length,node.page);
   const index = s.order ? s.order[s.list.sel] : s.list.sel;
   if (s.sel === index) return true;
@@ -120,6 +126,9 @@ export function paintTable(node, focused, write) {
   const {props:p, columns, state:s, area, theme, style} = node;
   const width = area.right-area.left, height = area.bottom-area.top;
   const first = fitColumns(node,width);
+  node.firstColumn = first;
+  node.itemTop = s.list.top;
+  node.paintedOrder = s.order;
   const x = area.left-area.x;
   for (let line = 0; line < height; line++) {
     const y = area.top-area.y+line;

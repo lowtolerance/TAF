@@ -1,4 +1,4 @@
-import { inputQueue, frameScheduler, changedRows } from './responsive.js';
+import { inputQueue, frameScheduler, changedRows, bindMouse, blockRects } from './responsive.js';
 const $ = id => document.getElementById(id);
 const icons = {
   database:'M4 6a8 3 0 1 0 16 0a8 3 0 1 0-16 0M4 6v12c0 4 16 4 16 0V6M4 12c0 4 16 4 16 0',
@@ -108,12 +108,9 @@ function paint() {
     if (attr&16 && !blink) continue;
     ctx.fillStyle = fg;
     if (attr&2) ctx.globalAlpha = 0.54;
-    if ('▀▄█'.includes(glyph)) {
-      const mid = Math.round(h/2);
-      ctx.fillRect(x,glyph === '▄' ? y+mid : y,w,glyph === '▀' ? mid : glyph === '▄' ? h-mid : h);
-    } else if (glyph === '▌' || glyph === '▐') {
-      const mid = Math.round(w/2);
-      ctx.fillRect(glyph === '▌' ? x : x+mid,y,glyph === '▌' ? mid : w-mid,h);
+    const parts = blockRects(glyph,x,y,w,h);
+    if (parts) {
+      for (const part of parts) ctx.fillRect(...part);
     } else if (borders.has(glyph)) {
       border(borders.get(glyph),x,y,w,h,Math.min(cw/6,rh/10,dpr));
     } else if (glyph !== ' ') {
@@ -124,6 +121,7 @@ function paint() {
     ctx.globalAlpha=1;
   }
   painted = frame;
+  canvas.classList.toggle('mouse', !!frame.pointerRevision);
   paintedDpr = dpr;
   paintedBlink = blink;
   if (cursor.visible && blink) {
@@ -173,6 +171,10 @@ const input = inputQueue(() => session, async (active,data) => {
     body:JSON.stringify({...active,...data})});
   if (!response.ok && response.status !== 409) throw new Error('Input failed');
 }, () => state('error','Input interrupted'));
+const resetMouse = bindMouse(canvas, () => {
+  if (session && painted?.cols === dimensions.cols && painted.rows === dimensions.rows)
+    return painted;
+}, input);
 function key(name) {
   if (name.startsWith('ctrl-')) return {name:name.slice(5),ctrl:true};
   return [...name].length === 1 ? {name:'char',ch:name} : {name};
@@ -223,6 +225,7 @@ function size() {
 
 function start() {
   connection?.close();
+  resetMouse();
   session = frame = painted = undefined;
   const app = config.apps[current];
   document.body.classList.toggle('database',database());
@@ -249,6 +252,8 @@ function start() {
     if (source !== connection) return;
     const data = JSON.parse(e.data);
     if (data.type === 'ready') {
+      resetMouse();
+      frame = painted = undefined;
       session = {id:data.id,generation:data.generation};
       const sample=database() && app.path==='examples/sqlite/app.js';
       $('sample').hidden=!sample;
@@ -295,6 +300,7 @@ function resize() {
   if (!config) return;
   const next = size();
   if (next.cols !== dimensions.cols || next.rows !== dimensions.rows) {
+    resetMouse();
     dimensions = next;
     input({type:'resize',...next});
   }
@@ -352,14 +358,14 @@ $('upload').onclick=async()=>{
 };
 $('export').onclick=()=>{ input({type:'export'}); canvas.focus({preventScroll:true}); };
 canvas.addEventListener('click',event=>{
-  if (!database() || !frame) return;
+  if (!database() || !frame || painted?.pointerRevision) return;
   const bounds=canvas.getBoundingClientRect();
   const x=Math.floor((event.clientX-bounds.left)*frame.cols/bounds.width);
   const y=Math.floor((event.clientY-bounds.top)*frame.rows/bounds.height);
   input({type:'pointer',x,y,double:event.detail===2});
 });
 canvas.addEventListener('wheel',event=>{
-  if (!database() || !event.deltaY || event.ctrlKey) return;
+  if (!database() || painted?.pointerRevision || !event.deltaY || event.ctrlKey) return;
   event.preventDefault();
   input({type:'keys',keys:Array(Math.min(5,Math.ceil(Math.abs(event.deltaY)/40))).fill(key(event.deltaY<0?'up':'down'))});
 },{passive:false});
@@ -400,7 +406,10 @@ document.addEventListener('keydown',event => {
   if (!name && [...k].length === 1) name = k;
   if (name) {
     event.preventDefault();
-    input({type:'keys',keys:[key(name)]});
+    const eventKey = key(name);
+    if (eventKey.name==='char' && event.ctrlKey) eventKey.ctrl = true;
+    if (event.shiftKey && /^(up|down|left|right|home|end)$/.test(name)) eventKey.shift = true;
+    input({type:'keys',keys:[eventKey]});
   }
 });
 $('mobile').oninput = e => {

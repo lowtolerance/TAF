@@ -1,3 +1,4 @@
+export { createTimeline } from './ui/timeline.js';
 export * from './ui/node.js';
 export { createRegions, draw } from './ui/draw.js';
 export { createDispatchBudget, createAnimationClock, createView, runView, run, confirm } from './ui/view.js';

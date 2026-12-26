@@ -1,3 +1,4 @@
+import type { TimelineSpec, TimelinePlayer } from './timeline.js';
 import type { Theme } from './theme.js';
 import type { Screen } from '../term/screen.js';
 import type { Bounds } from './draw.js';
@@ -10,6 +11,8 @@ export interface KeyInput {
   row?: number;
   col?: number;
   ctrl?: boolean;
+  /** Present for virtual character events carrying the Alt modifier. */
+  alt?: boolean;
   shift?: boolean;
   seq?: string;
 }
@@ -41,7 +44,36 @@ export type Handler<E> = (event: E) => void | Promise<void>;
 export type Change<T> = Handler<WidgetEvent<T, 'change'>>;
 export type Activate<T> = Handler<WidgetEvent<T, 'activate'>>;
 
+export type MotionMode = 'full' | 'reduced' | 'off';
+export interface MotionOptions {
+  mode?: MotionMode;
+  /** Maximum scheduled cadence, 1–60 frames per second. */
+  fps?: number;
+  /** Total registered tracks per view, 1–64. */
+  maxTracks?: number;
+  /** Lower the per-draw replacement budget, 0–262144 cells. Zero always cuts. */
+  maxCompositeCells?: number;
+}
+export type Playback = Omit<TimelinePlayer, 'sample' | 'nextUpdateIn'>;
+export interface MotionController {
+  readonly mode: MotionMode;
+  readonly fps: number;
+  /** Snapshot cells composed and transitions cut for size or budget on the last draw. */
+  stats(): {cells:number;cuts:number};
+  setMode(mode: MotionMode): void;
+  play(spec: TimelineSpec, options?: {onMarker?(name: string): void}): Playback;
+  get(id: string): Playback | undefined;
+  remove(id: string): boolean;
+  dispose(): void;
+}
+export interface MotionScope {
+  readonly motion: MotionController;
+}
+
 export interface ViewOptions {
+  /** Set to true to expose pointer dispatch on this controller. */
+  pointer?: boolean;
+  motion?: MotionOptions;
   initialFocus?: string;
   theme?: Theme;
   now?: () => number;
@@ -59,12 +91,45 @@ export interface ViewController {
   dispatch(key: KeyInput): Promise<boolean>;
 }
 
-export function createView(options?: ViewOptions): ViewController;
+export type PointerInput = {
+  readonly kind: 'pointer';
+  readonly col: number;
+  readonly row: number;
+  readonly revision: number;
+  readonly shift: boolean;
+  readonly ctrl: boolean;
+  readonly alt: boolean;
+} & (
+  | {readonly action: 'press' | 'release'; readonly button: 0 | 1 | 2; readonly deltaRows: 0}
+  | {readonly action: 'wheel'; readonly button: null; readonly deltaRows: -1 | 1}
+);
+
+export interface PointerViewController extends ViewController {
+  readonly revision: number;
+  invalidatePointer(): void;
+  dispatchPointer(event: PointerInput): Promise<boolean>;
+}
+
+export interface SemanticView {
+  describe(): import('./semantics.js').SemanticItem[];
+}
+export function createView(options: ViewOptions & {pointer:true}): PointerViewController & MotionScope & SemanticView;
+export function createView(options?: ViewOptions): ViewController & MotionScope & SemanticView;
 
 // UI-only TypeScript projects can omit both Node and DOM declarations.
 type ReadSignal = typeof globalThis extends {AbortSignal: {prototype: infer S}} ? S : never;
 
+export type ViewInput = {kind:'key'; key:KeyInput} | PointerInput;
+export interface PointerReader {
+  /** Present the current layout. Advance the revision whenever hit targets change. */
+  flush(revision:number): void;
+  /** Null on timeout or a superseded layout. This owns the same read slot as key(). */
+  read(ms?:number, cancel?:ReadSignal): Promise<ViewInput | null>;
+  close(): void;
+}
+
 export interface ViewHost {
+  openPointer?(): PointerReader | undefined;
   readonly inputPending?: boolean;
   readonly screen: Screen;
   readonly cols: number;
@@ -80,6 +145,14 @@ export function createAnimationClock(options?: {quietMs?: number; now?: () => nu
   remaining(): number;
 };
 
+export interface ConfirmOptions {
+  pointer?: boolean;
+  title?:string;
+  theme?:Theme;
+  accept?:string;
+  cancel?:string;
+  resize?:string;
+}
 export interface ViewContext<T> {
   /** Elapsed decorative time, excluding input quiet periods. */
   readonly animationMs: number;
@@ -90,7 +163,7 @@ export interface ViewContext<T> {
   /** Request a redraw after the current frame. Synchronous requests coalesce. */
   invalidate(): void;
   exit(value: T): void;
-  confirm(message: string, options?: {title?: string; theme?: Theme}): Promise<boolean>;
+  confirm(message: string, options?: ConfirmOptions): Promise<boolean>;
 }
 export interface DispatchOptions {
   maxKeysPerTurn?: number;
@@ -99,6 +172,9 @@ export interface DispatchOptions {
 }
 export function createDispatchBudget(options?: DispatchOptions): {begin(): void; spent(): boolean};
 export interface RunOptions<T> extends DispatchOptions {
+  /** Enable clicks and vertical scroll when the host grants mouse input. */
+  pointer?: boolean;
+  motion?: MotionOptions;
   coalesceFrames?: boolean;
   onFrame?(sample: {durationMs: number; coalesced: boolean; yieldDue: boolean}): void;
   initialFocus?: string;
@@ -110,10 +186,11 @@ export interface RunOptions<T> extends DispatchOptions {
   now?: () => number;
   /** Redraw after this many milliseconds of idle input. Omit to wait indefinitely. */
   tickMs?: number;
-  onKey?(event: KeyEvent, context: ViewContext<T>): void | Promise<void>;
-  onResize?(context: ViewContext<T>): void | Promise<void>;
+  onKey?(event: KeyEvent, context: ViewContext<T> & MotionScope): void | Promise<void>;
+  onResize?(context: ViewContext<T> & MotionScope): void | Promise<void>;
 }
 export type Render<T> = (context: ViewContext<T>) => Tree;
-export function runView<T = void>(ui: ViewHost, render: Render<T>, options?: RunOptions<T>): Promise<T>;
-export function run<T = void>(render: Render<T>, options?: RunOptions<T>): Promise<T | undefined>;
-export function confirm(ui: ViewHost, message: string, options?: {title?: string; theme?: Theme}): Promise<boolean>;
+export type MotionRender<T> = (context: ViewContext<T> & MotionScope) => Tree;
+export function runView<T = void>(ui: ViewHost, render: MotionRender<T>, options?: RunOptions<T>): Promise<T>;
+export function run<T = void>(render: MotionRender<T>, options?: RunOptions<T>): Promise<T | undefined>;
+export function confirm(ui: ViewHost, message: string, options?: ConfirmOptions): Promise<boolean>;

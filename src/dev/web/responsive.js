@@ -26,6 +26,61 @@ export function inputQueue(current, send, failed) {
   };
 }
 
+// Use the grid actually visible on the canvas. A newer snapshot may be
+// waiting for requestAnimationFrame, or the server may have restarted.
+export function bindMouse(canvas, visible, send) {
+  let held;
+  // Invert paint's rounded device-pixel boundaries, including fractional
+  // zoom. A click on the last pixel of one cell must not reach its neighbor.
+  function cell(offset, size, pixels, count) {
+    const pixel = Math.floor(offset*pixels/size);
+    return Math.ceil((pixel+0.5)*count/pixels)-1;
+  }
+  function report(e, action) {
+    const frame = visible();
+    if (!frame?.pointerRevision) return;
+    const bounds = canvas.getBoundingClientRect();
+    const col = cell(e.clientX-bounds.left,bounds.width,canvas.width,frame.cols);
+    const row = cell(e.clientY-bounds.top,bounds.height,canvas.height,frame.rows);
+    if (!(col >= 0 && col < frame.cols && row >= 0 && row < frame.rows)) return;
+    const wheel = action === 'wheel';
+    return {kind:'pointer', action, col, row, revision:frame.pointerRevision,
+      button:wheel ? null : 0, deltaRows:wheel ? Math.sign(e.deltaY) : 0,
+      shift:e.shiftKey, ctrl:e.ctrlKey, alt:e.altKey};
+  }
+  const reset = () => { held = undefined; };
+  canvas.addEventListener('pointerdown',e => {
+    if (!e.isPrimary || e.button !== 0) return;
+    reset();
+    const event = report(e,'press');
+    if (!event) return;
+    e.preventDefault();
+    canvas.focus({preventScroll:true});
+    canvas.setPointerCapture(e.pointerId);
+    held = e.pointerId;
+    send({type:'mouse',event});
+  });
+  canvas.addEventListener('pointerup',e => {
+    if (held === undefined || held !== e.pointerId) return;
+    // Use the visible frame for each report. Only the widget router can
+    // determine whether a neighboring animation preserved the held part.
+    reset();
+    const event = report(e,'release');
+    if (e.button === 0 && event) send({type:'mouse',event});
+  });
+  for (const name of ['pointercancel','lostpointercapture']) {
+    canvas.addEventListener(name,e => { if (held === e.pointerId) reset(); });
+  }
+  canvas.addEventListener('wheel',e => {
+    if (!e.deltaY || e.ctrlKey) return; // Leave browser zoom alone.
+    const event = report(e,'wheel');
+    if (!event) return;
+    e.preventDefault();
+    send({type:'mouse',event});
+  },{passive:false});
+  return reset;
+}
+
 // Snapshots are complete, so only the newest one needs painting on the next
 // display frame. Do not let an animation create a backlog of canvas paints.
 export function frameScheduler(requestFrame, paint) {
@@ -55,4 +110,42 @@ export function changedRows(before, after, blinkChanged) {
   if (before.cursor.visible) dirty[before.cursor.y] = 1;
   if (after.cursor.visible) dirty[after.cursor.y] = 1;
   return dirty;
+}
+
+// Half, quadrant and sextant blocks as the parts of a cell they fill, two across
+// and two or three down. A font's own glyphs can leave gaps between cells.
+const blocks = new Map([...' ▘▝▀▖▌▞▛▗▚▐▜▄▙▟█'].map((glyph,mask) => [glyph,{down:2,mask}]).slice(1));
+for (let mask=1, code=0x1fb00; mask<63; mask++) {
+  // Unicode leaves out the two sextants that are the left and right half blocks.
+  if (mask !== 21 && mask !== 42) blocks.set(String.fromCodePoint(code++),{down:3,mask});
+}
+
+// Eighth blocks as [left, top, right, bottom] fractions of a cell.
+const eighths = new Map([['▔',[0,0,1,1/8]],['▕',[7/8,0,1,1]]]);
+[...'▁▂▃▅▆▇'].forEach((glyph,i) => eighths.set(glyph,[0,1-(i < 3 ? i+1 : i+2)/8,1,1]));
+[...'▉▊▋▍▎▏'].forEach((glyph,i) => eighths.set(glyph,[0,0,(i < 3 ? 7-i : 6-i)/8,1]));
+
+// Rectangles [x,y,w,h] in whole device pixels, or undefined for any other glyph.
+// Neighbouring parts share an exact boundary, so they never overlap or leave a seam.
+export function blockRects(glyph,x,y,w,h) {
+  const part = eighths.get(glyph);
+  if (part) {
+    // Keep the thinnest slice visible at any size.
+    const [left,top,right,bottom] = part.map((n,i) => Math.round(n*(i%2 ? h : w)));
+    const wide = Math.max(1,right-left), tall = Math.max(1,bottom-top);
+    return [[x+Math.min(left,w-wide),y+Math.min(top,h-tall),wide,tall]];
+  }
+  const block = blocks.get(glyph);
+  if (!block) return;
+  const {down,mask} = block, mid = Math.round(w/2), rects = [];
+  for (let row=0; row<down; row++) {
+    const parts = mask>>(2*row)&3;
+    if (!parts) continue;
+    const top = Math.round(row*h/down), height = Math.round((row+1)*h/down)-top;
+    const left = parts&1 ? 0 : mid, right = parts&2 ? w : mid;
+    const above = rects.at(-1);
+    if (above && above[0] === x+left && above[2] === right-left && above[1]+above[3] === y+top) above[3] += height;
+    else rects.push([x+left,y+top,right-left,height]);
+  }
+  return rects;
 }

@@ -2,6 +2,12 @@
 
 Use Node.js 22.5 or newer and npm. Run `npm run dev` in a TAF checkout to explore [SQLite Browser](sqlite.md), Horizon, Signal Atlas, Logbook, Checklist and TinyCode. Open the URL printed by the command. The default is [http://127.0.0.1:3000](http://127.0.0.1:3000). Stop the server with Ctrl+C.
 
+### Try the mouse
+
+Choose Checklist in the browser preview. Click a tab, use the wheel over the task list, then click a task and choose Toggle. Click New task to focus the editor. The same actions work from the keyboard. The basic and JSX counter starters and the reader menu also opt in.
+
+For an explicit terminal protocol, run `node src/dev/cli.js start examples/reader/app.js --mouse sgr` in the checkout. Try `legacy` for a client that sends three-byte reports or `none` for keyboard-only operation. See [host settings and the event API](widgets.md#enable-mouse-input).
+
 ## Start a project
 
 From the checkout, choose one of these commands. Each creates a new directory under an existing parent and installs the project. An existing destination is left untouched.
@@ -10,6 +16,7 @@ From the checkout, choose one of these commands. Each creates a new directory un
 npm run create -- ../counter
 npm run create -- ../counter-jsx --template jsx
 npm run create -- ../landscape --template horizon
+npm run create -- ../bulletins --template reader
 ```
 
 In the new project, run `npm run dev` for the browser or `npm start` in an interactive terminal. Both call the same exported function. In the counter, press Enter to increment, then Tab and Enter to quit. In Horizon, try the arrow keys, Space and H.
@@ -19,10 +26,64 @@ In the new project, run `npm run dev` for the browser or `npm start` in an inter
 | `basic` (default) | `src/app.js` | Plain JavaScript, offline install |
 | `jsx` | `src/app.jsx` | TypeScript as a development dependency, downloaded if absent from the npm cache |
 | `horizon` | `src/app.js` | Animated cell drawing, offline install |
+| `reader` | `src/app.js` | Command menu, plain mode, an app descriptor and a headless test, offline install |
 
 The project includes a copy of this TAF version in `vendor/`. Keep that archive and `package-lock.json` with your source. After moving the folder, use `npm ci`. Changes to the original checkout do not update your copy. The framework has no runtime dependencies and npm registry publishing is disabled.
 
 To use a local build in an existing project, run `npm install ../TAF` or install the [release archive](release.md#install-the-release). Run `npx --no-install taf --help` there or use `taf` directly inside npm scripts.
+
+## Build from the reader starter
+
+From a TAF 1.3 checkout, choose a new project directory and run the generated test before editing the app.
+
+```sh
+npm run create -- ../bulletins --template reader
+cd ../bulletins
+npm test
+npm run dev
+```
+
+The test prints `example.reader@0.1.0` and checks menu navigation, shortcuts, plain mode and resize recovery in memory. Open the printed preview URL or use `npm start` in an interactive terminal. Try the arrow keys and Enter, **N** to advance, **P** for text mode, and **Q** to exit. Below 32×12, resize to continue or press Q to quit.
+
+Edit `posts` in `src/app.js`. When changing titles, update the matching expectations in `src/check.mjs` and run `npm test` again. The test waits for the session to finish dispatching queued keys before inspecting the screen. This keeps it reliable when a view yields between events.
+
+The JavaScript entry and test carry types through JSDoc and the installed package declarations. If your project already has TypeScript and Node type declarations, you can run a strict check in the generated folder.
+
+```sh
+npx --no-install tsc --allowJs --checkJs --strict --noEmit --target ES2022 --module NodeNext --types node src/app.js src/check.mjs
+```
+
+This check is optional. The generated `npm test` works offline without a compiler. The framework's `npm run check:package` also typechecks the generated files against a freshly installed archive.
+
+The menu and hints use one command registry. Let the view handle editing and dialogs before shortcuts. Build the registry once per invocation and supply the current abort signal. The menu binds IDs at render time and checks availability again before running an action.
+
+```js
+import {createElement as h} from '@lowtolerance/taf';
+import {createCommands} from '@lowtolerance/taf/ui/commands';
+import {CommandMenu,commandHints} from '@lowtolerance/taf/ui/command-menu';
+
+function actions(signal, next) {
+  const commands = createCommands([
+    {id:'reader.next', key:'n', label:'Next post', run:next},
+  ], {signal});
+  return {
+    menu:()=>h(CommandMenu,{commands,id:'actions',accessibleLabel:'Actions'}),
+    hints:()=>commandHints(commands).join('  '),
+    onKey:async ({key})=>{ await commands.dispatch(key); },
+  };
+}
+```
+
+Supply `onKey` to the owning view. Plain hints include only commands with shortcuts. For virtual character events, send `{name:'char',ch:'n',alt:true}` or `ctrl:true` when the modifier is held. The registry ignores modified shortcuts. A plain `N` and `n` invoke the same command. Omit sensitive content from labels. Menu clicks require an opted-in pointer controller.
+
+Run `npx --no-install taf check [path]` against a local descriptor. The default is `taf.json`. The check parses up to 8 KiB of UTF-8, validates schema 1 against target 1.3.0 and prints the ID, version and required services. It never imports app code. It cannot confirm an installed entry, dependency graph or host grants. Choose your own app ID and bind the symbolic entry at the trusted host before deployment. See [host services](foundations.md).
+
+| Check failure | What to change |
+| --- | --- |
+| Missing manifest | Run the check beside `taf.json` or pass its path explicitly. |
+| Invalid id | Use a namespaced lowercase ID such as `club.bulletins`. |
+| Invalid entry | Use a symbolic entry such as `reader`. Supply the file path to `taf dev` or `taf start` separately. |
+| Incompatible taf range | The checker targets `1.3.0`. Set `taf` according to the APIs the app requires. |
 
 ## Write an entry
 

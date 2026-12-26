@@ -7,6 +7,8 @@ import type { Screen, ScreenSnapshot } from '../term/screen.js';
 
 export interface CellFrame extends ScreenSnapshot {
   cursor: Screen['cursor'];
+  /** Echo this token with pointer input for this frame. Absent for keyboard-only views. */
+  pointerRevision?: number;
 }
 
 interface Endpoint extends Pick<EventEmitter, 'on' | 'off'> {
@@ -32,6 +34,8 @@ export interface CellTransport extends Endpoint {
 
 export type Transport = ByteTransport | CellTransport;
 export interface SessionOptions {
+  /** true enables cell events on virtual hosts or SGR on byte hosts. Default follows explicit caps. */
+  mouse?: boolean | 'none' | 'sgr' | 'legacy';
   clock?: Clock;
   maxKeys?: number;
   diagnostics?: boolean;

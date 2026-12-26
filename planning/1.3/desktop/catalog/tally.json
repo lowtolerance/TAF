@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "id": "nightline.tally",
+  "label": "Tally",
+  "version": "1.0.0",
+  "taf": "^1.3.0",
+  "entry": "tally",
+  "requires": [
+    "counter"
+  ],
+  "optional": [
+    "audio",
+    "announce"
+  ]
+}

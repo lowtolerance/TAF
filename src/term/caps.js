@@ -4,7 +4,7 @@
 import { encodeCP437, decodeCP437 } from './cp437.js';
 
 export const PROFILES = {
-  // xterm.js in the browser: UTF-8, truecolor, mouse later.
+  // UTF-8 and truecolor. The host grants mouse reporting separately.
   web: { name: 'web', encoding: 'utf8', color: 'truecolor', boldBright: false, avoidLastCell: false },
   // Modern SSH clients (iTerm, Windows Terminal, kitty...).
   modern: { name: 'modern', encoding: 'utf8', color: 'truecolor', boldBright: false, avoidLastCell: false },

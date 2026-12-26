@@ -1,3 +1,4 @@
+import type { TimelineSpec } from './timeline.js';
 import type { Theme } from './theme.js';
 import type { Activate, Change, FocusEvent, Handler, KeyEvent, KeyInput, WidgetEvent } from './view.js';
 
@@ -22,6 +23,7 @@ export interface Style {
 }
 
 interface Bounds extends Style {
+  accessibleLabel?: string;
   grow?: number;
   theme?: Theme;
   center?: boolean;
@@ -42,14 +44,26 @@ interface Bounds extends Style {
 interface CustomProps extends Bounds {
   focusable?: boolean;
 }
-export interface LayoutProps extends CustomProps {
+export interface ScrollRequest {
+  readonly target: string;
+  readonly currentTarget: string;
+  readonly deltaRows: -1 | 1;
+}
+
+interface ContainerProps extends CustomProps {
+  /** Last modal in paint order owns focus. Requires an explicit stable id. */
+  modal?: boolean;
+  /** Return true when the step was consumed, false to try the enclosing container. */
+  onScroll?(request: ScrollRequest): boolean | Promise<boolean>;
+}
+export interface LayoutProps extends ContainerProps {
   gap?: number;
   padding?: number;
   align?: 'start' | 'center' | 'end' | 'stretch';
   justify?: 'start' | 'center' | 'end';
   children?: Tree;
 }
-export interface BoxProps extends CustomProps {
+export interface BoxProps extends ContainerProps {
   padding?: number;
   kind?: 'single' | 'double' | 'round' | 'block' | 'heavy';
   title?: string;
@@ -63,8 +77,36 @@ export interface TextProps extends CustomProps {
   align?: 'start' | 'center' | 'end';
   children?: Tree;
 }
+/** A completed primary click or vertical wheel step on a painted frame cell. */
+export type SurfacePointerEvent = {
+  readonly type: 'pointer';
+  readonly target: string;
+  /** Zero-based frame coordinates, including any cells clipped from the origin. */
+  readonly col: number;
+  readonly row: number;
+  /** Zero-based coordinates on the destination screen. */
+  readonly screenCol: number;
+  readonly screenRow: number;
+  readonly shift: boolean;
+  readonly alt: boolean;
+  readonly ctrl: boolean;
+} & (
+  | {readonly action: 'click'; readonly button: 0; readonly deltaRows: 0}
+  | {readonly action: 'wheel'; readonly button: null; readonly deltaRows: -1 | 1}
+);
+
 export interface SurfaceProps extends CustomProps {
+  /** Handles a gesture directly. Return false to allow normal wheel scrolling. */
+  onPointer?: (event: SurfacePointerEvent) => boolean | void | Promise<boolean | void>;
+  /** Read on demand. Describe the content, independent of animation frames. */
+  describe?(): string;
   frame: Frame;
+  /** Independent prior scene for a wipe, slide or cut on this surface. */
+  outgoingFrame?: Frame;
+  /** Restart interrupted replacements from the last composite for this target. */
+  continueTransition?: boolean;
+  /** Optional sprite frames indexed by a timeline. Keep frame as the static fallback. */
+  frames?: readonly Frame[];
   children?: never;
 }
 
@@ -89,6 +131,7 @@ interface Field<T> {
   errorStyle?: Style;
 }
 export interface FormProps extends LayoutProps {
+  messages?: {required?:string; protectedError?:string};
   validate?(values: FormValues): Validation<FormErrors> | Promise<Validation<FormErrors>>;
   onSubmit?: Handler<FormEvent<'submit'>>;
   onInvalid?: Handler<FormEvent<'invalid'> & {readonly errors: FormErrors}>;
@@ -110,6 +153,8 @@ export interface CheckboxProps extends Labeled, Field<boolean> {
   onChange?: Change<boolean>;
 }
 export interface InputProps extends Bounds, Field<string> {
+  /** Opt in to whole-grapheme editing with this terminal's encoding. */
+  textProfile?: import('../term/measure.js').MeasureProfile;
   readOnly?: boolean;
   children?: never;
   value?: string;
@@ -208,6 +253,13 @@ export type NormalizedNode = {
   }
 }[keyof JSX.IntrinsicElements];
 
+export interface TimelineProps {
+  spec: TimelineSpec;
+  revision?: string | number;
+  onMarker?(name: string): void;
+  children?: Tree;
+}
+export function Timeline(props: TimelineProps): Tree;
 export function Fragment(props: { children?: Tree }): Tree;
 export function createElement(type: 'row' | 'column', props?: LayoutProps | null, ...children: Tree[]): ViewNode;
 export function createElement(type: 'button', props?: ButtonProps | null, ...children: Tree[]): ViewNode;

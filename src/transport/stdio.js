@@ -3,10 +3,16 @@ import { makeCaps } from '../term/caps.js';
 
 // Call only when the host owns these streams. No global process handlers.
 // Redirected input/output requires an explicit profile (useful in fixtures).
-export function stdioTransport({input = process.stdin, output = process.stdout, caps} = {}) {
+export function stdioTransport({input = process.stdin, output = process.stdout, caps, interrupt = true} = {}) {
   if (!caps && (!input.isTTY || !output.isTTY)) throw new Error('A terminal or explicit caps are required');
+  // Only infer support for an interactive local terminal. A remote TERM
+  // string or generic ANSI profile does not grant mouse input.
+  const localMouse = /^(xterm|screen|tmux|kitty|alacritty|wezterm)(-|$)/i.test(process.env.TERM ?? '')
+    || !!process.env.WT_SESSION;
+  let mouseReset;
   const t = Object.assign(new EventEmitter(), {
-    kind:'stdio', binary:!input.isTTY, caps:caps ?? makeCaps('modern'), closed:false,
+    kind:'stdio', binary:!input.isTTY, caps:caps ?? makeCaps('modern', {mouse:localMouse ? 'sgr' : 'none'}), closed:false,
+    setMouseReset(bytes) { mouseReset = bytes; },
     write(bytes) { return !t.closed && output.write(bytes); },
     close,
   });
@@ -18,7 +24,7 @@ export function stdioTransport({input = process.stdin, output = process.stdout, 
     t.emit('resize',{cols:t.cols,rows:t.rows});
   }
   function data(buf) {
-    if (input.isTTY && buf.includes(typeof buf === 'string' ? '\x03' : 3)) return close(); // Ctrl+C in a local raw TTY
+    if (interrupt && input.isTTY && buf.includes(typeof buf === 'string' ? '\x03' : 3)) return close(); // Ctrl+C in a local raw TTY
     t.emit('data',buf);
   }
   function drain() { t.emit('drain'); }
@@ -33,7 +39,10 @@ export function stdioTransport({input = process.stdin, output = process.stdout, 
     try {
       if (!wasFlowing) input.pause();
       if (input.isTTY && !wasRaw && !input.destroyed) input.setRawMode(false);
-      if (output.isTTY && output.writable) output.write('\x1b[0m\x1b[?25h\x1b[?1049l');
+      if (output.isTTY && output.writable) {
+        if (mouseReset) output.write(mouseReset);
+        output.write('\x1b[0m\x1b[?25h\x1b[?1049l');
+      }
     } finally {
       t.emit('close');
     }

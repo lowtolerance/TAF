@@ -43,7 +43,7 @@ export function checklist(ui) {
                                         { label: 'New task', action: () => focus('draft') },
                                     ] }) })] }), _jsxs("row", { h: 1, gap: 1, children: [_jsx("input", { id: "draft", placeholder: "Type a new task", maxLength: 80, value: draft, fg: 15, grow: 1, onChange: ({ value }) => { draft = value; }, onActivate: add }), _jsx("button", { id: "add", disabled: !draft.trim(), fg: 11, onActivate: add, children: "Add" })] }), _jsx("checkbox", { id: "first", checked: first, onChange: ({ value }) => { first = value; }, children: "Add to top" }), _jsx("status", { align: "center", bg: 1, fg: 15, children: "Tab focus   Arrows move   Enter run   Esc quit" })] }) });
     }, {
-        initialFocus: 'tasks',
+        pointer: true, initialFocus: 'tasks',
         onKey({ key }, { exit }) {
             if (key.name === 'escape')
                 exit(tasks);

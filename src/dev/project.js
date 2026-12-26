@@ -24,7 +24,7 @@ export default function app(ui) {
         h('text', {align:'center'}, 'Count  ' + count),
         h('button', {onActivate:() => { count++ }}, 'Increment'),
         h('button', {onActivate:() => exit(count)}, 'Quit'))),
-    {theme:themes.ocean})
+    {pointer:true, theme:themes.ocean})
 }
 `;
 
@@ -39,14 +39,14 @@ export default function app(ui) {
         <button onActivate={() => { count++ }}>Increment</button>
         <button onActivate={() => exit(count)}>Quit</button>
       </column>
-    </box>, {theme:themes.ocean})
+    </box>, {pointer:true, theme:themes.ocean})
 }
 `;
 
 // Pack the actual installed framework. The starter can be moved, archived
 // and installed offline independently of the checkout or a registry release.
 export function scaffold(folder, template = 'basic') {
-  if (!['basic','horizon','jsx'].includes(template)) throw new Error('Choose basic, horizon or jsx');
+  if (!['basic','horizon','jsx','reader'].includes(template)) throw new Error('Choose basic, horizon, jsx or reader');
   if (!folder) throw new Error('Provide a new directory, for example taf create my-app');
   const dir = resolve(folder);
   const name = basename(dir).toLowerCase().replace(/[^0-9a-z-]+/g,'-').replace(/^-+|-+$/g,'') || 'taf-app';
@@ -75,7 +75,12 @@ function prepare(dir,name,template) {
     dependencies:{[manifest.name]:'file:vendor/'+pkg.filename},
   };
   if (template === 'jsx') project.devDependencies = {typescript:manifest.devDependencies.typescript};
-  if (template === 'horizon') copyFileSync(join(root,'examples/horizon/app.js'),join(dir,entry));
+  if (template === 'reader') {
+    const from = join(root,'examples','reader');
+    for (const file of ['app.js','check.mjs']) copyFileSync(join(from,file),join(src,file));
+    copyFileSync(join(from,'taf.json'),join(dir,'taf.json'));
+    project.scripts.test = 'taf check && node --test src/check.mjs';
+  } else if (template === 'horizon') copyFileSync(join(root,'examples/horizon/app.js'),join(dir,entry));
   else writeFileSync(join(dir,entry),template === 'jsx' ? jsx : basic);
   writeFileSync(join(dir,'package.json'),JSON.stringify(project,null,2)+'\n');
   writeFileSync(join(dir,'.gitignore'),'node_modules/\n');
@@ -84,7 +89,8 @@ function prepare(dir,name,template) {
     'Keep the TAF archive in `vendor/` and the lockfile with your source.', '',
     'Run `npm run dev` and open the printed URL for a browser preview. Use `npm start` for a terminal session.',
     'Edit `'+entry+'` and save to restart the preview. A restart clears in-memory state.', '',
-    template === 'horizon' ? 'Press Left or Right to change scenes, Space to pause, H to toggle labels and Q to quit.'
+    template === 'reader' ? 'Press N for the next bulletin, P for text mode and Q to quit. Run `npm test` to validate taf.json and exercise both presentations offline. Change the example ID before registering with a host.'
+      : template === 'horizon' ? 'Press Left or Right to change scenes, Space to pause, H to toggle labels and Q to quit.'
       : 'Press Enter to increment the counter. Press Tab and Enter to quit.', '',
     'This development server runs trusted local code. Keep it on a private machine.', '',
   ].join('\n'));
@@ -97,6 +103,7 @@ export const examples = [
   ['Signal Atlas','signal-atlas.js','atlas','radio'],
   ['Logbook','logbook/app.js','logbook','book'],
   ['Checklist','checklist/app.js','checklist','check'],
+  ['Office','office/app.js','default','code'],
   ['TinyCode','tinycode/gallery.js','gallery','code'],
 ].map(([name,path,exportName,icon]) => ({
   name, entry:join(root,'examples',path), path:'examples/'+path, exportName, icon,

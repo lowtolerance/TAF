@@ -1,5 +1,42 @@
 # TAF changelog
 
+## Unreleased
+
+- Try [TAF Office](examples/office/README.md) with `npm run office`. It edits Markdown, CSV, workbook, slide and SQLite files using only the public API.
+- Report Shift with the arrow keys, Home and End from terminals, virtual hosts and the browser preview. Controls that ignore it behave as before.
+- The browser preview draws eighth blocks (`▃`, `▍`) as solid shapes, so bar charts have no seams.
+- Pass `stdioTransport({interrupt:false})` to receive Ctrl+C as a key in a local app. The default still closes the session.
+
+## 1.3.0
+
+- Enable mouse input per view while keeping keyboard controls available. See the [mouse setup guide](docs/widgets.md#enable-mouse-input).
+- Use [surface onPointer](docs/views.md#pick-a-surface-cell) to read local and screen coordinates for a click or wheel step.
+- Compose panels, animate transitions and grant applications access to presence, notifications, spectator views and an optional audio API. Playback requires a host backend.
+- The browser preview draws quadrant (`▚`) and sextant (`🬗`) blocks as solid shapes, like half blocks, so fine cell graphics have no gaps.
+- See [TAF-SCI](https://github.com/lowtolerance/TAF-SCI), an SCI0 adventure game interpreter, for a full application built on TAF. It is not part of this package.
+- Preserve the 1.2 live runtime and the RC2 cursor fix. See the [upgrade and rollback guide](docs/release.md#upgrade-from-12).
+
+## 1.3.0-rc.2
+
+- Restore the cursor when closing a writable byte session that hid it. RC1 could leave a caller with an invisible cursor after leaving an SSH or Telnet app.
+- Keep terminal controls out of active raw and binary transfers. Close a failed writer without retrying it. Verify cursor state after WebSocket, SSH and Telnet sessions.
+
+## 1.3.0-rc.1
+
+- Connect `runView(ui, render, {pointer:true})` widgets to the session input queue. Manual applications can use `ui.openPointer()`. Existing key readers keep their original return types.
+- Add SGR and legacy terminal reporting, cell frame revisions and browser preview clicks and scrolling. Keep stale reports out of resized screens and nested dialogs.
+- Suspend reporting around doors and binary transfers. Release tracking on exit and local Ctrl+C. Wait for SSH channel closure so OpenSSH receives the final reset and exit status.
+- Try the Checklist, reader or counter starter. The manifest checker targets 1.3.0. Mouse input is included in the 1.3.0 release line.
+- Limit each presence watcher to one callback at a time. A slow watcher catches up to the latest revision without delaying other callers.
+- Accept a boolean mouse preference in TypeScript views, validate panel IDs before drawing and omit edit actions for read-only fields.
+- Verify unchanged 1.1 and 1.2 consumers, byte and cell sessions, and concurrent editor input with the offline package.
+
+## 1.3.0-alpha.1 (integration preview)
+
+- Combine optional audio, composable panels, scoped presence, spectator views and interruptible motion with the 1.2 live runtime.
+- Add grapheme editing, a reader starter, command menus and repeatable mixed caller checks.
+- Preserve the 1.2 checkpoint contract and process exports. Use this private build for isolated testing.
+
 ## 1.2.0
 
 - Hosts can stage validated JSON changes and publish them at a safe boundary. Existing sessions can finish on their current application generation or resume from an explicit checkpoint.
