@@ -23,8 +23,11 @@ jobs:
           node-version: ${{ matrix.node }}
       - run: node -e "console.log(process.version,require('crypto').createHash('sha256').update(require('fs').readFileSync('package-lock.json')).digest('hex'))"
       - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run pretest
       - run: node --test test/ui/blend.test.js test/ui/composite.test.js
       - run: node scripts/soak-w12.mjs ../rehearse --rehearse
+      - if: always()
+        run: node -e "console.log(require('fs').readFileSync('../rehearse/progress.log','utf8'))"
       - run: node -e "const d=require('../rehearse/workload.json'); console.log(JSON.stringify([d.keys,d.overflows,d.inputToFlushMs,d.retainedHeap.at(-1),d.w10]))"
       - run: node scripts/bench-mixed.js --seed=42 --cycles=10
       - run: node scripts/qualify-w10.mjs --out ../controls
@@ -33,5 +36,5 @@ jobs:
         with:
           name: w12-${{ matrix.os }}-${{ matrix.node }}
           path: |
-            ../controls
-            ../rehearse
+            ${{ github.workspace }}/../controls
+            ${{ github.workspace }}/../rehearse
