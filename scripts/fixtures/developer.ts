@@ -1,25 +1,37 @@
 // External consumer checks for the two opt-in, Node-only developer entry points.
-import {apiIndex, previewProject, packageProject, buildProject, testProject, validateProject, scaffold} from '@lowtolerance/taf/dev';
+import {debugSession, formatDebug, type DebugReport, apiIndex, previewProject, packageProject, buildProject, testProject, validateProject, scaffold} from '@lowtolerance/taf/dev';
 import {captureApp, createTestClock, type CaptureStep, recordApp, replayApp, assertAccessible,
   assertSnapshot, snapshotCapture, diffSnapshots, assertCleanCapture, assertCaptureBudget,
   summarizeCaptures, createTestRandom, type InteractionTrace} from '@lowtolerance/taf/testing';
+import type {TerminalSession} from '@lowtolerance/taf/session';
 import {runView,createElement as h,Button,type ViewHost} from '@lowtolerance/taf';
+
+export function inspectCaller(session:TerminalSession) {
+  const recorder = debugSession(session,{capacity:32,budgetMs:20});
+  recorder.step(1);
+  recorder.log('info','START');
+  recorder.settle();
+  recorder.close();
+  const sample:DebugReport = recorder.snapshot();
+  return formatDebug(sample);
+}
 
 export async function rehearsal(folder:string) {
   const directory = scaffold(folder,'tsx');
   const manifest = validateProject({directory,target:'1.4.0'});
-  const preview = await previewProject({directory,hot:true,inspect:true,size:'40x14'});
+  const preview = await previewProject({directory,hot:true,debug:true,inspect:true,size:'40x14'});
   try {
     const steps:CaptureStep[] = [{resize:[80,25]},{key:'enter'}];
     const app = (ui:ViewHost) => runView<number>(ui,({exit}) =>
       h(Button,{onActivate:()=>exit(1)},'Finish'));
-    const snapshot = await captureApp(app,{clock:createTestClock(),profile:'ansi',steps});
+    const snapshot = await captureApp(app,{clock:createTestClock(),profile:'ansi',steps,debug:true});
     const result:number|undefined = snapshot.result;
     const byteCount = Buffer.from(snapshot.wireBase64,'base64').length;
     const {trace, capture} = await recordApp(app,{next:(_,i)=>i===0 ? {key:'enter'} : undefined,
       inspect:true,reducedMotion:true,seed:1});
     const stored:InteractionTrace = trace;
-    const replay = await replayApp(app,stored);
+    const replay = await replayApp(app,stored,{debug:true});
+    if (replay.debug) formatDebug(replay.debug);
     assertCleanCapture(replay);
     assertAccessible(capture,{actions:['Finish'],motion:'reduced'});
     const expected = snapshotCapture(capture);

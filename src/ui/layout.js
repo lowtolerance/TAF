@@ -49,6 +49,7 @@ function measure(children, scope) {
     const type = child.type;
     const props = adapt(child.props,scope);
     const node = {type,props};
+    if (child.owner !== undefined) node.owner = child.owner;
     node.priority = size(props.priority ?? 0);
     node.shrink = size(props.shrink ?? 0);
     if (props.hidden !== undefined && typeof props.hidden !== 'boolean') throw TypeError('Expected boolean hidden');

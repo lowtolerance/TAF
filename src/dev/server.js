@@ -86,13 +86,16 @@ function observe(project, changed, hot) {
 // Browser requests can select a registered app by index, never a filename.
 // Every stream gets an independent worker and one revocable input capability.
 export async function startServer({apps, project, host='127.0.0.1', port=3000, watch=true, allowedHost,
-  inspect=false, reader=false, locale, audio, size, hot=false}) {
+  debug=false, inspect=false, reader=false, locale, audio, size, hot=false}) {
   if (size !== undefined && (typeof size !== 'string' || !/^[1-9]\d{1,2}x[1-9]\d?$/.test(size) ||
       !validSize(...size.split('x').map(Number))))
     throw RangeError('Expected --size COLSxROWS between 20x8 and '+maxCols+'x'+maxRows);
   const modules = new Map(Object.entries(audio?.routes ?? {}));
   if (audio && host === '0.0.0.0') throw new Error('Keep --audio on the loopback interface.');
   if (!['127.0.0.1','localhost','0.0.0.0'].includes(host)) throw new Error('Invalid preview host');
+  if (typeof debug !== 'boolean') throw TypeError('Expected a boolean debug option');
+  if (debug && host === '0.0.0.0') throw new Error('Keep --debug on the loopback interface.');
+  if (debug) inspect = true;
   if (inspect && host === '0.0.0.0') throw new Error('Keep --inspect on the loopback interface.');
   if (reader && host === '0.0.0.0') throw new Error('Keep --reader on the loopback interface.');
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new RangeError('Invalid port');
@@ -118,7 +121,7 @@ export async function startServer({apps, project, host='127.0.0.1', port=3000, w
     for (const net of Object.values(networkInterfaces()).flat())
       if (net.family === 'IPv4') names.add(net.address);
   }
-  const info = JSON.stringify({version:manifest.version,watch,size,...hot && {hot},...audio && {audio:audio.module ? true : 'unavailable'},apps:apps.map(({name,path,icon}) => ({name,path,icon}))});
+  const info = JSON.stringify({version:manifest.version,watch,size,...debug && {debug},...hot && {hot},...audio && {audio:audio.module ? true : 'unavailable'},apps:apps.map(({name,path,icon}) => ({name,path,icon}))});
   let revision = 1;
 
   function connect(res, app, cols, rows, reduced) {
@@ -171,7 +174,7 @@ export async function startServer({apps, project, host='127.0.0.1', port=3000, w
     }
     function spawn(files,restore) {
       return new Worker(new URL('./worker.js',import.meta.url),{
-        workerData:{app,cols,rows,inspect,reader,reduced,locale,audio:audio?.module,hot,files,restore}, execArgv:[],
+        workerData:{app,cols,rows,debug,generation:generation+1,inspect,reader,reduced,locale,audio:audio?.module,hot,files,restore}, execArgv:[],
       });
     }
     function start() { promote(spawn(),revision); }
@@ -276,7 +279,7 @@ export async function startServer({apps, project, host='127.0.0.1', port=3000, w
     if (!authority || !names.has(authority.replace(/:[0-9]+$/,'')) ||
         (req.headers['sec-fetch-site'] === 'cross-site' && req.url !== '/')) return done(403);
     const origins = ['http://'+authority,'https://'+authority];
-    if (allowedHost) origins.push('https://'+allowedHost);
+    if (!debug && allowedHost) origins.push('https://'+allowedHost);
     if (req.headers.origin && !origins.includes(req.headers.origin))
       return done(403);
     const {pathname,searchParams:q} = new URL(req.url,'http://localhost');

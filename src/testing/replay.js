@@ -1,4 +1,4 @@
-import {runCapture, validateStep} from './capture.js';
+import {CaptureFailure, runCapture, validateStep} from './capture.js';
 import {assertSnapshot, snapshotCapture, validateSnapshot} from './compare.js';
 import {checkSeed} from '../ui/transition-kind.js';
 import {makeCaps} from '../term/caps.js';
@@ -55,7 +55,7 @@ export function readTrace(value) {
 
 export async function recordApp(app, {
   profile='web', cols=80, rows=25, plain=false, steps=[], next,
-  mouse, reducedMotion=false, seed, services, resources, inspect, timeoutMs,
+  mouse, reducedMotion=false, seed, services, resources, inspect, debug, timeoutMs,
 } = {}) {
   if (next !== undefined && (typeof next !== 'function' || steps.length))
     throw TypeError('Use either steps or a synchronous next function');
@@ -64,7 +64,7 @@ export async function recordApp(app, {
   const options = {profile,cols,rows,plain,mouse,reducedMotion,...(seed !== undefined && {seed})};
   const trace = {schema:1,options,steps:[],checkpoints:[]};
   let bytes = sizeOf(trace);
-  const capture = await runCapture(app,{...options,services,resources,inspect,timeoutMs},(view,i) => {
+  const capture = await runCapture(app,{...options,services,resources,inspect,debug,timeoutMs},(view,i) => {
     const point = {snapshot:snapshotCapture(view),exited:view.exited};
     bytes += sizeOf(point)+1;
     charge(bytes);
@@ -83,33 +83,40 @@ export async function recordApp(app, {
   return {capture,trace:readTrace(trace)};
 }
 
-function verify(point,actual,i) {
+function divergence(point,actual,i) {
   try {
     assertSnapshot(point.snapshot,actual.snapshot);
     if (point.exited !== actual.exited) throw Error('Application exit changed');
   } catch (error) {
     const where = i === 0 ? 'at startup' : 'after step '+i;
-    throw Object.assign(Error('Replay diverged '+where+'. '+error.message,{cause:error}),
+    return Object.assign(Error('Replay diverged '+where+'. '+error.message,{cause:error}),
       {code:'TAF_REPLAY',step:i,diff:error.diff,expectedExit:point.exited,actualExit:actual.exited});
   }
 }
 
-export async function replayApp(app,trace,{services,resources,inspect,timeoutMs}={}) {
+export async function replayApp(app,trace,{services,resources,inspect,debug,timeoutMs}={}) {
   const {options,steps,checkpoints} = readTrace(trace);
-  let at = 0;
-  const capture = await runCapture(app,{...options,services,resources,inspect,timeoutMs},(view,i) => {
-    at = Math.min(i+1,steps.length);
+  let at = 0, mismatch;
+  const capture = await runCapture(app,{...options,services,resources,inspect,debug,timeoutMs},(view,i) => {
     // The final byte transcript is available once runCapture returns.
-    if (i < steps.length) verify(checkpoints[i],{snapshot:snapshotCapture(view),exited:view.exited},i);
+    if (i < steps.length) {
+      mismatch = divergence(checkpoints[i],{snapshot:snapshotCapture(view),exited:view.exited},i);
+      if (mismatch) throw mismatch;
+      at = i+1;
+    }
     return steps[i];
   }).catch(error => {
-    if (error?.code === 'TAF_REPLAY') throw error;
+    const evidence = debug && error instanceof CaptureFailure ? {debug:error.debug} : {};
+    if (evidence.debug) error = error.cause;
+    // Only annotate a mismatch produced by this comparison, never app errors.
+    if (mismatch && error===mismatch) throw Object.assign(mismatch,evidence);
     const where = at ? 'at step '+at : 'at startup';
     throw Object.assign(Error('Replay failed '+where+'. '+(error?.message ?? 'Application failure'),{cause:error}),
-      {code:'TAF_REPLAY',step:at});
+      {code:'TAF_REPLAY',step:at,...evidence});
   });
-  verify(checkpoints.at(-1),{
+  mismatch = divergence(checkpoints.at(-1),{
     snapshot:snapshotCapture(capture,{wire:options.profile!=='web'}),exited:capture.exited,
   },steps.length);
+  if (mismatch) throw Object.assign(mismatch,capture.debug && {debug:capture.debug});
   return capture;
 }

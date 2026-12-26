@@ -78,12 +78,18 @@ export async function runApp(session, app, services = {}) {
       },
     });
     presentation.set(view,output);
+    const observer = output?.debug;
+    observer?.enter(view.services);
     try {
       const result = await fn(view);
       active();
       return result;
+    } catch (error) {
+      if (!(error instanceof Disconnected) && !signal.aborted) observer?.fault('application');
+      throw error;
     } finally {
       scope.abort();
+      observer?.leave();
     }
   }
 

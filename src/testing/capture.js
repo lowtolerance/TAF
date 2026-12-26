@@ -1,5 +1,6 @@
 import {setImmediate as turn, setTimeout as delay} from 'node:timers/promises';
 import {inspectSession} from '../dev/inspect.js';
+import {debugSession} from '../dev/debug.js';
 import {presentation} from '../session/presentation.js';
 import {checkSeed, noise} from '../ui/transition-kind.js';
 import {runApp} from '../runtime/index.js';
@@ -136,12 +137,38 @@ export function captureApp(app, options) {
   return runCapture(app,options);
 }
 
+// Do not attach a session's private evidence to an application-owned error.
+// It might be frozen, shared across callers or even a primitive.
+export class CaptureFailure extends Error {
+  constructor(cause,debug) {
+    super(cause?.message ?? 'Application failure',{cause});
+    this.code = 'TAF_CAPTURE';
+    this.debug = debug;
+  }
+}
+
+export async function runCapture(app,options,driver) {
+  if (options?.debug === undefined || options.debug === false) return execute(app,options,driver);
+  if (options.debug !== true) throw TypeError('Expected a boolean debug option');
+  let recorder;
+  try {
+    const capture = await execute(app,options,driver,session=>recorder=debugSession(session));
+    capture.debug = recorder.snapshot();
+    return capture;
+  } catch (error) {
+    if (!recorder) throw error;
+    throw new CaptureFailure(error,recorder.snapshot());
+  } finally {
+    recorder?.close();
+  }
+}
+
 // The recording driver observes an input boundary synchronously. It never
 // owns a second session reader or a different render or input path.
-export async function runCapture(app, {
+async function execute(app, {
   profile='web', cols=80, rows=25, plain=false, clock=createTestClock(), services={},
   steps=[], mouse, inspect=false, timeoutMs=5000, reducedMotion=false, seed, resources,
-} = {}, driver) {
+} = {}, driver, attach) {
   if (typeof app !== 'function') throw TypeError('Expected an application function');
   if (!Array.isArray(steps) || steps.length > 1024) throw RangeError('Expected at most 1024 capture steps');
   if (['setTimeout','clearTimeout','advance'].some(method => typeof clock?.[method] !== 'function'))
@@ -195,7 +222,9 @@ export async function runCapture(app, {
   const output = presentation.get(session);
   if (typeof clock.now === 'function') output.viewClock = clock;
   if (reducedMotion) output.reduced = true;
-  const inspection = inspect === true ? inspectSession(session,{includeMotion:true}) : undefined;
+  const inspection = inspect === true || attach ? inspectSession(session,{includeMotion:true}) : undefined;
+  const recorder = attach?.(session);
+  recorder?.step(0);
   frame = snapshot(session.screen);
   const deadline = performance.now() + timeoutMs;
   // Observe rejections immediately, including during disconnect and timeouts.
@@ -216,6 +245,7 @@ export async function runCapture(app, {
     if (outcome && 'error' in outcome) throw outcome.error;
     checkTime();
     collect();
+    recorder?.settle();
   }
   const lifecycle = {};
   let captured = false;
@@ -224,6 +254,7 @@ export async function runCapture(app, {
     for (let i = 0; ; i++) {
       const step = driver ? driver({frame,semantics,exited:!!outcome},i) : steps[i];
       if (driver ? step === undefined : i >= steps.length) break;
+      recorder?.step(i+1);
       if (i >= 1024) throw RangeError('Expected at most 1024 capture steps');
       if (outcome) throw Error('Application exited before step '+(i+1));
       dispatch(step,wire,frame,clock,mouse);

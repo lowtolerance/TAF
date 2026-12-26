@@ -80,6 +80,42 @@ footer { gap:12px; justify-content:space-between; padding:18px 1px 30px }
 #controls button:hover kbd { border-color:#b5a6ff }
 kbd { display:inline-block; text-align:center; font:500 12px var(--mono); min-width:25px; padding:4px 7px; line-height:15px; color:#45475a; background:white; border:1px solid #d9dbe7; box-shadow:0 1px 1px #bbc0d388; border-radius:5px }
 #state { color:#6f7285; font:12px var(--mono) }
+#previewTools { display:contents }
+.debug #previewTools { display:block; margin:-10px 0 24px; min-width:0 }
+.debug #inspector { margin:12px 0 0; max-height:none; overflow:visible }
+#debugPanel { padding:10px 15px; background:white; border:1px solid #dcdee8; border-radius:10px; color:#484b61; font-size:13px }
+.debugBar { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:6px }
+#debugTitle { margin-right:auto; color:#403771; font-size:15px }
+#debugPanel button, #debugFilter, #componentTree button { background:#f3f1fe; color:#4b329d; font-weight:600; padding:6px 9px }
+#debugPanel button:enabled:hover, #componentTree button:hover { background:#e7e0ff }
+#debugPanel #debugFreeze[aria-pressed=true], #componentTree button[aria-pressed=true] { background:var(--violet); color:white }
+#debugGeneration, #debugCount { font:12px/1.5 var(--mono); color:#63677d; margin-top:5px; overflow-wrap:anywhere }
+#debugBudget { margin-top:10px; font:12px/1.5 var(--mono) }
+#debugBudget strong { color:#403771 }
+#debugBudget > div:last-child { height:5px; background:#ecebf5; border-radius:5px; margin-top:5px }
+#debugLoad { height:100%; background:var(--violet); border-radius:inherit }
+#debugBudget.over strong { color:#a23a19 }
+#debugBudget.over #debugLoad { background:#d76532 }
+#debugResources { margin-bottom:10px; border-bottom:1px solid #e7e8ef }
+#debugResources summary { color:#403771; font-weight:600; padding:11px 0; cursor:pointer }
+#debugResources dl { margin:0 0 12px; grid-template-columns:1fr 1fr; gap:6px; font-size:12px; overflow-wrap:anywhere }
+#debugResources dd { font:12px/1.4 var(--mono); color:#403771 }
+#debugPanel label { color:#403771; font-weight:600 }
+#debugFilter { width:auto; height:auto; appearance:auto; font:inherit; font-size:12px }
+#debugFilter option { background:white }
+#debugEvents { list-style:none; margin:8px 0 0; padding:0 7px; overflow:auto; height:9rem; border-radius:6px;
+  background:#f7f8fb; border:1px solid #eeeef5; font:12px/1.5 var(--mono); overflow-anchor:none }
+#debugEvents:focus-visible { outline:2px solid var(--violet) }
+#debugEvents li { display:flex; align-items:baseline; gap:6px; padding:5px 0; overflow-wrap:anywhere }
+#debugEvents li+li { border-top:1px solid #e7e8ef }
+#debugEvents small { color:#64687e; font-size:11px; flex-shrink:0 }
+#debugEvents li[data-kind=route] { color:#4b329d }
+#debugEvents li[data-kind=fault] { color:#a23a19 }
+#debugPanel #debugEvents button { margin-left:auto; padding:3px 5px; font:inherit; text-decoration:underline; flex-shrink:0; max-width:45% }
+#componentTree button { max-width:100%; overflow-wrap:anywhere }
+#componentOutline { position:absolute; pointer-events:none; box-shadow:inset 0 0 0 2px #c3a6ff; background:#ab94ff21 }
+#componentTree code { flex-basis:100%; color:#444968; font:12px/1.55 var(--mono); white-space:pre-wrap; margin-top:5px }
+#componentTree code:empty { display:none }
 #inspector { margin:-10px 0 24px; background:white; border:1px solid #dcdee8; border-radius:10px }
 #inspector summary { padding:13px 16px; cursor:pointer; color:#403771; font-size:14px; font-weight:600 }
 #inspectionSummary { margin-left:12px; color:#616477; font:12px var(--mono) }
@@ -117,11 +153,12 @@ kbd { display:inline-block; text-align:center; font:500 12px var(--mono); min-wi
 #reading:focus-visible { outline:3px solid #6744e4 }
 #announcement { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap }
 @media(min-width:1180px) {
-  main:has(#inspector:not([hidden])) {
+  main:has(#inspector:not([hidden])), .debug main {
     width:min(1480px,95vw); display:grid; grid-template-columns:minmax(0,1fr) clamp(316px,26vw,360px); column-gap:18px;
   }
   #apps, footer { grid-column:1/-1 }
-  #inspector { grid-area:2/2; align-self:start; margin:0; min-width:0; max-height:calc(var(--stage-height) + 58px); overflow:auto }
+  #inspector, .debug #previewTools { grid-area:2/2; align-self:start; margin:0; min-width:0; max-height:calc(var(--stage-height) + 58px); overflow:auto }
+  .hot.debug #previewTools { max-height:calc(var(--stage-height) + 99px) }
   #inspectionSummary { display:block; margin:6px 0 0 14px }
   #componentTree { max-height:none }
 }

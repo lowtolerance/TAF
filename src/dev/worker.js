@@ -32,6 +32,7 @@ const transport = Object.assign(new EventEmitter(), {
   cols:workerData.cols, rows:workerData.rows, cells:true,
   write(frame) {
     const snapshot = encode(frame);
+    if (debug) snapshot.debug = debug.snapshot();
     if (report) snapshot.inspector = report();
     if (read) {
       const language = items?.find(item => item.focused)?.language ?? items?.find(item => item.language)?.language;
@@ -67,10 +68,15 @@ function prepare() {
   prepared = true;
   port.postMessage({type:'prepared',status:preview.status});
 }
+const debug = workerData.debug ?
+  (await import('./debug.js')).debugSession(session,{generation:workerData.generation}) : undefined;
+let step = 0;
 const report = workerData.inspect === true ? inspectSession(session) : undefined;
 const send = data => port.postMessage(data);
 let audio = workerData.app.icon === 'database' || workerData.audio ? null : previewAudio(send);
 port.on('message', message => {
+  if (debug && ['keys','paste','mouse','pointer','resize','motion','audio','database','export'].includes(message.type))
+    debug.step(++step);
   if (message.type === 'checkpoint' && preview) {
     const reply = {type:'checkpoint',token:message.token};
     try {
@@ -96,6 +102,7 @@ port.on('message', message => {
   if (['paste','pointer','database','export'].includes(message.type)) session.post({...message,name:message.type});
 });
 
+let result;
 try {
   const app = await loadApp(workerData.app,workerData.files);
   workerData.files = workerData.restore = undefined;
@@ -117,13 +124,15 @@ try {
     preview.root = ui;
     return app(ui);
   } : app,services);
-  port.postMessage({type:'exit'});
+  result = {type:'exit'};
 } catch (error) {
   if (!(error instanceof Disconnected) || !session.closed)
-    port.postMessage({type:'failure',message:String((preview ? error?.message : error?.stack) ?? error).slice(0,4000)});
+    result = {type:'failure',message:String((preview ? error?.message : error?.stack) ?? error).slice(0,4000)};
 } finally {
   clearTimeout(preparing);
   audio?.dispose();
   session.close();
+  debug?.close();
+  if (result) port.postMessage(debug ? {...result,debug:debug.snapshot()} : result);
   port.close();
 }

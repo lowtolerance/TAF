@@ -15,6 +15,51 @@ const browser = await chromium.launch(process.env.TAF_CHROMIUM
   ? {executablePath:process.env.TAF_CHROMIUM,headless:true}
   : {channel:'chrome',headless:true});
 
+async function debugSnapshot(page) {
+  const file = page.waitForEvent('download');
+  await page.locator('#debugSave').click();
+  const download = await file;
+  assert.match(download.suggestedFilename(),/^taf-diagnostics-\d+-\d+\.json$/);
+  return JSON.parse(readFileSync(await download.path(),'utf8'));
+}
+
+async function checkDiagnostics(page,screen) {
+  const freeze = page.locator('#debugFreeze');
+  const stamp = page.locator('#debugGeneration');
+  const start = await stamp.textContent();
+  assert.match(start,/Generation 1 · Frame 1$/);
+  await page.keyboard.press('Control+Shift+Comma');
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'debugFreeze');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Escape');
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'screen');
+  await page.keyboard.type('zzz');
+  await page.keyboard.press('Enter');
+  await screen('Verse');
+  assert.equal(await stamp.textContent(),start);
+  assert.match(await page.locator('#componentTree code').textContent(),/props\.roomy = true\nstate\[0\] = 1/);
+  const frozen = await debugSnapshot(page);
+  assert.equal(frozen.frames,1);
+  assert.equal(frozen.components[0].state[0],0);
+  await freeze.click();
+  assert.notEqual(await stamp.textContent(),start);
+  await page.locator('#debugFilter').selectOption('input route');
+  assert.equal(await page.locator('#debugEvents [data-kind=frame]').count(),0);
+  const activation = page.locator('#debugEvents li').filter({hasText:'activate button'});
+  await activation.getByRole('button',{name:'SetList'}).click();
+  assert.ok(await page.locator('#componentTree button[aria-pressed=true]:focus').isVisible());
+  assert.ok(await page.locator('#componentOutline').isVisible());
+  const live = await debugSnapshot(page);
+  assert.equal(live.schema,1);
+  assert.equal(live.components[0].state[0],1);
+  assert.ok(live.frame.changedCells>0 && live.frame.budgetMs>0);
+  assert.ok(live.events.some(e=>e.kind==='route' && e.name==='SetList' && e.phase==='activate'));
+  assert.ok(live.events.some(e=>e.input==='text'));
+  assert.doesNotMatch(JSON.stringify(live),/zzz|Intro|Verse|Next cue|"ch"|"reader"/);
+  await freeze.click();
+  await page.keyboard.press('Escape');
+}
+
 // Run each disposable project through the actual watcher and browser.
 // Link the checkout and its locked compiler without installing a second copy.
 async function checkHotPreview(template) {
@@ -26,7 +71,7 @@ async function checkHotPreview(template) {
     mkdirSync(resolve(modules,'@lowtolerance'),{recursive:true});
     symlinkSync(root,resolve(modules,'@lowtolerance/taf'),'junction');
     symlinkSync(resolve(root,'node_modules/typescript'),resolve(modules,'typescript'),'junction');
-    preview = await previewProject({directory,hot:true,reader:true,size:'40x14'});
+    preview = await previewProject({directory,hot:true,reader:true,debug:template==='tsx',size:'40x14'});
     page = await browser.newPage();
     const errors = [];
     page.on('pageerror',error=>errors.push(error.message));
@@ -39,6 +84,7 @@ async function checkHotPreview(template) {
       const counter = resolve(directory,'src/Counter.jsx');
       const source = readFileSync(counter,'utf8');
       await screen('Increment');
+      assert.ok(await page.locator('#debugPanel').isHidden());
       await page.keyboard.press('Enter');
       await screen('Count  1');
       await page.keyboard.press('Tab');
@@ -54,11 +100,15 @@ async function checkHotPreview(template) {
     const cues = resolve(directory,'src/cues.ts');
     const source = readFileSync(cues,'utf8');
     await screen('Intro');
-    await page.keyboard.press('Enter');
-    await screen('Verse');
+    await checkDiagnostics(page,screen);
     writeFileSync(cues,source.replace('Verse','Bridge'));
     await screen('Bridge');
     await preserved.waitFor();
+    assert.match(await page.locator('#debugGeneration').textContent(),/Generation 2 · Frame 1$/);
+    assert.equal(await page.locator('#debugFreeze').getAttribute('aria-pressed'),'false');
+    assert.equal(await page.locator('#debugFilter').inputValue(),'');
+    assert.ok(await page.locator('#componentOutline').isHidden());
+    assert.equal(await page.locator('#debugEvents [data-kind=input]').count(),0);
 
     writeFileSync(cues,'export const cues: readonly string[] = [5]\n');
     await diagnostics.waitFor();
@@ -72,6 +122,27 @@ async function checkHotPreview(template) {
     await screen('Refrain');
     await preserved.waitFor();
     assert.equal(await diagnostics.textContent(),'');
+    for (let i=0;i<20;i++) await page.keyboard.press('Tab');
+    await page.keyboard.press('Enter');
+    await screen('Outro');
+    const recent = await debugSnapshot(page);
+    assert.equal(recent.events.length,64);
+    assert.ok(recent.dropped>0);
+    assert.deepEqual(await page.locator('#debugEvents small').allTextContents(),recent.events.map(e=>'#'+e.seq).reverse());
+    await page.setViewportSize({width:375,height:780});
+    await page.locator('#debugResources summary').click();
+    assert.match(await page.locator('#debugResources').innerText(),/Queue \/ peak/);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await page.locator('#restart').click();
+    await screen('Intro');
+    assert.match(await page.locator('#debugGeneration').textContent(),/Generation 1 · Frame 1$/);
+    assert.equal(await page.locator('#debugEvents [data-kind=input]').count(),0);
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Enter');
+    await page.locator('#headline').filter({hasText:'Session ended'}).waitFor();
+    assert.equal((await debugSnapshot(page)).closed,true);
+    assert.equal(await page.locator('#debugEvents button:enabled').count(),0);
+    console.log('Diagnostics passed keyboard review, owner geometry, JSON export, bounded routing, reload, restart and exit');
     assert.deepEqual(errors,[]);
     console.log('Hot preview preserved state through edits, compile failure, keyboard input and recovery');
   } finally {

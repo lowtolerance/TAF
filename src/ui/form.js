@@ -96,13 +96,14 @@ async function submit(form, key, focus, reset) {
   }
 }
 
-export async function formKey(node, key, focus) {
+export async function formKey(node, key, focus, trace) {
   const {type, props:p, form} = node;
   const enter = key.name === 'enter';
   const button = type === 'button' && (p.submit || p.reset) &&
     (enter || (key.name === 'char' && key.ch === ' '));
   const submitKey = key.ctrl && key.name === 's';
   if (!button && !submitKey && !(enter && type === 'input' && p.name && !p.onActivate)) return false;
+  trace?.('form',form);
   await submit(form, key, focus, !!(button && p.reset));
   return true;
 }

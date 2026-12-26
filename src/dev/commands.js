@@ -4,6 +4,7 @@ import { maxTraceBytes, readTrace } from '../testing/replay.js';
 import { Worker } from 'node:worker_threads';
 import { apiIndex, buildProject, packageProject, testProject, validateProject, ProjectError } from './index.js';
 import { formatInspection } from './inspect.js';
+import { formatDebug } from './debug.js';
 import { sourceEntry } from './project.js';
 
 const text = {type:'string'}, flag = {type:'boolean'}, repeat = {...text,multiple:true};
@@ -11,7 +12,7 @@ const commands = {
   api:{}, build:{}, test:{}, validate:{target:text}, check:{target:text},
   package:{target:text,asset:repeat},
   capture:{profile:text,size:text,key:repeat,text:repeat,resize:repeat,click:repeat,
-    advance:repeat,tap:repeat,plain:flag,inspect:flag,export:text,
+    advance:repeat,tap:repeat,plain:flag,inspect:flag,debug:flag,export:text,
     record:text,replay:text,seed:text,'reduced-motion':flag},
 };
 
@@ -39,7 +40,7 @@ function loadTrace(file) {
 // disposable, not a sandbox. The in-process testing SDK remains directly usable.
 async function capture(entry,flags,tokens) {
   const recording = flags.record !== undefined, replaying = flags.replay !== undefined;
-  if (replaying && Object.keys(flags).some(k=>!['replay','inspect','json','export'].includes(k)))
+  if (replaying && Object.keys(flags).some(k=>!['replay','inspect','debug','json','export'].includes(k)))
     throw new ProjectError('TAF_OPTIONS','Replay uses the recorded settings and input. Remove other capture options.');
   if (recording && !flags.record)
     throw new ProjectError('TAF_OPTIONS','Choose a new trace file.');
@@ -53,7 +54,7 @@ async function capture(entry,flags,tokens) {
     }));
   const [cols,rows] = pair(flags.size ?? '80x25','x');
   const options = {cols,rows,profile:flags.profile ?? (flags.plain?'ansi':'web'),steps,plain:flags.plain,inspect:flags.inspect,
-    reducedMotion:flags['reduced-motion'],seed:flags.seed === undefined ? undefined : Number(flags.seed)};
+    debug:flags.debug,reducedMotion:flags['reduced-motion'],seed:flags.seed === undefined ? undefined : Number(flags.seed)};
   const app = {entry:sourceEntry(process.cwd(),entry),exportName:flags.export ?? 'default'};
   const worker = new Worker(new URL('./capture-worker.js',import.meta.url),{
     workerData:{app,options,recording,trace},stdout:true,stderr:true,execArgv:[],
@@ -69,8 +70,8 @@ async function capture(entry,flags,tokens) {
       worker.once('exit',()=>reject(Error('App exited before producing a capture.')));
     });
     if (result.failure) {
-      const {message,...evidence} = result.failure;
-      throw Object.assign(new ProjectError('TAF_REPLAY',message),{evidence});
+      const {code,message,...evidence} = result.failure;
+      throw Object.assign(new ProjectError(code,message),{evidence});
     }
     if (recording) {
       try { writeFileSync(flags.record,JSON.stringify(result.trace),{mode:0o600,flag:'wx'}); }
@@ -140,7 +141,8 @@ export async function projectCommand(command,args) {
         const {capture:result,trace} = data;
         const detail = result.inspector ? '\n'+result.inspector.summary+'\n'+formatInspection(result.inspector) : '';
         const status = trace ? '\n'+(trace.mode==='record'?'Recorded':'Verified')+' '+trace.checkpoints+' checkpoints.' : '';
-        return report(data,result.text+detail+status);
+        const debug = !json && result.debug ? '\n'+formatDebug(result.debug) : '';
+        return report(data,result.text+detail+status+debug);
       }
     }
   } catch (error) {
@@ -148,6 +150,8 @@ export async function projectCommand(command,args) {
     const diagnostics = error.diagnostics ?? [];
     const message = clean(error.message ?? 'Command failed');
     const lines = diagnostics.map(d=>(d.file ? d.file+':'+d.line+':'+d.column+' ' : '')+d.code+' '+d.message);
+    if (!json && error instanceof ProjectError && error.evidence?.debug)
+      lines.push(formatDebug(error.evidence.debug));
     report({error:{code,message,diagnostics,...(error instanceof ProjectError && error.evidence)}},[message,...lines].join('\n'),false);
   }
 }

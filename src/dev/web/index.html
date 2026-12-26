@@ -51,6 +51,7 @@
       <div id="stage">
         <canvas id="screen" tabindex="0" role="application" aria-label="Interactive TAF terminal. Press Shift and Escape to leave terminal input."></canvas>
         <div id="layoutOutline" hidden aria-hidden="true"></div>
+        <div id="componentOutline" hidden aria-hidden="true"></div>
         <section id="notice" aria-live="polite" hidden>
           <strong id="headline"></strong><pre id="detail"></pre>
           <button id="retry">Run again</button>
@@ -71,27 +72,59 @@
       <div id="controls" aria-label="App controls"></div>
       <div id="state" role="status"><i></i><span id="status">Connecting</span></div>
     </footer>
-    <details id="inspector" open hidden>
-      <summary>JSX inspector <span id="inspectionSummary"></span></summary>
-      <section id="motionPanel" aria-label="Animation inspector" hidden>
-        <div><select id="motionPicker" aria-label="Inspect timeline"></select><span id="motionTime"></span></div>
-        <input type="range" id="motionScrub" min="0" step="1" aria-label="Timeline position in milliseconds">
-        <div>
-          <button data-action="back" aria-label="Step back one frame">Back</button>
-          <button id="motionPlay" data-action="pause">Pause</button>
-          <button data-action="next" aria-label="Step forward one frame">Next</button>
+    <div id="previewTools">
+      <section id="debugPanel" aria-labelledby="debugTitle" hidden>
+        <div class="debugBar">
+          <h2 id="debugTitle">Diagnostics</h2>
+          <button id="debugFreeze" aria-keyshortcuts="Control+Shift+," title="Freeze diagnostics while the app and JSX inspector stay live">Freeze</button>
+          <button id="debugSave" aria-label="Download diagnostics as JSON" title="Download diagnostics as JSON"><span data-icon="download"></span></button>
         </div>
-        <p id="motionStats"></p>
-        <details><summary>Sampling cost per channel</summary><pre id="motionCosts"></pre></details>
+        <div id="debugGeneration"></div>
+        <div id="debugBudget">
+          <div class="debugBar"><strong id="debugRender"></strong><span id="debugCells"></span></div>
+          <div aria-hidden="true"><div id="debugLoad"></div></div>
+        </div>
+        <details id="debugResources">
+          <summary>Runtime &amp; transport</summary>
+          <dl></dl>
+        </details>
+        <div class="debugBar">
+          <label for="debugFilter">Recent events</label>
+          <select id="debugFilter" aria-controls="debugEvents">
+            <option value="">All events</option>
+            <option value="input route">Input routing</option>
+            <option value="frame">Frames</option>
+            <option value="effect session step">Lifecycle</option>
+            <option value="event subscription">Subscriptions</option>
+            <option value="audio">Audio</option>
+            <option value="log fault">Logs &amp; faults</option>
+          </select>
+        </div>
+        <ol id="debugEvents" tabindex="0" aria-label="Events, newest first"></ol>
+        <div id="debugCount"></div>
       </section>
-      <section id="layoutPanel" aria-label="Layout inspector" hidden>
-        <div><strong>Layout</strong><span id="layoutCount"></span></div>
-        <select id="layoutPicker" aria-label="Inspect layout region"></select>
-        <div id="layoutActive" aria-label="Active breakpoints"></div>
-        <div><label><input type="checkbox" id="layoutHighlight"> Highlight region</label><span id="layoutOverflow"></span></div>
-      </section>
-      <ol id="componentTree" tabindex="0" aria-label="Component tree"></ol>
-    </details>
+      <details id="inspector" open hidden>
+        <summary>JSX inspector <span id="inspectionSummary"></span></summary>
+        <section id="motionPanel" aria-label="Animation inspector" hidden>
+          <div><select id="motionPicker" aria-label="Inspect timeline"></select><span id="motionTime"></span></div>
+          <input type="range" id="motionScrub" min="0" step="1" aria-label="Timeline position in milliseconds">
+          <div>
+            <button data-action="back" aria-label="Step back one frame">Back</button>
+            <button id="motionPlay" data-action="pause">Pause</button>
+            <button data-action="next" aria-label="Step forward one frame">Next</button>
+          </div>
+          <p id="motionStats"></p>
+          <details><summary>Sampling cost per channel</summary><pre id="motionCosts"></pre></details>
+        </section>
+        <section id="layoutPanel" aria-label="Layout inspector" hidden>
+          <div><strong>Layout</strong><span id="layoutCount"></span></div>
+          <select id="layoutPicker" aria-label="Inspect layout region"></select>
+          <div id="layoutActive" aria-label="Active breakpoints"></div>
+          <div><label><input type="checkbox" id="layoutHighlight"> Highlight region</label><span id="layoutOverflow"></span></div>
+        </section>
+        <ol id="componentTree" tabindex="0" aria-label="Component tree"></ol>
+      </details>
+    </div>
     <section id="reader" aria-labelledby="readerTitle" hidden>
       <div>
         <h2 id="readerTitle">Reading view</h2>
@@ -122,6 +155,8 @@
       <dt>Leave terminal input</dt><dd><kbd>Shift</kbd> <kbd>Esc</kbd></dd>
       <dt>Restart app</dt><dd><kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>R</kbd></dd>
       <dt class="hotKey" hidden>Toggle reload details</dt><dd class="hotKey" hidden><kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>.</kbd></dd>
+      <dt class="debugKey" hidden>Review diagnostics</dt><dd class="debugKey" hidden><kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>,</kbd></dd>
+      <dt class="debugKey" hidden>Return to terminal</dt><dd class="debugKey" hidden><kbd>Esc</kbd></dd>
       <dt>Expand or restore</dt><dd><kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>F</kbd></dd>
       <dt>Next control</dt><dd><kbd>Tab</kbd></dd>
       <dt>Previous control</dt><dd><kbd>Shift</kbd> <kbd>Tab</kbd></dd>

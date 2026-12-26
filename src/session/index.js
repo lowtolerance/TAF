@@ -41,6 +41,7 @@ export class TerminalSession {
   #stats;
   #arrivals;
   #oldest;
+  #output;
 
   constructor(transport, {clock = globalThis, maxKeys = 1024, diagnostics = false, beforeClose,
     onSemantics, plain = false, createDecoder = createKeyDecoder,
@@ -91,6 +92,7 @@ export class TerminalSession {
       });
       output.mouse = this.#mouse;
     }
+    this.#output = output;
     presentation.set(this,output);
 
     if (transport.cells) {
@@ -155,6 +157,7 @@ export class TerminalSession {
   get diagnostics() { return this.#stats && {...this.#stats, queueDepth:this.#queue.length}; }
 
   #deliver(key) {
+    if (key) this.#output.debug?.input(key.kind==='pointer' ? key.action : key.name);
     if (key) this.#plain?.input();
     if (this.#stats && key) {
       this.#oldest ??= this.#arrivals.get(key) ?? performance.now();
@@ -214,6 +217,7 @@ export class TerminalSession {
       if (move >= 0) this.#queue.splice(move,1);
     }
     if (this.#queue.length >= this.#maxKeys) {
+      this.#output.debug?.pressure('overflows');
       if (this.#stats) this.#stats.overflows++;
       return this.close();
     }
@@ -222,6 +226,7 @@ export class TerminalSession {
       this.#arrivals.set(key, performance.now());
     }
     this.#queue.push(key);
+    this.#output.debug?.queue(this.#queue.length);
   }
 
   // One active reader. Timeout, cancellation, data and close settle the same
@@ -339,6 +344,7 @@ export class TerminalSession {
     // Do not advance the front buffer while blocked. Re-diff just the latest
     // state on drain instead of queuing an unbounded sequence of deltas.
     if (this.#blocked !== undefined) {
+      this.#output.debug?.pressure('deferredFlushes');
       if (this.#stats) this.#stats.deferredFlushes++;
       this.#dirty = true;
       return;
@@ -356,6 +362,7 @@ export class TerminalSession {
     this.#dirty = false;
     const t = this.#transport;
     const s = this.screen;
+    this.#output.debug?.frame(s);
     const revision = this.#mouse?.present();
     let output;
     if (this.#plain) {
@@ -377,11 +384,14 @@ export class TerminalSession {
 
   #send(output) {
     try {
+      this.#output.debug?.write(output);
       if (this.#transport.write(output) === false && !this.closed) {
+        this.#output.debug?.pressure('blockedWrites');
         if (this.#stats) this.#stats.blockedWrites++;
         this.#blocked = this.#clock.setTimeout(() => this.close(), 5000);
       }
     } catch (error) {
+      this.#output.debug?.fault('write');
       // This may be a drain callback outside the app's call stack. Report the
       // failure through the same cancellation and read path as a line drop.
       this.#disconnect(error);
@@ -391,6 +401,7 @@ export class TerminalSession {
   #finish(cause) {
     if (this.closed) return;
     this.#closed = true;
+    this.#output.debug?.shutdown();
     for (const [name,fn] of this.#listeners) this.#transport.off(name,fn);
     this.#listeners.length = 0;
     this.#decoder?.reset();

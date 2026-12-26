@@ -13,7 +13,7 @@ TAF is an ESM terminal application framework. This branch develops 1.5 against a
 ## Regression checks
 
 - In Set List, run `npm run --silent capture -- --size 40x14 --tap 18,8 --key enter --record example.trace.json`. Use synthetic data and a new file. A trace includes inputs, screen contents and, for byte transports, the transcript. Review it before sharing.
-- Run `npm run --silent capture -- --replay example.trace.json --inspect --json` after editing. For `TAF_REPLAY`, inspect error.step (0 is startup), error.diff.cells and error.diff.semanticIndices. Repair the first mismatch and replay before updating a reference.
+- Run `npm run --silent capture -- --replay example.trace.json --debug --json` after editing. For `TAF_REPLAY`, inspect error.step (0 is startup), error.diff.cells and error.diff.semanticIndices. Match error.debug.events to that step and check focus, activation and the next frame. [Diagnostics](docs/sdk.md#debug-a-session) are opt-in. Only select reviewed synthetic values and keep timing out of goldens. Repair the first mismatch and replay before updating a reference.
 - Test motion with `advance`, `reducedMotion` and an observed mode. Check `assertAccessible` and `assertCleanCapture`. Scope optional resource counters to each caller. Read [the testing guide](docs/sdk.md#record-and-replay) for budgets and limits.
 
 ## Framework changes

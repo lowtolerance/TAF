@@ -55,7 +55,15 @@ The older standalone Product Builder/Game Maker remains a later Studio consumer.
 
 [Checked browser replacement](sdk.md#state-preserving-preview) is opt-in. A shared incremental builder feeds complete module sets to disposable workers. Each caller owns its checkpoint, preparation, final state check and generation of input and audio. Keep service handles, private state and administrative controls off the browser protocol. The installed SDK check covers two callers, focus and size, failure and repair, stale and concurrent input, clean restart, version changes and a scrolling editor. Run the same project separately against ANSI and modern terminal profiles. The ordinary server and production update manager retain their previous behavior.
 
-Use [the repeated edit benchmark](sdk.md#measure-repeated-edits) to evaluate compiler and worker changes. Remaining iteration work includes terminal-side live replacement, wider capability simulation, resource budgets under repeated saves and faults after startup. Require evidence before expanding the state contract or moving beyond trusted disposable services. W3 should correlate input, component and frame events with the active generation and W4 replay steps. Keep capture disabled by default, cap retention and test redaction before exposing state inspection.
+Use [the repeated edit benchmark](sdk.md#measure-repeated-edits) to evaluate compiler and worker changes. Remaining iteration work includes terminal-side live replacement, wider capability simulation, resource budgets under repeated saves and faults after startup. Require evidence before expanding the state contract or moving beyond trusted disposable services.
+
+## W3 implementation checkpoint
+
+[Session diagnostics](sdk.md#debug-a-session) follow the existing session, view dispatcher, component commit, motion player and explicitly granted services. The host attaches a bounded recorder per caller. Browser frames carry the active generation. A frozen report can be reviewed while the live JSX tree advances. Test errors identify the first divergent W4 step. Existing traces stay deterministic and metadata-only inspection has no additional state access. `debugValues` and an enabled recorder are both required for a reviewed subset of synthetic scalar values.
+
+The public host contract exposes snapshots and structured codes. The runtime imports no development server or debugger. Test the installed developer package, normal and debug replay, clickable geometry, ring limits, cross-caller suppression, teardown, slow writes and permission-sensitive values before changing it. Keep raw data, remote debugging and arbitrary state mutation out of this API. Follow up with longer overhead and retention comparisons, late faults, service adapter coverage and real assistive technology testing.
+
+Next, extend W5 with a read-only package review based on the existing manifest and store. Pair it with W7 permission deltas and negative tests before automatic upgrades, external repositories or Studio execution. Leave untrusted execution blocked pending an OS isolation design and security review.
 
 ## Trust and composition decisions
 

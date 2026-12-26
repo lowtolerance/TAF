@@ -69,7 +69,9 @@ The live JSX and TSX loader includes the file name, line and column of the JSX e
 
 Run `npm run harbor:web` to try the [animation inspector](animation.md#inspect-and-qualify). Each timeline gets a numbered slot, independent playback controls and timing metrics. The terminal inspector prints a final summary of channel costs and skipped frames.
 
-Inspection is off by default. Browser inspection runs on loopback only. Each tab receives its own report with the rendered frame. It shows up to 32 components, 12 indentation levels and eight hook names per component. Reports omit props, keys, widget IDs, state values, typed input, screen text and directory paths. The preview still displays the application's normal output. Use trusted local apps and disposable test data.
+For event routing, frame costs, selected synthetic state and JSON downloads, try [session diagnostics](sdk.md#debug-a-session) with `--debug`.
+
+Basic inspection (`--inspect`) is off by default. Browser inspection runs on loopback only. Each tab receives its own report with the rendered frame. It shows up to 32 components, 12 indentation levels and eight hook names per component. Reports omit props, keys, widget IDs, state values, typed input, screen text and directory paths. The preview still displays the application's normal output. Use trusted local apps and disposable test data.
 
 For a headless test, call `view.inspect()` after `view.draw(...)`, or pass `onInspect(snapshot)` in the options for `createView` or `runView`. Each snapshot contains `components` in render order, `focusCount` and a zero-based `focusIndex` (`-1` with no focus). A component includes its name, depth, hook names and optional source location. The programmatic API preserves source paths supplied by the JSX compiler. Keep those paths local when writing your own reports.
 

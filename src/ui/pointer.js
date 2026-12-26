@@ -19,13 +19,16 @@ export function parentInScope(node) {
   return node.scope === node ? undefined : node.parent;
 }
 
-export async function scroll(target, deltaRows, focused, stopped) {
+export async function scroll(target, deltaRows, focused, stopped, trace) {
   const result = scrollWidget(target, deltaRows, focused);
+  if (result === true) trace?.('widget',target);
   if (result) return result;
   for (let node = target; node; node = parentInScope(node)) {
     const handler = node.props.onScroll;
-    if (handler && await handler({target:target.id, currentTarget:node.id, deltaRows}) === true)
-      return true;
+    if (handler) {
+      trace?.('scroll',node);
+      if (await handler({target:target.id, currentTarget:node.id, deltaRows}) === true) return true;
+    }
     if (stopped) break;
   }
   return false;
@@ -89,7 +92,7 @@ function sameRegion(a, b, atRest = false) {
     x.x === y.x && x.y === y.y && x.w === y.w && x.h === y.h;
 }
 
-export function pointerRouter() {
+export function pointerRouter(trace) {
   let nodes = [], revision = 0, held, scope, screen, cols, rows, dragEnabled = false;
 
   function invalidate() {
@@ -148,6 +151,7 @@ export function pointerRouter() {
   async function drag(press, event) {
     const source = hit(press.col,press.row);
     if (source?.id !== press.id || !source.props.onDrag) return false;
+    trace?.('pointer',source);
     const {col, row, shift, alt, ctrl} = event;
     const x = source.area.x, y = source.area.y;
     const move = event.action === 'move';
@@ -189,6 +193,7 @@ export function pointerRouter() {
       // Use the logical origin, even when an ancestor clips the first cells.
       const x = col - target.area.x, y = row - target.area.y;
       if (x >= target.pointerCols || y >= target.pointerRows) return false;
+      trace?.('pointer',target);
       if (action === 'press') {
         if (target.stop && (!focus(hitId) || stamp !== revision)) return false;
         held = {id:hitId, hitId, col, row, capture:!!target.props.onDrag};
@@ -197,7 +202,7 @@ export function pointerRouter() {
       if (action === 'release' && (press?.id !== hitId || press.col !== col || press.row !== row))
         return false;
       if (!target.props.onPointer)
-        return action === 'wheel' ? scroll(target,deltaRows,target === active,false) : true;
+        return action === 'wheel' ? scroll(target,deltaRows,target === active,false,trace) : true;
       // A custom surface handles the gesture directly. Synthesizing a key
       // here would run the application's keyboard shortcut a second time.
       const handled = await target.props.onPointer({
@@ -206,10 +211,12 @@ export function pointerRouter() {
         button:event.button, deltaRows, shift:event.shift, alt:event.alt, ctrl:event.ctrl,
       });
       if (handled !== false) return true;
-      return action === 'wheel' && stamp === revision && scroll(target,deltaRows,target === active,false);
+      return action === 'wheel' && stamp === revision && scroll(target,deltaRows,target === active,false,trace);
     }
-    if (action === 'wheel')
+    if (action === 'wheel') {
+      trace?.('pointer',target);
       return perform(target, {key:{name:deltaRows < 0 ? 'up' : 'down'}, deltaRows, wheel:true},stamp);
+    }
 
     while (target && !target.stop) {
       if (target.widget) return false;
@@ -218,6 +225,7 @@ export function pointerRouter() {
     if (!target) return false;
     const part = pointerPart(target, col, row);
     if (part === undefined) return false;
+    trace?.('pointer',target);
     if (action === 'press') {
       if (!focus(target.id) || stamp !== revision) return false;
       // Place the caret before a focus redraw can shift the visible text.

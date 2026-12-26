@@ -16,7 +16,7 @@ import { createTheme } from './theme.js';
 
 // Event paths are fixed for the lifetime of one key, even across an awaited
 // handler. A child application can own the session while the parent is idle.
-async function route(target, key) {
+async function route(target, key, trace) {
   const path = [];
   for (let node = target; node; node = parentInScope(node)) path.push(node);
   let stopped = false, prevented = false;
@@ -31,14 +31,20 @@ async function route(target, key) {
     const handler = path[i].props.onKeyCapture;
     if (handler) {
       event.currentTarget = path[i].id;
+      trace?.('capture',path[i]);
+      const before = prevented;
       await handler(event);
+      if (trace && (stopped || before !== prevented)) trace('prevent',path[i],{prevented,stopped});
     }
   }
   for (let i = 0; i < path.length && !stopped; i++) {
     const handler = path[i].props.onKey;
     if (handler) {
       event.currentTarget = path[i].id;
+      trace?.('bubble',path[i]);
+      const before = prevented;
       await handler(event);
+      if (trace && (stopped || before !== prevented)) trace('prevent',path[i],{prevented,stopped});
     }
   }
   return {event, stopped};
@@ -60,15 +66,16 @@ export function createView(options = {}) {
 }
 
 function buildView({initialFocus, onKey, onResize, onInvalidate, onInspect, onSemantics, theme, pointer = false,
-  now = () => performance.now(), motion:settings}, clock, wake, output, handoff) {
+  now = () => performance.now(), motion:settings}, clock, wake, output, handoff, debug) {
   const motion = viewMotion(settings, clock ?? {time:now,remaining:()=>0}, wake, output);
   const palette = createTheme(theme);
-  const components = componentRuntime(wake ?? onInvalidate, handoff?.resume?.tree);
+  const components = componentRuntime(wake ?? onInvalidate, handoff?.resume?.tree, output?.debug);
+  const trace = debug?.route;
   let drawing = false, disposed = false;
   let mounted = new Map(), order = [], active, root;
   let changing = false, dispatching = false;
   let preferred = initialFocus, preferredGroup, modal, hiddenFocus;
-  const router = pointer === true ? pointerRouter() : undefined;
+  const router = pointer === true ? pointerRouter(trace) : undefined;
   if (handoff) {
     handoff.busy = () => router?.pressed || motion.transitioning;
     handoff.capture = () => handoff.save?.(components.tree, mounted, mounted.get(hiddenFocus) ?? active);
@@ -97,7 +104,9 @@ function buildView({initialFocus, onKey, onResize, onInvalidate, onInspect, onSe
     router?.cancel();
     changing = true;
     try {
+      if (trace && !drawing && previous) trace('blur',previous,{focus:order.indexOf(previous)});
       notify(previous, 'blur', next);
+      if (trace && !drawing && next) trace('focus',next,{focus:order.indexOf(next)});
       notify(next, 'focus', previous);
     } finally { changing = false; }
   }
@@ -128,9 +137,11 @@ function buildView({initialFocus, onKey, onResize, onInvalidate, onInspect, onSe
     const previous = {mounted,order,active,root,preferred,preferredGroup,modal,savedFocus,hiddenFocus};
     let painted = false;
     try {
+      debug?.begin(draft);
       mount(screen,tree,bounds,draft);
       painted = true;
       components.commit(draft);
+      debug?.commit(draft,mounted,active,order,motion);
       output?.onInspect?.(inspect(),motion);
       onInspect?.(inspect());
       if (onSemantics || output?.onSemantics) {
@@ -246,6 +257,7 @@ function buildView({initialFocus, onKey, onResize, onInvalidate, onInspect, onSe
   async function deliver(target, key, result) {
     if (result === true) return;
     const {type, value, action} = result;
+    trace?.(type,target);
     if (type === 'change') target.form?.errors.delete(target.props.name);
     const detail = {type, value, key, target:target.id};
     const handler = type === 'change' ? target.props.onChange :
@@ -257,22 +269,23 @@ function buildView({initialFocus, onKey, onResize, onInvalidate, onInspect, onSe
   // Both inputs take the same capture, cancellation, form and notification path.
   async function perform(target, {key, deltaRows, apply, activate, wheel}, revision) {
     const before = active;
-    const {event, stopped} = await route(target ?? root, key);
+    const {event, stopped} = await route(target ?? root, key, trace);
     if (event.defaultPrevented || active !== before) return true;
     if (revision !== undefined && revision !== router.revision) return false;
     if (key.name === 'tab' || key.name === 'backtab') {
       if (move(key.shift || key.name === 'backtab' ? -1 : 1)) return true;
     }
-    if (!deltaRows && target?.form && await formKey(target, key, focus)) return true;
+    if (!deltaRows && target?.form && await formKey(target, key, focus, trace)) return true;
     let result;
     if (deltaRows) {
-      result = await scroll(target,deltaRows,target === active,stopped);
+      result = await scroll(target,deltaRows,target === active,stopped,trace);
     } else if (apply) {
       result = apply();
     } else {
       result = target && widgetKey(target,key);
     }
     if (result) {
+      if (!deltaRows && result === true) trace?.('widget',target);
       await deliver(target,key,result);
       if (activate && active === target && revision === router.revision)
         await perform(target,{key:{name:'enter'}},revision);
@@ -287,6 +300,7 @@ function buildView({initialFocus, onKey, onResize, onInvalidate, onInspect, onSe
     if (!stopped && !modal && !wheel && onKey) {
       event.currentTarget = undefined;
       await onKey(event);
+      if (trace && event.defaultPrevented) trace('prevent',undefined,{prevented:true});
     }
     return event.defaultPrevented;
   }
@@ -295,25 +309,36 @@ function buildView({initialFocus, onKey, onResize, onInvalidate, onInspect, onSe
     if (disposed) throw Error('View is disposed');
     if (dispatching || changing || drawing) throw new Error('An event is already in progress');
     dispatching = true;
+    let handled;
     try {
+      const target = active ?? root;
+      debug?.input(key.name,key.name === 'resize' ? undefined : target,order.indexOf(active));
       router?.cancel();
       if (key.name === 'resize') {
+        trace?.('resize');
         router?.invalidate();
         await onResize?.(key);
-        return true;
-      }
-      hiddenFocus = undefined;
-      const target = active ?? root;
-      const arrow = !key.ctrl && (key.name === 'up' || key.name === 'down');
-      if (target && arrow) {
-        // Preserve normal keyboard wrapping outside nested scrolling regions.
-        for (let node = target; node; node = parentInScope(node)) {
-          if (node.props.onScroll)
-            return await perform(target,{key,deltaRows:key.name === 'up' ? -1 : 1});
+        handled = true;
+      } else {
+        hiddenFocus = undefined;
+        const arrow = !key.ctrl && (key.name === 'up' || key.name === 'down');
+        let deltaRows;
+        if (target && arrow) {
+          // Preserve normal keyboard wrapping outside nested scrolling regions.
+          for (let node = target; node; node = parentInScope(node)) {
+            if (node.props.onScroll) {
+              deltaRows = key.name === 'up' ? -1 : 1;
+              break;
+            }
+          }
         }
+        handled = await perform(deltaRows ? target : active,{key,deltaRows});
       }
-      return await perform(active,{key});
-    } finally { dispatching = false; }
+      return handled;
+    } finally {
+      dispatching = false;
+      trace?.(handled === undefined ? 'error' : handled ? 'handled' : 'unhandled');
+    }
   }
 
   async function dispatchPointer(event) {
@@ -321,8 +346,15 @@ function buildView({initialFocus, onKey, onResize, onInvalidate, onInspect, onSe
     if (dispatching || changing || drawing) throw new Error('An event is already in progress');
     dispatching = true;
     if (event?.action==='press') hiddenFocus = undefined;
-    try { return await router.dispatch(event,active,focus,perform); }
-    finally { dispatching = false; }
+    let handled;
+    try {
+      debug?.input(event?.action,undefined,order.indexOf(active),true);
+      handled = await router.dispatch(event,active,focus,perform);
+      return handled;
+    } finally {
+      dispatching = false;
+      trace?.(handled === undefined ? 'error' : handled ? 'handled' : 'unhandled');
+    }
   }
 
   function inspect() {
@@ -408,6 +440,7 @@ export async function runView(ui, render, options = {}) {
   // A test host may drive view time and scheduled paints with the session
   // clock. Keep the CPU dispatch budget on real time in that case.
   const output = presentation.get(ui);
+  const debug = output?.debug?.createView(options);
   // Only the worker's root view owns the bridge. A dialog (including a
   // second runView on the same host) cannot consume or replace its state.
   const preview = output?.preview;
@@ -427,9 +460,14 @@ export async function runView(ui, render, options = {}) {
     now,
     initialFocus:options.initialFocus,
     theme:options.theme,
-    onKey:event => options.onKey?.(event, context),
+    onKey:!debug ? event => options.onKey?.(event, context) : event => {
+      const handler = options.onKey;
+      if (handler == null) return;
+      debug.route('root');
+      return Reflect.apply(handler,options,[event,context]);
+    },
     onResize:() => options.onResize?.(context),
-  },animation,invalidate,output,handoff);
+  },animation,invalidate,output,handoff,debug);
   const context = {
     motion:view.motion,
     get drag() { return view.drag; },
@@ -471,7 +509,7 @@ export async function runView(ui, render, options = {}) {
     while (!done) {
       // Capture invalidations from render and focus callbacks now, but
       // finish flushing this frame before drawing the next one.
-      const started = options.onFrame ? performance.now() : 0;
+      const started = options.onFrame || debug ? performance.now() : 0;
       const rebuild = dirty;
       dirty = false;
       if (!reuseTree && options.clear !== false) ui.screen.clear(options.theme?.base);
@@ -493,6 +531,7 @@ export async function runView(ui, render, options = {}) {
           lastRevision = view.revision;
         }
       }
+      output?.debug?.render({durationMs:performance.now()-started,coalesced,yieldDue});
       if (!coalesced) {
         if (pointer) pointer.flush(view.revision, {drag:view.dragEnabled});
         else ui.flush();

@@ -19,5 +19,6 @@ export default function app(ui: ViewHost) {
   return runView<number>(ui, ({cols, rows, exit}) =>
     <Panel center title="Set List" w={Math.min(cols, 40)} padding={rows >= 14 ? 1 : 0}>
       <SetList exit={exit} roomy={rows >= 14 && cols >= 38} />
-    </Panel>, {pointer:true, theme:themes.ocean, previewState:{id:'set-list', version:1}})
+    </Panel>, {pointer:true, theme:themes.ocean, previewState:{id:'set-list', version:1},
+      debugValues:{SetList:{props:['roomy'],state:[0]}}})
 }

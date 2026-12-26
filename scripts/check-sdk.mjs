@@ -90,11 +90,13 @@ try {
   assert.match(JSON.parse(outer.stdout).capture.text,/Verse/);
 
   const terminal = spawnSync(process.execPath,[join(import.meta.dirname,'../src/dev/cli.js'),
-    'run','--profile','ansi','--plain','--inspect'],{cwd:directory,input:'\r\t\r',encoding:'utf8',timeout:30000});
+    'run','--profile','ansi','--plain','--inspect','--debug'],{cwd:directory,input:'\r\t\r',encoding:'utf8',timeout:30000});
   assert.equal(terminal.status,0,terminal.stderr);
   assert.match(terminal.stdout,/Verse/);
   assert.doesNotMatch(terminal.stdout,/\x1b/);
   assert.match(terminal.stderr,/SetList/);
+  assert.match(terminal.stderr,/TAF debug.*generation 1/);
+  assert.doesNotMatch(terminal.stdout,/TAF debug/);
   const target = ['--target','1.4.0'];
   const original = readFileSync(join(directory,'src/cues.ts'),'utf8');
   const input = join(directory,'src/cues.ts');
@@ -112,32 +114,48 @@ try {
   assert.ok(web.inspector.layout.some(r=>r.type==='stack' && r.active.includes('compact')));
   assert.doesNotMatch(JSON.stringify(web.inspector),/Verse|Next cue/);
   assert.equal(web.diagnostics.overflows,0);
+  assert.ok(!('debug' in web)); // Existing --inspect stays metadata-only.
   assert.ok(!('result' in web));
   assert.equal(cli(false,'capture','--profile','bad').error.code,'TAF_CAPTURE');
   // Record the installed compiled entry. Replay against the source. A fault
   // at Verse must fail at step one even though the last cue still matches.
   const fileName = 'cues.trace.json';
   const saved = cli(true,'capture','dist/app.js','--size','40x14','--tap','18,8','--key','enter',
-    '--record',fileName,'--seed','42','--reduced-motion','--inspect').capture;
+    '--record',fileName,'--seed','42','--reduced-motion','--debug').capture;
   assert.match(saved.text,/Chorus/);
   assert.equal(saved.lifecycle.newTimers,0);
   assert.equal(saved.inspector.motion.mode,'reduced');
+  assert.equal(saved.debug.step,2);
+  assert.equal(saved.debug.closed,true);
+  const selected = report=>report.components.find(c=>c.name==='SetList');
+  assert.deepEqual(selected(saved.debug).props,{roomy:true});
+  assert.deepEqual(selected(saved.debug).state,{0:2});
+  assert.doesNotMatch(readFileSync(join(directory,fileName),'utf8'),/"debug"|"diagnostics"/);
   assert.equal(cli(false,'capture','dist/app.js','--record',fileName).error.code,'TAF_TRACE');
   assert.equal(cli(false,'capture','--replay',fileName,'--key','enter').error.code,'TAF_OPTIONS');
-  function replay() {
-    const report = cli(true,'capture','--replay',fileName);
+  function replay(...args) {
+    const report = cli(true,'capture','--replay',fileName,...args);
     assert.deepEqual(report.trace,{mode:'replay',steps:2,checkpoints:3});
     return report.capture;
   }
   assert.equal(replay().text,saved.text);
   writeFileSync(input,original.replace('Verse','Wrong'));
-  const mismatch = cli(false,'capture','--replay',fileName).error;
+  const mismatch = cli(false,'capture','--replay',fileName,'--debug').error;
   assert.equal(mismatch.code,'TAF_REPLAY');
   assert.equal(mismatch.step,1);
   assert.ok(mismatch.diff.changedCells>0);
   assert.ok(mismatch.diff.changedSemantics>0);
+  assert.equal(mismatch.debug.step,mismatch.step);
+  assert.deepEqual(selected(mismatch.debug).state,{0:1});
+  assert.ok(mismatch.debug.events.some(e=>e.step===1 && e.kind==='route' && e.phase==='activate'));
+  assert.doesNotMatch(JSON.stringify(mismatch.debug),/Verse|Wrong|Next cue/);
   writeFileSync(input,original);
-  assert.equal(replay().text,saved.text);
+  const repaired = replay('--debug');
+  assert.equal(repaired.text,saved.text);
+  assert.equal(repaired.debug.step,2);
+  assert.deepEqual(selected(repaired.debug),selected(saved.debug));
+  assert.ok(repaired.debug.events.some(e=>e.step===2 && e.kind==='input' && e.input==='enter'));
+  console.log('Installed W3 linked debug evidence to replay step 1 and verified the repaired trace.');
   const bytes = cli(true,'capture','dist/app.js','--profile','ansi','--key','enter','--record','ansi.trace.json').capture;
   assert.equal(cli(true,'capture','dist/app.js','--replay','ansi.trace.json').capture.wireBase64,bytes.wireBase64);
   console.log('Installed W4 passed compact layout, tap, CP437 transcript, step 1 divergence and repair.');

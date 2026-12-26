@@ -18,20 +18,21 @@ const usage = `TAF ${manifest.version}
   taf check|validate [taf.json] [--target 1.3.0|1.4.0] [--json]
   taf api|build|test [--json]
   taf package [--target 1.3.0|1.4.0] [--asset assets/file ...] [--json]
-  taf capture [entry] [--profile ansi|modern|web] [--size COLSxROWS] [--plain] [--inspect] [--json]
+  taf capture [entry] [--profile ansi|modern|web] [--size COLSxROWS] [--plain] [--inspect] [--debug] [--json]
       Ordered input: --key enter --click COL,ROW --tap COL,ROW --resize COLSxROWS --text TEXT --advance MS
       Record synthetic inputs and frames: [--seed N] [--reduced-motion] [--record NEW.json]
-      Verify saved inputs and frames: --replay FILE.json [--inspect] [--json]
+      Verify saved inputs and frames: --replay FILE.json [--inspect] [--debug] [--json]
   taf packages --help
   taf locale check BASE.json TARGET.json --locale es
   taf locale pseudo BASE.json
-  taf start|run [entry] [--profile ansi|modern] [--export name] [--mouse sgr|legacy|none] [--inspect] [--locale TAG] [--plain] [--audio]
-  taf dev [entry] [--export name] [--size COLSxROWS] [--port 3000] [--host 127.0.0.1] [--hot|--no-watch] [--inspect] [--reader] [--locale TAG] [--audio]
-  taf dev --examples [--size COLSxROWS] [--inspect] [--reader] [--locale TAG]
+  taf start|run [entry] [--profile ansi|modern] [--export name] [--mouse sgr|legacy|none] [--inspect] [--debug] [--locale TAG] [--plain] [--audio]
+  taf dev [entry] [--export name] [--size COLSxROWS] [--port 3000] [--host 127.0.0.1] [--hot|--no-watch] [--inspect] [--debug] [--reader] [--locale TAG] [--audio]
+  taf dev --examples [--size COLSxROWS] [--inspect] [--debug] [--reader] [--locale TAG]
   taf sqlite [database.sqlite] [--csv new-file.csv]
   taf sqlite [database.sqlite] --web [--port 3000]
 
 An entry exports a TAF application function as default. Only run trusted projects.
+--debug adds bounded diagnostics for synthetic sessions. Browser debugging requires loopback.
 --audio enables app sounds via @lowtolerance/taf-audio. With start, this uses local speakers.`;
 
 async function main() {
@@ -53,7 +54,7 @@ async function main() {
     profile:{type:'string'},examples:{type:'boolean'},template:{type:'string'},export:{type:'string'},
     hot:{type:'boolean'},web:{type:'boolean'},mouse:{type:'string'},csv:{type:'string'},
     audio:{type:'boolean'},reader:{type:'boolean'},plain:{type:'boolean'},locale:{type:'string',multiple:true},
-    size:{type:'string'},port:{type:'string'},host:{type:'string'},'no-watch':{type:'boolean'},inspect:{type:'boolean'},
+    size:{type:'string'},port:{type:'string'},host:{type:'string'},'no-watch':{type:'boolean'},inspect:{type:'boolean'},debug:{type:'boolean'},
   }});
   const command = verb==='run' ? 'start' : verb;
   if (flags.version) return console.log(manifest.version);
@@ -62,7 +63,7 @@ async function main() {
   if (flags.hot && (command!=='dev' || flags.examples || flags['no-watch'] || flags.host==='0.0.0.0'))
     throw Error('Use --hot on loopback with a watched single project. See taf dev --help.');
   if (flags.size !== undefined && command !== 'dev') throw Error(usage);
-  if (flags.inspect && !['dev','start'].includes(command)) throw new Error(usage);
+  if ((flags.inspect || flags.debug) && !['dev','start'].includes(command)) throw new Error(usage);
   if (flags.audio && (!['start','dev'].includes(command) || flags.examples || flags.plain))
     throw Error('Use --audio with a single app in dev or start. Plain sessions stay silent.');
   if (flags.reader && command !== 'dev') throw Error(usage);
@@ -116,15 +117,25 @@ async function main() {
     if (locale) services.locale = locale;
     if (flags.plain) services.plain = true;
     if (flags.csv) services.download=(_,csv)=>writeFileSync(flags.csv,csv,{flag:'wx',mode:0o600});
-    let report, terminal;
+    let report, terminal, session, debug, tools;
+    if (flags.debug) tools = await import('./debug.js');
     try {
       terminal = stdioTransport({alternateScreen:!flags.plain,caps:flags.profile && makeCaps(flags.profile)});
-      const session = new TerminalSession(terminal,{mouse:flags.mouse,plain:flags.plain});
-      if (flags.inspect) report = inspectSession(session);
+      session = new TerminalSession(terminal,{mouse:flags.mouse,plain:flags.plain});
+      if (tools) debug = tools.debugSession(session);
+      if (flags.inspect || flags.debug) report = inspectSession(session);
       await runApp(session,fn,services);
     }
     catch (error) { if (!(error instanceof Disconnected)) throw error; }
-    finally { terminal?.close(); await speakers?.close(); }
+    finally {
+      terminal?.close();
+      await speakers?.close();
+      if (debug) {
+        session.close();
+        debug.close();
+        console.error(tools.formatDebug(debug.snapshot()));
+      }
+    }
     if (report) {
       const last = report();
       console.error(last ? 'TAF · '+last.summary+'\n'+formatInspection(last) : 'TAF · No view inspected');
@@ -135,7 +146,7 @@ async function main() {
   const server = await startServer({
     audio:flags.audio ? await browserAudio(entry) : undefined,
     apps:flags.examples ? gallery : [app],
-    hot:flags.hot, host:flags.host, port:Number(flags.port ?? 3000), watch, inspect:flags.inspect, size:flags.size,
+    debug:flags.debug, hot:flags.hot, host:flags.host, port:Number(flags.port ?? 3000), watch, inspect:flags.inspect, size:flags.size,
     project:flags.examples ? root : process.cwd(), reader:flags.reader, locale,
     allowedHost:process.env.CODEX_PREVIEW_HOST,
   });

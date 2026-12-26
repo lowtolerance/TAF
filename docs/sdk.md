@@ -75,6 +75,69 @@ In the framework checkout, run `npm run --silent bench:preview` for 100 saves or
 
 Each JSON line reports elapsed milliseconds from the source write through both updated frame streams, before browser painting. A sample 120 ms later records whole-process resident memory, main-thread heap after collection and active message ports. The final line includes the median, p95, maximum and highest sampled RSS. The RSS includes TypeScript and the workers. Allocators can retain memory after shutdown. Use a matched Node version and workload, inspect the trend over time and check host resources separately before drawing conclusions about leaks.
 
+## Debug a session
+
+Use synthetic data in a trusted project. In Set List, run the following command.
+
+```sh
+npm run dev:hot -- --debug --reader --size 40x14
+```
+
+Press Enter. The cue changes to Verse. Press Ctrl+Shift+, to focus **Freeze**. Press Enter there to hold the diagnostics while the application and JSX inspector continue to run. Choose **Input routing** and follow the **SetList** link beside `activate button`. The outline shows the current visible bounds. The component reports `roomy = true` and `state[0] = 1`. Press Esc to return to the terminal. Resume to catch up. To see the compact layout and `roomy = false`, run `npm run --silent capture -- --size 20x8 --debug` in a second shell. Download JSON for the reviewed frame, even while frozen. A promoted worker starts fresh with its own generation and history.
+
+For a terminal, run `npm start -- --debug` and quit normally. The terminal is restored before the final report goes to standard error. For automation, use a new trace file and capture the same inputs on demand.
+
+```sh
+npm run --silent capture -- --profile ansi --size 40x14 --key enter --key enter --record rehearsal.trace.json
+npm run --silent capture -- --replay rehearsal.trace.json --debug --json
+```
+
+Replace Verse with Wrong in `src/cues.ts` and replay. The final screen would still say Chorus, but replay stops at Verse. Inspect `error.step`, `error.diff`, and `error.debug.events` for step 1. Find the button activation and the next frame. The state slot advanced to 1, which points to the cue data. Restore Verse and rerun. A successful report has `capture.debug.step === 2` and state slot 0 equals 2. Timing and heap samples never enter the trace or golden snapshot. Save the trace separately if someone needs to reproduce the interaction.
+
+### Read a report
+
+`--debug` includes the existing inspector. Pass `debug:true` to `previewProject`, `captureApp`, `recordApp` or `replayApp` from the same SDK. The [schema 1 declarations](../src/dev/debug.d.ts) describe the independent debug report. A capture failure after attachment carries `TAF_CAPTURE` and a failed replay carries `TAF_REPLAY`. Inspect the error's `debug` field when present. Startup validation, compilation, process termination and failures before attachment can have no report.
+
+| Field | Interpretation |
+| --- | --- |
+| `generation`, `events` | Per caller, oldest first in JSON. The panel reverses this for review. Each event records sequence, relative milliseconds, current step and flush count. By default the latest 64 remain and `dropped` counts evictions. Steps in tests are settled input boundaries, starting at 0. The browser counts accepted input messages, which can contain several keys. Terminal runs use sequence numbers within step 0. |
+| `components`, `focus`, `effects` | Last view, up to 32 entries in inspector order. Bounds enclose visible clipped widgets and their descendants. Hidden or text-only components may lack a rectangle. Focus uses a zero-based tab index or −1. Effects count hooks at the last draw. See setup and cleanup in events. Component slots and names help find the current owner and do not identify a keyed instance across renders. |
+| `frame` | Elapsed view time through draw, excluding transport encoding and display. Uses a configurable 16.67 ms reference budget. This is independent of the negotiated frame rate. A raw screen flush has no view timing. Coalescing and yields are cumulative. The first frame and a resize count the full area. Later changes include glyphs and styles. |
+| `transport` | Bytes or full snapshot cells submitted to the transport, average rates since attachment, queue depth and peak, blocked writes, deferred flushes and overflows. Browser acknowledgements normally apply backpressure on every frame. Counts exclude HTTP overhead. A flush may produce no bytes. |
+| `motion`, `subscriptions`, `depth` | Last draw's timeline activity and voice counts, observed subscription balance and nested app depth. Service events follow granted TAF interop and audio handles within the observed scope. Handles shared by multiple recorders suppress ambiguous events. External adapters may provide fewer events. These are observations, so check actual cleanup with `assertCleanCapture` and host probes. |
+| `heapBytes` | V8 heap in this isolate. Concurrent captures in one isolate share this measurement. Compare repeated controlled runs, including `npm run bench:testing` and `npm run bench:testing -- --debug` in a checkout. |
+
+### Select synthetic values
+
+Without explicit selection, props and state are absent. A trusted app can add this option to `runView` for a specific fixture.
+
+```js
+debugValues: {SetList: {props: ['roomy'], state: [0]}}
+```
+
+Selection applies to all instances with that function name. Slot numbers include every hook in declaration order. Use only non-sensitive booleans and finite numbers. At most eight own data props and eight state or reducer slots per component are eligible. Strings, getters, objects and functions are excluded. Mounting a password field suppresses these selections for that view from then on. This cannot make a numeric secret safe, remove earlier captures or sanitize other application output.
+
+The recorder keeps one previous cell grid for comparisons. It exports no screen contents, text input, event payloads, topics, paths or asset IDs. The ordinary preview, error messages, capture object and recorded interactions can contain private data. Review them separately. Keep diagnostics off in production. Workers run trusted code with developer privileges. Browser debugging binds only to loopback.
+
+### Attach a host recorder
+
+For a custom development host, attach once to a fresh `TerminalSession` before `runApp`. The host owns the session. Closing the recorder detaches instrumentation and preserves a final report. It does not close the session. Log static uppercase codes and optional finite measurements only. Use `step(n)` and `settle()` around input in a custom driver.
+
+```js
+import {debugSession, formatDebug} from '@lowtolerance/taf/dev'
+import {runApp} from '@lowtolerance/taf/runtime'
+
+const debug = debugSession(session, {generation: 1, capacity: 64, budgetMs: 20})
+try {
+  debug.log('info', 'PREVIEW_READY')
+  await runApp(session, app, {audio, interop})
+} finally {
+  session.close()
+  debug.close()
+  console.error(formatDebug(debug.snapshot()))
+}
+```
+
 ## Inspect, break and repair
 
 Run `npm run --silent api -- --json`. Search api.modules for the package specifier and read its package-relative declaration for signatures. The index lists explicit typed exports, intrinsic JSX aliases with prop type names, profiles and examples. Helpers without declarations and full property schemas are outside this first index. The compiler checks for drift in CI.
@@ -138,7 +201,7 @@ Expect **3 / 4  Chorus** and three verified checkpoints. Change Verse to Wrong i
 
 Use `--profile ansi --key enter --record classic.trace.json` for traditional byte output. The trace stores initial settings, input, each settled logical frame, semantics, exit status and the final byte transcript for byte profiles. A checkpoint represents an input wait or normal exit. Use `--advance` for specific animation samples. Unobserved intermediate paints are outside this comparison. A web tap injects the primary press and release used by the browser after gesture recognition. Device hit testing, gestures and browser audio still need browser checks.
 
-Replay uses the trace's settings and input. You can choose an entry, `--export`, `--inspect` and `--json`. A trace cannot choose executable code or service grants. Only replay known synthetic traces since input can trigger actions. Schema 1 files are limited to 12 MiB. Recording uses exclusive file creation. Source, inspector data, service objects, timing diagnostics and application return values are excluded. **Input, including typed passwords, displayed text and encoded output may be sensitive.** Never record a real caller. Generated projects ignore `*.trace.json` in Git. Review a fixture before deliberately adding it to a test suite.
+Replay uses the trace's settings and input. You can choose an entry, `--export`, `--inspect`, `--debug` and `--json`. A trace cannot choose executable code or service grants. Only replay known synthetic traces since input can trigger actions. Schema 1 files are limited to 12 MiB. Recording uses exclusive file creation. Source, inspector data, service objects, timing diagnostics and application return values are excluded. **Input, including typed passwords, displayed text and encoded output may be sensitive.** Never record a real caller. Generated projects ignore `*.trace.json` in Git. Review a fixture before deliberately adding it to a test suite.
 
 ### Test from code
 

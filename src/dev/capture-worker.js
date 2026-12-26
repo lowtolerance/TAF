@@ -10,13 +10,16 @@ const app = await loadApp(entry);
 try {
   let report;
   if (recording) report = await sdk.recordApp(app,options);
-  else if (trace) report = {capture:await sdk.replayApp(app,trace,{inspect:options.inspect})};
+  else if (trace) report = {capture:await sdk.replayApp(app,trace,{inspect:options.inspect,debug:options.debug})};
   else report = {capture:await sdk.captureApp(app,options)};
+  if (options.debug && !report.capture.debug)
+    throw Error('Install a project SDK with debugging support to use --debug.');
   // The app result can contain arbitrary, non-cloneable or private data.
   const {result,...capture} = report.capture;
   parentPort.postMessage({capture,trace:report.trace});
 } catch (error) {
-  if (error?.code !== 'TAF_REPLAY') throw error;
-  const {message,step,diff,expectedExit,actualExit} = error;
-  parentPort.postMessage({failure:{message,step,diff,expectedExit,actualExit}});
+  if (error?.code !== 'TAF_REPLAY' && !(options.debug && error?.code==='TAF_CAPTURE' && error.debug)) throw error;
+  const {code,message,step,diff,expectedExit,actualExit} = error;
+  parentPort.postMessage({failure:{code,message,step,diff,expectedExit,actualExit,
+    ...(options.debug && error.debug && {debug:error.debug})}});
 }

@@ -4,6 +4,7 @@ import type { ProfileName } from '../term/caps.js';
 import type { Clock } from '../term/decoder.js';
 import type { LayoutInspection, MotionInspection, MotionMode } from '../ui/view.js';
 import type { SemanticItem } from '../ui/semantics.js';
+import type { DebugReport } from '../dev/debug.js';
 
 import type { CaptureLifecycle } from './budgets.js';
 export * from './budgets.js';
@@ -39,6 +40,8 @@ export interface CaptureOptions {
   seed?: number;
   /** Request the preview's bounded metadata for the last JSX draw. */
   inspect?: boolean;
+  /** Include a bounded per-caller debug report. Implies inspect. */
+  debug?: boolean;
   plain?: boolean;
   clock?: TestClock;
   /** Per-session resource probes called after cleanup. Each count should return to zero. */
@@ -61,6 +64,8 @@ export interface CaptureInspection {
 }
 export interface AppCapture<R> {
   inspector?: CaptureInspection;
+  /** Includes teardown, independent of golden snapshots and recorded inputs. */
+  debug?: DebugReport;
   profile: ProfileName;
   cols: number;
   rows: number;
