@@ -14,8 +14,8 @@ import {Screen} from '@lowtolerance/taf/term/screen';
 import {MemoryTransport} from '@lowtolerance/taf/transport/memory';
 import {defineBank, Mixer} from '../packages/audio/src/index.js';
 
-const {quick,seconds,rounds:count,w10=false,silent=false,still=false} = parseArgs({options:{
-  quick:{type:'boolean'}, w10:{type:'boolean'}, still:{type:'boolean'}, silent:{type:'boolean'},
+const {quick,soak=false,seconds,rounds:count,w10=false,silent=false,still=false} = parseArgs({options:{
+  soak:{type:'boolean'},quick:{type:'boolean'}, w10:{type:'boolean'}, still:{type:'boolean'}, silent:{type:'boolean'},
   seconds:{type:'string',default:'120'}, rounds:{type:'string'},
 }}).values;
 const limit = count===undefined ? undefined : Number(count);
@@ -23,7 +23,10 @@ if (limit!==undefined) assert.ok(Number.isInteger(limit) && limit>=5 && limit<=1
   'Use --rounds=5 through 10000 without --quick');
 const combined = w10 && await import('./bench-w10.mjs');
 const duration = quick ? 0 : Number(seconds);
-assert.ok(Number.isInteger(duration) && duration >= 0 && duration <= 3600,'Use --seconds=0 through 3600');
+if (soak) assert.ok(w10 && !quick && !silent && !still && limit===undefined &&
+  globalThis.gc && Number.isInteger(duration) && duration>=1 && duration<=43200,
+  'Soak requires --expose-gc, --w10 and 1 to 43200 seconds without controls');
+else assert.ok(Number.isInteger(duration) && duration >= 0 && duration <= 3600,'Use --seconds=0 through 3600');
 const sizes = [[40,14],[80,25],[132,43],[160,50],[240,80]];
 const breakpoints = {wide:{minCols:120,minRows:30}};
 const spec = {id:'pulse',loop:true,tracks:[{target:'badge',property:'fg',durationMs:900,from:2,to:14}]};
@@ -74,6 +77,9 @@ function caller(i) {
   const pulse = w10 ? combined.pulse(audio) : {spec};
   let ctx, player, previousGate, geometry, background, post, dialog, revision, samples=0, subscribes=0, unsubscribes=0;
   const initialText = 'Caller '+i+'/';
+  // Validate every intermediate edit even when a burst changes direction.
+  const pending = [];
+  let erasing=false;
   let expected = initialText, value = expected, ingress = 0, gestures = '';
   function Workspace() {
     geometry = useContainerSize();
@@ -100,7 +106,7 @@ function caller(i) {
       h('editor',{id:'draft',autoFocus:true,accessibleLabel:'Editor '+i,grow:1,defaultValue:initialText,
         onChange:e=>{
           record(edits,performance.now()-ingress);
-          assert.equal(e.value,expected.slice(0,value.length+1));
+          assert.equal(e.value,soak ? pending.shift() : expected.slice(0,value.length+1));
           value = e.value;
         }}));
   }
@@ -149,6 +155,7 @@ function caller(i) {
     assert.equal(subscribes,1);
     assert.equal(unsubscribes,0);
     assert.equal(value,expected);
+    assert.equal(pending.length,0);
     assert.equal(ctx.focused,dialog?'resume':'draft');
     const focused = description.filter(item=>item.focused);
     assert.equal(focused.length,1);
@@ -170,7 +177,17 @@ function caller(i) {
     }
   }
   function type(ch) {
-    expected+=ch;
+    if (soak) {
+      if (expected.length===initialText.length) erasing=false;
+      if (expected.length===initialText.length+64) erasing=true;
+      expected=erasing ? expected.slice(0,-1) : expected+ch;
+      pending.push(expected);
+      if (erasing) {
+        keys++;
+        wire.send(cells ? {name:'backspace'} : caps.encode('\x7f'));
+        return;
+      }
+    } else expected+=ch;
     keys++;
     wire.send(cells ? {name:'char',ch} : caps.encode(ch));
   }
@@ -313,6 +330,10 @@ try {
     if (!globalThis.gc) return;
     globalThis.gc();
     memory.push({rounds,heapMiB:mib(process.memoryUsage().heapUsed)});
+    if (soak) console.error(JSON.stringify({at:new Date().toISOString(),...memory.at(-1),
+      rssMiB:rss(),edits:edits.count,keys,resizes,rollbacks:world.stats().rollbacks,
+      p95Ms:flush.count ? stats(flush).p95 : null,
+      overflows:callers.reduce((n,c)=>n+c.session.diagnostics.overflows,0)}));
   }
   sampleHeap();
   const active = performance.now();
@@ -335,6 +356,7 @@ try {
   } while (limit===undefined ? rounds<5 || performance.now()-active < duration*1000 : rounds<limit);
   const elapsed = performance.now()-active;
   if (rounds%25) sampleHeap();
+  if (soak) assert.ok(elapsed>=duration*1000);
   await Promise.all(callers.map(c=>c.close()));
   lag.disable();
   assert.equal(edits.count,keys);
@@ -353,7 +375,7 @@ try {
   console.log(JSON.stringify({node:process.version,platform:process.platform,sizes,sessions:callers.length,
     profiles:{cp437:100,utf8:50,cell:50,plain:25,reduced:still?0:25,slow:25,audio:silent?0:25},
     ...(w10 && {w10:{still,silent,parity,interrupted,cuesStarted,cuesDropped,grantedDrops,...world.stats()}}),
-    rounds,elapsedMs:Math.round(performance.now()-started),activeMs:Math.round(elapsed),
+    ...(soak && {soakSeconds:duration}),rounds,elapsedMs:Math.round(performance.now()-started),activeMs:Math.round(elapsed),
     cpuMs:Math.round((usage.user+usage.system)/1000),rssMiB:{initial,peakSample:peak,end:rss()},
     retainedHeap:memory,keys,resizes,modals,clicks,drags,cancelledDrags,pcmBlocks,
     queueHighWater:Math.max(...metrics.map(s=>s.queueHighWater)),overflows:total('overflows'),
