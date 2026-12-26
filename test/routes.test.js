@@ -1,0 +1,37 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createNavigation,canonicalPath} from '@lowtolerance/taf/ui/routes';
+import {Link} from '@lowtolerance/taf/ui/link';
+test('canonical destinations, scoped authorization and history', async () => {
+  let allowed = true;
+  const n = createNavigation({authorize:()=>allowed,dispatch:t=>t.params.id !== 'offline',limit:2});
+  const drop = n.register({name:'door',path:'/doors/:id'});
+  assert.throws(()=>n.register({name:'other',path:'/doors/:x'}));
+  for (const path of ['//evil','/doors/..','/doors/%2f','/doors/a?b','/a\n','https://evil','/doors/']) assert.equal(canonicalPath(path),null);
+  assert.equal(n.href('door',{id:'DCC'}),'/doors/dcc');
+  assert.ok(await n.open('/doors/DCC'));
+  assert.equal(await n.open('/doors/offline'),false);
+  assert.ok(await n.open('/doors/b'));
+  allowed = false;
+  assert.equal(await n.back(),false);
+  allowed = true;
+  assert.ok(await n.back());
+  assert.equal(n.current.params.id,'dcc');
+  assert.ok(await n.forward());
+  await n.open('/doors/c');
+  await n.back();
+  assert.equal(await n.back(),false);
+  drop();
+  assert.equal(await n.forward(),false);
+});
+test('link dispatches once and releases after failure',async()=>{
+  let calls = 0;
+  const n = createNavigation({authorize:()=>true,dispatch:()=>{if (++calls===1) throw Error('closed')}});
+  n.register({name:'home',path:'/'});
+  const failed = Promise.withResolvers();
+  const link = Link({id:'go',to:'/',children:'Home',navigation:n,onError:failed.resolve});
+  link.props.onActivate();
+  assert.equal(await n.open('/'),false);
+  assert.equal((await failed.promise).message,'closed');
+  assert.ok(await n.open('/'));
+});
