@@ -223,11 +223,22 @@ test('open boards switch in place while a half-written note stays put', live, as
 
 test('good edits to lookout.json apply, bad ones are explained and ignored', live, async t => {
   const dir = folder(t), hub = await hubOn(dir,[{name:'Disk',disk:'.',free:0}]);
-  const write = text => { writeFileSync(join(dir,'next'),text); renameSync(join(dir,'next'),join(dir,'lookout.json')); };
-  write('{"checks":[');
+  const write = async text => {
+    const next = join(dir,'next');
+    writeFileSync(next,text);
+    for (let attempt = 0; ; attempt++) {
+      try { return renameSync(next,join(dir,'lookout.json')); }
+      catch (error) {
+        // The Windows watcher can briefly hold the destination open.
+        if (process.platform !== 'win32' || !['EPERM','EBUSY'].includes(error.code) || attempt >= 8) throw error;
+        await wait(25 * (attempt + 1));
+      }
+    }
+  };
+  await write('{"checks":[');
   await until(() => /not valid JSON/.test(hub.problem),'the explanation');
   assert.equal(hub.checks.length,1);
-  write(JSON.stringify({checks:[{name:'Disk',disk:'.',free:0},{name:'Two',disk:'.',free:0}]}));
+  await write(JSON.stringify({checks:[{name:'Disk',disk:'.',free:0},{name:'Two',disk:'.',free:0}]}));
   await until(() => hub.checks.length === 2 && !hub.problem,'the edit');
   await assert.rejects(openHub({dir}),/already running/);
 });
@@ -261,4 +272,5 @@ test('SSH needs the passphrase, and viewers cannot update', live, async t => {
   await until(() => out.includes('View'),'the refusal');
   stream.end();
 });
+
 
