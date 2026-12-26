@@ -4,6 +4,7 @@ import { runApp } from '../runtime/index.js';
 import { Disconnected, TerminalSession } from '../session/index.js';
 import { previewAudio } from './preview-audio.js';
 import { loadApp } from './load.js';
+import { pathToFileURL } from 'node:url';
 
 // A snapshot is already detached from the app. Encode changes of ink once
 // per run, leaving one entry per cell (including empty wide continuations).
@@ -29,10 +30,11 @@ const transport = Object.assign(new EventEmitter(), {
   close() { transport.emit('close'); },
 });
 const session = new TerminalSession(transport,{mouse:true});
-const audio = workerData.app.icon === 'database' ? null : previewAudio(data => port.postMessage(data));
+const send = data => port.postMessage(data);
+let grant, audio = workerData.app.icon === 'database' || workerData.audio ? null : previewAudio(send);
 port.on('message', message => {
   if (message.type === 'close') { audio?.dispose(); session.close(); }
-  if (message.type === 'audio') audio?.configure(message);
+  if (message.type === 'audio') { grant = message; audio?.configure(message); }
   if (message.type === 'audioDrain') audio?.drain();
   if (message.type === 'drain') transport.emit('drain');
   if (message.type === 'resize') transport.emit('resize',message);
@@ -43,11 +45,17 @@ port.on('message', message => {
 
 try {
   const app = await loadApp(workerData.app);
+  if (workerData.audio) {
+    // An app without its own sounds keeps the built-in percussion IDs silent.
+    const engine = await import(workerData.audio);
+    audio = engine.previewAudio(send,await import(pathToFileURL(workerData.app.entry).href));
+    if (grant) audio?.configure(grant);
+  }
   const services=workerData.app.icon==='database' ? {
     database:workerData.app.database, title:workerData.app.title,
     download:(filename,csv)=>port.postMessage({type:'download',filename,csv}),
     opened:(title,error)=>port.postMessage({type:'database',title,error}),
-  } : {audio:audio.service};
+  } : audio ? {audio:audio.service} : {};
   await runApp(session,app,services);
   port.postMessage({type:'exit'});
 } catch (error) {

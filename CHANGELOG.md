@@ -6,6 +6,7 @@
 - Explore a map in Survey or sequence a 16-step beat in Stepdeck. Both examples use the same [grid component](examples/components/cell-grid.jsx).
 - Inspect bounded frame timings and app lifetimes with [view diagnostics](docs/development.md#inspect-frame-times-and-app-lifetimes).
 - Opt into four local Web Audio effects in the development preview. Terminal hosts retain their existing audio policies.
+- Add `--audio` to `taf dev` and `taf start`. It plays an app's exported `sounds` through the optional [audio engine](packages/audio/README.md), which TAF itself does not depend on.
 
 ## 1.3.0
 

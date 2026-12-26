@@ -177,7 +177,8 @@ const input = inputQueue(() => session, async (active,data) => {
     body:JSON.stringify({...active,...data})});
   if (!response.ok && (response.status !== 409 || data.type === 'audio')) throw new Error('Input failed');
 }, () => { sound.mute(); state('error','Input interrupted'); });
-const sound = bindSound($('sound'),input,() => canvas.focus({preventScroll:true}));
+const focusTerminal = () => canvas.focus({preventScroll:true});
+let sound = bindSound($('sound'),input,focusTerminal);
 document.addEventListener('visibilitychange', () => { if (document.hidden) sound.mute(); });
 window.addEventListener('pagehide', () => sound.mute());
 const resetMouse = bindMouse(canvas, () => {
@@ -314,7 +315,7 @@ function start() {
   };
 }
 function resize() {
-  if (!config) return;
+  if (!dimensions) return; // the first app has not started
   const next = size();
   if (next.cols !== dimensions.cols || next.rows !== dimensions.rows) {
     resetMouse();
@@ -438,6 +439,14 @@ $('mobile').oninput = e => {
 
 try {
   config = await (await fetch('/config')).json();
+  if (config.audio) {
+    const engine = await import('/audio/web/bind.js');
+    sound = engine.bindSound($('sound'),input,focusTerminal,{load:async name => {
+      const response = await fetch('/sound?'+new URLSearchParams({id:session.id,generation:session.generation,name}));
+      if (!response.ok) throw new Error('Missing sound');
+      return response.arrayBuffer();
+    }});
+  }
   $('version').textContent = 'v'+config.version;
   $('watch').hidden = !config.watch;
   if (config.apps.length===1 && database()) {

@@ -34,6 +34,7 @@ jobs:
             assert.equal(typeof DatabaseSync.prototype[method], 'function', method);
           }"
       - run: npm run verify
+      - run: npm run check:audio
       - name: Verify mouse, wheel and emulated touch in Chrome
         if: matrix.node == '24.x' && runner.os == 'Windows'
         shell: pwsh

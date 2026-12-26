@@ -68,7 +68,9 @@ function observe(project, changed) {
 
 // Browser requests can select a registered app by index, never a filename.
 // Every stream gets an independent worker and one revocable input capability.
-export async function startServer({apps, project, host='127.0.0.1', port=3000, watch=true, allowedHost}) {
+export async function startServer({apps, project, host='127.0.0.1', port=3000, watch=true, allowedHost, audio}) {
+  // An optional engine brings the files its page needs and a module for the worker.
+  const extra = new Map(Object.entries(audio?.routes ?? {}));
   if (!['127.0.0.1','localhost','0.0.0.0'].includes(host)) throw new Error('Invalid preview host');
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new RangeError('Invalid port');
   const clients = new Map();
@@ -78,12 +80,13 @@ export async function startServer({apps, project, host='127.0.0.1', port=3000, w
     for (const net of Object.values(networkInterfaces()).flat())
       if (net.family === 'IPv4') names.add(net.address);
   }
-  const info = JSON.stringify({version:manifest.version,watch,apps:apps.map(({name,path,icon}) => ({name,path,icon}))});
+  const info = JSON.stringify({version:manifest.version,watch,...audio && {audio:true},apps:apps.map(({name,path,icon}) => ({name,path,icon}))});
   let revision = 1;
 
   function connect(res, app, cols, rows) {
     const id = randomUUID();
     let worker, pulse, uploading, pointerRevision, generation = 0;
+    const sounds = new Map();
     const drains = new Map();
     res.writeHead(200,{'Content-Type':'text/event-stream','X-Accel-Buffering':'no'});
     const send = message => res.write('data: '+JSON.stringify(message)+'\n\n');
@@ -113,11 +116,12 @@ export async function startServer({apps, project, host='127.0.0.1', port=3000, w
     }
     function start() {
       stop();
+      sounds.clear();
       uploading=false;
       pointerRevision = undefined;
       send({type:'ready',id,revision,generation:++generation});
       const current = worker = new Worker(new URL('./worker.js',import.meta.url),{
-        workerData:{app,cols,rows}, execArgv:[],
+        workerData:{app,cols,rows,audio:audio?.module}, execArgv:[],
       });
       const fail = message => {
         if (worker !== current) return;
@@ -131,6 +135,10 @@ export async function startServer({apps, project, host='127.0.0.1', port=3000, w
         if (app.icon==='database' && ['download','database'].includes(data.type)) {
           if (data.type==='database') uploading=false;
           send(data);
+          return;
+        }
+        if (data.type === 'audioFile') {
+          sounds.set(data.id,data.data);
           return;
         }
         if (data.type === 'audioBatch') {
@@ -150,6 +158,7 @@ export async function startServer({apps, project, host='127.0.0.1', port=3000, w
     }
     clients.set(id,{
       start,
+      sound:(name,epoch) => epoch===generation ? sounds.get(name) : undefined,
       canOpen:epoch => app.icon==='database' && worker && !uploading && epoch===generation,
       input(data, epoch) {
         if (!worker || epoch !== generation) return false;
@@ -193,6 +202,17 @@ export async function startServer({apps, project, host='127.0.0.1', port=3000, w
       const [type,file] = assets.get(pathname);
       res.setHeader('Content-Type',type+'; charset=utf-8');
       return done(200,readFileSync(new URL('./web/'+file,import.meta.url)));
+    }
+    if (req.method === 'GET' && extra.has(pathname)) {
+      res.setHeader('Content-Type','text/javascript; charset=utf-8');
+      return done(200,readFileSync(new URL(extra.get(pathname))));
+    }
+    // Sounds are looked up by ID in the set this session's app declared.
+    if (req.method === 'GET' && pathname === '/sound') {
+      const bytes = clients.get(q.get('id'))?.sound(q.get('name'),Number(q.get('generation')));
+      if (!bytes) return done(404);
+      res.setHeader('Content-Type','application/octet-stream');
+      return done(200,bytes);
     }
     if (req.method === 'GET' && pathname === '/config') {
       res.setHeader('Content-Type','application/json');

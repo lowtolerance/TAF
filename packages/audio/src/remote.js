@@ -1,0 +1,63 @@
+// The server's half of a browser session. It sends small events, never audio.
+// One batch is in flight at a time, and changes made meanwhile are merged, so a
+// slow connection gets the latest state instead of a backlog.
+import { createSession } from './session.js';
+
+export function createRemoteAudio({bank, send, limit, allow, now = () => performance.now()/1000}) {
+  let nonce = 0, pending = false, queued = false, closed = false, announce = null;
+  const live = new Map(), sent = new Map();
+  const sink = {
+    start(id, asset, options) { live.set(id,{asset,options,level:options.level,paused:false,born:now()}); schedule(); },
+    stop(id) { live.delete(id); schedule(); },
+    pause(id) { const v = live.get(id); v.stood = now(); v.paused = true; schedule(); },
+    resume(id) { const v = live.get(id); v.born += now()-v.stood; v.paused = false; schedule(); },
+    level(id, level) { const v = live.get(id); if (v) { v.level = level; schedule(); } },
+  };
+  const session = createSession({bank,sink,limit,allow,now});
+
+  function flush() {
+    queued = false;
+    if (pending || closed) return;
+    const messages = [];
+    if (announce) messages.push(announce);
+    announce = null;
+    for (const id of sent.keys()) if (!live.has(id)) { messages.push({op:'stop',voice:id}); sent.delete(id); }
+    for (const [id,v] of live) {
+      const old = sent.get(id);
+      if (!old) {
+        if (v.paused) continue;                 // it starts when it resumes
+        const wait = now()-v.born, at = (v.options.at ?? 0)+(wait > .05 ? wait : 0);
+        messages.push({op:'start',voice:id,asset:v.asset,...v.options,level:v.level,...at > 0 && {at}});
+      } else {
+        if (old.level !== v.level) messages.push({op:'level',voice:id,level:v.level});
+        if (old.paused !== v.paused) messages.push({op:v.paused ? 'pause' : 'resume',voice:id});
+      }
+      sent.set(id,{level:v.level,paused:v.paused});
+    }
+    if (!messages.length) return;
+    pending = true;
+    send({type:'audioBatch',nonce,messages});
+  }
+  function schedule() {
+    if (queued || pending || closed) return;
+    queued = true;
+    queueMicrotask(flush);
+  }
+  const service = Object.freeze(Object.defineProperties({},{...Object.getOwnPropertyDescriptors(session.service),
+    dispose:{enumerable:true,value() { if (session.disposed) return; const told = session.granted; session.service.dispose(); if (told) { announce = {op:'revoked'}; schedule(); } }}}));
+  return {
+    service,
+    /** The caller pressed the button. A grant older than the last one is ignored. */
+    configure({enabled, nonce:next}) {
+      if (closed || !Number.isSafeInteger(next) || next <= nonce) return;
+      nonce = next;
+      session.grant(false);
+      sent.clear();
+      if (enabled && !session.disposed) { announce = {op:'ready',sounds:bank.describe()}; session.grant(true); }
+      schedule();
+    },
+    /** The transport has taken the last batch. */
+    drain() { pending = false; schedule(); },
+    dispose() { closed = true; session.service.dispose(); },
+  };
+}

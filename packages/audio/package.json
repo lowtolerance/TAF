@@ -1,0 +1,39 @@
+{
+  "name": "@lowtolerance/taf-audio",
+  "version": "0.1.0",
+  "description": "Optional audio engine for TAF: synth patches, samples and tracker music",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22.5"
+  },
+  "bin": {
+    "taf-audio": "bin/taf-audio.js"
+  },
+  "files": [
+    "bin",
+    "src",
+    "README.md"
+  ],
+  "exports": {
+    ".": {
+      "types": "./src/index.d.ts",
+      "default": "./src/index.js"
+    },
+    "./preview": "./src/preview.js",
+    "./web/*": "./src/web/*.js"
+  },
+  "scripts": {
+    "test": "node --test \"test/*.test.js\"",
+    "check:reference": "node check/reference.js",
+    "check:browser": "node check/browser.js",
+    "dev": "taf dev examples/soundcheck/app.js --audio"
+  },
+  "peerDependencies": {
+    "@lowtolerance/taf": ">=1.3.0"
+  },
+  "devDependencies": {
+    "@lowtolerance/taf": "file:../.."
+  }
+}
