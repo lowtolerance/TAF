@@ -2,7 +2,7 @@ import type { TimelineSpec, TimelinePlayer } from './timeline.js';
 import type { Theme } from './theme.js';
 import type { Screen } from '../term/screen.js';
 import type { Bounds } from './draw.js';
-import type { Tree } from './node.js';
+import type { Tree, SurfaceDragEvent } from './node.js';
 
 export interface KeyInput {
   name: string;
@@ -47,6 +47,8 @@ export type Activate<T> = Handler<WidgetEvent<T, 'activate'>>;
 export type MotionMode = 'full' | 'reduced' | 'off';
 export interface MotionOptions {
   mode?: MotionMode;
+  /** Measure individual channel sampling costs. Enabled by the local inspector. */
+  profile?: boolean;
   /** Maximum scheduled cadence, 1–60 frames per second. */
   fps?: number;
   /** Total registered tracks per view, 1–64. */
@@ -55,13 +57,26 @@ export interface MotionOptions {
   maxCompositeCells?: number;
 }
 export type Playback = Omit<TimelinePlayer, 'sample' | 'nextUpdateIn'>;
+export interface MotionInspection {
+  status:TimelinePlayer['status'];
+  tracks:number;
+  positionMs:number;
+  durationMs:number;
+  hidden:boolean;
+  skippedFrames:number;
+  skippedMarkers:number;
+  channelMs:readonly number[];
+  audio?:{started:number; dropped:number; maxLagMs:number};
+}
 export interface MotionController {
+  /** Bounded snapshots in registration order, without target or asset names. */
+  inspect():readonly MotionInspection[];
   readonly mode: MotionMode;
   readonly fps: number;
   /** Snapshot cells composed and transitions cut for size or budget on the last draw. */
   stats(): {cells:number;cuts:number};
   setMode(mode: MotionMode): void;
-  play(spec: TimelineSpec, options?: {onMarker?(name: string): void}): Playback;
+  play(spec: TimelineSpec, options?: import('./node.js').TimelinePlaybackOptions): Playback;
   get(id: string): Playback | undefined;
   remove(id: string): boolean;
   dispose(): void;
@@ -70,7 +85,39 @@ export interface MotionScope {
   readonly motion: MotionController;
 }
 
+export interface LayoutInspection {
+  readonly type:string;
+  readonly x:number;
+  readonly y:number;
+  readonly w:number;
+  readonly h:number;
+  readonly active:readonly string[];
+  readonly overflowX:boolean;
+  readonly overflowY:boolean;
+}
+export interface ComponentInspection {
+  readonly layout?:readonly LayoutInspection[];
+  readonly components: readonly {
+    readonly name:string;
+    readonly depth:number;
+    readonly hooks:readonly string[];
+    readonly source?:{readonly fileName:string; readonly lineNumber:number; readonly columnNumber:number};
+  }[];
+  /** Zero-based index, or -1 when no control has focus. */
+  readonly focusIndex:number;
+  readonly focusCount:number;
+}
+export interface ComponentController {
+  inspect(): ComponentInspection;
+  /** Release component effects and motion resources. Safe to call more than once. */
+  dispose(): void;
+}
 export interface ViewOptions {
+  /** Schedule a later draw for a manual host. Synchronous updates coalesce. */
+  onInvalidate?():void;
+  onInspect?(snapshot:ComponentInspection):void;
+  /** A bounded, read-only snapshot after each draw, without input or editor values. */
+  onSemantics?(items:readonly import('./semantics.js').SemanticItem[]):void;
   /** Set to true to expose pointer dispatch on this controller. */
   pointer?: boolean;
   motion?: MotionOptions;
@@ -83,6 +130,7 @@ export interface ViewOptions {
 
 export interface ViewController {
   readonly focused: string | undefined;
+  /** Focus a control or return to a FocusScope's last eligible descendant. */
   focus(id: string): boolean;
   nextUpdateIn(): number | undefined;
   next(): boolean;
@@ -91,7 +139,7 @@ export interface ViewController {
   dispatch(key: KeyInput): Promise<boolean>;
 }
 
-export type PointerInput = {
+type PointerFields = {
   readonly kind: 'pointer';
   readonly col: number;
   readonly row: number;
@@ -99,7 +147,13 @@ export type PointerInput = {
   readonly shift: boolean;
   readonly ctrl: boolean;
   readonly alt: boolean;
-} & (
+};
+export type DragPointerInput = PointerFields & {
+  readonly action: 'move' | 'cancel';
+  readonly button: 0;
+  readonly deltaRows: 0;
+};
+export type PointerInput = PointerFields & (
   | {readonly action: 'press' | 'release'; readonly button: 0 | 1 | 2; readonly deltaRows: 0}
   | {readonly action: 'wheel'; readonly button: null; readonly deltaRows: -1 | 1}
 );
@@ -107,14 +161,16 @@ export type PointerInput = {
 export interface PointerViewController extends ViewController {
   readonly revision: number;
   invalidatePointer(): void;
-  dispatchPointer(event: PointerInput): Promise<boolean>;
+  readonly dragEnabled: boolean;
+  readonly drag?: SurfaceDragEvent;
+  dispatchPointer(event: PointerInput | DragPointerInput): Promise<boolean>;
 }
 
 export interface SemanticView {
   describe(): import('./semantics.js').SemanticItem[];
 }
-export function createView(options: ViewOptions & {pointer:true}): PointerViewController & MotionScope & SemanticView;
-export function createView(options?: ViewOptions): ViewController & MotionScope & SemanticView;
+export function createView(options: ViewOptions & {pointer:true}): PointerViewController & MotionScope & SemanticView & ComponentController;
+export function createView(options?: ViewOptions): ViewController & MotionScope & SemanticView & ComponentController;
 
 // UI-only TypeScript projects can omit both Node and DOM declarations.
 type ReadSignal = typeof globalThis extends {AbortSignal: {prototype: infer S}} ? S : never;
@@ -128,7 +184,14 @@ export interface PointerReader {
   close(): void;
 }
 
+export interface DragPointerReader {
+  flush(revision:number, options?:{drag:boolean}): void;
+  read(ms?:number, cancel?:ReadSignal): Promise<ViewInput | DragPointerInput | null>;
+  close(): void;
+}
+
 export interface ViewHost {
+  openPointer?(options:{drag:true}): DragPointerReader | undefined;
   openPointer?(): PointerReader | undefined;
   readonly inputPending?: boolean;
   readonly screen: Screen;
@@ -154,6 +217,9 @@ export interface ConfirmOptions {
   resize?:string;
 }
 export interface ViewContext<T> {
+  readonly encoding:'utf8'|'cp437';
+  /** Last move of the current gesture. Cleared automatically on release or cancellation. */
+  readonly drag?: SurfaceDragEvent;
   /** Elapsed decorative time, excluding input quiet periods. */
   readonly animationMs: number;
   readonly cols: number;
@@ -172,10 +238,15 @@ export interface DispatchOptions {
 }
 export function createDispatchBudget(options?: DispatchOptions): {begin(): void; spent(): boolean};
 export interface RunOptions<T> extends DispatchOptions {
+  onInspect?(snapshot:ComponentInspection):void;
+  /** A bounded, read-only snapshot after each draw, without input or editor values. */
+  onSemantics?(items:readonly import('./semantics.js').SemanticItem[]):void;
   /** Enable clicks and vertical scroll when the host grants mouse input. */
   pointer?: boolean;
   motion?: MotionOptions;
   coalesceFrames?: boolean;
+  /** Skip remounting an identical, immutable tree only on coalesced intermediate frames. */
+  reuseTree?: boolean;
   onFrame?(sample: {durationMs: number; coalesced: boolean; yieldDue: boolean}): void;
   initialFocus?: string;
   theme?: Theme;

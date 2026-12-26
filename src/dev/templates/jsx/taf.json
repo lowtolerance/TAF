@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "id": "example.counter",
+  "label": "JSX counter",
+  "entry": "counter",
+  "version": "0.1.0",
+  "taf": "^1.4.0",
+  "actions": ["increment", "quit"]
+}

@@ -7,4 +7,6 @@ import type { MotionMode } from './view.js';
 export function composeTransition(outgoing: Frame, incoming: Frame, progress: number, options?: {
   transition?: TransitionKind;
   mode?: MotionMode;
+  /** Unsigned 32-bit seed for a deterministic dissolve, default 0. */
+  seed?: number;
 }): ScreenSnapshot;

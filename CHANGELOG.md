@@ -1,11 +1,74 @@
 # TAF changelog
 
+## 1.4.0-rc.1 (unreleased)
+
+- Begin W10 qualification. [Install or roll back](docs/release.md) the core, matching kit and independently versioned optional audio package offline.
+- Localize built-in kit control hints and descriptions with the caller’s locale. Include English and Spanish messages.
+- Update the kit's minimum core peer to the matching release candidate. Advance the field guide app to 0.1.1 so a store can retain its pinned 0.1.0 archive.
+- Exercise a strict external JSX app in both transforms, package rollback and removal, the 100,000-line Reader and terminal resize behavior. Compare a 200-caller workload with animation and sound enabled, muted and still.
+
+## 1.4.0-dev.8 (unreleased)
+
+- Add [responsive JSX](docs/responsive.md) with container measurements, configurable size queries, adaptive stacks, flow wrapping, constrained allocation and grapheme-aware text.
+- Inspect active breakpoints, allocated regions and overflow at sizes up to 240×80 in the developer preview. Try `npm run workspace:web -- --size 40x14`.
+- Resize Liner Notes, Catalog and Workbench. Exercise keyboard, drag, semantic output, W9b playback and session cleanup with the [responsive qualification workload](docs/responsive-qualification.md).
+
+## 1.4.0-dev.7 (unreleased)
+
+- Compose JSX animations with nested groups, offsets, stagger, easing per keyframe, seeded dissolves, particles and timed sprites. [The animation guide](docs/animation.md) covers data validation, lifecycle, reduced motion and optional audio cues.
+- Inspect anonymous timeline slots in the local JSX preview. Pause, step, scrub and check channel sampling costs, skipped frames and cue lag.
+- Explore [Night Harbor](examples/harbor/app.jsx) with a keyboard or pointer. The sample runs in the browser, on classic terminals and as a plain transcript.
+
+## 1.4.0-dev.6 (unreleased)
+
+- Add [JSX audio components and hooks](docs/audio.md). Commit cues with a view, keep them through keyed reorders and stop them on replacement or disposal. Keep visual and keyboard controls usable without a player.
+- Integrate the separate TAF audio engine from #44, #46 and #47. Play TAF-Tracker projects, MOD, S3M and XM with tracker position, bounded bank loading and offline WAV rendering.
+- Run `npm run soundcheck:web` for opt-in browser playback or `npm run soundcheck` for a silent terminal. Only an explicit local request can start the CLI's speaker adapter. SSH and Telnet gain no audio protocol.
+
+## 1.4.0-dev.5 (unreleased)
+
+- Switch between English and Spanish in the catalog with **L**. The built-in Workbench and Reader follow the caller's language. [Localized JSX](docs/localization.md) exposes `LocaleProvider`, `useLocale` and `LocalizedText`.
+- Check JSON packs with `taf locale check` and rehearse longer translations with [`taf locale pseudo`](docs/translation-tools.md). The generated Reader project includes both packs.
+- Read [semantic snapshots](docs/semantics.md) with `onSemantics` and `createReader`. Use `taf dev --reader` for a local text pane and live announcements or `taf start --plain` for keyboard-only terminal text. The standard terminal renderer remains the default.
+
+## 1.4.0-dev.4 (unreleased)
+
+- Add opt-in [SSH public-key authentication](docs/ssh.md). Check an account's trusted public key on every request, verify signed proof with ssh2 and pass the authenticated principal only to the host. Existing password and keyboard-interactive callbacks remain available.
+- Press P in the [JSX catalog](docs/catalog.md) for a plain layout. Hosts can remember that choice per account with a scoped settings handle.
+- Run `npm run check:openssh` on Linux to exercise both terminal profiles with temporary keys and a pinned host.
+
+## 1.4.0-dev.3 (unreleased)
+
+- Review and stage [local packages](docs/packages.md) with SHA-256 checks, exact dependency pins, explicit grants, dry runs and rollback. The [operator CLI](docs/package-cli.md) keeps installation separate from host code loading.
+- Browse and launch host-approved apps with the [JSX catalog](docs/catalog.md). Return to the selected app with Escape. The catalog rechecks caller access and installed releases at launch.
+- Include descriptors for the JSX starter and kit guide. Use `taf check --target 1.4.0` for the preview. The default remains 1.3.0. Manifest validation now rejects duplicate JSON keys.
+
+## 1.4.0-dev.2 (unreleased)
+
+- Add [per-view JSX state, reducers, effects, refs, memoization and context](docs/components.md). Stable keys preserve component state during reorder. Manual controllers gain `dispose()`, `inspect()` and an invalidation callback.
+- Add [focus scopes](docs/focus.md) with remembered child focus, optional arrow navigation and `autoFocus`.
+- Inspect source locations, component nesting, hooks and focus with [the local inspector](docs/development.md#inspect-jsx-components). Try the updated counter starter and [Workbench](docs/workbench.md) on a terminal or in the browser.
+
+## 1.4.0-dev.1 (unreleased)
+
+- Bring the JSX starter, diagnostics, examples and opt-in preview audio from Track B into 1.4 alongside Office. The starter typechecks its components in separate files.
+- Build with the separate TAF Kit package and try its field guide. Compose menus, lazy trees, split panes and document readers in JSX.
+- Add `Text` and `Surface` aliases and [captured primary drag events](docs/views.md#drag-across-a-surface). Keyboard, click and wheel paths remain available.
+- Let Office reuse unchanged JSX trees on coalesced intermediate frames during large pastes.
+
 ## Unreleased
 
 - Try [TAF Office](examples/office/README.md) with `npm run office`. It edits Markdown, CSV, workbook, slide and SQLite files using only the public API.
 - Report Shift with the arrow keys, Home and End from terminals, virtual hosts and the browser preview. Controls that ignore it behave as before.
 - The browser preview draws eighth blocks (`▃`, `▍`) as solid shapes, so bar charts have no seams.
 - Pass `stdioTransport({interrupt:false})` to receive Ctrl+C as a key in a local app. The default still closes the session.
+
+## 1.3.1-dev.2 (unreleased)
+
+- Build the JSX starter with `npm run build` and exercise the compiled counter with `npm test`. Keep the plain JavaScript default and existing manifest target.
+- Explore a map in Survey or sequence a 16-step beat in Stepdeck. Both examples use the same [grid component](examples/components/cell-grid.jsx).
+- Inspect bounded frame timings and app lifetimes with [view diagnostics](docs/development.md#inspect-frame-times-and-app-lifetimes).
+- Opt into four local Web Audio effects in the development preview. Terminal hosts retain their existing audio policies.
 
 ## 1.3.0
 

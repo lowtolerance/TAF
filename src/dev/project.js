@@ -28,21 +28,6 @@ export default function app(ui) {
 }
 `;
 
-const jsx = `import { runView, themes } from '@lowtolerance/taf'
-
-export default function app(ui) {
-  let count = 0
-  return runView(ui, ({exit}) =>
-    <box center title="Hello TAF" w={34} padding={1}>
-      <column gap={1}>
-        <text align="center">Count  {count}</text>
-        <button onActivate={() => { count++ }}>Increment</button>
-        <button onActivate={() => exit(count)}>Quit</button>
-      </column>
-    </box>, {pointer:true, theme:themes.ocean})
-}
-`;
-
 // Pack the actual installed framework. The starter can be moved, archived
 // and installed offline independently of the checkout or a registry release.
 export function scaffold(folder, template = 'basic') {
@@ -53,7 +38,11 @@ export function scaffold(folder, template = 'basic') {
   if (existsSync(dir)) throw new Error('Refusing to overwrite an existing directory: ' + dir);
   const stage = mkdtempSync(join(dirname(dir),'.taf-create-'));
   try {
-    prepare(stage,name,template);
+    const vendor = join(stage,'vendor');
+    mkdirSync(vendor);
+    const [pkg] = JSON.parse(npm(root,['pack','--offline','--json','--pack-destination',vendor]));
+    writeStarter(stage,name,template,pkg.filename);
+    npm(stage, ['install','--package-lock','--include=dev',template === 'jsx' ? '--prefer-offline' : '--offline']);
     if (existsSync(dir)) throw new Error('Directory appeared during creation: ' + dir);
     renameSync(stage,dir);
     return dir;
@@ -63,38 +52,54 @@ export function scaffold(folder, template = 'basic') {
   }
 }
 
-function prepare(dir,name,template) {
-  const vendor = join(dir,'vendor'), src = join(dir,'src');
-  mkdirSync(vendor);
+export function writeStarter(dir,name,template,filename) {
+  const src = join(dir,'src');
   mkdirSync(src);
-  const [pkg] = JSON.parse(npm(root,['pack','--offline','--json','--pack-destination',vendor]));
   const entry = template === 'jsx' ? 'src/app.jsx' : 'src/app.js';
   const project = {
     name, version:'0.1.0', private:true, type:'module', engines:manifest.engines,
     scripts:{dev:'taf dev '+entry, start:'taf start '+entry},
-    dependencies:{[manifest.name]:'file:vendor/'+pkg.filename},
+    dependencies:{[manifest.name]:'file:vendor/'+filename},
   };
-  if (template === 'jsx') project.devDependencies = {typescript:manifest.devDependencies.typescript};
-  if (template === 'reader') {
+  if (template === 'jsx') {
+    const from = join(root,'src','dev','templates','jsx');
+    for (const file of ['app.jsx','Counter.jsx','check.mjs']) copyFileSync(join(from,file),join(src,file));
+    copyFileSync(join(from,'taf.json'),join(dir,'taf.json'));
+    project.files = ['taf.json','src','dist','tsconfig.json','vendor'];
+    copyFileSync(join(from,'tsconfig.json'),join(dir,'tsconfig.json'));
+    project.devDependencies = {typescript:manifest.devDependencies.typescript};
+    project.scripts.build = 'tsc -p tsconfig.json';
+    project.scripts.test = 'npm run build && node --test src/check.mjs';
+  } else if (template === 'reader') {
     const from = join(root,'examples','reader');
+    mkdirSync(join(src,'locales'));
+    for (const file of ['en.json','es.json']) copyFileSync(join(from,'locales',file),join(src,'locales',file));
     for (const file of ['app.js','check.mjs']) copyFileSync(join(from,file),join(src,file));
     copyFileSync(join(from,'taf.json'),join(dir,'taf.json'));
     project.scripts.test = 'taf check && node --test src/check.mjs';
   } else if (template === 'horizon') copyFileSync(join(root,'examples/horizon/app.js'),join(dir,entry));
-  else writeFileSync(join(dir,entry),template === 'jsx' ? jsx : basic);
+  else writeFileSync(join(dir,entry),basic);
   writeFileSync(join(dir,'package.json'),JSON.stringify(project,null,2)+'\n');
-  writeFileSync(join(dir,'.gitignore'),'node_modules/\n');
+  writeFileSync(join(dir,'.gitignore'),'node_modules/\n' + (template === 'jsx' ? 'dist/\n' : ''));
   writeFileSync(join(dir,'README.md'),[
     '# '+name, '', 'Use Node.js '+manifest.engines.node.slice(2)+' or newer. Run `npm ci` after moving this folder.',
     'Keep the TAF archive in `vendor/` and the lockfile with your source.', '',
     'Run `npm run dev` and open the printed URL for a browser preview. Use `npm start` for a terminal session.',
     'Edit `'+entry+'` and save to restart the preview. A restart clears in-memory state.', '',
-    template === 'reader' ? 'Press N for the next bulletin, P for text mode and Q to quit. Run `npm test` to validate taf.json and exercise both presentations offline. Change the example ID before registering with a host.'
+    template === 'jsx' ? [
+      'Run `npx --no-install taf check --target 1.4.0` to validate the preview descriptor. Change the example ID and version in `taf.json` before distributing your own app.',
+      'Build before running `npm pack --offline --ignore-scripts` so the archive includes compiled JavaScript.',
+      'Click Increment or press Enter. Press Tab and Enter to quit.',
+      'The Counter component in `src/Counter.jsx` renders values and calls actions. CounterApp keeps the count local to this instance with useState.',
+      'Run `npm run dev -- --inspect` to see the component tree, hook names and keyboard focus.',
+      'Run `npm test` to compile the app and check keyboard and mouse activation in memory.',
+      'Use `npm run build` to compile JSX, then `npx --no-install taf start dist/app.js` to try the compiled entry without a JSX loader.',
+    ].join('\n\n')
+      : template === 'reader' ? 'Use `npm start -- --locale es` for Spanish. Edit the JSON packs in `src/locales`. Press N for the next bulletin, P for text mode and Q to quit. Run `npm test` to validate taf.json and exercise both presentations offline. Change the example ID before registering with a host.'
       : template === 'horizon' ? 'Press Left or Right to change scenes, Space to pause, H to toggle labels and Q to quit.'
       : 'Press Enter to increment the counter. Press Tab and Enter to quit.', '',
     'This development server runs trusted local code. Keep it on a private machine.', '',
   ].join('\n'));
-  npm(dir, ['install','--package-lock','--include=dev',template === 'jsx' ? '--prefer-offline' : '--offline']);
 }
 
 export const examples = [
@@ -104,6 +109,10 @@ export const examples = [
   ['Logbook','logbook/app.js','logbook','book'],
   ['Checklist','checklist/app.js','checklist','check'],
   ['Office','office/app.js','default','code'],
+  ['Stepdeck','stepdeck/app.js','default','code'],
+  ['Catalog','catalog/app.js','default','code'],
+  ['Workbench','workbench/app.js','default','code'],
+  ['Night Harbor','harbor/app.js','default','code'],
   ['TinyCode','tinycode/gallery.js','gallery','code'],
 ].map(([name,path,exportName,icon]) => ({
   name, entry:join(root,'examples',path), path:'examples/'+path, exportName, icon,

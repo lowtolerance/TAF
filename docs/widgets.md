@@ -97,7 +97,7 @@ TAF sessions implement timeouts and cancellation. A custom host should implement
 
 ## Focus and events
 
-Give each stateful control a unique, stable string `id` if the tree can change. Otherwise TAF uses its structural position, prefixed with the reserved character `@`. JSX keys remain metadata. A control keeps its state while its id and element type stay mounted. Removing a control discards its local state. Controlled values can outlive a control.
+Give each stateful control a unique, stable string `id` if the tree can change. Otherwise TAF uses its structural position, prefixed with the reserved character `@`. JSX keys identify [component instances](components.md) independently of widget IDs. Use [focus scopes](focus.md) to remember a group’s last control. A control keeps its state while its id and element type stay mounted. Removing a control discards its local state. Controlled values can outlive a control.
 
 1. The first enabled, visible control receives focus unless `initialFocus` names another eligible control. Tab and Shift+Tab wrap in tree order. Disabled subtrees, fully clipped controls, empty lists and lists with no enabled options are skipped. A custom text, box, surface, row or column can opt in with `focusable`.
 2. Keys travel from the root to the focused element through `onKeyCapture`, then back up through `onKey`. The event exposes `key`, `target` and `currentTarget` ids for routing. Inspect `key.name`, `key.ch` and `key.ctrl`. Shift+Tab decodes as `backtab`. A virtual host can also send `{ name:'tab', shift:true }`.
@@ -194,6 +194,12 @@ Await one dispatch at a time. For a pointer report, use zero-based integer `col`
 
 An ordinary redraw with the same targets preserves a held press. A new modal, resize, changed bounds, intervening key, mismatched release or explicit `view.invalidatePointer()` cancels it. After invalidation draw a fresh frame before accepting new reports. Invalidate explicitly when replacing a command or data set under unchanged IDs and geometry, switching input owners or crossing raw/binary mode. Secondary buttons, drags and horizontal wheels have no default action.
 
+### Captured primary motion
+
+A managed view with an active [drag surface](views.md#drag-across-a-surface) requests button-motion tracking (1002) for SGR hosts. Other views continue to use 1000. Legacy terminals stay on 1000 and can supply endpoints. A cell snapshot advertises `pointerDrag:true` only when enabled. For that frame a host can send `move` or `cancel` with button 0, deltaRows 0 and the same coordinates, modifiers and revision fields as a press. Use the last valid cell for a lost capture. The preview maps a primary touch to the same path. Motion bursts retain the first and latest queued positions when possible, with discrete input taking priority.
+
+For a typed manual loop use `const reader = ui.openPointer?.({drag:true})` and call `reader.flush(view.revision, {drag:view.dragEnabled})`. The returned reader accepts the same key events and adds `DragPointerInput` to its possible pointer reports. The no-argument reader keeps its 1.3 contract. For a standalone SGR decoder use `{pointer:'sgr',drag:true}` and manage the terminal modes in the host.
+
 **Modal scope.** Set `modal:true` and a stable `id` on a box, row, column or form. Draw the active dialog last. The last modal in paint order owns pointer hits, Tab, Backtab, programmatic focus, key routing and scrolling. A disabled or fully clipped dialog still blocks the background. Handle Escape on the modal itself. Background ancestors and the view-wide key fallback stay inactive. Removing a modal restores the previous eligible focus. These rules also work with keyboard-only controllers.
 
 **Nested scrolling.** Give a container `onScroll({target,currentTarget,deltaRows})`. Return true when the viewport moved, false at an edge. Requests travel from the hit or focused widget toward the enclosing containers, stopping at the first consumer or modal boundary. Up and Down follow this chain inside a configured scroll region. Elsewhere keyboard wrapping is unchanged. Set `focusable:true` on custom scroll regions without a focusable child.
@@ -252,12 +258,14 @@ For an imperative equivalent, render the same named targets without the wrapper.
 
 ### Track rules
 
+See [the animation toolkit](animation.md) for nested groups, sprite and ANSI assets, optional sound and developer controls.
+
 | Field | Behavior |
 | --- | --- |
 | `atMs`, `durationMs` | Nonnegative integer milliseconds. Start defaults to zero. Equal offsets run in parallel. Use a prior end time to sequence tracks. Each channel holds its initial and final values outside its interval. |
 | `property` | `x` and `y` add whole-cell offsets. `fg` and `bg` interpolate RGB or step palette colors. `frame` selects an index in a surface's `frames` array. Its required `frame` supplies static content and intrinsic size. |
-| `from`, `to` or `keyframes` | Provide two endpoints or 2–128 increasing `{atMs, value}` points spanning local time zero through the duration. Easing applies per segment. Choose `linear`, `easeIn`, `easeOut` or `easeInOut`. |
-| `transition` | Choose `wipe`, `slide`, `wipeDown`, `slideDown` or `cut` in place of a property. Wipes reveal stationary content. Slides move it into place. Both enter from the left by default or from the top with the downward variant. Cut reveals at the offset. Earlier layers show through. For two-scene replacement on a surface, supply an outgoing snapshot. |
+| `from`, `to` or `keyframes` | Provide two endpoints or 2–128 increasing `{atMs, value}` points spanning local time zero through the duration. Easing applies per segment. Choose `linear`, `easeIn`, `easeOut`, `easeInOut` or the [1.4 curves](animation.md#compose-a-scene) including `hold`. |
+| `transition` | Choose `wipe`, `slide`, `wipeDown`, `slideDown`, `dissolve` (1.4) or `cut` in place of a property. Wipes reveal stationary content. Slides move it into place. Both enter from the left by default or from the top with the downward variant. Cut reveals at the offset. Earlier layers show through. For two-scene replacement on a surface, supply an outgoing snapshot. |
 | `repeat` or `loop` | Use a count of additional passes or `loop:true`. A zero-length timeline cannot repeat. Reverse motion wraps across zero on loops. |
 | `markers` | Up to 256 named positive offsets per pass. Use a synchronous `onMarker(name)` on the wrapper or as a playback option. Forward crossings fire once per pass in time and declaration order. Seeking is silent. A large jump delivers at most 16 cues per sample and the view caps delivery at 16 per draw. |
 
@@ -316,7 +324,7 @@ view.draw(screen, menu)
 console.log(view.focused, screen.ch.slice(20, 40).join('').trim()) // files > Write
 ```
 
-Use one controller per app instance. `view.draw(screen, tree, bounds?)` updates the back buffer and cursor. Clear any old content you own first. Call `view.focus(id)`, `view.next()` or `view.previous()` to move focus. Await `view.dispatch(key)` before drawing again. It resolves to true for consumed keys. The controller's `onKey(event)` and `onResize(key)` options receive no render context. See the session tests in `test/ui/session.test.js` in the checkout for examples using memory transports.
+Use one controller per app instance. Call `view.dispose()` when finished to release component effects, pointer capture and motion resources. `view.draw(screen, tree, bounds?)` updates the back buffer and cursor. Clear any old content you own first. Call `view.focus(id)`, `view.next()` or `view.previous()` to move focus. Await `view.dispatch(key)` before drawing again. It resolves to true for consumed keys. The controller's `onKey(event)` and `onResize(key)` options receive no render context. See the session tests in `test/ui/session.test.js` in the checkout for examples using memory transports.
 
 ### Horizontal text overflow
 

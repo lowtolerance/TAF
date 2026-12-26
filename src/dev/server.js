@@ -6,20 +6,22 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync, watch as watchFiles } from 'node:fs';
 import { networkInterfaces } from 'node:os';
 import { Worker } from 'node:worker_threads';
+import { maxCols, maxRows } from './web/responsive.js';
 import { manifest } from './project.js';
 
 const assets = new Map([
   ['/mark.svg',['image/svg+xml','mark.svg']],
   ['/', ['text/html','index.html']], ['/client.js',['text/javascript','client.js']],
   ['/style.css',['text/css','style.css']],
+  ['/percussion.js',['text/javascript','percussion.js']],
   ['/responsive.js',['text/javascript','responsive.js']],
 ]);
 const keyNames = new Set(['enter','tab','backtab','escape','left','right','up','down','pageup',
   'pagedown','home','end','delete','insert','backspace', ...Array.from({length:12}, (_,i) => 'f'+(i+1))]);
 
 function validSize(cols, rows) {
-  return Number.isInteger(cols) && cols >= 20 && cols <= 180 &&
-    Number.isInteger(rows) && rows >= 8 && rows <= 60;
+  return Number.isInteger(cols) && cols >= 20 && cols <= maxCols &&
+    Number.isInteger(rows) && rows >= 8 && rows <= maxRows;
 }
 
 function cleanKey(key) {
@@ -32,14 +34,24 @@ function cleanKey(key) {
   return null;
 }
 
-export function cleanInput(data) {
+export function cleanInput(data, drag = false) {
+  if (data?.type === 'motion' && Number.isSafeInteger(data.token) && data.token > 0) {
+    const {type,token,action,ms} = data;
+    if (['play','pause','back','next'].includes(action)) return {type,token,action};
+    if (action === 'seek' && Number.isInteger(ms) && ms >= 0 && ms <= 0x7fffffff)
+      return {type,token,action,ms};
+    return null;
+  }
+  if (data?.type === 'audio' && typeof data.enabled === 'boolean' &&
+      Number.isSafeInteger(data.nonce) && data.nonce > 0)
+    return {type:'audio',enabled:data.enabled,nonce:data.nonce};
   if (data?.type === 'export') return {type:'export'};
   if (data?.type === 'mouse') {
-    const event = normalizePointer(data.event,180,60);
+    const event = normalizePointer(data.event,maxCols,maxRows,drag);
     return event ? {type:'mouse',event} : null;
   }
   if (data?.type === 'pointer' && Number.isInteger(data.x) && Number.isInteger(data.y) &&
-      data.x>=0 && data.x<180 && data.y>=0 && data.y<60)
+      data.x>=0 && data.x<maxCols && data.y>=0 && data.y<maxRows)
     return {type:'pointer',x:data.x,y:data.y,double:data.double===true};
   if (data?.type === 'paste' && typeof data.text==='string' && data.text.length>0 && data.text.length<=8192)
     return {type:'paste',text:data.text};
@@ -66,8 +78,16 @@ function observe(project, changed) {
 
 // Browser requests can select a registered app by index, never a filename.
 // Every stream gets an independent worker and one revocable input capability.
-export async function startServer({apps, project, host='127.0.0.1', port=3000, watch=true, allowedHost}) {
+export async function startServer({apps, project, host='127.0.0.1', port=3000, watch=true, allowedHost,
+  inspect=false, reader=false, locale, audio, size}) {
+  if (size !== undefined && (typeof size !== 'string' || !/^[1-9]\d{1,2}x[1-9]\d?$/.test(size) ||
+      !validSize(...size.split('x').map(Number))))
+    throw RangeError('Expected --size COLSxROWS between 20x8 and '+maxCols+'x'+maxRows);
+  const modules = new Map(Object.entries(audio?.routes ?? {}));
+  if (audio && host === '0.0.0.0') throw new Error('Keep --audio on the loopback interface.');
   if (!['127.0.0.1','localhost','0.0.0.0'].includes(host)) throw new Error('Invalid preview host');
+  if (inspect && host === '0.0.0.0') throw new Error('Keep --inspect on the loopback interface.');
+  if (reader && host === '0.0.0.0') throw new Error('Keep --reader on the loopback interface.');
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new RangeError('Invalid port');
   const clients = new Map();
   const names = new Set(['localhost','127.0.0.1','[::1]']);
@@ -76,16 +96,53 @@ export async function startServer({apps, project, host='127.0.0.1', port=3000, w
     for (const net of Object.values(networkInterfaces()).flat())
       if (net.family === 'IPv4') names.add(net.address);
   }
-  const info = JSON.stringify({version:manifest.version,watch,apps:apps.map(({name,path,icon}) => ({name,path,icon}))});
+  const info = JSON.stringify({version:manifest.version,watch,size,...audio && {audio:audio.module ? true : 'unavailable'},apps:apps.map(({name,path,icon}) => ({name,path,icon}))});
   let revision = 1;
 
-  function connect(res, app, cols, rows) {
+  function connect(res, app, cols, rows, reduced) {
     const id = randomUUID();
-    let worker, timer, pulse, uploading, pointerRevision, generation = 0;
+    let worker, pulse, uploading, pointerRevision, pointerDrag, generation = 0;
+    const drains = new Map();
+    let available = false, nonce = 0, enabled = false, serial = 0;
+    const requests = new Map();
+    function cancelFiles() {
+      for (const finish of requests.values()) finish();
+    }
+    function sound(name,epoch,grant) {
+      if (!worker || !available || !enabled || epoch !== generation || grant !== nonce ||
+          requests.size >= 8 || !/^[a-z][a-z0-9.-]{0,63}$/.test(name ?? '')) return;
+      // Ask the worker for one declared file. No byte arrays travel over
+      // the input or frame stream or survive a changed grant.
+      return new Promise(resolve => {
+        const request = ++serial;
+        const finish = bytes => { clearTimeout(timer); requests.delete(request); resolve(bytes); };
+        const timer = setTimeout(finish,5000);
+        requests.set(request,finish);
+        worker.postMessage({type:'soundFile',name,request});
+      });
+    }
     res.writeHead(200,{'Content-Type':'text/event-stream','X-Accel-Buffering':'no'});
     const send = message => res.write('data: '+JSON.stringify(message)+'\n\n');
+    // Acknowledge the two bounded worker streams independently. Unhook
+    // both timers and pending HTTP drain listeners when live reload wins.
+    function acknowledge(current,type,delay) {
+      let timer;
+      const schedule = () => {
+        timer = setTimeout(() => {
+          drains.delete(type);
+          if (worker === current) current.postMessage({type});
+        },delay);
+      };
+      drains.set(type,() => { clearTimeout(timer); res.off('drain',schedule); });
+      if (res.writableNeedDrain) res.once('drain',schedule);
+      else schedule();
+    }
     function stop() {
-      clearTimeout(timer);
+      cancelFiles();
+      available = enabled = false;
+      nonce = 0;
+      for (const cancel of drains.values()) cancel();
+      drains.clear();
       const old = worker;
       worker = undefined;
       if (old) {
@@ -99,7 +156,7 @@ export async function startServer({apps, project, host='127.0.0.1', port=3000, w
       pointerRevision = undefined;
       send({type:'ready',id,revision,generation:++generation});
       const current = worker = new Worker(new URL('./worker.js',import.meta.url),{
-        workerData:{app,cols,rows}, execArgv:[],
+        workerData:{app,cols,rows,inspect,reader,reduced,locale,audio:audio?.module}, execArgv:[],
       });
       const fail = message => {
         if (worker !== current) return;
@@ -115,25 +172,49 @@ export async function startServer({apps, project, host='127.0.0.1', port=3000, w
           send(data);
           return;
         }
-        const ready = send(data);
+        if (data.type === 'soundAvailable') {
+          available = true;
+          return send(data);
+        }
+        if (data.type === 'soundFile') return requests.get(data.request)?.(data.bytes);
+        if (data.type === 'audioBatch') {
+          if (audio && data.nonce === nonce && data.messages.some(m=>m.op==='revoked')) {
+            enabled = false;
+            cancelFiles();
+          }
+          for (const message of data.messages) send({type:'audio',nonce:data.nonce,...message});
+          return acknowledge(current,'audioDrain',8);
+        }
+        send(data);
         if (data.type !== 'frame') return stop();
         pointerRevision = data.cols === cols && data.rows === rows ? data.pointerRevision : undefined;
-        const ack = () => {
-          if (worker === current) timer = setTimeout(() => current.postMessage({type:'drain'}),16);
-        };
-        if (ready) ack();
-        else res.once('drain',ack);
+        pointerDrag = data.pointerDrag;
+        acknowledge(current,'drain',16);
       });
     }
+    function disconnect() {
+      clearInterval(pulse);
+      stop();
+      clients.delete(id);
+    }
     clients.set(id,{
-      start,
+      start, sound,
       canOpen:epoch => app.icon==='database' && worker && !uploading && epoch===generation,
       input(data, epoch) {
         if (!worker || epoch !== generation) return false;
+        if (data.type==='motion' && !inspect) return false;
+        if (data.type==='audio' && app.icon==='database') return false;
+        if (audio && data.type==='audio') {
+          if (!available || data.nonce <= nonce) return false;
+          cancelFiles();
+          enabled = data.enabled;
+          nonce = data.nonce;
+        }
         if (data.type==='database') uploading=true;
         if (data.type==='export' && app.icon!=='database') return false;
         if (data.type==='pointer' && (app.icon!=='database' || data.x>=cols || data.y>=rows)) return false;
         if (data.type === 'mouse' && (data.event.revision !== pointerRevision ||
+            (!pointerDrag && ['move','cancel'].includes(data.event.action)) ||
             data.event.col >= cols || data.event.row >= rows)) return false;
         if (data.type === 'resize') {
           pointerRevision = undefined;
@@ -142,10 +223,12 @@ export async function startServer({apps, project, host='127.0.0.1', port=3000, w
         worker.postMessage(data);
         return true;
       },
-      end:() => res.end(),
+      // Invalidate worker callbacks synchronously. 'close' may arrive
+      // after a final worker message or exit on a busy event loop.
+      end() { disconnect(); res.end(); },
     });
     pulse = setInterval(() => res.write(': keepalive\n\n'),12000);
-    res.once('close',() => { clearInterval(pulse); stop(); clients.delete(id); });
+    res.once('close',disconnect);
     start();
   }
 
@@ -168,6 +251,17 @@ export async function startServer({apps, project, host='127.0.0.1', port=3000, w
       res.setHeader('Content-Type',type+'; charset=utf-8');
       return done(200,readFileSync(new URL('./web/'+file,import.meta.url)));
     }
+    if (req.method === 'GET' && modules.has(pathname)) {
+      res.setHeader('Content-Type','text/javascript; charset=utf-8');
+      return done(200,readFileSync(new URL(modules.get(pathname))));
+    }
+    if (audio && req.method === 'GET' && pathname === '/sound') {
+      const bytes = await clients.get(req.headers['x-taf-id'])?.sound(q.get('name'),
+        Number(req.headers['x-taf-generation']),Number(req.headers['x-taf-nonce']));
+      if (!bytes) return done(404);
+      res.setHeader('Content-Type','application/octet-stream');
+      return done(200,bytes);
+    }
     if (req.method === 'GET' && pathname === '/config') {
       res.setHeader('Content-Type','application/json');
       return done(200,info);
@@ -176,7 +270,7 @@ export async function startServer({apps, project, host='127.0.0.1', port=3000, w
       const index = Number(q.get('app')), cols = Number(q.get('cols')), rows = Number(q.get('rows'));
       if (!Number.isInteger(index) || !apps[index] || !validSize(cols,rows)) return done(400);
       if (clients.size >= 8) return done(503);
-      return connect(res,apps[index],cols,rows);
+      return connect(res,apps[index],cols,rows,q.get('motion') === 'reduced');
     }
     // Never interpret a browser-supplied name as a path. Only the current
     // SQLite session can accept a byte snapshot, and only one at a time.
@@ -206,9 +300,12 @@ export async function startServer({apps, project, host='127.0.0.1', port=3000, w
         chunks.push(chunk);
       }
       const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-      const input = cleanInput(body);
+      const client = clients.get(body?.id);
+      // Treat late moves after a resize or modal as stale input (409).
+      // Only the current frame can grant motion, checked in client.input.
+      const input = cleanInput(body,true);
       if (!input) return done(400);
-      if (!clients.get(body.id)?.input(input,body.generation)) return done(409);
+      if (!client?.input(input,body.generation)) return done(409);
       return done(204);
     }
     done(404);

@@ -9,6 +9,8 @@ export type StdioOptions = (
 ) & {
   /** Close on Ctrl+C in a local TTY. Set false to receive it as a key. The app must offer another exit. */
   interrupt?: boolean;
+  /** Set false with a plain text session to leave terminal scrollback intact. */
+  alternateScreen?: boolean;
 };
 
 export function stdioTransport(options?: StdioOptions): ByteTransport & {

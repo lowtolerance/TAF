@@ -1,7 +1,10 @@
+import { inspectGeometry } from './responsive.js';
+import { componentRuntime } from './components.js';
 import { presentation, activeMotion } from '../session/presentation.js';
 import { createElement as h } from './node.js';
 import { charWidth, strWidth } from '../term/width.js';
 import { bindForm, formKey } from './form.js';
+import { arrowTarget, bindGroup, groupEntry } from './focus-group.js';
 import { layout } from './layout.js';
 import { parentInScope, pointerRouter, scopeFrame, scroll } from './pointer.js';
 import { describeView } from './semantics.js';
@@ -56,15 +59,17 @@ export function createView(options = {}) {
   return buildView(options).controller;
 }
 
-function buildView({initialFocus, onKey, onResize, theme, pointer = false,
+function buildView({initialFocus, onKey, onResize, onInvalidate, onInspect, onSemantics, theme, pointer = false,
   now = () => performance.now(), motion:settings}, clock, wake, output) {
   const motion = viewMotion(settings, clock ?? {time:now,remaining:()=>0}, wake, output);
   const palette = createTheme(theme);
+  const components = componentRuntime(wake ?? onInvalidate);
+  let drawing = false, disposed = false;
   let mounted = new Map(), order = [], active, root;
   let changing = false, dispatching = false;
-  let preferred = initialFocus, modal;
+  let preferred = initialFocus, preferredGroup, modal, hiddenFocus;
   const router = pointer === true ? pointerRouter() : undefined;
-  const savedFocus = new Map();
+  let savedFocus = new Map();
   let marquees, deadline = Infinity;
   const pause = 1000, interval = 150;
 
@@ -74,11 +79,16 @@ function buildView({initialFocus, onKey, onResize, theme, pointer = false,
     return Math.min(delay ?? Infinity, Math.max(1, Math.ceil(deadline - now())));
   }
 
-  function change(next) {
+  function change(next,automatic=false) {
+    if (!automatic) hiddenFocus = undefined;
     if (changing) throw new Error('Recursive focus change');
     const previous = active;
     active = next;
-    if (next) preferred = next.id;
+    if (next) {
+      preferred = next.id;
+      preferredGroup = next.focusGroup?.id;
+      for (let group = next.focusGroup; group; group = group.parent) group.last = next.id;
+    }
     if (previous?.id === next?.id && previous?.type === next?.type) return;
     router?.cancel();
     changing = true;
@@ -88,9 +98,14 @@ function buildView({initialFocus, onKey, onResize, theme, pointer = false,
     } finally { changing = false; }
   }
 
+  function destination(id) {
+    const node = mounted.get(id);
+    return node?.stop ? node : groupEntry(node);
+  }
+
   function focus(id) {
-    const next = mounted.get(id);
-    if (!next || !order.includes(next)) return false;
+    const next = destination(id);
+    if (!next) return false;
     change(next);
     return true;
   }
@@ -102,17 +117,37 @@ function buildView({initialFocus, onKey, onResize, theme, pointer = false,
   }
 
   function draw(screen, tree, bounds = {}) {
-    if (dispatching || changing) throw new Error('Finish the current event before drawing');
-    try { mount(screen,tree,bounds); }
-    catch (error) {
-      router?.invalidate();
+    if (disposed) throw Error('View is disposed');
+    if (dispatching || changing || drawing) throw new Error('Finish the current event before drawing');
+    drawing = true;
+    const draft = components.begin();
+    const previous = {mounted,order,active,root,preferred,preferredGroup,modal,savedFocus,hiddenFocus};
+    let painted = false;
+    try {
+      mount(screen,tree,bounds,draft);
+      painted = true;
+      components.commit(draft);
+      output?.onInspect?.(inspect(),motion);
+      onInspect?.(inspect());
+      if (onSemantics || output?.onSemantics) {
+        const items = describeView(mounted.values(),modal,active,true);
+        output?.onSemantics?.(items);
+        onSemantics?.(items);
+      }
+    } catch (error) {
+      // A rejected tree must never receive the next Enter or Tab event.
+      if (!painted) {
+        ({mounted,order,active,root,preferred,preferredGroup,modal,savedFocus,hiddenFocus} = previous);
+        components.discard(draft);
+      }
+      router?.dispose();
       throw error;
-    }
+    } finally { drawing = false; }
   }
 
-  function mount(screen, tree, bounds) {
+  function mount(screen, tree, bounds, draft) {
     const declarations = [];
-    const frame = layout(screen, tree, bounds, declarations);
+    const frame = layout(screen, tree, bounds, declarations, draft, output?.encoding);
     const next = new Map(), stops = [];
     const scope = scopeFrame(frame.nodes);
     for (const node of frame.nodes) {
@@ -128,29 +163,50 @@ function buildView({initialFocus, onKey, onResize, theme, pointer = false,
       node.id = id;
       const prior = mounted.get(id);
       const old = prior?.form?.id === form?.id && prior?.props.name === props.name ? prior : undefined;
-      if (node.widget) initWidget(node, old?.type === node.type ? old.state : undefined);
+      if (node.widget) {
+        const previous = old?.type === node.type ? old : undefined;
+        // An invisible list has no meaningful page height. Use its previous
+        // page to keep the scroll anchor while still validating new data.
+        if (node.hidden && previous)
+          node.hiddenHeight = previous.hiddenHeight ?? Math.max(1,previous.area.bottom-previous.area.top);
+        initWidget(node, previous?.state);
+      }
       bindForm(node, old);
+      bindGroup(node, old);
       if (!node.visible || node.disabled || node.scope !== scope) continue;
       if (node.widget && area.y < area.top && !['menu','list','table','editor'].includes(node.type)) continue;
       if (node.interactive ?? props.focusable) {
         node.stop = true;
         stops.push(node);
+        for (let group = node.focusGroup; group; group = group.parent) group.stops.push(node);
       }
     }
+    // A responsive region can return before the user interacts with the
+    // fallback control. Never pull focus back after a deliberate action.
+    if (modal?.id!==scope?.id || (hiddenFocus && !next.has(hiddenFocus))) hiddenFocus = undefined;
+    else if (active && next.get(active.id)?.hidden) hiddenFocus ??= active.id;
     if (modal || scope) {
+      savedFocus = new Map(savedFocus);
       if (modal?.id !== scope?.id) {
-        if (active) savedFocus.set(modal?.id, active.id);
-        preferred = savedFocus.get(scope?.id) ?? initialFocus;
+        if (active) savedFocus.set(modal?.id, {id:active.id, group:preferredGroup});
+        const saved = savedFocus.get(scope?.id);
+        preferred = saved?.id ?? initialFocus;
+        preferredGroup = saved?.group;
       }
       for (const id of savedFocus.keys())
         if (id !== undefined && !next.get(id)?.props.modal) savedFocus.delete(id);
       modal = scope;
     }
+    // A newly focused control may update its component from onFocus.
+    components.prepare(draft);
     mounted = next;
     order = stops;
     root = modal ? (modal.visible && !modal.disabled ? modal : undefined)
       : frame.nodes.find(node => !node.parent && node.visible && !node.disabled);
-    change(order.find(node => node.id === preferred) ?? order[0]);
+    const restored = hiddenFocus && destination(hiddenFocus);
+    if (restored) hiddenFocus = undefined;
+    change(restored ?? destination(preferred) ?? groupEntry(mounted.get(preferredGroup)) ??
+      order.find(node => node.props.autoFocus === true) ?? order[0],true);
     motion.sample(frame,declarations,mounted,active);
     let time, current;
     deadline = Infinity;
@@ -213,6 +269,12 @@ function buildView({initialFocus, onKey, onResize, theme, pointer = false,
         await perform(target,{key:{name:'enter'}},revision);
       return true;
     }
+    // Pointer commands can synthesize arrows. Only an unhandled keyboard
+    // arrow outside the scroll path can navigate an opted-in group.
+    if (!stopped && !deltaRows && revision === undefined && target?.focusGroup) {
+      const next = arrowTarget(target,key);
+      if (next) { change(next); return true; }
+    }
     if (!stopped && !modal && !wheel && onKey) {
       event.currentTarget = undefined;
       await onKey(event);
@@ -221,7 +283,8 @@ function buildView({initialFocus, onKey, onResize, theme, pointer = false,
   }
 
   async function dispatch(key) {
-    if (dispatching || changing) throw new Error('An event is already in progress');
+    if (disposed) throw Error('View is disposed');
+    if (dispatching || changing || drawing) throw new Error('An event is already in progress');
     dispatching = true;
     try {
       router?.cancel();
@@ -230,6 +293,7 @@ function buildView({initialFocus, onKey, onResize, theme, pointer = false,
         await onResize?.(key);
         return true;
       }
+      hiddenFocus = undefined;
       const target = active ?? root;
       const arrow = !key.ctrl && (key.name === 'up' || key.name === 'down');
       if (target && arrow) {
@@ -244,13 +308,40 @@ function buildView({initialFocus, onKey, onResize, theme, pointer = false,
   }
 
   async function dispatchPointer(event) {
-    if (dispatching || changing) throw new Error('An event is already in progress');
+    if (disposed) throw Error('View is disposed');
+    if (dispatching || changing || drawing) throw new Error('An event is already in progress');
     dispatching = true;
+    if (event?.action==='press') hiddenFocus = undefined;
     try { return await router.dispatch(event,active,focus,perform); }
     finally { dispatching = false; }
   }
 
+  function inspect() {
+    const snapshot = {components:components.inspect(), focusIndex:order.indexOf(active), focusCount:order.length};
+    const layout = inspectGeometry(mounted.values());
+    if (layout.length) snapshot.layout = layout;
+    return snapshot;
+  }
+
+  function dispose() {
+    if (disposed) return;
+    if (dispatching || changing || drawing) throw Error('Finish the current event before disposing');
+    disposed = true;
+    router?.dispose();
+    mounted.clear();
+    savedFocus.clear();
+    order = [];
+    active = modal = root = marquees = undefined;
+    deadline = Infinity;
+    try { components.dispose(); }
+    finally {
+      output?.releaseInspector?.(motion);
+      motion.api.dispose();
+    }
+  }
+
   const controller = {
+    inspect, dispose,
     describe:()=>describeView(mounted.values(),modal,active),
     motion:motion.api,
     draw, dispatch, focus, nextUpdateIn, next:() => move(1), previous:() => move(-1),
@@ -259,9 +350,13 @@ function buildView({initialFocus, onKey, onResize, theme, pointer = false,
   if (router) {
     controller.dispatchPointer = dispatchPointer;
     controller.invalidatePointer = router.invalidate;
-    Object.defineProperty(controller, 'revision', {get:() => router.revision});
+    Object.defineProperties(controller, {
+      revision:{get:() => router.revision},
+      dragEnabled:{get:() => router.dragEnabled},
+      drag:{get:() => router.drag},
+    });
   }
-  return {controller,motion};
+  return {controller,motion,components};
 }
 
 /** Per-view elapsed milliseconds for decorative art. Owns no timers or reads. */
@@ -306,7 +401,9 @@ export async function runView(ui, render, options = {}) {
   let dirty = true, tree, animationTimer;
   const invalidate = () => { dirty = true; wake?.(); };
   const output = presentation.get(ui);
-  const {controller:view,motion} = buildView({
+  const {controller:view,motion,components} = buildView({
+    onInspect:options.onInspect,
+    onSemantics:options.onSemantics,
     pointer:options.pointer,
     motion:options.motion,
     now:options.now,
@@ -317,6 +414,8 @@ export async function runView(ui, render, options = {}) {
   },animation,invalidate,output);
   const context = {
     motion:view.motion,
+    get drag() { return view.drag; },
+    encoding:output?.encoding ?? 'utf8',
     get cols() { return ui.cols; },
     get rows() { return ui.rows; },
     get focused() { return view.focused; },
@@ -333,7 +432,8 @@ export async function runView(ui, render, options = {}) {
   // Keep one read and one settlement handler across any number of repaints.
   // Racing the same read on every frame would retain a listener per update.
   const lifetime = new AbortController();
-  let read, ready = false, delayedWake, pointer;
+  const reuseTree = options.reuseTree === true && options.coalesceFrames === true;
+  let read, ready = false, delayedWake, pointer, lastWidth, lastHeight, lastRevision;
   const input = cancel => pointer ? pointer.read(tickMs,cancel) : ui.key(tickMs,cancel);
   const settled = () => { ready = true; invalidate(); };
   activeMotion.set(ui,motion);
@@ -348,15 +448,27 @@ export async function runView(ui, render, options = {}) {
       const started = options.onFrame ? performance.now() : 0;
       const rebuild = dirty;
       dirty = false;
-      if (options.clear !== false) ui.screen.clear(options.theme?.base);
+      if (!reuseTree && options.clear !== false) ui.screen.clear(options.theme?.base);
+      const previous = tree;
       if (rebuild) tree = render(context);
-      view.draw(ui.screen, tree);
-      // Always remount between events so focus, controlled values and modal
-      // transitions are current. Only intermediate presentation is optional.
       const queued = ui.inputPending === true;
       const coalesced = !!(options.coalesceFrames && batching && queued && !yieldDue && !done);
+      // Default to remounting even the same object. A renderer can explicitly
+      // reuse an immutable tree during a burst, never across a presentation,
+      // resize or input handoff. Every key is still dispatched in order.
+      const reuse = reuseTree && coalesced && !components.pending && tree === previous &&
+        lastWidth === ui.cols && lastHeight === ui.rows && lastRevision === view.revision;
+      if (!reuse) {
+        if (reuseTree && options.clear !== false) ui.screen.clear(options.theme?.base);
+        view.draw(ui.screen, tree);
+        if (reuseTree) {
+          lastWidth = ui.cols;
+          lastHeight = ui.rows;
+          lastRevision = view.revision;
+        }
+      }
       if (!coalesced) {
-        if (pointer) pointer.flush(view.revision);
+        if (pointer) pointer.flush(view.revision, {drag:view.dragEnabled});
         else ui.flush();
       }
       options.onFrame?.({durationMs:performance.now()-started, coalesced, yieldDue});
@@ -428,8 +540,8 @@ export async function runView(ui, render, options = {}) {
     if (output && output.afterDrain === delayedWake) output.afterDrain = undefined;
     if (activeMotion.get(ui) === motion) activeMotion.delete(ui);
     lifetime.abort();
-    pointer?.close();
-    view.motion.dispose();
+    try { pointer?.close(); }
+    finally { view.dispose(); }
   }
 }
 

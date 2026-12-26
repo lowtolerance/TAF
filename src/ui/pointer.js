@@ -5,8 +5,8 @@ import { pointerPart, pointerCommand, scrollWidget } from './pointer-widget.js';
 export function scopeFrame(nodes) {
   let modal;
   for (const node of nodes) {
-    if (node.props.modal === true) {
-      if (!node.props.id || !['box','form','row','column'].includes(node.type))
+    if (!node.hidden && node.props.modal === true) {
+      if (!node.props.id || !['box','form','row','column','stack','container'].includes(node.type))
         throw TypeError('Expected a modal container with a stable id');
       modal = node;
       node.scope = node;
@@ -36,7 +36,7 @@ function valid(e) {
     Number.isSafeInteger(e.row) && e.row >= 0 &&
     typeof e.ctrl === 'boolean' && typeof e.alt === 'boolean' && typeof e.shift === 'boolean' &&
     (e.action === 'wheel' ? e.button === null && (e.deltaRows === -1 || e.deltaRows === 1)
-      : (e.action === 'press' || e.action === 'release') && e.button === 0 && e.deltaRows === 0);
+      : ['press','release','move','cancel'].includes(e.action) && e.button === 0 && e.deltaRows === 0);
 }
 
 function sameBounds(a, b) {
@@ -62,7 +62,8 @@ function sameRegion(a, b, atRest = false) {
   if (!b || a.id !== b.id || a.type !== b.type || a.disabled !== b.disabled ||
       a.scope?.id !== b.scope?.id || a.parent?.id !== b.parent?.id || a.stop !== b.stop)
     return false;
-  if (a.pointerCols !== b.pointerCols || a.pointerRows !== b.pointerRows) return false;
+  if (a.pointerCols !== b.pointerCols || a.pointerRows !== b.pointerRows ||
+      !!a.props.onDrag !== !!b.props.onDrag || !!a.props.onPointer !== !!b.props.onPointer) return false;
   // A reorder or viewport change may place a different command in the same cell.
   if (a.itemTop !== b.itemTop || a.firstColumn !== b.firstColumn || a.header !== b.header ||
       (a.interactive && a.label !== b.label) || a.items?.length !== b.items?.length) return false;
@@ -89,29 +90,43 @@ function sameRegion(a, b, atRest = false) {
 }
 
 export function pointerRouter() {
-  let nodes = [], revision = 0, held, scope, screen, cols, rows;
+  let nodes = [], revision = 0, held, scope, screen, cols, rows, dragEnabled = false;
 
   function invalidate() {
     revision++;
     held = screen = undefined;
+    dragEnabled = false;
+  }
+
+  function dispose() {
+    invalidate();
+    nodes = [];
+    scope = undefined;
   }
 
   function mount(frame, surface, modal) {
-    if (screen !== surface || cols !== surface.cols || rows !== surface.rows ||
-        nodes.length !== frame.nodes.length || modal?.id !== scope?.id) {
+    if (screen !== surface || cols !== surface.cols || rows !== surface.rows || modal?.id !== scope?.id) {
       invalidate();
-    } else if (frame.nodes.some((node,i) => !sameRegion(node,nodes[i]))) {
+    } else if (nodes.length !== frame.nodes.length || frame.nodes.some((node,i) => !sameRegion(node,nodes[i]))) {
       // Still reject old reports. An unrelated animation may change the
       // revision between a valid press and a fresh release on a fixed button.
       revision++;
-      if (held && frame.nodes.some((node,i) => !sameRegion(node,nodes[i]) &&
-          (node.id === held.id || !sameRegion(node,nodes[i],true)))) held = undefined;
+      if (held?.capture) {
+        // A sibling may scroll on blur. The captured source must still have
+        // the same bounds and own the press cell. Old revisions stay stale.
+        const next = frame.nodes.find(node => node.id === held.id);
+        if (!next || !sameRegion(next,hit(held.col,held.row))) held = undefined;
+      } else if (held && (nodes.length !== frame.nodes.length ||
+          frame.nodes.some((node,i) => !sameRegion(node,nodes[i]) &&
+            (node.id === held.id || !sameRegion(node,nodes[i],true))))) held = undefined;
     }
     screen = surface;
     cols = screen.cols;
     rows = screen.rows;
     nodes = frame.nodes;
     scope = modal;
+    dragEnabled = nodes.some(n => n.pointerCols && n.props.onDrag && n.visible &&
+      n.scope === scope && !n.disabled);
     if (held && hit(held.col,held.row)?.id !== held.hitId) held = undefined;
   }
 
@@ -127,12 +142,46 @@ export function pointerRouter() {
     }
   }
 
+  // Re-hit the press cell on the latest mounted tree, never the node under
+  // the moving pointer. A redraw can replace the callback without changing
+  // its surface, and a coalesced or click-only client may send just an end.
+  async function drag(press, event) {
+    const source = hit(press.col,press.row);
+    if (source?.id !== press.id || !source.props.onDrag) return false;
+    const {col, row, shift, alt, ctrl} = event;
+    const x = source.area.x, y = source.area.y;
+    const move = event.action === 'move';
+    const previous = press.drag;
+    if (move) held = press;
+    if (move && col === (previous?.screenCol ?? press.col) && row === (previous?.screenRow ?? press.row))
+      return true;
+    const detail = Object.freeze({
+      type:'drag', target:press.id, action:move ? 'move' : 'end', button:0,
+      startCol:press.col-x, startRow:press.row-y,
+      previousCol:previous?.col ?? press.col-x, previousRow:previous?.row ?? press.row-y,
+      col:col-x, row:row-y, screenCol:col, screenRow:row, shift, alt, ctrl,
+    });
+    press.drag = detail;
+    try { await source.props.onDrag(detail); }
+    catch (error) { held = undefined; throw error; }
+    return true;
+  }
+
   async function dispatch(event, active, focus, perform) {
     const press = held;
     held = undefined;
     if (!screen || screen.cols !== cols || screen.rows !== rows ||
-        !valid(event) || event.revision !== revision) return false;
+        !valid(event) || event.revision !== revision || event.col >= cols || event.row >= rows) return false;
     const {action, col, row, deltaRows, revision:stamp} = event;
+    if (action === 'cancel') return !!press;
+    if (press?.capture && (action === 'move' || (action === 'release' &&
+        (press.drag || col !== press.col || row !== press.row)))) return drag(press,event);
+    // Button motion is enabled per view. It must not cancel a normal click
+    // on a different widget just because a draggable surface is also visible.
+    if (action === 'move') {
+      held = press;
+      return false;
+    }
     let target = hit(col,row);
     const hitId = target?.id;
     if (!target) return false;
@@ -142,11 +191,13 @@ export function pointerRouter() {
       if (x >= target.pointerCols || y >= target.pointerRows) return false;
       if (action === 'press') {
         if (target.stop && (!focus(hitId) || stamp !== revision)) return false;
-        held = {id:hitId, hitId, col, row};
+        held = {id:hitId, hitId, col, row, capture:!!target.props.onDrag};
         return true;
       }
       if (action === 'release' && (press?.id !== hitId || press.col !== col || press.row !== row))
         return false;
+      if (!target.props.onPointer)
+        return action === 'wheel' ? scroll(target,deltaRows,target === active,false) : true;
       // A custom surface handles the gesture directly. Synthesizing a key
       // here would run the application's keyboard shortcut a second time.
       const handled = await target.props.onPointer({
@@ -179,6 +230,8 @@ export function pointerRouter() {
     return perform(target, pointerCommand(target,part,col,row),stamp);
   }
 
-  return {mount, dispatch, invalidate, cancel() { held = undefined; },
+  return {mount, dispatch, invalidate, dispose, cancel() { held = undefined; },
+    get dragEnabled() { return dragEnabled; },
+    get drag() { return held?.drag; },
     get revision() { return revision; }};
 }

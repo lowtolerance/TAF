@@ -14,10 +14,11 @@ test('first key sends immediately; rapid keys batch without loss or crossing res
   assert.equal(sent.length,1);
   const burst = '0123456789'.repeat(20);
   for (const ch of burst) push(key(ch));
-  push({type:'resize',cols:132,rows:43});
+  for (let cols=20;cols<=132;cols++) push({type:'resize',cols,rows:43});
   push(key('z'));
   while (release.length) { release.shift()(); await turn(); }
   assert.deepEqual(sent.map(d=>d.type),['keys','keys','keys','resize','keys']);
+  assert.deepEqual(sent[3],{type:'resize',cols:132,rows:43});
   assert.equal(sent.filter(d=>d.type==='keys').flatMap(d=>d.keys).map(k=>k.ch).join(''),'a'+burst+'z');
   assert.ok(sent.every(d=>d.type!=='keys'||d.keys.length<=128));
 });
@@ -35,6 +36,25 @@ test('a replaced session never receives old queued keys', async () => {
   assert.equal(sent[1][0],session);
   assert.equal(sent[1][1].keys[0].name,'up');
   release(); await turn();
+});
+
+test('slow preview HTTP coalesces adjacent moves only within one revision', async () => {
+  const session = {}, sent = [], release = [];
+  const push = inputQueue(()=>session,(_,data)=>{
+    sent.push(data);
+    return new Promise(resolve=>release.push(resolve));
+  },assert.fail);
+  const mouse = (action,col,revision=1)=>({type:'mouse',event:{action,col,revision}});
+  const keys = {type:'keys',keys:[{name:'left'}]};
+  push(mouse('press',0));
+  for (let i=1; i<=1040; i++) push(mouse('move',i%80));
+  push(keys);
+  push(mouse('move',4));
+  push(mouse('move',5,2));
+  push(mouse('release',7,2));
+  while (release.length) { release.shift()(); await turn(); }
+  assert.deepEqual(sent,[mouse('press',0),mouse('move',1),mouse('move',0),keys,mouse('move',4),
+    mouse('move',5,2),mouse('release',7,2)]);
 });
 
 test('animation bursts paint only the newest snapshot, once per display frame', () => {

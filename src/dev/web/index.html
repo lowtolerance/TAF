@@ -28,22 +28,29 @@
         <label class="size">
           <span data-icon="grid"></span>
           <select id="size" aria-label="Terminal size">
+            <option value="40x14">40 × 14</option>
             <option value="56x20">56 × 20</option>
             <option value="72x24">72 × 24</option>
             <option value="80x25">80 × 25</option>
             <option value="96x30" selected>96 × 30</option>
             <option value="100x30">100 × 30</option>
             <option value="132x43">132 × 43</option>
+            <option value="160x50">160 × 50</option>
+            <option value="240x80">240 × 80</option>
             <option value="fit">Auto fit</option>
           </select>
           <span data-icon="down"></span>
         </label>
+        <button id="sound" aria-label="Sound" aria-pressed="false" title="Enable sound" disabled>
+          <span data-icon="muted"></span><span data-icon="sound"></span><span>Sound</span>
+        </button>
         <button id="restart" title="Restart app" aria-label="Restart app"><span data-icon="restart"></span><span>Restart</span></button>
         <button id="capture" aria-label="Save PNG" title="Save PNG"><span data-icon="camera"></span></button>
         <button id="expand" aria-label="Expand preview" title="Expand preview"><span data-icon="expand"></span></button>
       </div>
       <div id="stage">
         <canvas id="screen" tabindex="0" role="application" aria-label="Interactive TAF terminal. Press Shift and Escape to leave terminal input."></canvas>
+        <div id="layoutOutline" hidden aria-hidden="true"></div>
         <section id="notice" aria-live="polite" hidden>
           <strong id="headline"></strong><pre id="detail"></pre>
           <button id="retry">Run again</button>
@@ -55,6 +62,36 @@
       <div id="controls" aria-label="App controls"></div>
       <div id="state" role="status"><i></i><span id="status">Connecting</span></div>
     </footer>
+    <details id="inspector" open hidden>
+      <summary>JSX inspector <span id="inspectionSummary"></span></summary>
+      <section id="motionPanel" aria-label="Animation inspector" hidden>
+        <div><select id="motionPicker" aria-label="Inspect timeline"></select><span id="motionTime"></span></div>
+        <input type="range" id="motionScrub" min="0" step="1" aria-label="Timeline position in milliseconds">
+        <div>
+          <button data-action="back" aria-label="Step back one frame">Back</button>
+          <button id="motionPlay" data-action="pause">Pause</button>
+          <button data-action="next" aria-label="Step forward one frame">Next</button>
+        </div>
+        <p id="motionStats"></p>
+        <details><summary>Sampling cost per channel</summary><pre id="motionCosts"></pre></details>
+      </section>
+      <section id="layoutPanel" aria-label="Layout inspector" hidden>
+        <div><strong>Layout</strong><span id="layoutCount"></span></div>
+        <select id="layoutPicker" aria-label="Inspect layout region"></select>
+        <div id="layoutActive" aria-label="Active breakpoints"></div>
+        <div><label><input type="checkbox" id="layoutHighlight"> Highlight region</label><span id="layoutOverflow"></span></div>
+      </section>
+      <ol id="componentTree" tabindex="0" aria-label="Component tree"></ol>
+    </details>
+    <section id="reader" aria-labelledby="readerTitle" hidden>
+      <div>
+        <h2 id="readerTitle">Reading view</h2>
+        <span>Shift + Esc from the terminal to read. Esc to return.</span>
+        <button id="resume">Back to terminal</button>
+      </div>
+      <pre id="reading" tabindex="0" aria-label="Current view"></pre>
+    </section>
+    <div id="announcement" aria-live="polite" aria-atomic="true"></div>
   </main>
   <dialog id="openDialog">
     <form method="dialog"><button aria-label="Close database dialog"><span data-icon="close"></span></button></form>

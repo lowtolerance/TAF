@@ -1,6 +1,14 @@
 # Developing a TAF app
 
-Use Node.js 22.5 or newer and npm. Run `npm run dev` in a TAF checkout to explore [SQLite Browser](sqlite.md), Horizon, Signal Atlas, Logbook, Checklist and TinyCode. Open the URL printed by the command. The default is [http://127.0.0.1:3000](http://127.0.0.1:3000). Stop the server with Ctrl+C.
+Use Node.js 22.5 or newer and npm. Run `npm run dev` in a TAF checkout to explore [SQLite Browser](sqlite.md), Horizon, Signal Atlas, Logbook, Checklist, Office, Stepdeck and TinyCode. Open the URL printed by the command. The default is [http://127.0.0.1:3000](http://127.0.0.1:3000). Stop the server with Ctrl+C.
+
+### Try the reading view
+
+Run `npm run catalog:web -- --locale es` or start a local project with `npx --no-install taf dev src/app.jsx --reader`. Press Shift+Esc to move from the canvas to the text pane and Esc to return. Check the focus, selected row and announcements against your [JSX labels](semantics.md). Use `taf start src/app.jsx --plain` for terminal text and Ctrl+L to repeat the page. See [localization](localization.md) and [translation checks](translation-tools.md) for language packs and narrow layouts.
+
+### Try tracker playback
+
+Run `npm run soundcheck:web` and press **P** before enabling **Sound**. The position advances in silence. Listen for the test pulse when you opt in. Use **M** to mute, **T** to trigger an effect and **S** to stop. See [optional audio and JSX](audio.md) for the terminal, tracker formats and host API.
 
 ### Try the mouse
 
@@ -10,11 +18,11 @@ For an explicit terminal protocol, run `node src/dev/cli.js start examples/reade
 
 ## Start a project
 
-From the checkout, choose one of these commands. Each creates a new directory under an existing parent and installs the project. An existing destination is left untouched.
+For a new component-based UI, start with the JSX counter. From the checkout, choose one of these commands. Each creates a new directory under an existing parent and installs the project. An existing destination is left untouched.
 
 ```sh
-npm run create -- ../counter
 npm run create -- ../counter-jsx --template jsx
+npm run create -- ../counter
 npm run create -- ../landscape --template horizon
 npm run create -- ../bulletins --template reader
 ```
@@ -31,6 +39,76 @@ In the new project, run `npm run dev` for the browser or `npm start` in an inter
 The project includes a copy of this TAF version in `vendor/`. Keep that archive and `package-lock.json` with your source. After moving the folder, use `npm ci`. Changes to the original checkout do not update your copy. The framework has no runtime dependencies and npm registry publishing is disabled.
 
 To use a local build in an existing project, run `npm install ../TAF` or install the [release archive](release.md#install-the-release). Run `npx --no-install taf --help` there or use `taf` directly inside npm scripts.
+
+## Compose a JSX app
+
+Open `src/app.jsx` in the generated JSX project. The application renders `<CounterApp />` inside `runView`. Each mounted instance calls `useState(0)` to keep its own count. Choosing Increment calls `setCount(n => n + 1)` and schedules a redraw. Open two preview tabs and increment one to see how each session keeps its own state.
+
+The `Counter` component in `src/Counter.jsx` receives `value`, `onIncrement` and `onQuit` as props. To reuse it, pass a different pair of callbacks from the parent. Each instance gets its own place in the focus order.
+
+The live loader and compiled entry both use `import { Counter } from './Counter.js'`. In JSX and TSX files a missing relative `.js` import resolves to a sibling `.jsx`, then `.tsx`. A real `.js` file takes priority. The starter builds to a separate `dist` folder and checks props under strict TypeScript settings.
+
+Run `npm test` in the generated project to build `dist/app.js` and run `src/check.mjs` against it. One session sends Enter and another clicks the rendered button in a compact view. Both start at zero and exit at one. Use `npm run build` for compilation alone.
+
+For an example with multiple components, see [the friends panel](../examples/animation/app.jsx). A `Friend` renders one row and `FriendsPanel` groups the rows inside a timeline. The toggle sits outside the timeline and stays usable during a wipe.
+
+Run `npm run animation` from the framework checkout to try the compiled example. Press Enter or click the toggle, switch motion with M, and shrink the view below 48 columns. The compact version keeps the handles and online status. Use `npm run build:jsx` after editing the example. CI checks that the generated JavaScript matches its source.
+
+For your own app, keep the entry point in JSX or TSX when using the live loader. Use the [automatic JSX transform](views.md#try-a-view) to compile source for distribution. Start the generated entry with `npx --no-install taf start dist/app.js`. The runtime needs no JSX compiler. For a JavaScript host that imports a JSX component, precompile the components before loading the host.
+
+The generated JSX counter includes a preview descriptor. Run `npx --no-install taf check --target 1.4.0` in the project, then `npm run build` and `npm pack --offline --ignore-scripts` to include the compiled app. Use the [package commands](package-cli.md) with a separate 1.4.0 store and [bind the approved entry](packages.md#launch-for-one-caller) at the host.
+
+## Inspect JSX components
+
+In the generated project, run `npm run dev -- --inspect`. The **JSX inspector** appears beside the preview on wide screens and below it on smaller screens. The first row shows `CounterApp` with its `useState` hook. The indented `Counter` row shows the child. Press Tab in the terminal to move from Increment to Quit. The focus indicator changes from 1 of 2 to 2 of 2.
+
+The live JSX and TSX loader includes the file name, line and column of the JSX element that created each component. Compiled JavaScript can omit these locations. In a checkout, try `node src/dev/cli.js dev examples/animation/app.jsx --inspect`. For a terminal session in the generated project, run `npm start -- --inspect` and quit the app normally. The CLI prints the last report to standard error after restoring your terminal.
+
+Run `npm run harbor:web` to try the [animation inspector](animation.md#inspect-and-qualify). Each timeline gets a numbered slot, independent playback controls and timing metrics. The terminal inspector prints a final summary of channel costs and skipped frames.
+
+Inspection is off by default. Browser inspection runs on loopback only. Each tab receives its own report with the rendered frame. It shows up to 32 components, 12 indentation levels and eight hook names per component. Reports omit props, keys, widget IDs, state values, typed input, screen text and directory paths. The preview still displays the application's normal output. Use trusted local apps and disposable test data.
+
+For a headless test, call `view.inspect()` after `view.draw(...)`, or pass `onInspect(snapshot)` in the options for `createView` or `runView`. Each snapshot contains `components` in render order, `focusCount` and a zero-based `focusIndex` (`-1` with no focus). A component includes its name, depth, hook names and optional source location. The programmatic API preserves source paths supplied by the JSX compiler. Keep those paths local when writing your own reports.
+
+## Inspect responsive layouts
+
+From the source checkout, run `node src/dev/cli.js dev examples/workbench/app.jsx --inspect --size 40x14`.
+The terminal size menu includes 40×14, 80×25, 132×43, 160×50 and 240×80. To check a breakpoint
+one cell at a time, start the preview with a custom size such as `--size 63x19`. It stays in the
+menu for that server. Switching sizes sends resize events to the current session. **Auto fit**
+tracks changes in the available canvas area. While an input request is in flight the browser
+combines consecutive pending resize reports, keeping the latest dimensions. An intervening key,
+pointer or other input always separates the reports.
+
+In **Layout**, choose a region to see its allocated width × height, zero-based column and row,
+and active breakpoint names. A **!** marks overflow. The X and Y indicators distinguish width
+and height issues. Turn on **Highlight region** for a cyan outline that turns amber on overflow.
+The outline clips to the viewport and passes clicks and drags through to the application.
+The saved PNG contains only terminal output.
+
+The terminal inspector (`taf start … --inspect`) lists the same regions in its final report.
+Responsive views report up to 128 entries in `view.inspect().layout`. Region numbers refer to
+the current frame only. Use static names for breakpoints because they appear in diagnostics.
+Keep customer data out of those names.
+
+## Compose the 1.4 kit
+
+From the source checkout, run `npm run kit:web` for the JSX field guide or `npm run kit` for its compiled terminal entry. Open Components in the index, choose a chapter, drag the divider and use F10 to open the menu. The separate `@lowtolerance/taf-kit` package supplies `MenuBar`, `TreeView`, `SplitPane` and `DocumentView`. See `packages/kit/README.md` in the checkout for installation and examples.
+
+When a full-screen renderer returns the same immutable tree repeatedly during a burst, it can request `{coalesceFrames:true, reuseTree:true}`. TAF dispatches every input and skips mounting that identical object only on intermediate coalesced frames. Every presentation, replacement tree and resize still mounts. Office uses this for rapid typing. Leave reuse off for stateful widgets, mutable frames or components whose handlers, layout or focus targets can change without a new tree.
+
+## Stepdeck
+
+In the framework checkout, run `npm run stepdeck:web` and open the local URL. For a terminal, use `npm run stepdeck`. The [JSX app](../examples/stepdeck/app.jsx) runs on a 40×16 grid and enlarges pads on wider or taller screens. Its four patterns are private to the current visit.
+
+1. Choose **Play** or press P. The asterisk marks the current sixteenth note. Browser sound starts off. Use the toolbar's **Sound** button to opt into [preview effects](foundations.md#browser-preview-audio).
+2. Click a pad, or move with the arrows and press Enter. An `x` is a hit and a dot is a rest. Turn a hit on while stopped to audition it. Use M or **Mute** for the selected row. Use +, - or the wheel over the grid to adjust tempo from 40 to 200 BPM.
+3. Press Shift+Tab from the pads to edit the pattern name. F2 opens the bank even while typing. Escape cancels the chooser and returns to the same field. Enter in the field returns to the pads. Use **Bank** to pick a different pattern and **Clear** to erase the selected pattern's hits after confirmation.
+4. Choose **Stats** for the frame count, recent 95th percentile draw time and completed bank visits. Use **Exit** or Escape to return the bank, slot, tempo and mute flags to the host. The CLI discards the result.
+
+The parent stops the [clock](../examples/stepdeck/clock.js) before a confirmation or child visit, when the layout becomes too small and on exit. It stops only voices it owns. A late timer advances directly to the current step. Browser cues follow the host over the preview connection, so timing depends on the event loop and network latency.
+
+The pattern chooser receives a copy of the names and the selected index. `ui.push` gives it exclusive input and an empty service set. It returns the chosen index or `undefined` on cancellation. The parent keeps the editable patterns and grid cursor. See `test/ui/stepdeck.test.js` in the source checkout for cancellation, resize, teardown and per-session state.
 
 ## Build from the reader starter
 
@@ -128,7 +206,7 @@ Every browser tab has an independent TAF session and worker. The browser renders
 
 Saving JavaScript, JSX, TypeScript, TSX or JSON under the working directory restarts all connected app workers. This reloads imported modules and clears in-memory data. The server ignores hidden paths, `node_modules`, `vendor` and `dist`. Launch from the project root so your edited files are watched. After a syntax error, fix the file and save again. The same page will resume. Use `npm run dev -- --no-watch` for manual restarts.
 
-The server runs trusted Node.js code with access to your files and environment. Workers isolate in-memory sessions. Your code can still share files and external services. Keep development data disposable. Browser input selects a registered app and sends key and resize events. The preview accepts up to eight sessions, each between 20×8 and 180×60 cells.
+The server runs trusted Node.js code with access to your files and environment. Workers isolate in-memory sessions. Your code can still share files and external services. Keep development data disposable. Browser input selects a registered app and sends key and resize events. The preview accepts up to eight sessions, each between 20×8 and 240×80 cells.
 
 Use `npm run dev -- --port 3100` if the default port is busy. The server binds to loopback by default. Use `--host 0.0.0.0` only in a trusted environment with access controls. The development server provides no authentication or TLS. For deployed services, use [a host-supplied transport](../README.md#host-supplied-network-transports).
 
@@ -146,7 +224,49 @@ To rerun a single stage, use the corresponding command.
 | Command | Coverage |
 | --- | --- |
 | `npm test` | In-memory applications, rendering, keyboard input, host adapters and SQLite where supported |
+| `node scripts/check-workbench.mjs` | [200 simulated JSX sessions](workbench.md#check-caller-isolation) with CP437 and cell input |
 | `npm run check:jsx` | Generated examples match the JSX source |
 | `npm run check:dev` | Temporary loopback server, tab isolation, input, reload, error recovery and SQLite uploads where supported |
 | `npm run check:clients` | SSH, Telnet and WebSocket sessions on loopback, with rendering, input, nested dialogs and resize checked in xterm.js |
 | `npm run check:package` | Offline archive install, declared exports, strict TypeScript consumer, CLI and a portable generated starter |
+| `npm run check:w10` | Portable client checks, three matched short 200-caller runs and the external app rehearsal |
+| `npm run check:archives` | Build private packages and install the external consumer in a disposable project |
+
+Run `npm run kit:setup` and `npm run audio:setup` when starting from a fresh checkout and running only the W10 checks. For the longer comparison, use [the release guide](release.md#run-the-w10-checks). The archive check only keeps build outputs when given an explicit empty destination.
+
+## Inspect frame times and app lifetimes
+
+Use `createViewDiagnostics` when a view feels slow or a child app appears to keep running after return. Create one monitor for each session under test. Wrap the entry functions you want to count with `track` and pass `onFrame` to the views you want to measure. Unwrapped children remain independent. The monitor never installs an input listener, opens a timer or logs a report.
+
+This example runs a child in memory. Save it as `inspect.mjs` beside your installed package and run `node inspect.mjs`.
+
+```js
+import { createElement as h, runView } from '@lowtolerance/taf'
+import { createViewDiagnostics } from '@lowtolerance/taf/ui/diagnostics'
+import { runApp } from '@lowtolerance/taf/runtime'
+import { TerminalSession } from '@lowtolerance/taf/session'
+import { MemoryTransport } from '@lowtolerance/taf/transport/memory'
+
+const stats = createViewDiagnostics({capacity:120})
+const wire = new MemoryTransport({cells:true})
+const session = new TerminalSession(wire)
+const child = stats.track(ui => runView(ui, ({exit}) =>
+  h('button', {onActivate:() => exit()}, 'Close'),
+  {onFrame:stats.onFrame}))
+const parent = stats.track(ui => ui.push(child))
+
+try {
+  const done = runApp(session, parent)
+  wire.send({name:'enter'})
+  await done
+  console.log(stats.snapshot())
+} finally {
+  session.close()
+}
+```
+
+Expect `started` and `completed` to equal 2 and `active` to return to 0. A parent waiting on a child still counts as active. If the app's signal is aborted when the wrapper settles, the exit counts as `cancelled`. Other thrown errors count as `failed` and propagate to the host. Each snapshot contains numbers only. The monitor discards keys, identifiers, screen contents, results and error messages.
+
+`frames` counts measured draws, including intermediate frames whose flush was skipped (`coalesced`). `yieldDue` counts frames where the dispatch budget called for a yield. These totals cover the monitor's lifetime. `sampled`, `p95Ms` and `maxMs` cover the most recent durations, up to `capacity` (1–4096, default 120). Both timings are zero before the first sample. Query snapshots outside the frame callback because each query sorts a copy of the recent samples.
+
+Frame duration includes synchronous layout, drawing and flush work. For queue depth, backpressure and input-to-flush measurements, use the separate [session diagnostics](widgets.md#measuring-responsiveness).

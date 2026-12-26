@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events';
 import type { Capabilities } from '../term/caps.js';
-import type { PointerInput } from '../ui/view.js';
+import type { PointerInput, DragPointerInput } from '../ui/view.js';
 import type { KeyInput } from '../term/input.js';
 import type { CellFrame } from '../session/index.js';
 
@@ -23,7 +23,7 @@ export class MemoryTransport<Cells extends boolean = false> extends EventEmitter
   readonly closed: boolean;
   readonly cols: number;
   readonly rows: number;
-  send(input: Cells extends true ? KeyInput | PointerInput : string | Uint8Array): void;
+  send(input: Cells extends true ? KeyInput | PointerInput | DragPointerInput : string | Uint8Array): void;
   resize(cols: number, rows: number): void;
   write(output: Cells extends true ? CellFrame : Uint8Array): boolean;
   take(): (Cells extends true ? CellFrame : Uint8Array)[];

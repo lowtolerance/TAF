@@ -64,7 +64,7 @@ function orderRows(node) {
 
 export function initTable(node, previous) {
   const {props:p, area, columns} = node;
-  const height = area.bottom-area.top;
+  const height = node.hiddenHeight ?? area.bottom-area.top;
   node.header = p.header !== false && height > 1;
   node.page = Math.max(1, height-Number(node.header));
   const sel = p.selected ?? previous?.sel ?? p.defaultSelected ?? 0;

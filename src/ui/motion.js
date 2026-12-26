@@ -1,5 +1,6 @@
 import { createTimeline } from './timeline.js';
 import { isTransition } from './transition-kind.js';
+import { cueBinding } from './motion-audio.js';
 import { applyMotion } from './motion-layout.js';
 
 function checkMode(mode) {
@@ -9,8 +10,11 @@ function checkMode(mode) {
 
 // One registry for both JSX and play(). Only the owning view can schedule
 // a redraw. Players never read input, retain screen buffers or start timers.
-export function viewMotion({mode = 'full', fps = 20, maxTracks = 64, maxCompositeCells = 262144} = {}, clock, wake, output) {
+export function viewMotion({mode = 'full', fps = 20, profile = false, maxTracks = 64, maxCompositeCells = 262144} = {}, clock, wake, output) {
   checkMode(mode);
+  const profiling = profile === true || !!output?.onInspect;
+  if (output?.plain) mode = 'off';
+  if (output?.reduced && mode === 'full') mode = 'reduced';
   if (!Number.isInteger(fps) || fps < 1 || fps > 60 ||
       !Number.isInteger(maxTracks) || maxTracks < 1 || maxTracks > 64 ||
       !Number.isInteger(maxCompositeCells) || maxCompositeCells < 0 || maxCompositeCells > 262144)
@@ -29,17 +33,27 @@ export function viewMotion({mode = 'full', fps = 20, maxTracks = 64, maxComposit
   }
 
   function make(spec, props, declared) {
-    if (props.onMarker != null && typeof props.onMarker !== 'function')
-      throw TypeError('Expected a synchronous marker callback');
     if (props.revision !== undefined && typeof props.revision !== 'string' &&
         !Number.isFinite(props.revision)) throw TypeError('Invalid timeline revision');
-    const entry = {id:spec.id, revision:props.revision, declared, onMarker:props.onMarker, pausedMs:0};
+    const entry = {id:spec.id, revision:props.revision, declared, onMarker:props.onMarker,
+      onCue:props.onCue, pausedMs:0, skipped:0, overflow:0, costs:[], cueRevision:0,
+      sound:cueBinding(props.cues,props.audio)};
     entry.player = createTimeline(spec, {
       now:() => (entry.hiddenAt ?? now()) - entry.pausedMs,
       onChange:() => { if (entries.get(entry.id) === entry) request(); },
-      onMarker:name => {
-        if (entry.onMarker && pending.length < 16) pending.push({entry,name});
+      onCue:cue => {
+        if (!entry.onMarker && !entry.onCue && !entry.sound?.has(cue.name)) return;
+        if (pending.length < 16) pending.push({entry,cue,revision:entry.cueRevision,epoch:entry.sound?.generation});
+        else entry.overflow++;
       },
+      onControl:command => {
+        entry.lastTime = undefined;
+        if (command !== 'resume') {
+          entry.cueRevision++;
+          entry.sound?.stop();
+        }
+      },
+      onSampleCost:profiling ? (index,ms) => { entry.costs[index] = ms; } : undefined,
     });
     entry.count = spec.tracks.length;
     entry.targets = [...new Set(spec.tracks.map(t => t.target))];
@@ -49,6 +63,18 @@ export function viewMotion({mode = 'full', fps = 20, maxTracks = 64, maxComposit
       entry.player.finish();
     }
     return entry;
+  }
+
+  function retire(entry) {
+    entry.sound?.stop();
+    entry.previous = entry.last = entry.onMarker = entry.onCue = entry.sound = undefined;
+    entry.player.cancel();
+  }
+
+  function checkHooks(props) {
+    for (const hook of [props.onMarker,props.onCue]) {
+      if (hook != null && typeof hook !== 'function') throw TypeError('Expected a synchronous marker callback');
+    }
   }
 
   // Validate the complete replacement before retiring any live owner.
@@ -76,8 +102,7 @@ export function viewMotion({mode = 'full', fps = 20, maxTracks = 64, maxComposit
           if (!replacement.targets.includes(id)) previous.delete(id);
         replacement.previous = previous;
       }
-      entry.previous = entry.last = entry.onMarker = undefined;
-      entry.player.cancel();
+      retire(entry);
     }
   }
 
@@ -90,6 +115,7 @@ export function viewMotion({mode = 'full', fps = 20, maxTracks = 64, maxComposit
     let count = 0;
     for (const entry of next.values()) count += entry.count;
     for (const {props, ids} of declarations) {
+      checkHooks(props);
       const {spec, revision} = props;
       if (next.has(spec.id)) throw RangeError('Duplicate timeline: '+spec.id);
       if ((count += spec.tracks.length) > maxTracks) throw RangeError('Motion track budget exceeded');
@@ -99,12 +125,16 @@ export function viewMotion({mode = 'full', fps = 20, maxTracks = 64, maxComposit
       for (const target of entry.targets) {
         if (!ids.has(target)) throw RangeError('Missing timeline target in subtree: '+target);
       }
-      if (props.onMarker != null && typeof props.onMarker !== 'function')
-        throw TypeError('Expected a synchronous marker callback');
-      entry.onMarker = props.onMarker;
       next.set(spec.id,entry);
     }
     commit(next);
+    // Update live callbacks only after the entire new tree was accepted.
+    for (const {props} of declarations) {
+      const entry = entries.get(props.spec.id);
+      entry.onMarker = props.onMarker;
+      entry.onCue = props.onCue;
+      entry.sound?.bind(props.audio);
+    }
   }
 
   function sample(frame, declarations, mounted, focused) {
@@ -136,6 +166,8 @@ export function viewMotion({mode = 'full', fps = 20, maxTracks = 64, maxComposit
           } else held += size;
         }
         if (!entry.targets.some(id => mounted.get(id)?.visible)) {
+          if (entry.hiddenAt === undefined) entry.sound?.stop();
+          entry.lastTime = undefined;
           entry.hiddenAt ??= frameTime;
           continue;
         }
@@ -143,12 +175,23 @@ export function viewMotion({mode = 'full', fps = 20, maxTracks = 64, maxComposit
           entry.pausedMs += frameTime - entry.hiddenAt;
           entry.hiddenAt = undefined;
         }
-        for (const {target,property,value} of entry.player.sample(frameTime-entry.pausedMs)) {
+        const playing = entry.player.status === 'playing';
+        const samples = entry.player.sample(frameTime-entry.pausedMs);
+        if (playing && entry.lastTime !== undefined)
+          entry.skipped += Math.max(0,Math.floor((frameTime-entry.lastTime)*cadence()/1000)-1);
+        entry.lastTime = playing ? frameTime : undefined;
+        if (playing && entry.player.status === 'finished') {
+          // Retire sustained sounds. An on-time final accent may still be
+          // dispatched below, after paint, and stays owned until unmount.
+          entry.sound?.stop(false);
+        }
+        for (const {target,property,value,seed} of samples) {
           if (!effects.has(target)) effects.set(target,{});
           const effect = effects.get(target);
           effect[property] = value;
           if (isTransition(property)) {
             effect.owner = entry;
+            effect.seed = seed;
             effect.transition = property;
           }
         }
@@ -164,9 +207,15 @@ export function viewMotion({mode = 'full', fps = 20, maxTracks = 64, maxComposit
     if (!pending.length) return;
     const batch = pending;
     pending = [];
-    for (const {entry,name} of batch) {
+    for (const {entry,cue,revision,epoch} of batch) {
       if (mode !== 'full' || entries.get(entry.id) !== entry || entry.player.status === 'cancelled') continue;
-      const result = entry.onMarker?.(name);
+      entry.sound?.deliver(cue,epoch,output?.blocked());
+      call(entry.onMarker,cue.name);
+      if (entries.get(entry.id) === entry && entry.player.status !== 'cancelled' &&
+          entry.cueRevision === revision && mode === 'full') call(entry.onCue,cue);
+    }
+    function call(fn,arg) {
+      const result = fn?.(arg);
       if (typeof result?.then === 'function') {
         Promise.resolve(result).catch(() => {});
         throw TypeError('Timeline marker callbacks must be synchronous');
@@ -180,7 +229,10 @@ export function viewMotion({mode = 'full', fps = 20, maxTracks = 64, maxComposit
     return Math.min(0x7fffffff,Math.max(1,Math.ceil(deadline-now()+clock.remaining())));
   }
 
-  function suspend() { suspended ??= clock.time(); }
+  function suspend() {
+    suspended ??= clock.time();
+    for (const entry of entries.values()) entry.sound?.stop();
+  }
   function resume() {
     if (suspended === undefined) return;
     elapsed += clock.time()-suspended;
@@ -190,11 +242,19 @@ export function viewMotion({mode = 'full', fps = 20, maxTracks = 64, maxComposit
 
   const api = Object.freeze({
     stats() { return {...budget}; },
+    inspect() {
+      return Array.from(entries.values(), ({player:p, count, skipped, costs, overflow, sound, hiddenAt}) => ({
+        status:p.status, tracks:count, positionMs:p.positionMs, durationMs:p.durationMs,
+        hidden:hiddenAt !== undefined, skippedFrames:skipped, skippedMarkers:p.skippedMarkers+overflow,
+        channelMs:costs.slice(), audio:sound?.stats(),
+      }));
+    },
     get mode() { return mode; },
     get fps() { return cadence(); },
     get(id) { return entries.get(id)?.player; },
     play(spec, options = {}) {
       if (disposed) throw Error('Motion controller disposed');
+      checkHooks(options);
       const old = entries.get(spec.id);
       if (old?.declared) throw RangeError('Timeline is owned by JSX: '+spec.id);
       const entry = make(spec,options,false);
@@ -206,18 +266,19 @@ export function viewMotion({mode = 'full', fps = 20, maxTracks = 64, maxComposit
       const entry = entries.get(id);
       if (!entry || entry.declared) return false;
       entries.delete(id);
-      entry.previous = entry.last = entry.onMarker = undefined;
-      entry.player.cancel();
+      retire(entry);
       request();
       return true;
     },
     setMode(value) {
-      if (disposed || mode === checkMode(value)) return;
+      if (output?.reduced && value === 'full') value = 'reduced';
+      if (disposed || mode === checkMode(value) || output?.plain) return;
       mode = value;
       if (mode !== 'full') {
         pending = [];
         for (const entry of entries.values()) {
           entry.last = entry.previous = undefined;
+          entry.sound?.stop();
           entry.static = true;
           entry.player.finish();
         }
@@ -230,5 +291,25 @@ export function viewMotion({mode = 'full', fps = 20, maxTracks = 64, maxComposit
       commit(new Map());
     },
   });
-  return {api,sample,notify,nextUpdateIn,suspend,resume};
+  // Private loopback preview bridge. Neither app ids nor handles cross
+  // the worker boundary. A stale command cannot address a new owner.
+  function controls() {
+    return Array.from(entries.values(), entry => ({
+      player:entry.player,
+      command(action,ms) {
+        const p = entry.player;
+        if (mode !== 'full' || suspended !== undefined || entry.hiddenAt !== undefined ||
+            entries.get(entry.id) !== entry || !['playing','paused'].includes(p.status)) return;
+        if (action === 'play') return p.resume();
+        if (action === 'pause') return p.pause();
+        p.pause();
+        const current = p.positionMs === p.totalMs ? p.totalMs-p.durationMs : p.positionMs;
+        const pass = Math.max(0,Math.floor(current/p.durationMs)*p.durationMs);
+        const to = action === 'seek' ? pass+Math.min(ms,p.durationMs)
+          : p.positionMs+(action === 'back' ? -1 : 1)*1000/cadence();
+        p.seek(Math.max(0,Math.min(Number.MAX_SAFE_INTEGER,p.totalMs,to)));
+      },
+    }));
+  }
+  return {api,sample,notify,nextUpdateIn,suspend,resume,controls};
 }

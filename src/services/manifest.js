@@ -1,3 +1,5 @@
+import {parseUniqueJSON} from './json.js';
+
 // Descriptors are data. The operator separately binds trusted code by ID,
 // entry and exact version. No descriptor causes a module load.
 const simple = /^[a-z][a-z0-9-]{0,47}$/;
@@ -22,7 +24,7 @@ function compatible(range, host) {
 
 export function parseManifest(json, {target='1.3.0'}={}) {
   if (typeof json !== 'string' || Buffer.byteLength(json)>8192) throw TypeError('Expected up to 8 KiB of JSON');
-  const m = JSON.parse(json);
+  const m = parseUniqueJSON(json,'Duplicate descriptor field');
   // CLI diagnostics must never reproduce arbitrary field names or values.
   if (!record(m)) throw TypeError('Expected an app descriptor object');
   if (m.schema !== 1) throw TypeError('Invalid schema. Use the number 1');

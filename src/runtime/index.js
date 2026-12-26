@@ -22,6 +22,7 @@ export async function runApp(session, app, services = {}) {
       if (suspended) throw new Error('Application suspended');
     }
     const output = presentation.get(session);
+    output?.resetReader?.();
     const view = Object.freeze({
       signal, services:Object.freeze({...grants}),
       get screen() { active(); return session.screen; },
@@ -33,9 +34,9 @@ export async function runApp(session, app, services = {}) {
           !output?.mouse?.active && !session.queue.length;
       },
       flush() { active(); session.flush(); },
-      openPointer() {
+      openPointer(options) {
         active();
-        return output?.mouse?.open(signal, active);
+        return output?.mouse?.open(signal, active, options?.drag === true);
       },
       key(ms, cancel) {
         active();
@@ -61,6 +62,7 @@ export async function runApp(session, app, services = {}) {
         } finally {
           suspended = false;
           if (!signal.aborted) {
+            output?.resetReader?.();
             if (s.cols === saved.cols && s.rows === saved.rows) {
               s.restore(saved);
               s.cursor = cursor;

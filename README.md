@@ -4,22 +4,40 @@ See the [1.2 live update guide](docs/live.md) for opt-in presentation reloads an
 
 Build keyboard-driven terminal applications with optional mouse input in JavaScript. TAF handles ANSI and CP437 rendering, input, resizing, sessions and nested applications. The same app can run on a local terminal, in memory or over a host-provided WebSocket, SSH or Telnet connection.
 
-**TAF 1.3.0** ships as an ES module package with TypeScript declarations and zero runtime dependencies. The framework supports Node.js 22.5 and newer. Use Node.js 24.22 or newer for the full SQLite Browser.
+**TAF 1.4.0-rc.1** is a private test build. See the [migration and rollback guide](docs/release.md) and [W10 qualification record](https://github.com/lowtolerance/TAF/blob/feature/taf-1.4-w7/docs/w10.md) before staging it. TAF ships as an ES module package with TypeScript declarations and zero runtime dependencies. The framework supports Node.js 22.5 and newer. Use Node.js 24.22 or newer for the full SQLite Browser.
+
+**Resize a live workspace.** After `npm ci`, run `npm run workspace:web` to try [Liner Notes](packages/kit/example/workspace.jsx). Type a draft at 40×14, switch to 80×25 and drag the divider. At 132×43 you can browse other records while editing. [Responsive JSX](docs/responsive.md) covers container queries, breakpoints, wrapping and state. See the [200-caller results](docs/responsive-qualification.md) for the simulated workload and its limits.
+
+**Take the night watch.** After `npm ci`, run `npm run harbor:web` for [Night Harbor](examples/harbor/app.jsx) with the [animation inspector](docs/animation.md). Press **D** for dawn, **P** to pause and the arrow keys to step through the moving beam. Try `npm run harbor` in a terminal or add `-- --plain` for a text session.
+
+**Try tracker playback.** After `npm ci`, run `npm run soundcheck:web`, press **P** and enable **Sound**. The four-channel test also runs silently with `npm run soundcheck`. [JSX audio controls](docs/audio.md) work with or without the [optional audio engine](packages/audio/README.md). It plays TAF-Tracker projects, MOD, S3M, XM, samples and synthesized effects.
+
+**Read the catalog in Spanish.** After `npm ci`, try `npm run catalog:web -- --locale es`. Press **L** in the catalog to switch languages and **Shift+Esc** in the preview to read the current view. For keyboard navigation without ANSI redraws use `npm run catalog -- --plain --locale es` and **Ctrl+L** to repeat a page. See [localization](docs/localization.md), [JSX accessibility](docs/semantics.md) and [translation tools](docs/translation-tools.md).
+
+**Try SSH key login.** A host can now [authorize SSH public keys](docs/ssh.md) and give each authenticated caller their own catalog layout. Run `npm run check:openssh` on Linux with OpenSSH installed to try the keyboard workflow on loopback.
+
+**Browse approved apps.** Run `npm ci`, then `npm run catalog` for a terminal or `npm run catalog:web` for the browser. Press P to toggle the plain layout. Open Workbench or Community board with Enter and return with Escape. The [JSX catalog](docs/catalog.md) uses built-in demos. Connect it to [verified local packages](docs/packages.md) for a caller-specific list.
+
+**Try stateful JSX.** Run `npm ci` and `npm run workbench:web` for the [Workbench demo](docs/workbench.md) with a live component inspector, or `npm run workbench` for a keyboard session. Start a timer with Enter and reverse the rows with R. The timer and focus follow the task. Learn about [hooks and cleanup](docs/components.md), [focus scopes](docs/focus.md) and [developer tools](docs/development.md#inspect-jsx-components).
+
+**Start with the 1.4 JSX field guide.** Run `npm ci` and `npm run kit:web` in the checkout or use `npm run kit` for a terminal. Expand Components, open a chapter and drag the divider. Tab and the arrow keys work too. The [guide source](packages/kit/example/app.jsx) composes four controls from the [optional kit](packages/kit/README.md). To start your own app, run `npm run create -- ../my-app --template jsx`.
+
+**Build with JSX.** Try [Stepdeck](examples/stepdeck/app.jsx) with `npm run stepdeck:web` or `npm run stepdeck`. Switch on **Sound** in the browser preview if you want to hear the beat. Choose **Play**, then click any pad or use arrows and Enter. A single JSX surface covers all 64 pads. Open the [walkthrough](docs/development.md#stepdeck) to see how to build a reusable grid, call a child app and inspect frame timing.
 
 **Try the mouse.** Run `npm run dev` and open **Checklist**, or try `npm run checklist` in a mouse-capable terminal. Scroll over the tasks, click Delete, then click Cancel. Tab, arrows, Enter and Escape still work. For maps and game boards, [pick any cell with one JSX surface](docs/views.md#pick-a-surface-cell). See [enabling mouse input](docs/widgets.md#enable-mouse-input) for terminal profiles and custom hosts.
 
-**Animation and host services.** Run `npm run animation` to try the [friends panel](examples/animation/app.js). See [timelines and transitions](docs/widgets.md#timelines-and-transitions) for JSX and imperative playback. The [foundation API guide](docs/foundations.md) covers host grants, storage, discovery, commands, accessibility and optional audio.
+**Animation and host services.** Run `npm run animation` to try the [JSX friends panel](examples/animation/app.jsx). See [timelines and transitions](docs/widgets.md#timelines-and-transitions) for JSX and imperative playback. The [foundation API guide](docs/foundations.md) covers host grants, storage, discovery, commands, accessibility and optional audio.
 
 **See a full application.** [TAF-SCI](https://github.com/lowtolerance/TAF-SCI) plays 16-color SCI0 adventure games in the terminal or browser preview, with the picture drawn in block characters. It is a separate project with its own releases.
 
-## Install TAF 1.3.0
+## Try the release candidate
 
-This checkout includes [responsive input and regions](docs/widgets.md#responsive-input-and-bounded-dispatch), [live redraws](docs/widgets.md#redraw-when-data-changes) and [terminal fixes](CHANGELOG.md). Use a published archive from [GitHub Releases](https://github.com/lowtolerance/TAF/releases) or build the package locally with `npm pack --ignore-scripts` from a verified checkout.
+This checkout includes [responsive input and regions](docs/widgets.md#responsive-input-and-bounded-dispatch), [live redraws](docs/widgets.md#redraw-when-data-changes) and [terminal fixes](CHANGELOG.md). Build the candidate locally with `npm pack --ignore-scripts` from a verified checkout. This branch has no published release.
 
-In an existing project, install the package from your local copy of the [verified archive](docs/release.md#install-the-release). Then start the sample music catalog in a terminal.
+In an existing project, install the package from your local copy of the candidate archive. Then start the sample music catalog in a terminal.
 
 ```sh
-npm install ./lowtolerance-taf-1.3.0.tgz
+npm install --offline --ignore-scripts ./lowtolerance-taf-1.4.0-rc.1.tgz
 npx --no-install taf sqlite
 ```
 
@@ -52,14 +70,15 @@ Open [the local preview](http://127.0.0.1:3000). In **Horizon**, use Left and Ri
 From the checkout, stop the gallery with Ctrl+C and create a project in a new folder.
 
 ```sh
-npm run create -- ../my-app
+npm run create -- ../my-app --template jsx
 cd ../my-app
+npm test
 npm run dev
 ```
 
-Press Enter in the preview to increment the counter. Edit `src/app.js` and save. Each change restarts the app and clears its in-memory state. Run `npm start` in a terminal to try the same entry there.
+The generated test builds `dist/app.js` and checks Enter and click input in memory. Press Enter in the preview to increment the counter. Edit `src/app.jsx` and save. Each change restarts the app and clears its in-memory state. Run `npm start` in a terminal to try the same entry there.
 
-For a keyboard-driven starter with an offline test, try the [reader](docs/development.md#build-from-the-reader-starter) with `--template reader`. Use `--template jsx` for a JSX counter or `--template horizon` for a drawing loop. Read [the development guide](docs/development.md) for the CLI, live reload, shortcuts and package checks. The server executes local code with your permissions. Only run trusted projects.
+For a keyboard-driven starter with an offline test, try the [reader](docs/development.md#build-from-the-reader-starter) with `--template reader`. Omit the template flag for the offline JavaScript counter or use `--template horizon` for a drawing loop. Read [the development guide](docs/development.md) for the CLI, live reload, shortcuts and package checks. The server executes local code with your permissions. Only run trusted projects.
 
 ## Explore the widgets
 
@@ -178,7 +197,7 @@ async function connected(transport) {
 
 Use HTTPS for browser clients outside loopback. Supply a host check for origin and authorization. Web input uses JSON hello and r messages with cols and rows, and d messages with a text d value. Output uses binary UTF-8 frames. Set allowEvents to true only for hosts that validate untrusted x payloads. The socket peer is the default remote address. An optional resolvePeer(request) must validate the proxy before returning any forwarded address.
 
-SSH authenticate receives method, username, password, remote and an AbortSignal. Deny access by default. Only true or an object with allow set to true grants a shell. Pass an optional opaque principal in the object for the second argument to connected. A keyboard-interactive request carries no password. Never treat it as proof of identity. Handle guest access explicitly in the host. The adapter allows one shell and no command execution. Only LANG, LC_ALL and COLORTERM affect display hints.
+The optional [SSH public-key callback](docs/ssh.md) looks up a registered public key and host identity for each request. Supply it alone for key-only login or keep password access with the existing callback. SSH authenticate receives method, username, password, remote and an AbortSignal. Deny access by default. Only true or an object with allow set to true grants a shell. Pass an optional opaque principal in the object for the second argument to connected. A keyboard-interactive request carries no password. Never treat it as proof of identity. Handle guest access explicitly in the host. The adapter allows one shell and no command execution. Only LANG, LC_ALL and COLORTERM affect display hints.
 
 Network connections allow 4 KiB of early input, 64 KiB per input message and 2 MiB per outgoing terminal write. A false write requires waiting for drain. Web hello and Telnet negotiation wait at most two seconds. SSH uses a separate 15-second setup deadline including authentication. Bind no public services with test credentials.
 

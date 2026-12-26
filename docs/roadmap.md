@@ -1,6 +1,28 @@
 # TAF | consolidated release roadmap
 **Architecture audit and proposed release plan · 23 December 2026 · Revised for cross-app interaction and 1.2 integration**
 
+## 1.4 release candidate · JSX, local packages, SSH keys, audio, animation and responsive layouts
+
+The [W10 qualification record](w10.md) covers the 1.4.0-rc.1 private candidate, its combined workload, offline application rehearsal and remaining physical and downstream gates. The [release guide](release.md) explains installation and rollback.
+
+The 1.4 branch combines the Office candidate at `3cbf466` and the complete JSX-first work from #30 at `a5ad607`. JSX is the primary authoring path for this milestone. Each new kit control ships JSX source, compiled JS, types, keyboard input and semantic output. Keep the same core usable without a compiler or a pointer. The default manifest target remains 1.3.0. Use the explicit 1.4.0 target for preview apps.
+
+The eighth development build adds [W9c responsive geometry](responsive.md). Liner Notes, Catalog and Workbench exercise view and pane sizes, stateful layout changes, wrapping and inspector reports. The [resize simulation](responsive-qualification.md) covers 200 in-memory callers. Release qualification remains open.
+
+The seventh development build implements the [W9b animation toolkit](animation.md) on the existing 1.3 view clock. [Night Harbor](../examples/harbor/app.jsx) exercises layered sprite and ANSI playback, keyboard and pointer interaction, interrupted transitions, opt-in audio and static fallbacks. The loopback inspector can scrub a live timeline. Performance checks run against simulated callers. W10 still requires the combined application soak, rollback rehearsal and physical client review.
+
+The sixth development build implements W9a [optional playback](audio.md) in the framework and developer preview. The [engine](../packages/audio/README.md) incorporates the code from #44, #46 and #47 at `0e22be2` and adds native TAF-Tracker project playback. The new JSX controls ship in core and work silently. Browser consent and local PCM capture are automated. Physical speaker checks, authenticated remote delivery beyond the loopback preview, IT modules and downstream adoption remain separate.
+
+The fifth development build covers W9 in TAF. The [catalog, Workbench and Reader](localization.md) use English and Spanish with language-independent terminal encoding. [Translation tooling](translation-tools.md) checks packs and expands test messages. [Semantic output](semantics.md) drives a keyboard-only text stream and a local browser reading pane. Review with real screen readers and physical terminals remains open. Nightline expert-mode coexistence and DCC adoption require separate application work.
+
+The fourth development build adds [opt-in SSH public-key authentication](ssh.md) for W8a. The host authorizes the account and registered key. TAF verifies signed requests through the provider. The [JSX catalog](catalog.md#remember-a-layout) exercises per-caller preferences with a plain layout on both ANSI/CP437 and UTF-8 terminals. This is an initial accessibility example for W9.
+
+The third development build implements the local part of W8. [Operator commands](package-cli.md) review verified archives, check dependency pins and grants, stage changes and restore inactive releases. The [JSX catalog](catalog.md) connects [the package store](packages.md) to host-approved apps and caller-specific services. Remote distribution and automatic code loading are outside this milestone.
+
+The second 1.4 development build adds [component lifetimes and reusable state](components.md), [focus scopes](focus.md), the local [JSX inspector](development.md#inspect-jsx-components) and [Workbench](workbench.md). These features share the interactive view loop and preserve keyboard-only operation.
+
+The first implementation covers [the component kit](../packages/kit/README.md), [drag and capture](views.md#drag-across-a-surface), multi-file JSX development and offline consumer tests. Keep #48 on its frozen 1.3 candidate. Review the independent client profile and transport changes in #36 and #39 and the application qualification work in #45 separately. Downstream accessibility adoption, W10 and physical client qualification remain ahead. This branch is for development only.
+
 ## Decision summary
 
 TAF 1.2.0 shipped after Windows qualification and soak review. This document records the original plan. [TAF 1.3.0](release.md) combines the framework drafts and mouse support. Application deployment remains separate. Preserve existing APIs and keep process isolation distinct from a security sandbox.
@@ -9,13 +31,35 @@ TAF 1.2.0 shipped after Windows qualification and soak review. This document rec
 
 **Prove 1.3 with two callers and two apps.** When a friend enters DCC, Nightline can show “Finch entered DCC. Press J to join.” The caller can act without waiting for motion or sound. This requires input, accessible panels, animation and [host-mediated delivery](#cross-app-interaction) working together. Identity, grants, scoped settings and a minimal manifest support that path.
 
-Keep the optional audio contract, silent fallback and a working test adapter in 1.3. Target opt-in browser playback in a separate increment. Its absence cannot hold up the core release. Schedule local native playback and SSH public-key authentication for 1.4. Keep existing password authentication and host identity providers working.
+Keep the optional audio contract, silent fallback and a working test adapter in 1.3. Target opt-in browser playback in 1.3.1 if independently qualified. Its absence cannot hold up the core release. Schedule local native playback and SSH public-key authentication for 1.4. Keep existing password authentication and host identity providers working.
 
 These are proposed release decisions. The RC1 audit below is historical. The 1.3 prototypes and the new integration gate are tracked separately.
 
 ### A1 follow-up · Mouse input in 1.3.0
 
 The 1.3 integration supplied the standalone SGR decoder and widget hit testing. TAF 1.3.0 [connects both to the live session](widgets.md#enable-mouse-input) and adds legacy reports, the preview canvas and a manual reader. Qualify physical clients separately, especially SyncTERM and Windows Terminal. Keep drag gestures in the 1.4 plan.
+
+### 1.3.1 · JSX-first application development
+
+Start new interactive examples with JSX and synchronous function components. Keep state, command authorization and input ownership in the existing application loop. A component can combine ordinary controls with a described `surface` from an imperative renderer. Preserve the plain JavaScript starter for offline use and the same widget tree for both APIs.
+
+| Area | Acceptance |
+| --- | --- |
+| First app | Lead with the JSX starter. Demonstrate component boundaries, local preview and a precompiled JavaScript entry point that runs without a compiler. |
+| Panels and input | Exercise a styled panel, command menu, modal scope and an animated region. Enter and a mouse click must invoke the same action exactly once. Keep controls usable during transitions and after resize. |
+| Compatibility | Compile strict TSX against the packed install with both automatic transforms and no DOM declarations. Retain the existing JavaScript, byte, cell, CP437 and keyboard-only paths. |
+| Application rehearsal | Exercise text entry, delayed spectator views and an exclusive child session on compact and wide layouts. Preserve the draft and focus on return. Retain plain output and reduced motion. Keep application-specific code in the application repositories. |
+
+The development branch is based on the integrated 1.3.0 candidate, including `surface.onPointer`. Treat this as a scoped patch roadmap.
+
+| Track B on draft #30 | Implementation and checks |
+| --- | --- |
+| JSX-first onboarding and reusable components | The [starter](development.md#compose-a-jsx-app) compiles Counter to JavaScript and tests keyboard and click input. The Friends example and both strict automatic transforms remain covered. |
+| Interactive surfaces | Survey and [Stepdeck](development.md#stepdeck) share a grid for keyboard and local pointer selection. The offline package check runs the compiled sequencer. |
+| Embedded applications and diagnostics | Stepdeck calls a pattern picker and uses bounded [diagnostics](development.md#inspect-frame-times-and-app-lifetimes). The headless rehearsal delays a spectator notification during a child visit and checks focus, editing and plain output after resize. |
+| Optional browser audio | The [preview adapter](foundations.md#browser-preview-audio) supports four synthesized effects after caller consent. Worker tests check isolation. Browser automation checks rendered samples, mute and restart. Physical listening remains a separate check. Native playback and tracker engines stay in 1.4. |
+
+Preserve the default JavaScript starter and 1.3.0 manifest compatibility target. Keep drag, pointer capture, major widget additions and new layout behavior in 1.4. Keep application-specific work and production changes separate. Do not publish this development build.
 
 ## 1. Audit baseline and PR disposition
 
@@ -121,7 +165,9 @@ Until approval, continue isolated UI and fixture work. Once 1.2 is approved, pin
 
    **W9b animation toolkit (1.4).** Extend W5b with nested timelines, reusable transitions, procedural effects, asset playback and an inspector. Use W7 for widgets, W8 for trusted assets and W9 for accessible examples. Only synchronized audio cues depend on W9a.
 
-10. **W10 release quality.** Independent packaged sample, documented migration, OS/transport matrix, component accessibility, storage isolation, adversarial package inputs and rollback. Depends W7-W9, W8a, W9a and W9b.
+   **W9c responsive layout and container geometry (1.4).** Resolve nested size queries after allocation, keep a stable component tree on direction changes, inspect clipping and overflow, and exercise keyboard, pointer, modal and audio continuity across terminal sizes.
+
+10. **W10 release quality.** Independent packaged sample, documented migration, OS/transport matrix, component accessibility, storage isolation, adversarial package inputs and rollback. Depends W7-W9, W8a, W9a, W9b and W9c.
 
 ### 1.5+ (W11)
 Remote registry and untrusted-code execution isolation, standalone Product Builder/Game Maker, advanced editing/history, further multimedia adapters beyond the 1.3/1.4 audio scope, optional navigation/deep linking, distributed work, RTL/bidi only after real-client tests. Keep optional and demand-driven. Do not announce marketplace support until trust, compatibility, publisher verification and revocation are established.
@@ -305,14 +351,19 @@ These are proposed go/no-go criteria, not measurements claimed by this audit.
 - [ ] Document all public contracts, feature flags, compatibility matrix (including audio and animation), manifest schema, host responsibilities and trust model.
 
 ### 1.4
+
+See the [W10 evidence and open gates](w10.md). A checked item has automated evidence for the stated framework behavior. Physical and downstream checks remain open.
+
 - [ ] Pass A7 proof, revocation and password compatibility tests. Verify browser consent and local native audio on supported Windows and Unix platforms. Ensure remote callers cannot activate host speakers.
-- [ ] Install kit and external application from offline archive via local trusted staging; uninstall/reinstall/upgrade/rollback preserve app/user settings.
-- [ ] Menu bar, tree, split pane and document viewer pass keyboard, pointer, no-mouse, CP437 and semantic scenarios. Reader handles a proposed 100k-line fixture with viewport-bounded rendering; record memory/time, search and logical bookmark restoration. Unsafe links/markup refused.
-- [ ] App manifest invalid versions, missing capabilities, dependency conflicts, stale grants, tampered archive/path traversal and partial install rejected safely; no claim of hostile-code containment.
-- [ ] Locale pack and expanded pseudolocale pass built-in controls; date/time formatting and fallback verified.
+- [x] Install kit and external application from offline archive via local trusted staging; uninstall/reinstall/upgrade/rollback preserve app/user settings.
+- [x] Menu bar, tree, split pane and document viewer pass keyboard, pointer, no-mouse, CP437 and semantic scenarios. Reader handles a proposed 100k-line fixture with viewport-bounded rendering; record memory/time, search and logical bookmark restoration. Unsafe links/markup refused.
+- [x] App manifest invalid versions, missing capabilities, dependency conflicts, stale grants, tampered archive/path traversal and partial install rejected safely; no claim of hostile-code containment.
+- [x] Locale pack and expanded pseudolocale pass built-in controls; date/time formatting and fallback verified.
 - [ ] Nightline: read help/message/bulletin, settings, reconnect, legacy expert mode and host permissions remain intact. DCC: independently verify accessible gameplay scenario with the user, including map traversal, encounters, inventory, notifications and timed-action fairness; reject unsupported interactions from accessibility claim. Lookout and Taillight remain examples, not required runtime dependencies.
 - [ ] Audio expansion: optional engine/archive installs cleanly and can be removed with apps reverting to silent mode; validate supported tracker formats and license/provenance of assets, capped mixing and decoding, independent flow control, enhanced protocol authentication and negotiation, stale/duplicate playback events, disconnect and deployment rollback. Test dynamic music/sound effects alongside gameplay and verify equivalent text without audio; unsupported clients receive no new control/audio bytes.
-- [ ] **Animation toolkit.** Pass the [W10 choreography scenarios](#14-choreography-and-tools) with optional audio enabled and absent. Verify deterministic seeking, interruption, asset limits and unchanged 1.3 behavior after removing the toolkit.
+- [x] **Animation toolkit.** Pass the [W10 choreography scenarios](#14-choreography-and-tools) with optional audio enabled and absent. Verify deterministic seeking, interruption, asset limits and unchanged 1.3 behavior after removing the toolkit.
+- [ ] **Responsive geometry.** Repeat the [W9c workload](responsive-qualification.md) on dedicated hardware. Report writable and blocked latency tails, queue depth, memory trend and teardown. Compare a resize burst with and without motion and sound. Require no lost or reordered edits, stale hits, leaked subscriptions or duplicated voices.
+- [ ] **Responsive clients.** At 40×14, 80×25, 132×43, 160×50 and 240×80 verify deterministic frames, pane-only resizing, keyboard focus, caret, logical selection and anchor, hit testing, modal isolation and semantic equivalence. Include Windows and Linux, real SSH and Telnet clients, physical keyboard and touch, CP437, UTF-8, plain, reduced motion and web. Record unsupported sizes on actual hardware.
 - [ ] Independent external app created from documentation without importing internals; verified archive provenance, public API and package guide, support boundaries recorded.
 
 ## 7. DCC accessibility feasibility

@@ -54,6 +54,19 @@ test('out-of-bounds, motion, horizontal wheel and unsupported protocols produce 
   assert.deepEqual(read([legacy(0),'y'],{bracketedPaste:true}),[char('y')]);
 });
 
+test('SGR button motion is opt-in, primary-only and safe across byte boundaries', () => {
+  const options = {pointer:'sgr',drag:true};
+  const bytes = Buffer.from('\x1b[<0;163;97M\x1b[<60;300;120M\x1b[<0;2;3mx');
+  const expected = [press,{...press,action:'move',shift:true,ctrl:true,alt:true,col:299,row:119},
+    {...press,action:'release',col:1,row:2},char('x')];
+  for (let i=0; i<=bytes.length; i++)
+    assert.deepEqual(read([bytes.subarray(0,i),bytes.subarray(i)],options),expected);
+  assert.deepEqual(read([bytes],{pointer:'sgr'}),[press,...expected.slice(2)]);
+  assert.deepEqual(read([legacy(32),'\x1b[<33;1;1M\x1b[<34;1;1M\x1b[<35;1;1M'+
+    '\x1b[<32;1;1m\x1b[<32;0;1M\x1b[<32;1;121Mz'],options),[char('z')]);
+  assert.throws(()=>read([],{pointer:'legacy',drag:true}),/capabilities/);
+});
+
 test('legacy fragments respect the original layout, deadline, reset and Escape resynchronization', () => {
   const events = [], timers = new Set();
   const clock = {

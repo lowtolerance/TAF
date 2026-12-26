@@ -3,9 +3,11 @@ import { runApp, type Application } from '@lowtolerance/taf/runtime';
 import { TerminalSession } from '@lowtolerance/taf/session';
 import { MemoryTransport } from '@lowtolerance/taf/transport/memory';
 import { runView } from '@lowtolerance/taf';
-import { createView, createElement, type PointerInput, type SurfacePointerEvent, Timeline, createTimeline, type TimelineSpec } from '@lowtolerance/taf';
+import { createView, createElement, type PointerInput, type DragPointerInput, type SurfacePointerEvent, Timeline, createTimeline, type TimelineSpec } from '@lowtolerance/taf';
 import { Screen } from '@lowtolerance/taf/term/screen';
 import { composeTransition } from '@lowtolerance/taf/ui/transition';
+
+import { createViewDiagnostics } from '@lowtolerance/taf/ui/diagnostics';
 
 let now = 0;
 const motionSpec: TimelineSpec = {id:'show',tracks:[{target:'label',transition:'wipe',durationMs:100}]};
@@ -52,14 +54,15 @@ assert.deepEqual(gestures.map(e => [e.action,e.target,e.col,e.row,e.screenCol,e.
 
 // Run the same external application through both host APIs. The standard
 // view must allow keyboard input even when the host has no mouse grant.
+const stats = createViewDiagnostics({capacity:2});
 const menu: Application<number> = ui => runView<number>(ui, ({exit}) =>
   createElement('menu', {items:['Read','Back'], onActivate:({value}) => exit(value)}),
-  {pointer:true});
+  {pointer:true, onFrame:stats.onFrame});
 for (const cells of [true,false]) {
   const transport = new MemoryTransport({cells});
   const session = new TerminalSession(transport);
   try {
-    const result = runApp(session, menu);
+    const result = runApp(session, stats.track(menu));
     if (cells) {
       transport.send({name:'down'});
       transport.send({name:'enter'});
@@ -70,9 +73,30 @@ for (const cells of [true,false]) {
   } finally { session.close(); }
 }
 
+assert.equal(stats.snapshot().completed,2);
+assert.equal(stats.snapshot().sampled,2);
+
 export function checkTypes() {
   // @ts-expect-error dispatchPointer requires explicit opt-in
   createView().dispatchPointer(press);
   // @ts-expect-error a wheel report has no button
   pointer.dispatchPointer({...press, action:'wheel', button:0, deltaRows:1});
 }
+
+// Opt in explicitly for a manual loop. The legacy reader stays exhaustive.
+const motionWire = new MemoryTransport({cells:true});
+const motionSession = new TerminalSession(motionWire,{mouse:true});
+try {
+  await runApp(motionSession, async ui => {
+    const reader = ui.openPointer?.({drag:true})!;
+    reader.flush(12);
+    const {pointerRevision, pointerDrag} = motionWire.take().at(-1)!;
+    assert.equal(pointerDrag,true);
+    const move: DragPointerInput = {...press,button:0,deltaRows:0,action:'move',revision:pointerRevision!};
+    motionWire.send(move);
+    const report = await reader.read(1000);
+    assert.ok(report?.kind === 'pointer' && report.action === 'move');
+    assert.equal(report.revision,12);
+    reader.close();
+  });
+} finally { motionSession.close(); }

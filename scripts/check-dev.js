@@ -1,10 +1,36 @@
 // Exercise a real HTTP server, worker restarts and the filesystem watcher.
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { startServer } from '../src/dev/server.js';
-import { examples } from '../src/dev/project.js';
+import { examples, manifest, root, writeStarter } from '../src/dev/project.js';
+import { loadApp } from '../src/dev/load.js';
+
+// Exercise the generated files without requiring a registry or a warm npm cache.
+const starter = mkdtempSync(join(tmpdir(),'taf-jsx-'));
+try {
+  writeStarter(starter,'counter','jsx','taf.tgz');
+  const check = execFileSync(process.execPath,[join(root,'src/dev/cli.js'),'check','--target','1.4.0'],
+    {cwd:starter,encoding:'utf8',timeout:10000});
+  assert.match(check,/1[.]4[.]0 +example[.]counter@0[.]1[.]0/);
+  const pkg = JSON.parse(readFileSync(join(starter,'package.json'),'utf8'));
+  assert.equal(pkg.devDependencies.typescript,manifest.devDependencies.typescript);
+  assert.equal(pkg.scripts.build,'tsc -p tsconfig.json');
+  assert.equal(pkg.scripts.test,'npm run build && node --test src/check.mjs');
+  const modules = join(starter,'node_modules');
+  mkdirSync(join(modules,'@lowtolerance'),{recursive:true});
+  symlinkSync(root,join(modules,manifest.name),'junction');
+  symlinkSync(join(root,'node_modules','typescript'),join(modules,'typescript'),'junction');
+  const entry = join(starter,'src','app.jsx');
+  assert.equal(typeof await loadApp({entry,exportName:'default'}),'function');
+  for (const args of [['node_modules/typescript/bin/tsc','-p','tsconfig.json'],['--test','src/check.mjs']])
+    execFileSync(process.execPath,args,{cwd:starter,stdio:'inherit',timeout:30000});
+  console.log('Verified generated JSX, preview loader, compiled counter and input tests.');
+} finally {
+  rmSync(starter,{recursive:true,force:true});
+}
 
 const project = mkdtempSync(join(tmpdir(),'taf-preview-'));
 const entry = join(project,'app.mjs'), dependency = join(project,'title.mjs');

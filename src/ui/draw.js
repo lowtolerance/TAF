@@ -1,4 +1,4 @@
-import { surfaceSpan } from './surface.js';
+import { surfaceSpan, preparedNarrow } from './surface.js';
 // Views paint the current back buffer. Only the application owns flush and input.
 import { DEFAULT, Screen } from '../term/screen.js';
 import { charWidth, truncate } from '../term/width.js';
@@ -22,13 +22,22 @@ function writer(screen, bounds) {
   };
 }
 
-function line(put, area, y, {value,width:cells}, {fg,bg,at}, align = 'start', offset = 0) {
+function line(put, area, y, {value,width:cells,runs}, {fg,bg,at}, align = 'start', offset = 0) {
   if (area.left >= area.right || y < area.top || y >= area.bottom) return;
   let x = area.x;
   if (align === 'center') x += Math.floor((area.w - cells) / 2);
   else if (align === 'end') x += area.w - cells;
   else if (align !== 'start') throw new TypeError('Invalid text alignment');
   x -= offset;
+  if (runs) {
+    for (const {display,cells} of runs) {
+      if (x>=area.right) break;
+      if (x>=area.left && x+cells<=area.right) put(x,y,display,fg,bg,at,cells);
+      else if (x+cells>area.left) put(Math.max(x,area.left),y,' ',fg,bg,at);
+      x += cells;
+    }
+    return;
+  }
   for (const glyph of value) {
     if (x >= area.right) break;
     const width = charWidth(glyph);
@@ -100,14 +109,28 @@ function box(put, area, props, style, kind, theme) {
   }
 }
 
-function surface(screen, put, area, {frame}) {
+function surface(screen, put, area, {frame,transparentSpaces}) {
   const {cols, rows, ch, fg, bg, at} = frame;
   if (ch === screen.ch || fg === screen.fg || bg === screen.bg || at === screen.at)
     throw new TypeError('Use a separate surface or a snapshot of the destination');
   const right = Math.min(area.right, area.x + cols);
   const bottom = Math.min(area.bottom, area.y + rows);
-  for (let y = area.top; y < bottom; y++)
-    surfaceSpan(frame,y-area.y,area.left-area.x,right-area.left,area.left,y,put);
+  const write = transparentSpaces === true
+    ? (x,y,g,f,b,a,w) => { if (g !== ' ') put(x,y,g,f,b,a,w); } : put;
+  const fast = write === put && screen.set === Screen.prototype.set && preparedNarrow(frame);
+  for (let y = area.top; y < bottom; y++) {
+    const offset = y*screen.cols;
+    // Preserve the normal wide-cell repair path at either clipped edge.
+    if (fast && screen.ch[offset+area.left] !== '' && screen.ch[offset+right] !== '') {
+      let src = (y-area.y)*cols+area.left-area.x;
+      for (let i=offset+area.left; i<offset+right; i++,src++) {
+        screen.ch[i] = ch[src];
+        screen.fg[i] = fg[src];
+        screen.bg[i] = bg[src];
+        screen.at[i] = at[src];
+      }
+    } else surfaceSpan(frame,y-area.y,area.left-area.x,right-area.left,area.left,y,write);
+  }
 }
 
 // Both APIs use the same bounded writer, including widget backgrounds and
@@ -134,7 +157,7 @@ export function paint(screen, {root,nodes}, focused, theme = {}, marquee) {
     style = node.style;
     if (type === 'surface') {
       surface(screen, put, area, props);
-      if (props.onPointer) {
+      if (props.onPointer || props.onDrag) {
         // A frame can resize in place. Retain the dimensions actually painted,
         // which may be smaller than the surface's allocated layout slot.
         node.pointerCols = props.frame.cols;

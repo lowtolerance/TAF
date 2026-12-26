@@ -8,12 +8,29 @@ import {startServer} from '../src/dev/server.js';
 
 const load = createRequire(resolve(process.argv[2] || '.', 'package.json'));
 const {chromium} = load('playwright-core');
-const browser = await chromium.launch({channel:'chrome', headless:true});
-let server, survey;
+const browser = await chromium.launch(process.env.TAF_CHROMIUM
+  ? {executablePath:process.env.TAF_CHROMIUM,headless:true}
+  : {channel:'chrome',headless:true});
+let server, survey, deck, guide, workbench, catalog, harbor, workspace;
 try {
   server = await startServer({apps:[examples.find(app=>app.name==='Checklist')],port:0,watch:false});
   const path = 'examples/surface/app.js';
   survey = await startServer({apps:[{name:'Survey',icon:'code',path,entry:resolve(root,path),exportName:'default'}],port:0,watch:false});
+  deck = await startServer({apps:[examples.find(app=>app.name==='Stepdeck')],port:0,watch:false});
+  const source = 'packages/kit/example/app.jsx';
+  guide = await startServer({apps:[{name:'Field guide',icon:'code',path:source,entry:resolve(root,source),exportName:'default'}],port:0,watch:false});
+  const jsx = 'examples/workbench/app.jsx';
+  workbench = await startServer({apps:[{name:'Workbench',icon:'code',path:jsx,entry:resolve(root,jsx),exportName:'default'}],
+    port:0, watch:false, inspect:true});
+  const catalogSource = 'examples/catalog/app.jsx';
+  catalog = await startServer({apps:[{name:'Catalog',icon:'code',path:catalogSource,entry:resolve(root,catalogSource),exportName:'default'}],
+    port:0,watch:false,inspect:true,reader:true});
+  const desk = 'packages/kit/example/workspace.jsx';
+  workspace = await startServer({apps:[{name:'Liner Notes',icon:'code',path:desk,
+    entry:resolve(root,desk),exportName:'default'}],port:0,watch:false,inspect:true,reader:true,size:'75x21'});
+  const harborSource = 'examples/harbor/app.jsx';
+  harbor = await startServer({apps:[{name:'Night Harbor',icon:'code',path:harborSource,
+    entry:resolve(root,harborSource),exportName:'default'}],port:0,watch:false,inspect:true,reader:true});
   for (const touch of [false,true]) {
     const page = await browser.newPage({
       viewport:touch ? {width:412,height:860} : {width:1366,height:900},
@@ -25,6 +42,31 @@ try {
     // Observe public frame messages to locate the visible labels. All input
     // travels through the browser, canvas hit testing and the real preview host.
     await page.addInitScript(()=>{
+      // Observe the real preview mix after gain. Leave the destination
+      // connection intact and inspect rendered samples in a second branch.
+      window.contexts = [];
+      window.peak = 0;
+      window.AudioContext = class extends AudioContext {
+        constructor(...args) {
+          super(...args);
+          window.contexts.push(this);
+          const meter = this.createAnalyser();
+          const samples = new Float32Array(meter.fftSize);
+          const measure = () => {
+            if (this.state === 'closed') return;
+            meter.getFloatTimeDomainData(samples);
+            window.peak = Math.max(window.peak, ...samples);
+            requestAnimationFrame(measure);
+          };
+          requestAnimationFrame(measure);
+          const gain = this.createGain.bind(this);
+          this.createGain = () => {
+            const node = gain();
+            node.connect(meter);
+            return node;
+          };
+        }
+      };
       window.EventSource = class extends EventSource {
         constructor(...args) {
           super(...args);
@@ -41,6 +83,11 @@ try {
         window.lastFrame?.ch.join('').includes(label)===present,[label,present]);
       await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))));
     };
+    async function resize(cols,rows) {
+      await page.locator('#size').selectOption(cols+'x'+rows);
+      await page.waitForFunction(([w,h])=>window.lastFrame.cols===w && window.lastFrame.rows===h,[cols,rows]);
+      await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))));
+    }
     async function position(label) {
       await wait(label);
       return page.evaluate(label=>{
@@ -55,6 +102,28 @@ try {
       const coords = await position(label);
       if (touch) await page.touchscreen.tap(...coords);
       else await page.mouse.click(...coords);
+    }
+    async function dragDivider(cells,hint) {
+      const [x,y] = await position('╬');
+      const dx = await page.evaluate(distance=>
+        document.querySelector('#screen').getBoundingClientRect().width/window.lastFrame.cols*distance,cells);
+      if (touch) {
+        const cdp = await page.context().newCDPSession(page);
+        const drag = (type,touchPoints) => cdp.send('Input.dispatchTouchEvent',{type,touchPoints});
+        await drag('touchStart',[{x,y}]);
+        await drag('touchMove',[{x:x+dx,y}]);
+        await wait(hint);
+        await drag('touchEnd',[]);
+        await cdp.detach();
+      } else {
+        await page.mouse.move(x,y);
+        await page.mouse.down();
+        await page.mouse.move(x+dx,y,{steps:5});
+        await wait(hint);
+        await page.mouse.up();
+      }
+      await wait(hint,false);
+      assert.ok(Math.abs((await position('╬'))[0]-x-dx)<2);
     }
     const question = 'Delete the selected task?';
     try {
@@ -91,8 +160,198 @@ try {
       await page.keyboard.press('ArrowRight');
       await page.keyboard.press('Enter');
       await wait('Selected (9,3)');
+      await page.goto(deck.url);
+      await wait('KICK 01 ON');
+      const sound = page.locator('#sound');
+      const tap = locator => touch ? locator.tap() : locator.click();
+      await press('[ Play ]');
+      await wait('PLAYING');
+      assert.equal(await page.evaluate(()=>window.contexts.length),0);
+      await tap(sound);
+      await page.waitForFunction(()=>document.querySelector('#sound').ariaPressed==='true' && window.peak>0.001);
+      await tap(sound);
+      await page.waitForFunction(()=>window.contexts[0].state==='closed');
+      await press('[ Stop ]');
+      await wait('STOPPED');
+      await press('[ Bank ]');
+      await press('Four floor');
+      await wait('02    Four floor');
+      await tap(sound);
+      await page.waitForFunction(()=>document.querySelector('#sound').ariaPressed==='true');
+      await tap(page.locator('#restart'));
+      await wait('Backbeat');
+      await page.waitForFunction(()=>window.contexts.length===2 && window.contexts.every(ctx=>ctx.state==='closed'));
+      assert.equal(await sound.getAttribute('aria-pressed'),'false');
+      await page.goto(guide.url);
+      await wait('FIELD GUIDE');
+      await page.locator('#size').selectOption('80x25');
+      await page.waitForFunction(()=>window.lastFrame.cols===80 && window.lastFrame.rows===25);
+      await wait('Index 24  /  55 Page');
+      await press('Components');
+      await press('A first component');
+      await wait('Counter.jsx');
+      await dragDivider(6,'Release to resize');
+      await wait('Index 30  /  49 Page');
+      await page.keyboard.press('ArrowLeft');
+      await wait('Index 29  /  50 Page');
+      await press('[ View ]');
+      await press('Reset divider');
+      await wait('Index 24  /  55 Page');
+      await wait('Counter.jsx');
+      assert.equal(await page.locator('#inspector').isVisible(),false);
+      await page.goto(workbench.url);
+      await wait('SESSION TIMERS');
+      await page.locator('#inspector').waitFor({state:'visible'});
+      const components = page.locator('#componentTree');
+      const rootRow = components.locator('li').first();
+      assert.equal(await rootRow.locator('strong').textContent(),'Workbench');
+      assert.match(await rootRow.locator('small').textContent(),/app.jsx:\d+:/);
+      assert.match(await rootRow.locator('span').textContent(),/useReducer/);
+      const timer = components.locator('li').filter({has:page.locator('strong',{hasText:/^Timer$/})}).first();
+      assert.match(await timer.locator('span').textContent(),/useContext.*useEffect/);
+      assert.ok(await components.evaluate(el=>el.scrollWidth<=el.clientWidth));
+      assert.match(await page.locator('#inspectionSummary').textContent(),/Focus 4 of 7/);
+      await press('Start');
+      await wait('Pause');
+      for (const [cols,rows] of [[40,14],[132,43],[160,50],[240,80],[80,25]]) {
+        await resize(cols,rows);
+        await wait('Pause');
+        const active = await page.locator('#layoutActive').textContent();
+        assert.equal(active.includes('roomy'),cols>=64);
+      }
+      await tap(page.locator('#layoutHighlight'));
+      const outline = page.locator('#layoutOutline');
+      await outline.waitFor({state:'visible'});
+      assert.equal(await outline.evaluate(el=>getComputedStyle(el).pointerEvents),'none');
+      await page.locator('#screen').scrollIntoViewIfNeeded();
+      await press('Reverse');
+      await page.waitForFunction(()=> {
+        const text = window.lastFrame.ch.join('');
+        return text.indexOf('Build') < text.indexOf('Design') && text.indexOf('Design') < text.indexOf('Pause');
+      });
+      await press('Add Review');
+      await wait('Drop Review');
+      await page.waitForFunction(()=>document.querySelector('#inspectionSummary').textContent.includes('of 9'));
+      await press('Drop Review');
+      await wait('Add Review');
+      await page.waitForFunction(()=>document.querySelector('#inspectionSummary').textContent.includes('of 7'));
+      await tap(page.locator('#restart'));
+      await wait('SESSION TIMERS');
+      await wait('Pause',false);
+      await page.goto(catalog.url);
+      await wait('APPLICATION CATALOG');
+      await press('Community board');
+      await wait('example.reader');
+      await press('[ Open ]');
+      await wait('Print swap');
+      await page.keyboard.press('n');
+      await wait('Apple harvest');
+      await page.keyboard.press('Escape');
+      await wait('example.reader');
+      await press('Workbench');
+      await wait('example.workbench');
+      await press('[ Open ]');
+      await wait('SESSION TIMERS');
+      await page.keyboard.press('Escape');
+      await wait('example.workbench');
+      await press('[ Refresh ]');
+      await wait('Catalog refreshed.');
+      await press('[ P Plain ]');
+      await wait('APPLICATION CATALOG  Plain');
+      await press('[ P Panel ]');
+      await wait('APPLICATION CATALOG  Plain',false);
+      await wait('example.workbench');
+      await press('[ L ES ]');
+      await wait('Catálogo de aplicaciones');
+      await press('Tablón de anuncios');
+      await page.waitForFunction(()=>document.querySelector('#announcement').textContent.includes('Tablón de anuncios'));
+      const transcript = page.locator('#reading');
+      assert.equal(await transcript.getAttribute('lang'),'es');
+      assert.match(await transcript.textContent(),/lista 2 aplicaciones aprobadas.*Tablón de anuncios/);
+      await page.locator('#screen').focus();
+      for (const expanded of [false,true]) {
+        if (expanded) await tap(page.locator('#expand'));
+        assert.equal(await page.locator('#panel').evaluate(node=>node.classList.contains('expanded')),expanded);
+        await page.keyboard.press('Shift+Escape');
+        assert.ok(await transcript.evaluate(node=>{
+          const rect = node.getBoundingClientRect();
+          return node===document.activeElement &&
+            node===document.elementFromPoint(rect.left+12,rect.top+12);
+        }));
+        await page.keyboard.press('Escape');
+        assert.ok(await page.locator('#screen').evaluate(node=>node===document.activeElement));
+      }
+      await page.keyboard.press('Enter');
+      await wait('Intercambio de fotos');
+      await page.keyboard.press('n');
+      await wait('Cosecha de manzanas');
+      await page.waitForFunction(()=>document.querySelector('#announcement').textContent.includes('Cosecha de manzanas'));
+      assert.match(await transcript.textContent(),/puerta roja/);
+      await page.keyboard.press('Escape');
+      await wait('example.reader');
+      await press('[ L EN ]');
+      await wait('APPLICATION CATALOG');
+      assert.equal(await transcript.getAttribute('lang'),'en');
+      await page.goto(workspace.url);
+      await wait('LINER NOTES');
+      assert.equal(await page.locator('#size').inputValue(),'75x21');
+      await page.keyboard.type('Keep');
+      await wait('Keep');
+      await tap(sound);
+      await page.waitForFunction(()=>window.peak>0.001,undefined,{timeout:16000});
+      const token = await page.evaluate(()=>window.lastFrame.inspector.motion.timelines[0].token);
+      await resize(40,14);
+      await page.keyboard.type(' this');
+      await wait('Keep this');
+      await page.keyboard.press('F2');
+      await wait('Esc Back to draft');
+      await resize(132,43);
+      await wait('Esc Back to draft');
+      await page.keyboard.press('Escape');
+      await wait('Esc Back to draft',false);
+      await wait('Crate');
+      await page.keyboard.type(' edit');
+      await wait('Keep this edit');
+      assert.doesNotMatch(await transcript.textContent(),/Keep this edit/);
+      await resize(80,25);
+      await dragDivider(7,'Release to set draft');
+      assert.equal(await page.evaluate(()=>window.lastFrame.inspector.motion.timelines[0].token),token);
+      await page.evaluate(()=>{window.peak=0;});
+      await page.waitForFunction(()=>window.peak>0.001,undefined,{timeout:16000});
+      assert.equal(await page.evaluate(()=>window.contexts.length),1);
+      await tap(sound);
+      console.log('Responsive inspector and Liner Notes passed presets, typing, modal, divider, motion and optional sound');
+      await page.goto(harbor.url);
+      await wait('NIGHT HARBOR');
+      const transport = page.locator('#motionPlay');
+      await tap(transport);
+      await wait('P Play');
+      assert.match(await page.locator('#motionCosts').textContent(),/Channel 1/);
+      const slider = page.locator('#motionScrub');
+      await slider.focus();
+      await page.keyboard.press('Home');
+      await page.waitForFunction(()=>document.querySelector('#motionTime').textContent==='0 / 12000 ms');
+      await tap(page.locator('[data-action="next"]'));
+      await page.waitForFunction(()=>window.lastFrame.inspector.motion.timelines[0].positionMs>0);
+      await tap(page.locator('[data-action="back"]'));
+      await page.waitForFunction(()=>document.querySelector('#motionTime').textContent==='0 / 12000 ms');
+      await tap(sound);
+      await page.waitForFunction(()=>document.querySelector('#sound').ariaPressed==='true');
+      await page.locator('#screen').scrollIntoViewIfNeeded();
+      await press('D Dawn');
+      await wait('D Night');
+      await tap(transport);
+      await wait('P Pause');
+      await page.waitForFunction(()=>window.peak>0.001,undefined,{timeout:22000});
+      await tap(sound);
+      await page.emulateMedia({reducedMotion:'reduce'});
+      await tap(page.locator('#restart'));
+      await wait('M reduced');
+      assert.ok(await transport.isDisabled());
+      assert.match(await transcript.textContent(),/Still view/);
       assert.deepEqual(errors,[]);
-      console.log('Chrome',browser.version(),touch?'emulated touch':'mouse and wheel','passed cancel, resize, Escape, confirm and surface coordinates');
+      console.log('Night Harbor passed frame stepping, scrubbing, audio, scene change and reduced motion');
+      console.log('Chrome',browser.version(),touch?'emulated touch':'mouse and wheel','passed cancel, resize, Escape, confirm, surface coordinates, child selection, opt-in Web Audio, JSX kit drag, keyed timers, live inspection, catalog child return, language switching, reading view and live announcements');
     } catch (err) {
       console.error(errors,await page.evaluate(()=>window.lastFrame?.ch.join('').trim() ?? document.body.innerText));
       throw err;
@@ -102,4 +361,10 @@ try {
   await browser.close();
   await server?.close();
   await survey?.close();
+  await deck?.close();
+  await guide?.close();
+  await workbench?.close();
+  await catalog?.close();
+  await harbor?.close();
+  await workspace?.close();
 }

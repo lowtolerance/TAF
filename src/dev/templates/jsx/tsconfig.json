@@ -1,0 +1,17 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022"],
+    "module": "NodeNext",
+    "jsx": "react-jsx",
+    "jsxImportSource": "@lowtolerance/taf",
+    "allowJs": true,
+    "checkJs": true,
+    "strict": true,
+    "noEmitOnError": true,
+    "types": [],
+    "rootDir": "src",
+    "outDir": "dist"
+  },
+  "include": ["src/**/*.jsx", "src/**/*.js"]
+}

@@ -676,7 +676,7 @@ export default async function office(ui) {
                     e.stopPropagation();
                     await attempt(() => keyboard(e.key));
                 }, children: [_jsx("surface", { id: "tabs", frame: paintTop(cols), onPointer: click(() => tabs), describe: () => doc ? `${doc.name}, ${about[doc.kind].name}` : 'TAF Office home' }), doc && _jsx("surface", { id: "tools", frame: paintTools(cols), onPointer: click(() => tools) }), _jsx("surface", { id: "body", frame: page, onPointer: body }), _jsx("surface", { id: "status", frame: paintBottom(cols), describe: () => message ?? doc?.status() ?? '' })] });
-        }, { pointer: true, coalesceFrames: true });
+        }, { pointer: true, coalesceFrames: true, reuseTree: true });
     }
     finally {
         // A dropped connection or closed window must not lose work.

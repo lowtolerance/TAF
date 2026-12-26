@@ -1,0 +1,31 @@
+{
+  "name": "@lowtolerance/taf-kit",
+  "version": "1.4.0-rc.1",
+  "description": "Optional JSX components for TAF applications",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22.5"
+  },
+  "files": [
+    "taf.json",
+    "*.js",
+    "*.jsx",
+    "*.d.ts",
+    "*.md",
+    "example"
+  ],
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "default": "./index.js"
+    }
+  },
+  "peerDependencies": {
+    "@lowtolerance/taf": "^1.4.0-rc.1"
+  },
+  "devDependencies": {
+    "@lowtolerance/taf": "file:../.."
+  }
+}

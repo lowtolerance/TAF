@@ -42,6 +42,8 @@ jobs:
           npm install --prefix "$tools" --ignore-scripts --no-audit --no-fund --no-save playwright-core@1.56.1
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node scripts/check-browser.mjs "$tools"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node packages/audio/check/browser.js "$tools"
 
   archives:
     name: Verify release archives

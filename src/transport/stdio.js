@@ -3,7 +3,7 @@ import { makeCaps } from '../term/caps.js';
 
 // Call only when the host owns these streams. No global process handlers.
 // Redirected input/output requires an explicit profile (useful in fixtures).
-export function stdioTransport({input = process.stdin, output = process.stdout, caps, interrupt = true} = {}) {
+export function stdioTransport({input = process.stdin, output = process.stdout, caps, interrupt = true, alternateScreen = true} = {}) {
   if (!caps && (!input.isTTY || !output.isTTY)) throw new Error('A terminal or explicit caps are required');
   // Only infer support for an interactive local terminal. A remote TERM
   // string or generic ANSI profile does not grant mouse input.
@@ -39,7 +39,7 @@ export function stdioTransport({input = process.stdin, output = process.stdout, 
     try {
       if (!wasFlowing) input.pause();
       if (input.isTTY && !wasRaw && !input.destroyed) input.setRawMode(false);
-      if (output.isTTY && output.writable) {
+      if (output.isTTY && output.writable && alternateScreen) {
         if (mouseReset) output.write(mouseReset);
         output.write('\x1b[0m\x1b[?25h\x1b[?1049l');
       }
@@ -50,7 +50,7 @@ export function stdioTransport({input = process.stdin, output = process.stdout, 
   size();
   try {
     if (input.isTTY && !wasRaw) input.setRawMode(true);
-    if (output.isTTY) output.write('\x1b[?1049h');
+    if (output.isTTY && alternateScreen) output.write('\x1b[?1049h');
     for (const [stream,event,fn] of listeners) stream.on(event,fn);
     input.resume();
     return t;

@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "id": "example.kit-guide",
+  "label": "JSX field guide",
+  "entry": "guide",
+  "version": "0.1.1",
+  "taf": "^1.4.0",
+  "actions": ["open", "resize", "quit"]
+}

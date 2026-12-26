@@ -6,7 +6,7 @@ import { parseKeys } from './input.js';
 const ESC = '\x1b';
 const OPEN = ESC + '[200~', CLOSE = ESC + '[201~', SGR = ESC + '[<', LEGACY = ESC + '[M';
 
-function pointerEvent(report, {cols, rows, revision}, lastButton) {
+function pointerEvent(report, {cols, rows, revision}, lastButton, drag) {
   let code, col, row, release;
   if (report.startsWith(LEGACY)) {
     // DECSET 1000 sends three octets offset by 32. A release encodes
@@ -30,6 +30,9 @@ function pointerEvent(report, {cols, rows, revision}, lastButton) {
   const base = {kind:'pointer', col, row, revision,
     shift:!!(code & 4), alt:!!(code & 8), ctrl:!!(code & 16)};
   if (button <= 2) return {...base, action:release ? 'release' : 'press', button, deltaRows:0};
+  // DECSET 1002. Never turn hover or secondary-button motion into a primary press.
+  if (drag && report.startsWith(SGR) && !release && button === 32)
+    return {...base, action:'move', button:0, deltaRows:0};
   if (!release && (button === 64 || button === 65))
     return {...base, action:'wheel', button:null, deltaRows:button === 64 ? -1 : 1};
 }
@@ -37,10 +40,11 @@ function pointerEvent(report, {cols, rows, revision}, lastButton) {
 // Framing only. The caller owns the queue and checks
 // revision again at dispatch. This decoder never writes to the terminal.
 export function createEventDecoder(emit, getLayout, {
-  pointer = 'none', bracketedPaste = false, encoding = 'utf8', escapeMs = 50,
+  pointer = 'none', drag = false, bracketedPaste = false, encoding = 'utf8', escapeMs = 50,
   clock = globalThis, maxPasteBytes = 16384, onReject = () => {},
 } = {}) {
-  if (!['none','sgr','legacy'].includes(pointer) || typeof bracketedPaste !== 'boolean')
+  if (!['none','sgr','legacy'].includes(pointer) || typeof bracketedPaste !== 'boolean' ||
+      typeof drag !== 'boolean' || (drag && pointer !== 'sgr'))
     throw TypeError('Invalid input capabilities');
   if (!Number.isInteger(maxPasteBytes) || maxPasteBytes < 1 || maxPasteBytes > 65536)
     throw RangeError('Invalid paste limit');
@@ -95,7 +99,7 @@ export function createEventDecoder(emit, getLayout, {
       if (layout.revision !== revision) return onReject('stale');
       // Clients may understand 1000 but ignore the request for SGR encoding.
       const enabled = pointer === 'sgr' || (pointer === 'legacy' && report.startsWith(LEGACY));
-      const event = enabled && !overflow && pointerEvent(report, layout, lastButton);
+      const event = enabled && !overflow && pointerEvent(report, layout, lastButton, drag);
       if (!event) return onReject('pointer');
       if (event.action === 'press') lastButton = event.button;
       if (event.action === 'release') lastButton = 0;

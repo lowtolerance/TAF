@@ -11,7 +11,7 @@ const mouse = (revision, action, deltaRows = 0) => ({type:'mouse',event:{
   button:action === 'wheel' ? null : 0, shift:false, ctrl:false, alt:false,
 }});
 
-test('canvas maps primary clicks and wheel to painted cells only, preserving browser zoom', () => {
+function canvasInput() {
   const canvas = Object.assign(new EventTarget(), {
     width:800, height:500,
     getBoundingClientRect:() => ({left:20,top:12,width:400,height:250}),
@@ -24,6 +24,11 @@ test('canvas maps primary clicks and wheel to painted cells only, preserving bro
     pointerId:7, isPrimary:true, button:0, clientX:39, clientY:23,
     shiftKey:false, ctrlKey:false, altKey:false, ...fields,
   }));
+  return {canvas,frame,sent,fire,reset};
+}
+
+test('canvas maps primary clicks and wheel to painted cells only, preserving browser zoom', () => {
+  const {canvas,frame,sent,fire,reset} = canvasInput();
   assert.ok(fire('pointerdown'));
   assert.ok(fire('wheel',{deltaY:2}));
   frame.pointerRevision = 42;
@@ -33,6 +38,7 @@ test('canvas maps primary clicks and wheel to painted cells only, preserving bro
   assert.equal(sent.length,0);
 
   assert.equal(fire('pointerdown',{shiftKey:true,ctrlKey:true}),false);
+  fire('pointermove',{buttons:1,clientX:50});
   fire('pointerup',{pointerId:8});
   fire('pointerup');
   assert.equal(fire('wheel',{deltaY:-120,altKey:true}),false);
@@ -60,27 +66,68 @@ test('canvas maps primary clicks and wheel to painted cells only, preserving bro
   }
 });
 
+test('mouse and touch drag follow one captured pointer and cancel without releasing a click', () => {
+  const {frame,fire,sent} = canvasInput();
+  Object.assign(frame,{pointerRevision:2,pointerDrag:true});
+  for (const pointerType of ['mouse','touch']) {
+    const move = {pointerType,buttons:1,clientX:46};
+    fire('pointermove',move);
+    fire('pointerdown',{pointerType});
+    fire('pointermove',{...move,pointerId:8});
+    fire('pointermove',{...move,clientX:421});
+    fire('pointermove',move);
+    fire('pointermove',move);
+    fire('pointerup',{pointerType,clientX:60});
+    fire('lostpointercapture',{pointerType});
+    assert.deepEqual(sent.splice(0).map(({event:e})=>[e.action,e.col]),[
+      ['press',3],['move',5],['release',8],
+    ]);
+    for (const type of ['pointercancel','lostpointercapture','blur','pointerup','pointermove']) {
+      fire('pointerdown',{pointerType});
+      fire('pointermove',move);
+      fire(type,{pointerType,buttons:0,clientX:-10});
+      fire('pointerup',{pointerType});
+      assert.deepEqual(sent.splice(0).map(({event:e})=>[e.action,e.col]),[
+        ['press',3],['move',5],['cancel',5],
+      ]);
+    }
+  }
+});
+
 test('preview validates mouse input separately from SQLite clicks', () => {
   const data = mouse(5,'press');
   const body = fields => ({...data,event:{...data.event,...fields}});
   assert.deepEqual(cleanInput(body({name:'escape',path:'ignored'})),data);
-  for (const fields of [{revision:0},{row:60},{col:180},{row:-1},{col:0.25},
+  const edge = body({row:79,col:239});
+  assert.deepEqual(cleanInput(edge),edge);
+  for (const fields of [{revision:0},{row:80},{col:240},{row:-1},{col:0.25},
     {ctrl:'true'},{action:'wheel'},{action:'move'},{deltaRows:-1},{kind:'key'}])
     assert.equal(cleanInput(body(fields)),null);
   assert.equal(cleanInput({type:'mouse'}),null);
+  for (const action of ['move','cancel']) {
+    assert.equal(cleanInput(body({action})),null);
+    assert.deepEqual(cleanInput(body({action}),true),mouse(5,action));
+    for (const fields of [{button:1},{button:null},{deltaRows:1},{row:-1}])
+      assert.equal(cleanInput(body({action,...fields}),true),null);
+  }
 });
 
-test('preview HTTP and worker dispatch click, scroll and keyboard in order, rejecting stale input', async t => {
+test('preview HTTP and worker dispatch clicks, scroll, keys and opt-in drags, rejecting stale input', async t => {
   const dir = mkdtempSync(join(tmpdir(),'taf-mouse-'));
   const entry = join(dir,'app.mjs');
   const framework = new URL('../../src/index.js',import.meta.url).href;
   writeFileSync(entry,`
     import {createElement as h, runView} from ${JSON.stringify(framework)};
     export default function app(ui) {
-      let clicks = 0, rows = 0;
-      return runView(ui, () => h('column',{onScroll:e => {rows += e.deltaRows; return true;}},
+      let clicks = 0, rows = 0, enabled = false, end = '-';
+      const frame = ui.screen.snapshot();
+      return runView(ui, ({drag}) => enabled ? h('column',null,
+        h('text',{h:1},'Drag '+(drag?.screenCol ?? '-')+' End '+end),
+        h('surface',{id:'strip',frame,w:5,h:1,onDrag:e=>{ if(e.action==='end') end=e.screenCol; }})
+      ) : h('column',{onScroll:e => {rows += e.deltaRows; return true;}},
         h('text',null,'Clicks '+clicks+' Rows '+rows),
-        h('button',{id:'test',onActivate:() => clicks++},'Test')), {pointer:true});
+        h('button',{id:'test',onActivate:() => clicks++},'Test')),
+      {pointer:true,onKey:({key})=>{ if (key.name==='f2') enabled=!enabled; }});
     }
   `);
   const app = {name:'Mouse',entry,exportName:'default',path:'app.mjs',icon:'code'};
@@ -114,6 +161,7 @@ test('preview HTTP and worker dispatch click, scroll and keyboard in order, reje
   }
   const {pointerRevision:revision} = await next('frame');
   assert.ok(revision > 0);
+  await send(mouse(revision,'move'),409);
   await send({type:'pointer',x:3,y:1},409);
   const outside = mouse(revision,'press');
   outside.event.col = 80;
@@ -132,4 +180,26 @@ test('preview HTTP and worker dispatch click, scroll and keyboard in order, reje
   await send(mouse(scrolled.pointerRevision,'press'),409);
   await send({type:'keys',keys:[{name:'enter'}]});
   assert.match((await next('frame')).ch.join(''),/^Clicks 2 Rows 1/);
+  await send({type:'keys',keys:[{name:'f2'}]});
+  const active = await next('frame');
+  assert.equal(active.pointerDrag,true);
+  await send(mouse(resized.pointerRevision,'move'),409);
+  async function report(action, col, expected) {
+    const body = mouse(active.pointerRevision,action);
+    body.event.col = col;
+    await send(body);
+    assert.ok((await next('frame')).ch.join('').startsWith(expected));
+  }
+  await report('press',3,'Drag - End -');
+  await report('move',8,'Drag 8 End -');
+  await report('cancel',8,'Drag - End -');
+  await report('release',9,'Drag - End -');
+  await report('press',3,'Drag - End -');
+  await report('move',8,'Drag 8 End -');
+  await report('release',9,'Drag - End 9');
+  await send({type:'keys',keys:[{name:'f2'}]});
+  const inactive = await next('frame');
+  assert.equal(inactive.pointerDrag,undefined);
+  await send(mouse(inactive.pointerRevision,'move'),409);
+  await send(mouse(active.pointerRevision,'move'),409);
 });

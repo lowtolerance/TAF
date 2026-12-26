@@ -1,53 +1,41 @@
-import { createElement as h, runView, themes, Timeline } from '@lowtolerance/taf';
-
+// Generated from animation/app.jsx with npm run build:jsx.
+import { jsxs as _jsxs, jsx as _jsx } from "@lowtolerance/taf/jsx-runtime";
+import { Button, Column, Panel, Row, runView, themes, Timeline } from '@lowtolerance/taf';
 const spec = {
-  id:'presence',
-  tracks:[
-    {target:'friends', transition:'wipe', durationMs:240},
-    {target:'online', property:'x', from:-4, to:0, atMs:120, durationMs:160, easing:'easeOut'},
-  ],
+    id: 'presence',
+    tracks: [
+        { target: 'friends', transition: 'wipe', durationMs: 240 },
+        { target: 'online', property: 'x', from: -4, to: 0, atMs: 120, durationMs: 160, easing: 'easeOut' },
+    ],
 };
-
-export default function friends(ui, {now} = {}) {
-  let online = true, revision = 0;
-
-  function toggle() {
-    online = !online;
-    revision++;
-  }
-
-  return runView(ui, ({cols, rows, motion}) => {
-    if (cols < 36 || rows < 12)
-      return h('text', {overflow:'clip'}, 'Resize to 36x12 or Q to quit');
-    const width = Math.min(cols, 60);
+function Friend({ width, handle, present, activity, id }) {
     const wide = width >= 48;
-    const friend = (handle, present, activity, id) =>
-      h('row', {h:1},
-        h('text', {id, w:wide ? 14 : width-12, fg:present ? 15 : 7}, '  ' + (present ? '■ ' : '· ') + handle),
-        h('text', {w:10, fg:present ? 10 : 7}, present ? 'Online' : 'Offline'),
-        wide && h('text', {fg:7}, activity));
-
-    return h('column', {center:true, w:width, h:12},
-      h('row', {h:2},
-        h('text', {fg:14}, ' ░▒▓ NIGHTLINE'),
-        h('text', {grow:1, align:'end', fg:15}, (online ? 2 : 1) + ' of 3 online ')),
-      h(Timeline, {spec, revision},
-        h('box', {id:'friends', title:'Friends', kind:'single', h:7},
-          h('column', {y:1},
-            friend('Finch', online, online ? 'Reading messages' : 'Just signed off', 'online'),
-            friend('Kestrel', true, 'DCC, floor 3'),
-            friend('Static', false, 'Last seen yesterday')))),
-      // The action stays focused and available even halfway through a wipe.
-      h('row', {h:2, justify:'center'},
-        h('button', {id:'toggle', h:1, onActivate:toggle}, 'Enter  Toggle Finch')),
-      h('text', {align:'center', fg:14}, 'R Replay  M Motion ' + motion.mode + '  Q Quit'));
-  }, {
-    now, theme:themes.ocean,
-    onKey({key}, {motion, exit}) {
-      const ch = key.ch?.toLowerCase();
-      if (key.name === 'escape' || ch === 'q') return exit();
-      if (ch === 'r') revision++;
-      if (ch === 'm') motion.setMode({full:'reduced', reduced:'off', off:'full'}[motion.mode]);
-    },
-  });
+    return _jsxs(Row, { h: 1, children: [_jsxs("text", { id: id, w: wide ? 14 : width - 12, fg: present ? 15 : 7, children: [present ? '  ■ ' : '  · ', handle] }), _jsx("text", { w: 10, fg: present ? 10 : 7, children: present ? 'Online' : 'Offline' }), wide && _jsx("text", { fg: 7, children: activity })] });
+}
+function FriendsPanel({ width, online, revision }) {
+    return _jsx(Timeline, { spec: spec, revision: revision, children: _jsx(Panel, { id: "friends", title: "Friends", kind: "single", h: 7, children: _jsxs(Column, { y: 1, children: [_jsx(Friend, { width: width, id: "online", handle: "Finch", present: online, activity: online ? 'Reading messages' : 'Just signed off' }), _jsx(Friend, { width: width, handle: "Kestrel", present: true, activity: "DCC, floor 3" }), _jsx(Friend, { width: width, handle: "Static", present: false, activity: "Last seen yesterday" })] }) }) });
+}
+export default function friends(ui, { now } = {}) {
+    let online = true, revision = 0;
+    function toggle() {
+        online = !online;
+        revision++;
+    }
+    return runView(ui, ({ cols, rows, motion }) => {
+        if (cols < 36 || rows < 12)
+            return _jsx("text", { overflow: "clip", children: "Resize to 36x12 or Q to quit" });
+        const width = Math.min(cols, 60);
+        return _jsxs(Column, { center: true, w: width, h: 12, children: [_jsxs(Row, { h: 2, children: [_jsx("text", { fg: 14, children: ' ░▒▓ NIGHTLINE' }), _jsxs("text", { grow: 1, align: "end", fg: 15, children: [online ? 2 : 1, ' of 3 online '] })] }), _jsx(FriendsPanel, { width: width, online: online, revision: revision }), _jsx(Row, { h: 2, justify: "center", children: _jsx(Button, { id: "toggle", h: 1, onActivate: toggle, children: "Enter  Toggle Finch" }) }), _jsxs("text", { align: "center", fg: 14, children: ["R Replay  M Motion ", motion.mode, "  Q Quit"] })] });
+    }, {
+        now, pointer: true, theme: themes.ocean,
+        onKey({ key }, { motion, exit }) {
+            const ch = key.ch?.toLowerCase();
+            if (key.name === 'escape' || ch === 'q')
+                return exit();
+            if (ch === 'r')
+                revision++;
+            if (ch === 'm')
+                motion.setMode({ full: 'reduced', reduced: 'off', off: 'full' }[motion.mode]);
+        },
+    });
 }

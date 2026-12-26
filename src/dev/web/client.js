@@ -1,4 +1,5 @@
-import { inputQueue, frameScheduler, changedRows, bindMouse, blockRects } from './responsive.js';
+import { inputQueue, frameScheduler, changedRows, bindMouse, blockRects, maxCols, maxRows } from './responsive.js';
+import { bindSound } from './percussion.js';
 const $ = id => document.getElementById(id);
 const icons = {
   database:'M4 6a8 3 0 1 0 16 0a8 3 0 1 0-16 0M4 6v12c0 4 16 4 16 0V6M4 12c0 4 16 4 16 0',
@@ -7,6 +8,8 @@ const icons = {
   lock:'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3',
   keyboard:'M4 5h16q2 0 2 2v10q0 2-2 2H4q-2 0-2-2V7q0-2 2-2 M6 9h.2M10 9h.2M14 9h.2M18 9h.2M6 12h.2M10 12h.2M14 12h.2M18 12h.2M8 15h8',
   terminal:'M4 5l7 7-7 7M13 19h7', down:'M6 9l6 6 6-6', grid:'M3 3h18v18H3zM3 12h18M12 3v18',
+  muted:'M3 9h4l5-4v14l-5-4H3zM16 9l6 6m0-6-6 6',
+  sound:'M3 9h4l5-4v14l-5-4H3zM16 9a5 5 0 0 1 0 6M19 6a9 9 0 0 1 0 12',
   restart:'M3 11a9 9 0 1 1 2 7M3 4v7h7',
   camera:'M3 7h4l2-3h6l2 3h4v13H3z M16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0',
   expand:'M3 9V3h6M15 3h6v6M21 15v6h-6M3 15v6h6',
@@ -40,6 +43,142 @@ for (let i=16; i<256; i++) {
 const color = (n,base) => n < 0 ? base : n < 256 ? palette[n] : '#'+(n&0xffffff).toString(16).padStart(6,'0');
 let frame, blink = true, painted, paintedBlink, paintedDpr;
 canvas.addEventListener('contextrestored', () => { painted = undefined; schedulePaint(); });
+
+// Keep the same controls mounted as frames arrive. Timeline names, props
+// and caller values never enter this panel, even in an inspected preview.
+const picker = $('motionPicker'), scrub = $('motionScrub');
+let dragging = false, lastToken, animation;
+function inspectMotion(motion) {
+  animation = motion;
+  const list = motion?.timelines ?? [];
+  $('motionPanel').hidden = !list.length;
+  if (!list.length) {
+    picker.replaceChildren();
+    dragging = false;
+    lastToken = undefined;
+    return;
+  }
+  if (picker.options.length !== list.length ||
+      list.some(({token},index)=>picker.options[index].value !== String(token))) {
+    const selected = picker.value;
+    picker.replaceChildren(...list.map(({token},i)=>new Option('Timeline '+(i+1),String(token))));
+    if (list.some(({token})=>String(token)===selected)) picker.value = selected;
+  }
+  const sample = list[picker.selectedIndex];
+  if (sample.token !== lastToken) dragging = false;
+  lastToken = sample.token;
+  const {status,positionMs,durationMs,tracks,skippedFrames,skippedMarkers,channelMs,audio,hidden} = sample;
+  const phase = durationMs && positionMs !== durationMs
+    ? ((positionMs%durationMs)+durationMs)%durationMs : positionMs;
+  const disabled = hidden || motion.mode !== 'full' || !['playing','paused'].includes(status);
+  const playing = status === 'playing';
+  $('motionPlay').textContent = playing ? 'Pause' : 'Play';
+  $('motionPlay').dataset.action = playing ? 'pause' : 'play';
+  for (const button of $('motionPanel').querySelectorAll('button')) button.disabled = disabled;
+  scrub.disabled = disabled;
+  scrub.max = durationMs;
+  if (!dragging) scrub.value = Math.round(phase);
+  $('motionTime').textContent = Math.round(phase)+' / '+durationMs+' ms';
+  $('motionStats').textContent = (hidden ? 'Hidden' : motion.mode === 'full' ? status : motion.mode)+
+    ' · '+motion.fps+' fps · '+tracks+' track'+(tracks===1?'':'s')+'\n'+
+    skippedFrames+' skipped frames · '+skippedMarkers+' skipped markers'+
+    (audio ? '\nAudio '+audio.started+' started · '+audio.dropped+' dropped · '+audio.maxLagMs.toFixed(1)+' ms max lag' : '');
+  $('motionCosts').textContent = channelMs.map((ms,index)=>
+    'Channel '+(index+1)+'    '+(ms*1000).toFixed(1)+' µs').join('\n') || 'No samples';
+}
+picker.onchange = () => inspectMotion(animation);
+function controlMotion(action,ms) {
+  if (lastToken) input({type:'motion',action,token:lastToken,ms});
+}
+for (const button of $('motionPanel').querySelectorAll('button'))
+  button.onclick = () => controlMotion(button.dataset.action);
+scrub.onpointerdown = () => { dragging = true; controlMotion('pause'); };
+scrub.onpointercancel = scrub.onblur = scrub.onpointerup = () => { dragging = false; };
+scrub.oninput = () => controlMotion('seek',Number(scrub.value));
+
+// The outline is a separate, non-interactive layer over the painted grid.
+// It never changes the canvas, the exported PNG or the pointer coordinates.
+const regions = $('layoutPicker'), highlight = $('layoutHighlight'), outline = $('layoutOutline');
+let shownLayout;
+function showRegion() {
+  const region = painted?.inspector?.layout?.[regions.selectedIndex];
+  outline.hidden = true;
+  if (!region) return;
+  const {x,y,w,h,active,overflowX,overflowY} = region;
+  const axes = (overflowX ? 'X' : '') + (overflowY ? 'Y' : '');
+  $('layoutOverflow').textContent = axes ? 'Overflow '+axes : '';
+  $('layoutActive').replaceChildren(...active.map(name=>{
+    const tag = document.createElement('span');
+    tag.textContent = name;
+    return tag;
+  }));
+  if (!highlight.checked || !$('inspector').open || $('inspector').hidden) return;
+  const {cols,rows} = painted;
+  const left = Math.max(0,x), top = Math.max(0,y);
+  const width = Math.min(cols,x+w)-left, height = Math.min(rows,y+h)-top;
+  if (width <= 0 || height <= 0) return;
+  Object.assign(outline.style,{left:100*left/cols+'%',top:100*top/rows+'%',
+    width:100*width/cols+'%',height:100*height/rows+'%'});
+  outline.classList.toggle('overflow',!!axes);
+  outline.hidden = false;
+}
+regions.onchange = highlight.onchange = $('inspector').ontoggle = showRegion;
+function inspectLayout(layout) {
+  const signature = layout?.length && JSON.stringify([painted.cols,painted.rows,layout]);
+  if (shownLayout === signature) return;
+  shownLayout = signature;
+  $('layoutPanel').hidden = !signature;
+  const index = regions.selectedIndex;
+  regions.replaceChildren();
+  outline.hidden = true;
+  if (!signature) return;
+  const overflow = layout.filter(item=>item.overflowX || item.overflowY).length;
+  $('layoutCount').textContent = layout.length+' region'+(layout.length===1?'':'s')+' · '+overflow+' overflow';
+  for (const [i,{type,x,y,w,h,overflowX,overflowY}] of layout.entries())
+    regions.add(new Option((i+1)+' '+type+' · '+w+'×'+h+' at '+x+','+y+(overflowX||overflowY?' !':''),String(i)));
+  if (index >= 0 && index < layout.length) regions.selectedIndex = index;
+  showRegion();
+}
+
+let shownTree;
+function inspect(report) {
+  const inspector = $('inspector');
+  if (!report && inspector.hidden) return;
+  inspector.hidden = !report;
+  inspectMotion(report?.motion);
+  inspectLayout(report?.layout);
+  const tree = $('componentTree'), summary = $('inspectionSummary');
+  const title = report?.summary ?? '';
+  if (summary.textContent !== title) summary.textContent = title;
+  const signature = report && JSON.stringify([report.tree,report.note]);
+  if (shownTree === signature) return;
+  shownTree = signature;
+  tree.replaceChildren();
+  if (!report) return;
+  for (const {depth,label,calls,location} of report.tree) {
+    const row = document.createElement('li');
+    row.style.paddingLeft = Math.min(60,depth*12)+'px';
+    const name = document.createElement('strong');
+    name.textContent = label;
+    row.append(name);
+    if (location) {
+      const source = document.createElement('small');
+      source.textContent = location;
+      row.append(source);
+    }
+    if (calls.length) {
+      const list = document.createElement('span');
+      list.textContent = calls.join(' ');
+      row.append(list);
+    }
+    tree.append(row);
+  }
+  if (report.note) {
+    const note = document.createElement('li');
+    note.textContent = report.note;
+    tree.append(note);
+  }
+}
 
 // A font's line glyphs can leave gaps when its aspect ratio differs from
 // the grid. Draw TAF's border sets all the way to the adjoining cell.
@@ -121,7 +260,9 @@ function paint() {
     ctx.globalAlpha=1;
   }
   painted = frame;
+  if (session) inspect(frame.inspector);
   canvas.classList.toggle('mouse', !!frame.pointerRevision);
+  canvas.classList.toggle('drag', !!frame.pointerDrag);
   paintedDpr = dpr;
   paintedBlink = blink;
   if (cursor.visible && blink) {
@@ -129,6 +270,29 @@ function paint() {
     ctx.fillRect(Math.round(cursor.x*cw),Math.round((cursor.y+1)*rh)-3*dpr,Math.ceil(cw),3*dpr);
   }
 }
+// The transcript is for review. Only focus and live message changes are
+// announced, so timers and blinking cells do not repeat the whole view.
+let announceTimer;
+function readingView(report) {
+  const region = $('reader'), text = $('reading'), live = $('announcement');
+  if (!report && region.hidden) return;
+  if (!report && region.contains(document.activeElement)) canvas.focus();
+  region.hidden = !report;
+  if (!report) {
+    clearTimeout(announceTimer);
+    text.textContent = live.textContent = '';
+    return;
+  }
+  text.lang = report.language || 'en';
+  if (text.textContent !== report.text) text.textContent = report.text;
+  if (!report.announcement) return;
+  clearTimeout(announceTimer);
+  live.textContent = '';
+  live.lang = text.lang;
+  const message = report.announcement;
+  announceTimer = setTimeout(() => { live.textContent = message; },120);
+}
+$('resume').onclick = () => canvas.focus();
 const schedulePaint = frameScheduler(requestAnimationFrame, () => {
   if (!frame) return;
   const lines = [];
@@ -148,6 +312,8 @@ const shortcuts = {
   radio:[['↑','up','Previous'],['↓','down','Next'],['Enter','enter','Listen / save'],['Esc','escape','Back'],['Q','q','Quit']],
   book:[['↑','up'],['↓','down'],['←','left'],['→','right'],['Space',' ','Sort'],['N','n','New'],['Enter','enter','Edit'],['Tab','tab'],['Ctrl+S','ctrl-s','Save'],['F2','f2'],['Esc','escape']],
   check:[['↑','up'],['↓','down'],['←','left'],['→','right'],['Tab','tab','Focus'],['Space',' '],['Enter','enter','Select'],['Esc','escape','Back']],
+  workspace:[['F2','f2','Proof'],['F3','f3','Next'],['Tab','tab','Focus'],['←','left'],['→','right'],['Esc','escape','Back']],
+  harbor:[['←','left','Back'],['→','right','Step'],['P','p','Play / pause'],['R','r','Replay'],['D','d','Sky'],['M','m','Motion'],['Q','q','Quit']],
   gallery:[['↑','up'],['↓','down'],['←','left'],['→','right'],['Enter','enter','Play'],['Space',' ','Pause'],['S','s','Source'],['Esc','escape','Back']],
   code:[['↑','up'],['↓','down'],['←','left'],['→','right'],['Tab','tab','Focus'],['Space',' '],['Enter','enter','Select'],['Esc','escape','Back']],
 };
@@ -159,6 +325,8 @@ function state(mode,message) {
   $('status').textContent = message;
 }
 function show(title,detail,mode) {
+  inspect();
+  readingView();
   $('notice').hidden=false;
   $('headline').textContent=title;
   $('detail').textContent=detail;
@@ -169,8 +337,30 @@ function show(title,detail,mode) {
 const input = inputQueue(() => session, async (active,data) => {
   const response = await fetch('/input',{method:'POST',headers:{'Content-Type':'application/json'},
     body:JSON.stringify({...active,...data})});
-  if (!response.ok && response.status !== 409) throw new Error('Input failed');
-}, () => state('error','Input interrupted'));
+  if (!response.ok && (response.status !== 409 || data.type === 'audio')) throw new Error('Input failed');
+}, () => { sound.mute(); state('error','Input interrupted'); });
+const focusTerminal = () => canvas.focus({preventScroll:true});
+let sound = bindSound($('sound'),input,focusTerminal), playback;
+async function enableEngine() {
+  try {
+    const engine = await import('/audio/web/bind.js');
+    sound = engine.bindSound($('sound'),message => {
+      playback = message.enabled && session ? {...session,nonce:message.nonce} : undefined;
+      input(message);
+    },focusTerminal,{load:async name => {
+      const grant = playback;
+      if (!grant || session?.id !== grant.id || session.generation !== grant.generation) throw Error('Sound expired');
+      const response = await fetch('/sound?'+new URLSearchParams({name}),{headers:{
+        'x-taf-id':grant.id,'x-taf-generation':grant.generation,'x-taf-nonce':grant.nonce,
+      }});
+      if (!response.ok || playback !== grant) throw Error('Sound unavailable');
+      return response.arrayBuffer();
+    }});
+    return true;
+  } catch { return false; }
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) sound.mute(); });
+window.addEventListener('pagehide', () => sound.mute());
 const resetMouse = bindMouse(canvas, () => {
   if (session && painted?.cols === dimensions.cols && painted.rows === dimensions.rows)
     return painted;
@@ -182,7 +372,8 @@ function key(name) {
 function controls(app) {
   const box = $('controls');
   box.replaceChildren();
-  const layout = app.path.includes('tinycode/') ? 'gallery' : app.icon;
+  const layout = app.path.includes('tinycode/') ? 'gallery' : app.path.includes('harbor/') ? 'harbor' :
+    /kit[\\/]example[\\/]workspace\.jsx?$/.test(app.path) ? 'workspace' : app.icon;
   const bindings=shortcuts[layout].slice();
   if (database() && matchMedia('(pointer: coarse)').matches)
     bindings.push(['↑','up'],['↓','down'],['←','left'],['→','right'],['Enter','enter'],['Tab','tab']);
@@ -212,12 +403,12 @@ function controls(app) {
 
 function size() {
   if ($('size').value==='fit' && database()) return {
-    cols:Math.max(40,Math.min(180,Math.floor(canvas.clientWidth/9.5))),
-    rows:Math.max(15,Math.min(60,Math.floor(canvas.clientHeight/20))),
+    cols:Math.max(40,Math.min(maxCols,Math.floor(canvas.clientWidth/9.5))),
+    rows:Math.max(15,Math.min(maxRows,Math.floor(canvas.clientHeight/20))),
   };
   if ($('size').value === 'fit') return {
-    cols:Math.max(20,Math.min(180,Math.floor(canvas.clientWidth/10))),
-    rows:Math.max(8,Math.min(60,Math.floor(canvas.clientHeight/19))),
+    cols:Math.max(20,Math.min(maxCols,Math.floor(canvas.clientWidth/10))),
+    rows:Math.max(8,Math.min(maxRows,Math.floor(canvas.clientHeight/19))),
   };
   const [cols,rows] = $('size').value.split('x').map(Number);
   return {cols,rows};
@@ -225,6 +416,8 @@ function size() {
 
 function start() {
   connection?.close();
+  sound.reset();
+  $('sound').hidden=database();
   resetMouse();
   session = frame = painted = undefined;
   const app = config.apps[current];
@@ -240,11 +433,13 @@ function start() {
   controls(app);
   dimensions = size();
   const query = new URLSearchParams({app:current,...dimensions});
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) query.set('motion','reduced');
   show('Starting app','', 'waiting');
   const source = connection = new EventSource('/events?'+query);
   source.onerror = () => {
     if (source !== connection) return;
     session = undefined;
+    sound.reset();
     if (source.readyState === EventSource.CLOSED) show('Preview unavailable','Restart the app to reconnect.','error');
     else show('Reconnecting','Waiting for the development server.','waiting');
   };
@@ -254,6 +449,8 @@ function start() {
     if (data.type === 'ready') {
       resetMouse();
       frame = painted = undefined;
+      playback = undefined;
+      sound.reset(!database() && !config.audio);
       session = {id:data.id,generation:data.generation};
       const sample=database() && app.path==='examples/sqlite/app.js';
       $('sample').hidden=!sample;
@@ -261,6 +458,10 @@ function start() {
       $('openDialog').close();
       show('Starting app','', 'waiting');
       canvas.focus({preventScroll:true});
+    } else if (data.type === 'soundAvailable') {
+      sound.reset(config.engine === true);
+    } else if (data.type === 'audio') {
+      sound.receive(data);
     } else if (data.type === 'frame') {
       if (data.cols !== dimensions.cols || data.rows !== dimensions.rows) {
         input({type:'resize',...dimensions});
@@ -269,6 +470,7 @@ function start() {
       $('notice').hidden = true;
       $('capture').disabled = false;
       frame = data;
+      readingView(data.reader);
       blink = true;
       schedulePaint();
       state('running',data.cols+' × '+data.rows+' cells');
@@ -289,15 +491,17 @@ function start() {
       setTimeout(()=>URL.revokeObjectURL(link.href),10000);
     } else if (data.type === 'failure') {
       session = undefined;
+      sound.reset();
       show('App error',data.message,'error');
     } else if (data.type === 'exit') {
       session = undefined;
+      sound.reset();
       show('Session ended','Restart to open a fresh session.','ended');
     }
   };
 }
 function resize() {
-  if (!config) return;
+  if (!dimensions) return;
   const next = size();
   if (next.cols !== dimensions.cols || next.rows !== dimensions.rows) {
     resetMouse();
@@ -309,14 +513,24 @@ function resize() {
 new ResizeObserver(resize).observe(canvas);
 $('size').onchange = () => { $('size').dataset.manual = '1'; resize(); canvas.focus({preventScroll:true}); };
 $('restart').onclick = $('retry').onclick = () => start();
-$('expand').onclick = () => {
+function togglePreview() {
   const large = $('panel').classList.toggle('expanded');
   const button = $('expand');
   button.replaceChildren(icon(large?'shrink':'expand'));
   button.title = large ? 'Restore preview' : 'Expand preview';
   button.setAttribute('aria-label',button.title);
+}
+$('expand').onclick = () => {
+  togglePreview();
   canvas.focus({preventScroll:true});
 };
+// The fixed canvas covers the rest of the page while expanded. Restore
+// the normal layout for both Shift+Escape and Tab into the reading pane.
+$('reader').addEventListener('focusin',event => {
+  if (!$('panel').classList.contains('expanded')) return;
+  togglePreview();
+  event.target.scrollIntoView({block:'nearest'});
+});
 $('capture').onclick = () => {
   if (!frame) return;
   paint();
@@ -383,6 +597,11 @@ const codes = {ArrowLeft:'left',ArrowRight:'right',ArrowDown:'down',ArrowUp:'up'
 document.addEventListener('keydown',event => {
   if ($('shortcuts').open || $('openDialog').open || event.isComposing || event.metaKey || event.altKey) return;
   const k = event.key, lower = k.toLowerCase();
+  if (k === 'Escape' && $('reader').contains(event.target)) {
+    event.preventDefault();
+    canvas.focus();
+    return;
+  }
   if (event.ctrlKey && lower==='v') return;
   if (event.ctrlKey && event.shiftKey && ['r','f'].includes(lower)) {
     event.preventDefault();
@@ -397,7 +616,7 @@ document.addEventListener('keydown',event => {
   }
   if (k === 'Escape' && event.shiftKey) {
     event.preventDefault();
-    $('restart').focus();
+    ($('reader').hidden ? $('restart') : $('reading')).focus();
     return;
   }
   let name = codes[k] ?? (/^F([1-9]|1[0-2])$/.test(k) ? lower : undefined);
@@ -422,6 +641,14 @@ $('mobile').oninput = e => {
 
 try {
   config = await (await fetch('/config')).json();
+  if (config.size) {
+    const sizes = $('size');
+    if (![...sizes.options].some(o => o.value === config.size))
+      sizes.add(new Option(config.size.replace('x',' × '),config.size));
+    sizes.value = config.size;
+    sizes.dataset.manual = '1';
+  }
+  if (config.audio) config.engine = config.audio===true && await enableEngine();
   $('version').textContent = 'v'+config.version;
   $('watch').hidden = !config.watch;
   if (config.apps.length===1 && database()) {
