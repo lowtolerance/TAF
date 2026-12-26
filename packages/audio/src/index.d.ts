@@ -22,9 +22,11 @@ interface Shared {
   priority?:number;
 }
 export type Sound = Shared & (
-  {synth:Patch; sample?:never; module?:never} |
-  {sample:Uint8Array; raw?:{rate:number; bits:8|16}; synth?:never; module?:never} |
-  {module:Uint8Array; separation?:number; synth?:never; sample?:never});
+  {synth:Patch; sample?:never; module?:never; fm?:never} |
+  {sample:Uint8Array; raw?:{rate:number; bits:8|16}; synth?:never; module?:never; fm?:never} |
+  {module:Uint8Array; separation?:number; synth?:never; sample?:never; fm?:never} |
+  /** A MUS, MIDI or SCI0 song for an AdLib card, with a GENMIDI lump or an SCI0 patch.003. */
+  {fm:{song:Uint8Array; instruments:Uint8Array}; voices?:9|18; synth?:never; sample?:never; module?:never});
 /** `hits` holds the instrument struck on each channel in this row, zero for none, or -1 when the row names none. */
 export interface Position { order:number; pattern:number; row:number; hits:number[] }
 export interface Bank<Id extends string = string> {

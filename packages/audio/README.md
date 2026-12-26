@@ -5,6 +5,7 @@ An optional sound engine for TAF. TAF decides who may hear what. This package ma
 - **Synth patches.** Small instruments written as data, plus tunes in the `PLAY` language of BASIC and ANSI music.
 - **Samples.** WAV files and raw 8 or 16-bit PCM.
 - **Tracker modules.** MOD, S3M and XM.
+- **AdLib music.** MUS, MIDI and SCI0 songs through an emulated YM3812, with Doom's or Sierra's own instruments.
 - **Three outputs.** A caller's browser, this machine's speakers, or a WAV file.
 
 There are no runtime dependencies beyond TAF and no native modules.
@@ -55,6 +56,19 @@ Music and loops keep their place while sound is off. A caller who presses Sound 
 | `duck` | Turn music and ambience down to this level while the sound plays. |
 | `priority` | When voices run out, a sound replaces the oldest effect of equal or lower priority. |
 
+### AdLib music
+
+Doom and early Sierra games sent their music to an FM chip. Give the engine a song and the instrument bank from the same game.
+
+```js
+defineBank({
+  e1m1:{fm:{song:wad.D_E1M1, instruments:wad.GENMIDI}, voices:18, loop:true},
+  theme:{fm:{song:sound001, instruments:patch003}, loop:true},
+})
+```
+
+An AdLib card has nine voices, which is the default. `voices:18` matches the later OPL3 cards and drops fewer notes in busy songs. At the limit the oldest note gives way, and doubled voices go first.
+
 ## Connect a host
 
 For a browser terminal, create one service per session. `send` puts a batch on your connection. Call `drain` when the connection has taken it.
@@ -78,6 +92,10 @@ The wire carries IDs, levels and times. It never carries audio, code, paths or a
 
 `npm run check:reference` renders 83 single-effect modules and compares them with libopenmpt a tick at a time. It needs FFmpeg built with libopenmpt. 78 match within 5% of level and 8 cents. The other five are three volume-smoothing differences and two sample endings, where libopenmpt fades for about 17 ms and this engine stops at once.
 
+The chip is written from its data sheet and published behaviour. `node check/chip.js <folder>` compares it with DOSBox's emulator over 61 register settings. 51 match within 5% of level and 98% of waveform. The rest are very slow attacks, where this one follows the data sheet and DOSBox rounds, the single fastest decay, one-sample timing at high pitch, the free-running vibrato phase, and full feedback, which is close to noise. Note levels, instruments and drums were checked against libADLMIDI using the same bank, and all 76 songs in Freedoom 0.13 play.
+
+- **SCI0 songs have only been tested with files made for the tests**, never with a Sierra game. Songs that wait on game cues still need the interpreter to drive them.
+- Rhythm mode is not emulated. Doom does not use it.
 - IT modules, AdLib instruments in S3M, 15-sample MODs and glissando are not supported.
 - Local playback uses PipeWire, PulseAudio, ALSA, SoX or FFplay on Linux, and SoX or FFplay on macOS. Windows goes through PowerShell and waveOut, which **has not been run on a Windows machine yet**.
 
