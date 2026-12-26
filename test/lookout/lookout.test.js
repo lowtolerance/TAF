@@ -30,14 +30,18 @@ async function site(t) {
   t.after(() => { server.close(); server.closeAllConnections(); });
   return Object.assign(state,{url:'http://127.0.0.1:' + server.address().port});
 }
-function folder(t) {
-  const dir = mkdtempSync(join(tmpdir(),'lookout-test-'));
-  t.after(() => rmSync(dir,{recursive:true,force:true,maxRetries:5}));
-  return dir;
+function folder() {
+  return mkdtempSync(join(tmpdir(),'lookout-test-'));
 }
 async function hubOn(t, dir, checks) {
-  const hub = await openHub({dir,config:{failures:2,checks},tickMs:20,watchMs:40});
-  t.after(() => hub.close());
+  // Windows keeps SQLite files locked until the owner has shut down.
+  // A separate removal hook registered first can also prevent hub cleanup.
+  let hub;
+  t.after(async () => {
+    try { await hub?.close(); }
+    finally { rmSync(dir,{recursive:true,force:true,maxRetries:5}); }
+  });
+  hub = await openHub({dir,config:{failures:2,checks},tickMs:20,watchMs:40});
   return hub;
 }
 const part = (hub, id) => hub.parts.find(p => p.id === id);
@@ -98,7 +102,7 @@ test('replies are matched to their questions', () => {
 });
 
 test('two failures open one incident, and recovery closes it with its notes', live, async t => {
-  const s = await site(t), hub = await hubOn(t,folder(t),[{name:'Site',web:s.url,every:3600}]);
+  const s = await site(t), hub = await hubOn(t,folder(),[{name:'Site',web:s.url,every:3600}]);
   let bells = 0;
   hub.watch(() => bells++);
   await until(() => hub.state('Site').status === 'up','the first result');
@@ -125,7 +129,7 @@ test('two failures open one incident, and recovery closes it with its notes', li
 });
 
 test('a killed checker is replaced and never blames the services it watches', live, async t => {
-  const s = await site(t), hub = await hubOn(t,folder(t),[{name:'Site',web:s.url,every:2}]);
+  const s = await site(t), hub = await hubOn(t,folder(),[{name:'Site',web:s.url,every:2}]);
   await until(() => hub.state('Site').status === 'up','the first result');
   for (let i = 0; i < 2; i++) {
     const {pid} = part(hub,'checker').inspect(), before = hub.ran;
@@ -140,7 +144,7 @@ test('a killed checker is replaced and never blames the services it watches', li
 });
 
 test('a new checker takes over, a broken one is refused, and rollback restores the first', live, async t => {
-  const s = await site(t), hub = await hubOn(t,folder(t),[{name:'Site',web:s.url,every:2}]), checker = part(hub,'checker');
+  const s = await site(t), hub = await hubOn(t,folder(),[{name:'Site',web:s.url,every:2}]), checker = part(hub,'checker');
   await until(() => hub.ran,'the first result');
   const {pid} = checker.inspect();
   await assert.rejects(checker.stage('broken',checker.inspect().revision),/test run/);
@@ -161,7 +165,7 @@ test('a new checker takes over, a broken one is refused, and rollback restores t
 });
 
 test('history changes writer without losing a record, and a failed one reopens the last', live, async t => {
-  const s = await site(t), dir = folder(t), hub = await hubOn(t,dir,[{name:'Site',web:s.url,every:2}]), history = part(hub,'history');
+  const s = await site(t), dir = folder(), hub = await hubOn(t,dir,[{name:'Site',web:s.url,every:2}]), history = part(hub,'history');
   await until(() => hub.ran >= 1,'a result');
   assert.equal(hub.state('Site').long,null);
   assert.equal((await update(hub,'history','1.1')).health,'healthy');
@@ -188,7 +192,7 @@ test('history changes writer without losing a record, and a failed one reopens t
 });
 
 test('open boards switch in place while a half-written note stays put', live, async t => {
-  const s = await site(t), hub = await hubOn(t,folder(t),[{name:'First',disk:'.',free:0},{name:'Site',web:s.url,every:2,group:'Web'}]);
+  const s = await site(t), hub = await hubOn(t,folder(),[{name:'First',disk:'.',free:0},{name:'Site',web:s.url,every:2,group:'Web'}]);
   s.code = 500;
   await until(() => { hub.checkNow('Site'); return hub.state('Site').incident; },'an incident');
   const board = screen(hub), writer = screen(hub,{name:'sam',operator:false});
@@ -213,7 +217,7 @@ test('open boards switch in place while a half-written note stays put', live, as
 });
 
 test('good edits to lookout.json apply, bad ones are explained and ignored', live, async t => {
-  const dir = folder(t), hub = await hubOn(t,dir,[{name:'Disk',disk:'.',free:0}]);
+  const dir = folder(), hub = await hubOn(t,dir,[{name:'Disk',disk:'.',free:0}]);
   const write = text => { writeFileSync(join(dir,'next'),text); renameSync(join(dir,'next'),join(dir,'lookout.json')); };
   write('{"checks":[');
   await until(() => /not valid JSON/.test(hub.problem),'the explanation');
@@ -224,7 +228,7 @@ test('good edits to lookout.json apply, bad ones are explained and ignored', liv
 });
 
 test('every screen draws at awkward sizes', live, async t => {
-  const hub = await hubOn(t,folder(t),[{name:'Disk',disk:'.',free:0}]);
+  const hub = await hubOn(t,folder(),[{name:'Disk',disk:'.',free:0}]);
   for (const [cols,rows] of [[20,6],[40,12],[80,25],[160,50],[1,1]]) for (const release of ['1.0','1.1']) {
     if (part(hub,'board').inspect().current[0] !== 'Release ' + release) await update(hub,'board',release);
     const s = screen(hub,{cols,rows});
@@ -235,7 +239,7 @@ test('every screen draws at awkward sizes', live, async t => {
 });
 
 test('SSH needs the passphrase, and viewers cannot update', live, async t => {
-  const ssh2 = (await import('ssh2')).default, dir = folder(t), hub = await hubOn(t,dir,[{name:'Disk',disk:'.',free:0}]);
+  const ssh2 = (await import('ssh2')).default, dir = folder(), hub = await hubOn(t,dir,[{name:'Disk',disk:'.',free:0}]);
   await assert.rejects(serveSsh(hub,{dir,port:0,password:'short'}),/12 or more/);
   const server = await serveSsh(hub,{dir,port:0,password:'correct horse battery'}), {port} = server.address();
   t.after(() => server.close());
