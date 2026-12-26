@@ -2,6 +2,8 @@
 
 A host installs the exact archive an operator reviewed. It keeps the app description, dependency pins and grant decision together. See [operator commands](package-cli.md) for a local installation rehearsal and [the JSX catalog](catalog.md) to browse approved apps on a terminal.
 
+For publisher policy, audited approvals and per-caller launch authority, use [the signed workflow](security.md). A direct store write creates no signed approval receipt.
+
 ## Choose a trust boundary
 
 Use a private local directory owned by the operator. Protect the directory, its ancestors, the release digests, the host bindings and backups from callers. Get the expected SHA-256 from a trusted source independent of a downloaded archive. The hash checks bytes. It cannot identify the publisher or establish that the code is safe.

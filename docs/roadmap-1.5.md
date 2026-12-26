@@ -67,13 +67,19 @@ The public host contract exposes snapshots and structured codes. The runtime imp
 
 [Local package plans](packages.md#reviewed-changes-from-code) use the original schema, USTAR reader, catalog validation, grants and atomic store. Review compares file digests, requested and approved services, exact pins including reverse dependencies, accessibility, lifecycle and data schemas. An optional operator policy limits grants, payloads and compatibility changes. A plan is bound to one store snapshot. Apply rechecks it under the writer lock. Removing an app keeps its last verified schema as the next comparison baseline and clears approvals. The installed Set List rehearsal exercises denial, explicit review, stale approval, upgrade and rollback.
 
-This is operator tooling for trusted local installations. Existing direct store operations remain compatible. W7 still needs host-enforced service lifetimes, storage and network isolation, resource enforcement, secret handling and independent review of the untrusted execution boundary. Keep remote activation, untrusted execution and automatic migration out of this step.
+This is operator tooling for trusted local installations. Existing direct store operations remain compatible. Use the W7 signed path below for operator receipts and revocable caller services. Keep remote activation, untrusted execution and automatic migration out of this step.
 
 ## W6 implementation checkpoint
 
 [Offline registry snapshots](registry.md) let operators compare independent public and private catalogs, inspect origin claims and filter numeric versions against the existing target rules. Explicit snapshot pins and archive revocations come from the operator. Unpinned sources are browse-only. Conflicting trusted releases fail closed. The resolver checks exact dependencies and the safety of each intermediate change. The store independently verifies the selected bytes, manifest, transitive pins, grants and package policy on the reviewed path. Callers still see only host-authorized installed apps. The archive format, runtime targets and store index remain unchanged.
 
 Test installed Set List upgrades and rollback across two snapshots, the external Kit and Reader consumer, revoked transitive dependencies, inconsistent mirrors, stale approvals and all three-package upgrade orders. Track publisher continuity, namespace ownership, distribution access controls, signatures and freshness, durable operator audit, license inventory and active-session revocation before enabling remote installation. W8 can consume reviewed identities and declared actions under host authorization independently of any repository service.
+
+## W7 implementation checkpoint
+
+[Signed operator review and authorized launch](security.md) bind pinned local snapshots to publisher keys, exclusive dotted namespaces and source IDs. Check current receipts and explicit host bindings for the entire dependency graph. Reuse the package catalog, session input lifetime, revisioned settings and supervised child process. Hosts authenticate both actors, decide per caller and operation, and retain secrets inside named handlers. Audit decisions separately from caller activity when rotating logs.
+
+Exercise key rotation and withdrawal, partial writes, grant changes, expired calls, retained handles, tenant separation, exhausted budgets, blocked workers and recovery. Run `npm run bench:security` to measure 200 synthetic callers. Before wider adoption, measure synchronous audit costs, plan retention and independent checkpoints, and qualify actual provider and OS policies. Remote activation, automatic key succession, hostile-code execution and hard OS quotas remain gated. W8 should recheck the same caller and grants on both sides of each intent.
 
 ## Trust and composition decisions
 

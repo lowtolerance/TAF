@@ -70,6 +70,8 @@ try {
   assert.deepEqual(registry.values,['createRegistry','readSnapshot','writeSnapshot']);
   assert.ok(registry.types.includes('RegistryPlan'));
   assert.equal(JSON.parse(readFileSync(join(directory,'package.json'))).scripts.registry,'taf registry');
+  const security = api.modules.find(m=>m.specifier.endsWith('/security'));
+  assert.deepEqual(security.values,['createSecurityHost','openPermissionAudit','signSnapshot','verifySnapshot']);
   const testing = api.modules.find(m=>m.specifier.endsWith('/testing'));
   for (const name of ['captureApp','recordApp','replayApp','assertSnapshot','assertAccessible',
     'assertCleanCapture','assertCaptureBudget']) assert.ok(testing.values.includes(name),name);

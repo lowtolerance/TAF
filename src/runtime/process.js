@@ -11,8 +11,8 @@ async function checksum(url) {
   if (!(await lstat(url)).isFile()) throw Error('Expected regular installed worker file');
   return createHash('sha256').update(await readFile(url)).digest('hex');
 }
-function limit(value, max) {
-  if (!Number.isSafeInteger(value) || value < 1 || value > max) throw RangeError('Invalid process limit');
+function limit(value, max, min=1) {
+  if (!Number.isSafeInteger(value) || value < min || value > max) throw RangeError('Invalid process limit');
   return value;
 }
 
@@ -42,7 +42,9 @@ export function serveWorker(prepare) {
 function channel(entry, opts, lost) {
   const {maxBytes,capacity,drainMs} = opts;
   const env = process.platform === 'win32' ? {SystemRoot:process.env.SystemRoot} : {};
-  const child = fork(entry, [], {env, execArgv:[], windowsHide:true,
+  // Never inherit host flags or accept arbitrary flags from the worker.
+  const execArgv = opts.maxOldSpaceMiB===undefined ? [] : ['--max-old-space-size='+opts.maxOldSpaceMiB];
+  const child = fork(entry, [], {env, execArgv, windowsHide:true,
     stdio:['ignore','ignore','ignore','ipc'], serialization:'json'});
   let finish, sent, seq = 0, draining = false, ended = false, deadline;
   const queue = [];
@@ -149,7 +151,7 @@ function channel(entry, opts, lost) {
 // A slot follows its single recovery attempt but never a different release.
 export function createProcessHost(entry, {
   probe, validate, alternate, onEvent = ()=>{}, maxBytes=65536, capacity=64,
-  startMs=5000, timeoutMs=500, drainMs=1500,
+  startMs=5000, timeoutMs=500, drainMs=1500, maxOldSpaceMiB,
 } = {}) {
   if (!(entry instanceof URL) || entry.protocol !== 'file:' || typeof probe !== 'function' ||
       typeof validate !== 'function') throw TypeError('Expected installed worker, probe and validator');
@@ -162,7 +164,8 @@ export function createProcessHost(entry, {
     releases.set('alternate',new URL(alternate.href));
   }
   const opts = {maxBytes:limit(maxBytes,maximum),capacity:limit(capacity,1024),
-    drainMs:limit(drainMs,60000)};
+    drainMs:limit(drainMs,60000),
+    maxOldSpaceMiB:maxOldSpaceMiB===undefined ? undefined : limit(maxOldSpaceMiB,4096,32)};
   limit(startMs,60000);
   limit(timeoutMs,60000);
   const children = new Set();

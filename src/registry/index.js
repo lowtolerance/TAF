@@ -2,9 +2,10 @@
 // remains the job of the caller's PackageStore.catalog().
 import {checkDirectory,localPath} from './paths.js';
 import {isProxy} from 'node:util/types';
-import {check,digest} from '../packages/files.js';
+import {check,digest,PackageError} from '../packages/files.js';
 import {createPackageStore} from '../packages/store.js';
 import {compareVersions,compatible} from '../services/versions.js';
+import {signedOptions,proofFor,approved,writeDecision} from './signed.js';
 import {readSnapshot,sibling} from './snapshot.js';
 import {indexOffers,resolveDependencies,sameDescriptor} from './resolve.js';
 
@@ -48,8 +49,8 @@ function hash(value) {
 
 // Capture operator configuration as data, independently of snapshot content.
 function configuration(options) {
-  const {sources,pins={},revoked=[],target='1.3.0',store} =
-    record(options,['sources','pins','revoked','target','store']);
+  const settings = record(options,['sources','pins','revoked','target','store','trust','audit','actor']);
+  const {sources,pins={},revoked=[],target='1.3.0',store} = settings;
   check(target==='1.3.0' || target==='1.4.0','Unsupported package compatibility target');
   const paths = unique(sources,8,path=>{
     const file = localPath(path);
@@ -64,14 +65,15 @@ function configuration(options) {
   }
   const denied = unique(revoked,4096,hash,'Supply at most 4096 distinct revoked archive digests');
   const directory = store===undefined ? undefined : localPath(store);
-  return {paths,trusted,target,directory,revoked:new Set(denied),
+  return {paths,trusted,target,directory,revoked:new Set(denied),...signedOptions(settings,directory,target),
     store:directory && createPackageStore(directory,{target})};
 }
 
 // Read again on every operation. Neither search filters nor source order may
 // conceal a conflict between two trusted snapshots. An unpinned source can
 // be browsed but cannot supply a dependency or vote on an identity.
-function scan({paths,trusted,target,revoked,directory}) {
+function scan({paths,trusted,target,revoked,directory,loadTrust}) {
+  const policy = loadTrust?.();
   if (directory) checkDirectory(directory,true);
   const origins = new Map(), records = [];
   for (const path of paths) {
@@ -80,7 +82,8 @@ function scan({paths,trusted,target,revoked,directory}) {
     check(!origins.has(id),'Duplicate repository ID. Select one snapshot per source');
     const pinned = trusted.has(id);
     check(!pinned || trusted.get(id)===sha256,'Snapshot digest changed. Verify the source before updating its pin');
-    const origin = Object.freeze({id,publisher,visibility,sha256,pinned});
+    const proof = policy && pinned ? proofFor(path,{snapshot,sha256},policy) : undefined;
+    const origin = Object.freeze({id,publisher,visibility,sha256,pinned,...proof && {proof}});
     origins.set(id,origin);
     for (const release of releases) records.push({...release,path,source:id,pinned,
       compatible:compatible(release.manifest.taf,target),revoked:revoked.has(release.sha256)});
@@ -132,7 +135,7 @@ function select(state,request) {
   return offer;
 }
 
-function prepare(config,input,approval) {
+function prepare(config,input) {
   check(config.store,'Package review requires a store directory');
   const request = record(input,['source','id','version','sha256','grants','policy']);
   const state = scan(config);
@@ -145,7 +148,9 @@ function prepare(config,input,approval) {
     'Snapshot metadata does not match the verified archive');
 
   const blockers = new Set(plan.blockers);
+  const admitted = approved(config,state);
   for (const pin of plan.resolved) {
+    if (admitted && !admitted(pin)) blockers.add('UNAPPROVED_DEPENDENCY');
     if (config.revoked.has(pin.sha256)) blockers.add('REVOKED_DEPENDENCY');
     const advertised = state.offers.get(key(pin));
     if (state.ambiguous.has(key(pin)) || (advertised &&
@@ -155,14 +160,60 @@ function prepare(config,input,approval) {
   // Bind the store decision to this origin and the full trust policy. The
   // store checks the same bytes, graph, grants and index under its writer lock.
   const reviewId = digest(JSON.stringify(['taf-registry-review-v1',plan.reviewId,origin.id,
-    state.sources.filter(s=>s.pinned),[...config.revoked]]));
+    state.sources.filter(s=>s.pinned),[...config.revoked],...(config.audit ? [config.actor,digest(config.auditPath)] : [])]));
   const result = Object.freeze({...plan,origin,reviewId,ready:!blockers.size,
     blockers:Object.freeze([...blockers].sort())});
-  if (approval!==undefined) {
-    check(approval===reviewId,'Registry plan changed. Review the release again');
-    check(result.ready,'Blocked registry plan. Resolve all blockers and review again');
-    config.store.apply(change,plan.reviewId);
+  return {result,change,storeReviewId:plan.reviewId};
+}
+
+function decide(config,input,action,approval) {
+  let prepared;
+  try {
+    if (action==='apply') approval = hash(approval);
+    prepared = prepare(config,input);
   }
+  catch (error) {
+    if (config.audit) {
+      const app = input && typeof input==='object' && !isProxy(input) &&
+        Object.getOwnPropertyDescriptor(input,'id')?.value;
+      if (dotted(app)) config.audit.record({action,outcome:'denied',actor:config.actor,
+        storeId:config.storeId,app,reason:'VERIFICATION_FAILED'});
+    }
+    throw error;
+  }
+  const {result,change,storeReviewId} = prepared;
+  const record = (outcome,reason)=>writeDecision(config,result,action,outcome,reason);
+  if (action==='review') {
+    if (result.ready) record('allowed');
+    else record('denied',result.blockers[0]);
+    return result;
+  }
+  if (approval!==result.reviewId || !result.ready) {
+    record('denied',result.ready ? 'STALE_REVIEW' : 'BLOCKED');
+    throw new PackageError(result.ready ? 'Registry plan changed. Review the release again' :
+      'Blocked registry plan. Resolve all blockers and review again');
+  }
+  // On the signed path the operator must also have recorded this exact
+  // review in the selected log. A missing or rotated log needs a new review.
+  if (config.audit) {
+    const last = config.audit.read().findLast(({event:e})=>e.actor===config.actor &&
+      e.storeId===config.storeId && e.reviewId===approval && e.outcome==='allowed');
+    if (last?.event.action!=='review') {
+      record('denied','MISSING_REVIEW');
+      throw new PackageError('No matching recorded review. Review the release again');
+    }
+  }
+  record('allowed');
+  try {
+    if (result.origin.proof) check(Date.now()<result.origin.proof.expiresAt,'Publisher signature expired');
+    config.store.apply(change,storeReviewId);
+  } catch (error) {
+    record('failed','STORE_REJECTED');
+    throw error;
+  }
+  try { record('committed'); }
+  catch { throw Object.assign(new PackageError('Store changed but audit commit failed. Suspend launches and reconcile before retrying'),
+    {code:'TAF_AUDIT_COMMIT'}); }
   return result;
 }
 
@@ -173,9 +224,11 @@ export function createRegistry(options) {
     resolve(input) {
       const selection = record(input,['source','id','version','sha256']);
       const state = scan(config);
-      return resolveDependencies(select(state,selection),state.pinned,config.store?.list() ?? [],config.revoked);
+      const installed = config.store?.list() ?? [];
+      const admitted = installed.length ? approved(config,state) : undefined;
+      return resolveDependencies(select(state,selection),state.pinned,installed,config.revoked,admitted);
     },
-    plan:request=>prepare(config,request),
-    apply:(request,reviewId)=>prepare(config,request,hash(reviewId)),
+    plan:request=>decide(config,request,'review'),
+    apply:(request,reviewId)=>decide(config,request,'apply',reviewId),
   });
 }

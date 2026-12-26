@@ -1,3 +1,4 @@
+import type {PublisherProof} from '../security/publishers.js';
 import type {PackagePlan,PackagePolicy} from '../packages/store.js';
 import type {RegistryCandidate,DependencyResolution} from './resolve.js';
 
@@ -15,6 +16,11 @@ export interface RegistryOptions {
   readonly target?:'1.3.0'|'1.4.0';
   /** Existing or prospective store directory. Required for updates, plan and apply. */
   readonly store?:string;
+  /** Operator-owned trust JSON enables verification of each pinned snapshot's .sig.json file. */
+  readonly trust?:string;
+  /** Signed plans and writes require both an operator ID and a protected local audit path. */
+  readonly audit?:string;
+  readonly actor?:string;
 }
 export interface RegistryOrigin {
   readonly id:string;
@@ -22,6 +28,7 @@ export interface RegistryOrigin {
   readonly visibility:'public'|'private';
   readonly sha256:string;
   readonly pinned:boolean;
+  readonly proof?:PublisherProof;
 }
 export interface RegistryRelease extends RegistryCandidate {
   readonly size:number;

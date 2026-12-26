@@ -1,3 +1,4 @@
+import { applicationScopes } from './scope.js';
 import { watchService } from '../services/observation.js';
 import { presentation, activeMotion } from '../session/presentation.js';
 import { Disconnected } from '../session/index.js';
@@ -13,7 +14,9 @@ export async function runApp(session, app, services = {}) {
 
   async function enter(fn, grants, parentSignal) {
     const scope = new AbortController();
-    const signal = AbortSignal.any([parentSignal, scope.signal]);
+    const external = applicationScopes.get(fn);
+    const signal = AbortSignal.any(external ? [parentSignal, scope.signal, external] : [parentSignal, scope.signal]);
+    signal.throwIfAborted();
     // A view normally passes the same lifetime signal to every idle read.
     // Share its composite only inside this app, without retaining old callers.
     const readSignals = new WeakMap();

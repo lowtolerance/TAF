@@ -29,4 +29,7 @@ export function createProcessHost<S,I,O>(entry:URL,options:{
   startMs?:number;
   timeoutMs?:number;
   drainMs?:number;
+  /** V8 old generation per child, 32–4096 MiB. Omit to keep Node defaults.
+   * Other heap spaces, native allocations and total process memory are separate. */
+  maxOldSpaceMiB?:number;
 }):ProcessHost<S,I,O>;

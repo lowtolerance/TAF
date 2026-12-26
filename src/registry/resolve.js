@@ -20,7 +20,7 @@ export function indexOffers(items,revoked=new Set()) {
 
 // Metadata only. The store remains authoritative for each individual change.
 // One release may be mirrored, but the operator chooses the root's source.
-export function resolveDependencies(root,available,installed,revoked=new Set()) {
+export function resolveDependencies(root,available,installed,revoked=new Set(),admitted) {
   const {offers,ambiguous} = indexOffers([root,...available],revoked);
   const denied = new Set();
   for (const {manifest,sha256} of available) {
@@ -62,7 +62,10 @@ export function resolveDependencies(root,available,installed,revoked=new Set()) 
     const pins = item.manifest.dependencies;
     for (const dep of Object.keys(pins).sort()) visit(dep,pins[dep],id);
     visiting.delete(id);
-    if (!satisfied) pending.set(id,candidate);
+    if (!satisfied || (admitted && !admitted(current))) {
+      if (!candidate) block('MISSING_PIN',id,version,requiredBy);
+      else pending.set(id,candidate);
+    }
   }
   if (size>256) block('CATALOG_LIMIT',root.manifest.id,root.manifest.version);
   else visit(root.manifest.id,root.manifest.version);

@@ -58,7 +58,7 @@ function resolvedPins(candidate,items) {
     for (const [id,version] of Object.entries(report.manifest.dependencies)) {
       const dep = byId.get(id);
       if (dep?.manifest.version!==version) continue;
-      pins.push(Object.freeze({id,version,sha256:dep.sha256,size:dep.size,manifest:dep.manifest}));
+      pins.push(Object.freeze({id,version,sha256:dep.sha256,size:dep.size,manifest:dep.manifest,grants:dep.grants}));
       visit(dep);
     }
   }

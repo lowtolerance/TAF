@@ -27,4 +27,4 @@ export interface DependencyResolution {
   readonly blockers:readonly DependencyBlocker[];
 }
 export function resolveDependencies(root:RegistryCandidate, available:readonly RegistryCandidate[],
-  installed:readonly PackageReport[], revoked?:ReadonlySet<string>):DependencyResolution;
+  installed:readonly PackageReport[], revoked?:ReadonlySet<string>,admitted?:(report:PackageReport)=>unknown):DependencyResolution;

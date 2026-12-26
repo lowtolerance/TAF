@@ -2,6 +2,8 @@
 
 These tools are available in the private 1.5 development build. Use a trusted checkout with Node 24 or 26 and npm. Node 22.5 remains supported. No account or AI service is needed.
 
+After packaging, [rehearse signed deployment](security.md#rehearse-with-a-disposable-publisher) with a disposable publisher and a separate operator trust policy.
+
 ## Run Set List
 
 From the repository root, choose a new folder under an existing parent.

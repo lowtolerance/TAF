@@ -12,6 +12,8 @@ TAF is an ESM terminal application framework. This branch develops 1.5 against a
 
 For repository work, use [the registry guide](docs/registry.md). Browse offline with `taf registry list --source FILE --json`. Treat publisher names as claims. Only use pins supplied by a trusted operator or generated inside a disposable fixture. Resolve exact releases, review each dependency and record blockers. Never infer approval from a digest or execute code from a snapshot.
 
+Use [the signed workflow](docs/security.md) with ephemeral in-memory keys and disposable stores for tests. Keep real private keys outside projects, arguments, fixtures and diagnostics. A signed plan writes an audit event. Never use a live approval log for rehearsals. Exercise denial, stale approvals, revocation, pending reads and retained services. Bind trusted host functions only.
+
 ## Regression checks
 
 - In Set List, run `npm run --silent capture -- --size 40x14 --tap 18,8 --key enter --record example.trace.json`. Use synthetic data and a new file. A trace includes inputs, screen contents and, for byte transports, the transcript. Review it before sharing.

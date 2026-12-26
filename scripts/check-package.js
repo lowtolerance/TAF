@@ -19,6 +19,8 @@ try {
   const [pkg] = JSON.parse(npm(root, 'pack', '--json', '--pack-destination', dir));
   const files = new Set(pkg.files.map(entry => entry.path));
   for (const name of ['LICENSE','CHANGELOG.md','docs/release.md','docs/live.md','src/runtime/live.js','src/runtime/process.js','src/runtime/process.d.ts','docs/foundations.md','docs/panels.md','src/jsx-runtime.d.ts','src/jsx-dev-runtime.d.ts','src/index.d.ts',
+      'docs/security.md','src/runtime/scope.js','src/registry/signed.js','src/security/admission.js','src/security/host.js',
+      ...['index','audit','publishers','resources'].flatMap(name=>['src/security/'+name+'.js','src/security/'+name+'.d.ts']),
       'src/dev/registry.js','src/registry/paths.js','docs/registry.md','src/services/versions.js',
       ...['index','resolve','snapshot'].flatMap(name=>['src/registry/'+name+'.js','src/registry/'+name+'.d.ts']),
       'src/packages/plan.js','src/packages/inventory.js','src/packages/inventory.d.ts',
@@ -46,7 +48,7 @@ try {
       'src/dev/web/index.html','src/dev/web/client.js','src/dev/web/style.css','src/dev/web/mark.svg'])
     assert.ok(files.has(name), name);
   for (const path of files)
-    assert.match(path, /^(src\/|examples\/|docs\/(sdk|registry|roadmap-1\.5|views|responsive|animation|audio|localization|semantics|translation-tools|packages|package-cli|catalog|ssh|components|focus|workbench|widgets|data-entry|development|sqlite|release|live|foundations|panels)\.md$|LICENSE$|CHANGELOG\.md$|README\.md$|package\.json$)/);
+    assert.match(path, /^(src\/|examples\/|docs\/(sdk|security|registry|roadmap-1\.5|views|responsive|animation|audio|localization|semantics|translation-tools|packages|package-cli|catalog|ssh|components|focus|workbench|widgets|data-entry|development|sqlite|release|live|foundations|panels)\.md$|LICENSE$|CHANGELOG\.md$|README\.md$|package\.json$)/);
 
   writeFileSync(join(dir,'package.json'), '{"private":true,"type":"module"}');
   npm(dir, 'install', '--no-save', join(dir,pkg.filename));
@@ -62,7 +64,7 @@ try {
 
   // Resolve TAF exclusively from the packed install. Borrow the compiler
   // and ambient Node and provider declarations from the checkout.
-  const fixtures = ['developer.ts','packages.ts','providers.ts','foundations.ts','combined.ts','motion-pointer.ts'].map(name => {
+  const fixtures = ['developer.ts','security.ts','packages.ts','providers.ts','foundations.ts','combined.ts','motion-pointer.ts'].map(name => {
     const file = join(dir,name);
     copyFileSync(join(root,'scripts/fixtures',name), file);
     return file;
@@ -143,6 +145,7 @@ try {
   npm(reader,'ci');
   const [readerPkg] = JSON.parse(npm(reader,'pack','--json','--pack-destination',dir));
   execFileSync(process.execPath,['packages.js',kit.filename,readerPkg.filename],{cwd:dir,stdio:'inherit',timeout:20000});
+  execFileSync(process.execPath,['security.js',readerPkg.filename],{cwd:dir,stdio:'inherit',timeout:20000});
   console.log('Verified local package installation, approved kit and Reader launches, revocation and rollback on CP437 and cells.');
   assert.match(npm(reader,'test'),/example[.]reader@0[.]1[.]0/);
   // Check the exact files delivered to a new developer, including the

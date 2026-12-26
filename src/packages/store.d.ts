@@ -56,6 +56,7 @@ export interface PackagePlan extends PolicyReport {
     readonly sha256:string;
     readonly size:number;
     readonly manifest:AppManifest;
+    readonly grants:readonly string[];
   }[];
   readonly conflicts:readonly {
     readonly id:string;
