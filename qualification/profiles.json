@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "note": "Capability profiles, not products. A probe hands these settings to TAF and counts the bytes. No terminal draws anything, so a pass says nothing about SyncTERM, Windows Terminal, a phone or any other real client.",
+  "profiles": {
+    "classic-cp437": {"title": "Classic ANSI, CP437, 16 colors", "caps": "ansi", "overrides": {}, "cols": 80, "rows": 24},
+    "xterm-256": {"title": "UTF-8, 256 colors", "caps": "modern", "overrides": {"color": 256}, "cols": 80, "rows": 24},
+    "web-truecolor": {"title": "UTF-8, 24-bit color", "caps": "web", "overrides": {}, "cols": 80, "rows": 25},
+    "wide-truecolor": {"title": "UTF-8, 24-bit color, wide window", "caps": "modern", "overrides": {}, "cols": 132, "rows": 43},
+    "classic-slow": {"title": "Classic ANSI over a simulated 115,200 bit/s line", "caps": "ansi", "overrides": {}, "cols": 80, "rows": 24, "bytesPerSecond": 11520}
+  }
+}
