@@ -48,6 +48,8 @@ Run `npm run animation` from the framework checkout to try the compiled example.
 
 For your own app, keep the entry point in JSX or TSX when using the live loader. Use the [automatic JSX transform](views.md#try-a-view) to compile source for distribution. Start the generated entry with `npx --no-install taf start dist/app.js`. The runtime needs no JSX compiler. For a JavaScript host that imports a JSX component, precompile the components before loading the host.
 
+The generated JSX counter includes a preview descriptor. Run `npx --no-install taf check --target 1.4.0` in the project, then `npm run build` and `npm pack --offline --ignore-scripts` to include the compiled app. Use the [package commands](package-cli.md) with a separate 1.4.0 store and [bind the approved entry](packages.md#launch-for-one-caller) at the host.
+
 ## Inspect JSX components
 
 In the generated project, run `npm run dev -- --inspect`. The **JSX inspector** appears beside the preview on wide screens and below it on smaller screens. The first row shows `CounterApp` with its `useState` hook. The indented `Counter` row shows the child. Press Tab in the terminal to move from Increment to Quit. The focus indicator changes from 1 of 2 to 2 of 2.

@@ -83,8 +83,12 @@ test('JSX inspection is opt-in per preview, reports focus and omits secrets and 
   assert.equal('inspector' in other,false);
   assert.equal(first.inspector.summary,'2 components · Focus 1 of 2');
   assert.match(formatInspection(first.inspector),/^Form  inspect.jsx:\d+:\d+\n  Field  useState  inspect.jsx:\d+:\d+$/);
-  const typed = await inspected(keys(...'secret'),drain);
-  assert.deepEqual(typed.inspector,first.inspector);
+  // Under load the dispatcher can yield halfway through a batch. Acknowledge
+  // each edit so the next frame after Tab cannot be a pending password edit.
+  for (const ch of 'secret') {
+    const typed = await inspected(keys(ch),drain);
+    assert.deepEqual(typed.inspector,first.inspector);
+  }
   const second = await inspected(keys('tab'),drain);
   assert.equal(second.inspector.summary,'2 components · Focus 2 of 2');
   assert.doesNotMatch(JSON.stringify(second.inspector),/secret|private|fixtures/i);

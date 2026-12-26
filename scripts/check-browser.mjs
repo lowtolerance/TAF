@@ -11,7 +11,7 @@ const {chromium} = load('playwright-core');
 const browser = await chromium.launch(process.env.TAF_CHROMIUM
   ? {executablePath:process.env.TAF_CHROMIUM,headless:true}
   : {channel:'chrome',headless:true});
-let server, survey, deck, guide, workbench;
+let server, survey, deck, guide, workbench, catalog;
 try {
   server = await startServer({apps:[examples.find(app=>app.name==='Checklist')],port:0,watch:false});
   const path = 'examples/surface/app.js';
@@ -22,6 +22,9 @@ try {
   const jsx = 'examples/workbench/app.jsx';
   workbench = await startServer({apps:[{name:'Workbench',icon:'code',path:jsx,entry:resolve(root,jsx),exportName:'default'}],
     port:0, watch:false, inspect:true});
+  const catalogSource = 'examples/catalog/app.jsx';
+  catalog = await startServer({apps:[{name:'Catalog',icon:'code',path:catalogSource,entry:resolve(root,catalogSource),exportName:'default'}],
+    port:0,watch:false,inspect:true});
   for (const touch of [false,true]) {
     const page = await browser.newPage({
       viewport:touch ? {width:412,height:860} : {width:1366,height:900},
@@ -207,8 +210,26 @@ try {
       await tap(page.locator('#restart'));
       await wait('SESSION TIMERS');
       await wait('Pause',false);
+      await page.goto(catalog.url);
+      await wait('APPLICATION CATALOG');
+      await press('Community board');
+      await wait('example.reader');
+      await press('[ Open ]');
+      await wait('Print swap');
+      await page.keyboard.press('n');
+      await wait('Apple harvest');
+      await page.keyboard.press('Escape');
+      await wait('example.reader');
+      await press('Workbench');
+      await wait('example.workbench');
+      await press('[ Open ]');
+      await wait('SESSION TIMERS');
+      await page.keyboard.press('Escape');
+      await wait('example.workbench');
+      await press('[ Refresh ]');
+      await wait('Catalog refreshed.');
       assert.deepEqual(errors,[]);
-      console.log('Chrome',browser.version(),touch?'emulated touch':'mouse and wheel','passed cancel, resize, Escape, confirm, surface coordinates, child selection, opt-in Web Audio, JSX kit drag, keyed timers and live inspection');
+      console.log('Chrome',browser.version(),touch?'emulated touch':'mouse and wheel','passed cancel, resize, Escape, confirm, surface coordinates, child selection, opt-in Web Audio, JSX kit drag, keyed timers, live inspection and catalog child return');
     } catch (err) {
       console.error(errors,await page.evaluate(()=>window.lastFrame?.ch.join('').trim() ?? document.body.innerText));
       throw err;
@@ -221,4 +242,5 @@ try {
   await deck?.close();
   await guide?.close();
   await workbench?.close();
+  await catalog?.close();
 }

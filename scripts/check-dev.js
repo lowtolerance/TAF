@@ -12,6 +12,9 @@ import { loadApp } from '../src/dev/load.js';
 const starter = mkdtempSync(join(tmpdir(),'taf-jsx-'));
 try {
   writeStarter(starter,'counter','jsx','taf.tgz');
+  const check = execFileSync(process.execPath,[join(root,'src/dev/cli.js'),'check','--target','1.4.0'],
+    {cwd:starter,encoding:'utf8',timeout:10000});
+  assert.match(check,/1[.]4[.]0 +example[.]counter@0[.]1[.]0/);
   const pkg = JSON.parse(readFileSync(join(starter,'package.json'),'utf8'));
   assert.equal(pkg.devDependencies.typescript,manifest.devDependencies.typescript);
   assert.equal(pkg.scripts.build,'tsc -p tsconfig.json');

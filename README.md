@@ -6,6 +6,8 @@ Build keyboard-driven terminal applications with optional mouse input in JavaScr
 
 **TAF 1.4 development** brings the JSX-first starter, components and tooling from Track B together with the 1.3.0 candidate and Office. The stable release remains 1.2.0. TAF ships as an ES module package with TypeScript declarations and zero runtime dependencies. The framework supports Node.js 22.5 and newer. Use Node.js 24.22 or newer for the full SQLite Browser.
 
+**Browse approved apps.** Run `npm ci`, then `npm run catalog` for a terminal or `npm run catalog:web` for the browser. Open Workbench or Community board with Enter and return with Escape. The [JSX catalog](docs/catalog.md) uses built-in demos. Connect it to [verified local packages](docs/packages.md) for a caller-specific list.
+
 **Try stateful JSX.** Run `npm ci` and `npm run workbench:web` for the [Workbench demo](docs/workbench.md) with a live component inspector, or `npm run workbench` for a keyboard session. Start a timer with Enter and reverse the rows with R. The timer and focus follow the task. Learn about [hooks and cleanup](docs/components.md), [focus scopes](docs/focus.md) and [developer tools](docs/development.md#inspect-jsx-components).
 
 **Start with the 1.4 JSX field guide.** Run `npm ci` and `npm run kit:web` in the checkout or use `npm run kit` for a terminal. Expand Components, open a chapter and drag the divider. Tab and the arrow keys work too. The [guide source](packages/kit/example/app.jsx) composes four controls from the [optional kit](packages/kit/README.md). To start your own app, run `npm run create -- ../my-app --template jsx`.
@@ -25,7 +27,7 @@ This checkout includes [responsive input and regions](docs/widgets.md#responsive
 In an existing project, install the package from your local copy of the development archive. Then start the sample music catalog in a terminal.
 
 ```sh
-npm install ./lowtolerance-taf-1.4.0-dev.2.tgz
+npm install ./lowtolerance-taf-1.4.0-dev.3.tgz
 npx --no-install taf sqlite
 ```
 

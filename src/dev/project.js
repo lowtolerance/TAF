@@ -64,6 +64,8 @@ export function writeStarter(dir,name,template,filename) {
   if (template === 'jsx') {
     const from = join(root,'src','dev','templates','jsx');
     for (const file of ['app.jsx','Counter.jsx','check.mjs']) copyFileSync(join(from,file),join(src,file));
+    copyFileSync(join(from,'taf.json'),join(dir,'taf.json'));
+    project.files = ['taf.json','src','dist','tsconfig.json','vendor'];
     copyFileSync(join(from,'tsconfig.json'),join(dir,'tsconfig.json'));
     project.devDependencies = {typescript:manifest.devDependencies.typescript};
     project.scripts.build = 'tsc -p tsconfig.json';
@@ -83,6 +85,8 @@ export function writeStarter(dir,name,template,filename) {
     'Run `npm run dev` and open the printed URL for a browser preview. Use `npm start` for a terminal session.',
     'Edit `'+entry+'` and save to restart the preview. A restart clears in-memory state.', '',
     template === 'jsx' ? [
+      'Run `npx --no-install taf check --target 1.4.0` to validate the preview descriptor. Change the example ID and version in `taf.json` before distributing your own app.',
+      'Build before running `npm pack --offline --ignore-scripts` so the archive includes compiled JavaScript.',
       'Click Increment or press Enter. Press Tab and Enter to quit.',
       'The Counter component in `src/Counter.jsx` renders values and calls actions. CounterApp keeps the count local to this instance with useState.',
       'Run `npm run dev -- --inspect` to see the component tree, hook names and keyboard focus.',
@@ -104,6 +108,7 @@ export const examples = [
   ['Checklist','checklist/app.js','checklist','check'],
   ['Office','office/app.js','default','code'],
   ['Stepdeck','stepdeck/app.js','default','code'],
+  ['Catalog','catalog/app.js','default','code'],
   ['Workbench','workbench/app.js','default','code'],
   ['TinyCode','tinycode/gallery.js','gallery','code'],
 ].map(([name,path,exportName,icon]) => ({

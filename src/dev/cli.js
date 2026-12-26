@@ -13,7 +13,8 @@ import { stdioTransport } from '../transport/stdio.js';
 
 const usage = `TAF ${manifest.version}
   taf create <new-directory> [--template basic|jsx|horizon|reader]
-  taf check [taf.json]
+  taf check [taf.json] [--target 1.3.0|1.4.0]
+  taf packages --help
   taf start [src/app.js] [--export name] [--mouse sgr|legacy|none] [--inspect]
   taf dev [src/app.js] [--export name] [--port 3000] [--host 127.0.0.1] [--no-watch] [--inspect]
   taf dev --examples [--inspect]
@@ -23,19 +24,26 @@ const usage = `TAF ${manifest.version}
 An entry exports a TAF application function as default. Only run trusted projects.`;
 
 async function main() {
+  if (process.argv[2] === 'packages') {
+    const { packageCommand } = await import('./packages.js');
+    return console.log(packageCommand(process.argv.slice(3)));
+  }
   const {positionals:[command,arg,...rest],values:flags} = parseArgs({allowPositionals:true,options:{
     help:{type:'boolean',short:'h'},version:{type:'boolean',short:'v'},
-    examples:{type:'boolean'},template:{type:'string'},export:{type:'string'},
+    target:{type:'string'},examples:{type:'boolean'},template:{type:'string'},export:{type:'string'},
     web:{type:'boolean'},mouse:{type:'string'},csv:{type:'string'},
     port:{type:'string'},host:{type:'string'},'no-watch':{type:'boolean'},inspect:{type:'boolean'},
   }});
   if (flags.version) return console.log(manifest.version);
   if (flags.help || !command) return console.log(usage);
+  if (flags.target !== undefined && command !== 'check') throw Error(usage);
   if (flags.inspect && !['dev','start'].includes(command)) throw new Error(usage);
   if (rest.length || (flags.mouse !== undefined &&
       (command !== 'start' || !['sgr','legacy','none'].includes(flags.mouse)))) throw new Error(usage);
   if (command === 'check') {
-    if (Object.keys(flags).length) throw Error(usage);
+    const target = flags.target ?? '1.3.0';
+    if (Object.keys(flags).some(key=>key!=='target') || !['1.3.0','1.4.0'].includes(target))
+      throw Error(usage);
     const path = arg ?? 'taf.json';
     const info = statSync(path,{throwIfNoEntry:false});
     if (!info) throw Error('Missing manifest. Run taf check from the project folder or supply a file path');
@@ -43,16 +51,16 @@ async function main() {
     const bytes = readFileSync(path);
     let descriptor;
     try {
-      descriptor = parseManifest(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
+      descriptor = parseManifest(new TextDecoder('utf-8',{fatal:true}).decode(bytes),{target});
     } catch (error) {
       // JSON.parse errors can echo arbitrary descriptor text to the terminal.
       if (error instanceof SyntaxError) throw Error('Malformed manifest JSON');
       if (error.code==='ERR_ENCODING_INVALID_ENCODED_DATA') throw Error('Save the manifest as UTF-8');
-      if (error instanceof TypeError) throw Error('TAF 1.3.0 manifest check failed. '+error.message);
+      if (error instanceof TypeError) throw Error('TAF '+target+' manifest check failed. '+error.message);
       throw error;
     }
     const {id,version,requires} = descriptor;
-    return console.log('Valid for TAF 1.3.0  '+id+'@'+version+'  required services '+(requires.join(', ')||'none'));
+    return console.log('Valid for TAF '+target+'  '+id+'@'+version+'  required services '+(requires.join(', ')||'none'));
   }
   if (command === 'create') {
     const dir = scaffold(arg,flags.template);

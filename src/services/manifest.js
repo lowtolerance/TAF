@@ -20,9 +20,27 @@ function compatible(range, host) {
   return major === 1 && a === major && (b > minor || (b === minor && c >= patch));
 }
 
+// JSON.parse keeps only the last occurrence of a name. Operators and hosts
+// must see the same permissions, including when a key uses a Unicode escape.
+// Scan only syntactically valid, size-bounded JSON and skip quoted values.
+function uniqueKeys(json) {
+  const objects = [];
+  for (const [token] of json.matchAll(/"(?:[^"\\]|\\.)*"\s*:?|[{}]/g)) {
+    if (token==='{') objects.push(new Set());
+    else if (token==='}') objects.pop();
+    else if (token.endsWith(':')) {
+      const key = JSON.parse(token.slice(0,-1));
+      const fields = objects.at(-1);
+      if (fields.has(key)) throw TypeError('Duplicate descriptor field');
+      fields.add(key);
+    }
+  }
+}
+
 export function parseManifest(json, {target='1.3.0'}={}) {
   if (typeof json !== 'string' || Buffer.byteLength(json)>8192) throw TypeError('Expected up to 8 KiB of JSON');
   const m = JSON.parse(json);
+  uniqueKeys(json);
   // CLI diagnostics must never reproduce arbitrary field names or values.
   if (!record(m)) throw TypeError('Expected an app descriptor object');
   if (m.schema !== 1) throw TypeError('Invalid schema. Use the number 1');

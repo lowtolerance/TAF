@@ -19,7 +19,9 @@ try {
   const [pkg] = JSON.parse(npm(root, 'pack', '--json', '--pack-destination', dir));
   const files = new Set(pkg.files.map(entry => entry.path));
   for (const name of ['LICENSE','CHANGELOG.md','docs/release.md','docs/live.md','src/runtime/live.js','src/runtime/process.js','src/runtime/process.d.ts','docs/foundations.md','docs/panels.md','src/jsx-runtime.d.ts','src/jsx-dev-runtime.d.ts','src/index.d.ts',
-      'src/ui/components.js','src/ui/components.d.ts','src/ui/focus.js','src/ui/focus.d.ts','src/dev/inspect.js',
+      'src/packages/store.js','src/packages/store.d.ts','src/packages/files.js','src/packages/archive.js',
+      'src/dev/packages.js','src/dev/templates/jsx/taf.json','docs/packages.md','docs/package-cli.md','docs/catalog.md',
+      'examples/catalog/app.jsx','examples/catalog/app.js','src/ui/components.js','src/ui/components.d.ts','src/ui/focus.js','src/ui/focus.d.ts','src/dev/inspect.js',
       'docs/components.md','docs/focus.md','docs/workbench.md','examples/workbench/app.jsx','examples/workbench/app.js',
       'src/ui/diagnostics.js','src/ui/diagnostics.d.ts','src/dev/web/percussion.js','src/dev/preview-audio.js',
       'src/dev/templates/jsx/app.jsx','src/dev/templates/jsx/Counter.jsx','src/dev/templates/jsx/check.mjs','src/dev/templates/jsx/tsconfig.json',
@@ -33,7 +35,7 @@ try {
       'src/dev/web/index.html','src/dev/web/client.js','src/dev/web/style.css','src/dev/web/mark.svg'])
     assert.ok(files.has(name), name);
   for (const path of files)
-    assert.match(path, /^(src\/|examples\/|docs\/(views|components|focus|workbench|widgets|data-entry|development|sqlite|release|live|foundations|panels)\.md$|LICENSE$|CHANGELOG\.md$|README\.md$|package\.json$)/);
+    assert.match(path, /^(src\/|examples\/|docs\/(views|packages|package-cli|catalog|components|focus|workbench|widgets|data-entry|development|sqlite|release|live|foundations|panels)\.md$|LICENSE$|CHANGELOG\.md$|README\.md$|package\.json$)/);
 
   writeFileSync(join(dir,'package.json'), '{"private":true,"type":"module"}');
   npm(dir, 'install', '--no-save', join(dir,pkg.filename));
@@ -49,7 +51,7 @@ try {
 
   // Resolve TAF exclusively from the packed install. Borrow the compiler
   // and ambient Node and provider declarations from the checkout.
-  const fixtures = ['providers.ts','foundations.ts','combined.ts','motion-pointer.ts'].map(name => {
+  const fixtures = ['packages.ts','providers.ts','foundations.ts','combined.ts','motion-pointer.ts'].map(name => {
     const file = join(dir,name);
     copyFileSync(join(root,'scripts/fixtures',name), file);
     return file;
@@ -83,7 +85,7 @@ try {
   // core archive using an empty cache, with no compiler on the runtime path.
   const [kit] = JSON.parse(npm(join(root,'packages','kit'),'pack','--json','--pack-destination',dir));
   assert.equal(kit.version,pkg.version);
-  for (const path of ['index.js','index.d.ts','split.jsx','navigation.jsx','document.jsx','example/app.js'])
+  for (const path of ['taf.json','index.js','index.d.ts','split.jsx','navigation.jsx','document.jsx','example/app.js'])
     assert.ok(kit.files.some(f => f.path === path),path);
   npm(dir,'install','--no-save',join(dir,pkg.filename),join(dir,kit.filename));
   const components = join(dir,'components.tsx');
@@ -121,6 +123,9 @@ try {
   const reader = join(dir,'reader project');
   assert.match(cli('check',join(reader,'taf.json')),/example[.]reader@0[.]1[.]0/);
   npm(reader,'ci');
+  const [readerPkg] = JSON.parse(npm(reader,'pack','--json','--pack-destination',dir));
+  execFileSync(process.execPath,['packages.js',kit.filename,readerPkg.filename],{cwd:dir,stdio:'inherit',timeout:20000});
+  console.log('Verified local package installation, approved kit and Reader launches, revocation and rollback on CP437 and cells.');
   assert.match(npm(reader,'test'),/example[.]reader@0[.]1[.]0/);
   // Check the exact files delivered to a new developer, including the
   // exported result, command callbacks and headless transport fixture.

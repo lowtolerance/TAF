@@ -1,13 +1,15 @@
 # TAF | consolidated release roadmap
 **Architecture audit and proposed release plan · 23 December 2026 · Revised for cross-app interaction and 1.2 integration**
 
-## 1.4 development · JSX and W7
+## 1.4 development · JSX, W7 and local packages
 
-The 1.4 branch combines the Office candidate at `3cbf466` and the complete JSX-first work from #30 at `a5ad607`. JSX is the primary authoring path for this milestone. Each new kit control ships JSX source, compiled JS, types, keyboard input and semantic output. Keep the same core usable without a compiler or a pointer. The manifest compatibility target remains 1.3.0 pending review.
+The 1.4 branch combines the Office candidate at `3cbf466` and the complete JSX-first work from #30 at `a5ad607`. JSX is the primary authoring path for this milestone. Each new kit control ships JSX source, compiled JS, types, keyboard input and semantic output. Keep the same core usable without a compiler or a pointer. The default manifest target remains 1.3.0. Use the explicit 1.4.0 target for preview apps.
+
+The third development build implements the local part of W8. [Operator commands](package-cli.md) review verified archives, check dependency pins and grants, stage changes and restore inactive releases. The [JSX catalog](catalog.md) connects [the package store](packages.md) to host-approved apps and caller-specific services. Remote distribution and automatic code loading are outside this milestone.
 
 The second 1.4 development build adds [component lifetimes and reusable state](components.md), [focus scopes](focus.md), the local [JSX inspector](development.md#inspect-jsx-components) and [Workbench](workbench.md). These features share the interactive view loop and preserve keyboard-only operation.
 
-The first implementation covers [the component kit](../packages/kit/README.md), [drag and capture](views.md#drag-across-a-surface), multi-file JSX development and offline consumer tests. Keep #48 on its frozen 1.3 candidate. Review the independent client profile and transport changes in #36 and #39, audio packages in #44, #46 and #47 and the application qualification work in #45 separately. W8 through W10 and physical client qualification remain ahead. This branch is for development only.
+The first implementation covers [the component kit](../packages/kit/README.md), [drag and capture](views.md#drag-across-a-surface), multi-file JSX development and offline consumer tests. Keep #48 on its frozen 1.3 candidate. Review the independent client profile and transport changes in #36 and #39, audio packages in #44, #46 and #47 and the application qualification work in #45 separately. W8a, W9 through W10 and physical client qualification remain ahead. This branch is for development only.
 
 ## Decision summary
 

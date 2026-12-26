@@ -1,5 +1,11 @@
 # TAF changelog
 
+## 1.4.0-dev.3 (unreleased)
+
+- Review and stage [local packages](docs/packages.md) with SHA-256 checks, exact dependency pins, explicit grants, dry runs and rollback. The [operator CLI](docs/package-cli.md) keeps installation separate from host code loading.
+- Browse and launch host-approved apps with the [JSX catalog](docs/catalog.md). Return to the selected app with Escape. The catalog rechecks caller access and installed releases at launch.
+- Include descriptors for the JSX starter and kit guide. Use `taf check --target 1.4.0` for the preview. The default remains 1.3.0. Manifest validation now rejects duplicate JSON keys.
+
 ## 1.4.0-dev.2 (unreleased)
 
 - Add [per-view JSX state, reducers, effects, refs, memoization and context](docs/components.md). Stable keys preserve component state during reorder. Manual controllers gain `dispose()`, `inspect()` and an invalidation callback.

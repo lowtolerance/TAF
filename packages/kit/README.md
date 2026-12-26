@@ -13,6 +13,8 @@ From the TAF source checkout, run `npm ci` and then `npm run kit:web`. Open the 
 
 The guide fits 36×12 and larger screens. Its state stays in memory for one visit. To change a kit component, edit its `.jsx` source and run `npm run build:jsx` in the checkout. The guide imports the kit's compiled public entry.
 
+The archive includes a `taf.json` descriptor for the field guide. Use `--target 1.4.0` with `taf packages` and bind the compiled guide to `example.kit-guide`, entry `guide`, app version `0.1.0` and the approved archive digest. The kit library has its own package version.
+
 ## Compose a workspace
 
 ```jsx
@@ -51,7 +53,7 @@ Pass the focused ID to highlight the handle. Tab to its stable ID. Arrows along 
 Use matching development archives. From the checkout run `npm pack --offline --ignore-scripts` and then `npm pack ./packages/kit --offline --ignore-scripts`. Move both archives to your project and install them together.
 
 ```sh
-npm install --offline --ignore-scripts ./lowtolerance-taf-1.4.0-dev.2.tgz ./lowtolerance-taf-kit-1.4.0-dev.2.tgz
+npm install --offline --ignore-scripts ./lowtolerance-taf-1.4.0-dev.3.tgz ./lowtolerance-taf-kit-1.4.0-dev.3.tgz
 ```
 
 The kit ships precompiled JavaScript, JSX source and declarations. Its only peer is TAF. Both packages are private development builds. The core-only starter and older consumers can run without the kit.
