@@ -16,7 +16,7 @@ test('PLAY strings keep BASIC timing, octaves, dots and accidentals', () => {
 });
 
 test('banks refuse bad sounds and name the field', () => {
-  for (const [sound,why] of [[{},/synth, sample or module/],[{synth:{wave:'organ'}},/unknown wave/],[{synth:{freq:1}},/freq must be/],[{synth:{pitch:1}},/unknown field pitch/],
+  for (const [sound,why] of [[{},/synth, sample, module or fm/],[{synth:{wave:'organ'}},/unknown wave/],[{synth:{freq:1}},/freq must be/],[{synth:{pitch:1}},/unknown field pitch/],
     [{synth:{},gain:9},/gain must be/],[{synth:{},channel:'voice'},/unknown channel/],[{synth:{},loop:'yes'},/loop/],[{sample:'x.wav'},/bytes/],[{sample:new Uint8Array(50)},/WAV/],[{module:new Uint8Array(50)},/Not a MOD/]])
     assert.throws(() => defineBank({hit:sound}),why);
   assert.throws(() => defineBank({'../x':{synth:{}}}),/Sound ID/);

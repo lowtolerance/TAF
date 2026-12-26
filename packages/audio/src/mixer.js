@@ -3,11 +3,12 @@
 import { SynthVoice } from './synth.js';
 import { SampleVoice } from './sample.js';
 import { ModuleVoice } from './tracker/player.js';
+import { FmVoice } from './fm/player.js';
 
 export const channels = ['effects','music','ambience'];
 const BLOCK = 128, TAILS = 32;
 
-const kinds = {synth:SynthVoice, sample:SampleVoice, module:ModuleVoice};
+const kinds = {synth:SynthVoice, sample:SampleVoice, module:ModuleVoice, fm:FmVoice};
 
 export class Mixer {
   #left = new Float32Array(BLOCK);
