@@ -62,6 +62,15 @@
       <summary>JSX inspector <span id="inspectionSummary"></span></summary>
       <ol id="componentTree" tabindex="0" aria-label="Component tree"></ol>
     </details>
+    <section id="reader" aria-labelledby="readerTitle" hidden>
+      <div>
+        <h2 id="readerTitle">Reading view</h2>
+        <span>Shift + Esc from the terminal to read. Esc to return.</span>
+        <button id="resume">Back to terminal</button>
+      </div>
+      <pre id="reading" tabindex="0" aria-label="Current view"></pre>
+    </section>
+    <div id="announcement" aria-live="polite" aria-atomic="true"></div>
   </main>
   <dialog id="openDialog">
     <form method="dialog"><button aria-label="Close database dialog"><span data-icon="close"></span></button></form>

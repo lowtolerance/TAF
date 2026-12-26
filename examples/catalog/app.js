@@ -1,7 +1,11 @@
 // Generated from catalog/app.jsx with npm run build:jsx.
 import { jsx as _jsx, jsxs as _jsxs } from "@lowtolerance/taf/jsx-runtime";
-import { Button, Column, FocusScope, List, Panel, Row, Status, Text, runView, themes, useMemo, useState, } from '@lowtolerance/taf';
+import { Button, Column, FocusScope, List, Panel, Row, Status, Text, runView, themes, useMemo, useState, LocaleProvider, LocalizedText, useLocale, } from '@lowtolerance/taf';
 import { createCatalog, parseManifest } from '@lowtolerance/taf/manifest';
+import { createLocale } from '@lowtolerance/taf/locale';
+import { measure } from '@lowtolerance/taf/term/measure';
+import en from './locales/en.json' with { type: 'json' };
+import es from './locales/es.json' with { type: 'json' };
 import workbench from '../workbench/app.js';
 import reader from '../reader/app.js';
 // Manifests are validated by the host. Keep the display literal and bounded
@@ -15,90 +19,115 @@ function snapshot(catalog, id, notice, inventory) {
         const current = apps[selected];
         const record = current && catalog.describe(current.id);
         if (!current)
-            return { apps, selected, notice: 'No approved apps. R refreshes.' };
+            return { apps, selected, notice: 'empty' };
         if (!record || record.manifest.id !== current.id)
-            return { apps: [], selected: 0, notice: 'App unavailable. R refreshes.' };
+            return { apps: [], selected: 0, notice: 'unavailable' };
         if (id && index < 0)
-            notice = 'App no longer available.';
+            notice = 'removed';
         return { apps, selected, record, notice };
     }
     catch {
-        return { apps: [], selected: 0, notice: 'Catalog unavailable. R retries.' };
+        return { apps: [], selected: 0, notice: 'failed' };
     }
 }
-function details(record, width) {
+function details(record, width, t) {
     if (!record)
         return [];
     const { manifest: m, grants, sha256 } = record;
     const lines = [];
     function field(label, value) {
         const text = label + '  ' + value;
-        for (let start = 0; start < text.length; start += width)
-            lines.push(text.slice(start, start + width));
+        let line = '', cells = 0;
+        for (const run of measure(text, { width: 'grapheme', encoding: 'utf8' })) {
+            if (cells + run.cells > width) {
+                lines.push(line);
+                line = '';
+                cells = 0;
+            }
+            line += run.display;
+            cells += run.cells;
+        }
+        lines.push(line);
     }
-    const names = values => values.slice(0, 32).map(s => literal(s)).join(', ') || 'none';
+    const names = values => values.slice(0, 32).map(s => literal(s)).join(', ') || t('none');
     field('ID', literal(m.id));
-    field('Version', literal(m.version));
+    field(t('version'), literal(m.version));
     field('TAF', literal(m.taf));
-    field('Package grants', names(grants));
-    field('Requires', names(m.requires));
-    field('Optional', names(m.optional));
+    field(t('grants'), names(grants));
+    field(t('requires'), names(m.requires));
+    field(t('optional'), names(m.optional));
     if (sha256) {
         const digest = literal(sha256, 64);
         lines.push('SHA-256', digest.slice(0, 32), digest.slice(32));
     }
     else
-        field('Source', 'Built in');
-    field('Plain text', m.accessibility ? (m.accessibility.plain ? 'yes' : 'no') : 'not declared');
-    field('Entry', literal(m.entry));
+        field(t('source'), t('builtin'));
+    field(t('plainText'), m.accessibility ? (m.accessibility.plain ? t('yes') : t('no')) : t('unknown'));
+    field(t('entry'), literal(m.entry));
     if (m.actions.length)
-        field('Actions', names(m.actions));
+        field(t('actions'), names(m.actions));
     if (m.panels.length)
-        field('Panels', names(m.panels));
+        field(t('panels'), names(m.panels));
     if (m.events.length)
-        field('Events', names(m.events));
+        field(t('events'), names(m.events));
     if (m.locales.length)
-        field('Locales', names(m.locales));
+        field(t('locales'), names(m.locales));
     if (m.lifecycle)
-        field('Lifecycle', literal(m.lifecycle.policy));
+        field(t('lifecycle'), literal(m.lifecycle.policy));
     if (m.storageSchema)
-        field('Storage schema', String(m.storageSchema));
+        field(t('storage'), String(m.storageSchema));
     for (const [id, v] of Object.entries(m.dependencies))
-        field('Needs', literal(id) + '@' + literal(v));
+        field(t('needs'), literal(id) + '@' + literal(v));
     return lines;
 }
-// A host can grant just this app's preferences handle. Load once per visit
-// and save only an explicit choice. A stale visit cannot overwrite a newer one.
-function useCatalogPresentation(preferences) {
+function language(tag) {
+    try {
+        return typeof tag === 'string' && new Intl.Locale(tag).language === 'es' ? 'es' : 'en';
+    }
+    catch {
+        return 'en';
+    }
+}
+// Read the host-scoped preference once. A stale visit cannot overwrite a newer
+// one. Never persist a host default as the caller's explicit language choice.
+function Catalog({ ui, ...props }) {
+    const { catalogPreferences: preferences, locale: preferred, plain } = ui.services;
     const [choice, setChoice] = useState(() => {
+        const defaults = { plain: plain === true };
         if (preferences) {
             try {
                 const { schema, revision, data } = preferences.read();
-                if (schema === 0 || (schema === 1 && typeof data?.plain === 'boolean'))
-                    return { plain: data?.plain === true, revision };
+                if (schema === 0)
+                    return { ...defaults, revision };
+                if (schema === 1 && typeof data?.plain === 'boolean')
+                    return { plain: data.plain, locale: data.locale, revision };
             }
-            catch { /* Keep an unavailable or newer record intact. */ }
+            catch { /* Leave unavailable records intact. */ }
         }
-        return { plain: false };
+        return defaults;
     });
-    function toggle() {
-        const plain = !choice.plain;
+    const tag = language(choice.locale ?? preferred);
+    const locale = useMemo(() => createLocale({ locale: tag, catalogs: { en, es } }), [tag]);
+    function change(switchLanguage) {
+        const update = switchLanguage ? { plain: choice.plain, locale: tag === 'en' ? 'es' : 'en' }
+            : { plain: !choice.plain };
         let revision;
         if (preferences && choice.revision !== undefined) {
             try {
-                revision = preferences.update(1, old => ({ ...old, plain }), { expectedRevision: choice.revision });
+                revision = preferences.update(1, old => ({ ...old, ...update }), { expectedRevision: choice.revision });
             }
-            catch { /* The local layout remains usable on a write conflict. */ }
+            catch { /* A session can still change its own presentation. */ }
         }
-        setChoice({ plain, revision });
-        return preferences && revision === undefined ? 'Layout changed for this visit only.' : undefined;
+        setChoice({ ...choice, ...update, revision });
+        return preferences && revision === undefined ? 'local' : undefined;
     }
-    return [choice.plain, toggle];
+    return _jsx(LocaleProvider, { value: locale, children: _jsx(CatalogView, { ...props, ui: ui, plain: choice.plain, change: change }) });
 }
-function Catalog({ ui, catalog, initial, cols, rows, exit }) {
+function CatalogView({ ui, catalog, initial, cols, rows, exit, plain, change, demo }) {
+    const locale = useLocale();
+    const t = (key, values) => locale.text('catalog.' + key, values);
     const [state, setState] = useState(initial);
     const [page, setPage] = useState(0);
-    const [plain, toggle] = useCatalogPresentation(ui.services.catalogPreferences);
     const { apps, selected, record, notice } = state;
     const wide = !plain && cols >= 76 && rows >= 18;
     const Layout = wide ? Row : Column;
@@ -107,7 +136,7 @@ function Catalog({ ui, catalog, initial, cols, rows, exit }) {
     const body = h - (plain ? 4 : wide ? 7 : 5);
     const width = plain ? w : wide ? w - 40 : w - 2;
     const height = Math.max(1, body - (wide ? 1 : 5));
-    const lines = useMemo(() => details(record, Math.max(32, width)), [record, width]);
+    const lines = useMemo(() => details(record, Math.max(32, width), t), [record, width, locale]);
     const pages = Math.max(1, Math.ceil(lines.length / height));
     const shown = Math.min(page, pages - 1);
     const turn = delta => setPage((shown + delta + pages) % pages);
@@ -115,9 +144,9 @@ function Catalog({ ui, catalog, initial, cols, rows, exit }) {
         setState(snapshot(catalog, id, message, inventory));
         setPage(0);
     }
-    const refresh = () => select(apps[selected]?.id, 'Catalog refreshed.');
-    function switchLayout() {
-        const message = toggle();
+    const refresh = () => select(apps[selected]?.id, 'refreshed');
+    function switchLayout(switchLanguage = false) {
+        const message = change(switchLanguage);
         if (record || message)
             setState({ ...state, notice: message });
         setPage(0);
@@ -129,13 +158,13 @@ function Catalog({ ui, catalog, initial, cols, rows, exit }) {
         try {
             // Let the catalog reauthorize this exact ID. Never look up a function
             // from a path or forward the parent's services to a child.
-            await catalog.launch(id, (app, grants) => ui.push(app, grants));
+            await catalog.launch(id, (app, grants) => ui.push(app, demo ? { locale: locale.locale, plain } : grants));
             select(id);
         }
         catch (error) {
             if (ui.signal?.aborted)
                 throw error;
-            select(id, 'Could not open app. List refreshed.');
+            select(id, 'openFailed');
         }
     }
     function shortcuts(event) {
@@ -146,6 +175,8 @@ function Catalog({ ui, catalog, initial, cols, rows, exit }) {
             refresh();
         else if (key.name === 'char' && key.ch?.toLowerCase() === 'p')
             switchLayout();
+        else if (key.name === 'char' && key.ch?.toLowerCase() === 'l')
+            switchLayout(true);
         else if (key.name === 'pageup')
             turn(-1);
         else if (key.name === 'pagedown')
@@ -155,12 +186,17 @@ function Catalog({ ui, catalog, initial, cols, rows, exit }) {
         event.preventDefault();
     }
     if (cols < 40 || rows < 16)
-        return _jsx(Text, { children: "Esc or resize to 40x16" });
-    return (_jsxs(Frame, { ...(plain ? {} : { center: true, title: 'APPLICATION CATALOG', kind: 'double', fg: 14 }), w: w, h: h, onKey: shortcuts, children: [plain && _jsx(Text, { h: 1, children: "APPLICATION CATALOG  Plain" }), _jsxs(Column, { padding: wide ? 1 : 0, fg: plain ? 15 : 7, children: [_jsxs(Layout, { h: body, gap: wide ? 2 : 0, children: [_jsxs(Column, { w: wide ? 34 : width, h: wide ? body : 4, children: [_jsxs(Text, { fg: 11, children: ["Apps   ", apps.length ? selected + 1 : 0, " / ", apps.length] }), _jsx(List, { id: "apps", autoFocus: true, accessibleLabel: "Approved apps", grow: 1, fg: 15, items: apps.map(app => literal(app.label, 32)), selected: selected, onChange: ({ value }) => select(apps[value].id, undefined, apps), onActivate: open })] }), _jsxs(Column, { w: width, h: height + 1, children: [_jsxs(Text, { fg: 11, children: ["Details   ", shown + 1, " / ", pages] }), _jsx(Text, { h: height, overflow: "clip", children: lines.slice(shown * height, (shown + 1) * height).join('\n') })] })] }), _jsxs(FocusScope, { as: "row", arrows: "horizontal", id: "actions", h: 1, gap: 1, children: [_jsx(Button, { id: "open", disabled: !record, onActivate: open, children: "Open" }), _jsx(Button, { id: "prev", disabled: pages === 1, onActivate: () => turn(-1), children: "Prev" }), _jsx(Button, { id: "next", disabled: pages === 1, onActivate: () => turn(1), children: "Next" })] }), _jsxs(FocusScope, { as: "row", arrows: "horizontal", id: "tools", h: 1, gap: 1, children: [_jsx(Button, { id: "refresh", onActivate: refresh, children: "Refresh" }), _jsx(Button, { id: "layout", onActivate: switchLayout, children: plain ? 'P Panel' : 'P Plain' }), _jsx(Button, { id: "quit", onActivate: () => exit(), children: "Quit" }), _jsx(Text, { fg: 11, children: "Esc" })] }), _jsx(Status, { children: notice || 'Arrows browse  Enter open  PgUp/PgDn' })] })] }));
+        return _jsx(LocalizedText, { message: "catalog.resize" });
+    return (_jsxs(Frame, { ...(plain ? {} : { center: true, title: t('title'), kind: 'double', fg: 14 }), language: locale.locale, w: w, h: h, onKey: shortcuts, children: [plain && _jsx(LocalizedText, { h: 1, message: "catalog.plainTitle" }), _jsxs(Column, { padding: wide ? 1 : 0, fg: plain ? 15 : 7, children: [_jsxs(Layout, { h: body, gap: wide ? 2 : 0, children: [_jsxs(Column, { w: wide ? 34 : width, h: wide ? body : 4, children: [_jsx(LocalizedText, { fg: 11, message: "catalog.apps", values: { current: apps.length ? selected + 1 : 0, total: apps.length } }), _jsx(List, { id: "apps", autoFocus: true, accessibleLabel: t('approved', { count: apps.length }), accessibleDescription: t('browse'), grow: 1, fg: 15, items: apps.map(app => demo ? t(app.id === 'example.reader' ? 'reader' : 'workbench') : literal(app.label, 32)), selected: selected, onChange: ({ value }) => select(apps[value].id, undefined, apps), onActivate: open })] }), _jsxs(Column, { w: width, h: height + 1, children: [_jsx(LocalizedText, { fg: 11, message: "catalog.details", values: { current: shown + 1, total: pages } }), _jsx(Text, { h: height, overflow: "clip", children: lines.slice(shown * height, (shown + 1) * height).join('\n') })] })] }), _jsxs(FocusScope, { as: "row", arrows: "horizontal", id: "actions", h: 1, gap: 1, children: [_jsx(Button, { id: "open", disabled: !record, onActivate: open, children: t('open') }), _jsx(Button, { id: "prev", disabled: pages === 1, onActivate: () => turn(-1), children: t('previous') }), _jsx(Button, { id: "next", disabled: pages === 1, onActivate: () => turn(1), children: t('next') })] }), _jsxs(FocusScope, { as: "row", arrows: "horizontal", id: "tools", h: 1, gap: 1, children: [_jsx(Button, { id: "refresh", accessibleLabel: t('refresh'), onActivate: refresh, children: w < 52 ? 'R' : t('refresh') }), _jsx(Button, { id: "layout", onActivate: () => switchLayout(), children: t(plain ? 'panel' : 'plain') }), _jsx(Button, { id: "language", accessibleLabel: t('language'), onActivate: () => switchLayout(true), children: t('switch') }), _jsx(Button, { id: "quit", onActivate: () => exit(), children: t('quit') }), w >= 52 && _jsx(Text, { fg: 11, children: "Esc" })] }), _jsx(Status, { children: t(notice || 'keys') })] })] }));
 }
 export function catalogApp(ui, catalog) {
+    return runCatalog(ui, catalog, false);
+}
+// Only the two built-in apps receive the demo presentation preferences.
+// A host-supplied catalog is solely responsible for all child grants.
+function runCatalog(ui, catalog, demo) {
     const initial = snapshot(catalog);
-    return runView(ui, ({ cols, rows, exit }) => _jsx(Catalog, { ui: ui, catalog: catalog, initial: initial, cols: cols, rows: rows, exit: exit }), {
+    return runView(ui, ({ cols, rows, exit }) => _jsx(Catalog, { demo: demo, ui: ui, catalog: catalog, initial: initial, cols: cols, rows: rows, exit: exit }), {
         pointer: true, theme: themes.ocean,
         onKey({ key }, { exit }) { if (key.name === 'escape')
             exit(); },
@@ -171,7 +207,7 @@ export default function catalogDemo(ui) {
     const options = { target: '1.4.0' };
     const manifests = new Map(), bindings = new Map();
     function bind(app, fields) {
-        const json = JSON.stringify({ schema: 1, version: '0.1.0', ...fields });
+        const json = JSON.stringify({ schema: 1, locales: ['en', 'es'], version: '0.1.0', ...fields });
         const m = parseManifest(json, options);
         manifests.set(m.id, m);
         bindings.set(m.id, { entry: m.entry, version: m.version, app });
@@ -183,9 +219,9 @@ export default function catalogDemo(ui) {
             actions: ['next', 'plain', 'quit'], accessibility: { plain: true } }),
     ];
     const trusted = createCatalog(descriptors, bindings, () => new Map(), options);
-    return catalogApp(ui, { ...trusted, describe(id) {
+    return runCatalog(ui, { ...trusted, describe(id) {
             const manifest = manifests.get(id);
             if (manifest)
                 return { manifest, grants: [] };
-        } });
+        } }, true);
 }

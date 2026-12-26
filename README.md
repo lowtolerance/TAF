@@ -6,6 +6,8 @@ Build keyboard-driven terminal applications with optional mouse input in JavaScr
 
 **TAF 1.4 development** brings the JSX-first starter, components and tooling from Track B together with the 1.3.0 candidate and Office. The stable release remains 1.2.0. TAF ships as an ES module package with TypeScript declarations and zero runtime dependencies. The framework supports Node.js 22.5 and newer. Use Node.js 24.22 or newer for the full SQLite Browser.
 
+**Read the catalog in Spanish.** After `npm ci`, try `npm run catalog:web -- --locale es`. Press **L** in the catalog to switch languages and **Shift+Esc** in the preview to read the current view. For keyboard navigation without ANSI redraws use `npm run catalog -- --plain --locale es` and **Ctrl+L** to repeat a page. See [localization](docs/localization.md), [JSX accessibility](docs/semantics.md) and [translation tools](docs/translation-tools.md).
+
 **Try SSH key login.** A host can now [authorize SSH public keys](docs/ssh.md) and give each authenticated caller their own catalog layout. Run `npm run check:openssh` on Linux with OpenSSH installed to try the keyboard workflow on loopback.
 
 **Browse approved apps.** Run `npm ci`, then `npm run catalog` for a terminal or `npm run catalog:web` for the browser. Press P to toggle the plain layout. Open Workbench or Community board with Enter and return with Escape. The [JSX catalog](docs/catalog.md) uses built-in demos. Connect it to [verified local packages](docs/packages.md) for a caller-specific list.
@@ -29,7 +31,7 @@ This checkout includes [responsive input and regions](docs/widgets.md#responsive
 In an existing project, install the package from your local copy of the development archive. Then start the sample music catalog in a terminal.
 
 ```sh
-npm install ./lowtolerance-taf-1.4.0-dev.4.tgz
+npm install ./lowtolerance-taf-1.4.0-dev.5.tgz
 npx --no-install taf sqlite
 ```
 

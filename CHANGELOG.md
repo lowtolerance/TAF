@@ -1,5 +1,11 @@
 # TAF changelog
 
+## 1.4.0-dev.5 (unreleased)
+
+- Switch between English and Spanish in the catalog with **L**. The built-in Workbench and Reader follow the caller's language. [Localized JSX](docs/localization.md) exposes `LocaleProvider`, `useLocale` and `LocalizedText`.
+- Check JSON packs with `taf locale check` and rehearse longer translations with [`taf locale pseudo`](docs/translation-tools.md). The generated Reader project includes both packs.
+- Read [semantic snapshots](docs/semantics.md) with `onSemantics` and `createReader`. Use `taf dev --reader` for a local text pane and live announcements or `taf start --plain` for keyboard-only terminal text. The standard terminal renderer remains the default.
+
 ## 1.4.0-dev.4 (unreleased)
 
 - Add opt-in [SSH public-key authentication](docs/ssh.md). Check an account's trusted public key on every request, verify signed proof with ssh2 and pass the authenticated principal only to the host. Existing password and keyboard-interactive callbacks remain available.

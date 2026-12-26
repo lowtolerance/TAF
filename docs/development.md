@@ -2,6 +2,10 @@
 
 Use Node.js 22.5 or newer and npm. Run `npm run dev` in a TAF checkout to explore [SQLite Browser](sqlite.md), Horizon, Signal Atlas, Logbook, Checklist, Office, Stepdeck and TinyCode. Open the URL printed by the command. The default is [http://127.0.0.1:3000](http://127.0.0.1:3000). Stop the server with Ctrl+C.
 
+### Try the reading view
+
+Run `npm run catalog:web -- --locale es` or start a local project with `npx --no-install taf dev src/app.jsx --reader`. Press Shift+Esc to move from the canvas to the text pane and Esc to return. Check the focus, selected row and announcements against your [JSX labels](semantics.md). Use `taf start src/app.jsx --plain` for terminal text and Ctrl+L to repeat the page. See [localization](localization.md) and [translation checks](translation-tools.md) for language packs and narrow layouts.
+
 ### Try the mouse
 
 Choose Checklist in the browser preview. Click a tab, use the wheel over the task list, then click a task and choose Toggle. Click New task to focus the editor. The same actions work from the keyboard. The basic and JSX counter starters and the reader menu also opt in.

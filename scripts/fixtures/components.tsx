@@ -49,3 +49,25 @@ export function Invalid() {
   // @ts-expect-error Scope needs a stable id.
   const scope = <FocusScope />;
 }
+
+// Locales and the reader must also work with ES-only types in both transforms.
+import { LocaleProvider, LocalizedText, useLocale } from '@lowtolerance/taf';
+import { createLocale } from '@lowtolerance/taf/locale';
+import { parseLocalePack } from '@lowtolerance/taf/locale-packs';
+import { createReader } from '@lowtolerance/taf/ui/semantics';
+
+const es = parseLocalePack('{"mail.open":"Abrir {name}"}',{locale:'es'});
+const locale = createLocale({locale:'es',catalogs:{es}});
+function Open() {
+  return <column language={useLocale().locale}>
+    <LocalizedText message="mail.open" values={{name:'correo'}} maxCells={5} encoding="cp437" />
+    <button accessibleDescription="Leer mensaje">Ir</button>
+  </column>;
+}
+const read = createReader();
+let transcript = '';
+const translated = createView({onSemantics(items) { transcript = read(items).text; }});
+translated.draw(screen,<LocaleProvider value={locale}><Open /></LocaleProvider>);
+if (!transcript.includes('Abrir correo') || !transcript.includes('Leer mensaje'))
+  throw Error('Packed locale or semantic output missing');
+translated.dispose();

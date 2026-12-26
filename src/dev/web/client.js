@@ -172,6 +172,28 @@ function paint() {
     ctx.fillRect(Math.round(cursor.x*cw),Math.round((cursor.y+1)*rh)-3*dpr,Math.ceil(cw),3*dpr);
   }
 }
+// The transcript is for review. Only focus and live message changes are
+// announced, so timers and blinking cells do not repeat the whole view.
+let announceTimer;
+function readingView(report) {
+  const region = $('reader'), text = $('reading'), live = $('announcement');
+  if (!report && region.hidden) return;
+  region.hidden = !report;
+  if (!report) {
+    clearTimeout(announceTimer);
+    text.textContent = live.textContent = '';
+    return;
+  }
+  text.lang = report.language || 'en';
+  if (text.textContent !== report.text) text.textContent = report.text;
+  if (!report.announcement) return;
+  clearTimeout(announceTimer);
+  live.textContent = '';
+  live.lang = text.lang;
+  const message = report.announcement;
+  announceTimer = setTimeout(() => { live.textContent = message; },120);
+}
+$('resume').onclick = () => canvas.focus();
 const schedulePaint = frameScheduler(requestAnimationFrame, () => {
   if (!frame) return;
   const lines = [];
@@ -203,6 +225,7 @@ function state(mode,message) {
 }
 function show(title,detail,mode) {
   inspect();
+  readingView();
   $('notice').hidden=false;
   $('headline').textContent=title;
   $('detail').textContent=detail;
@@ -322,6 +345,7 @@ function start() {
       $('notice').hidden = true;
       $('capture').disabled = false;
       frame = data;
+      readingView(data.reader);
       blink = true;
       schedulePaint();
       state('running',data.cols+' × '+data.rows+' cells');
@@ -438,6 +462,11 @@ const codes = {ArrowLeft:'left',ArrowRight:'right',ArrowDown:'down',ArrowUp:'up'
 document.addEventListener('keydown',event => {
   if ($('shortcuts').open || $('openDialog').open || event.isComposing || event.metaKey || event.altKey) return;
   const k = event.key, lower = k.toLowerCase();
+  if (k === 'Escape' && $('reader').contains(event.target)) {
+    event.preventDefault();
+    canvas.focus();
+    return;
+  }
   if (event.ctrlKey && lower==='v') return;
   if (event.ctrlKey && event.shiftKey && ['r','f'].includes(lower)) {
     event.preventDefault();
@@ -452,7 +481,7 @@ document.addEventListener('keydown',event => {
   }
   if (k === 'Escape' && event.shiftKey) {
     event.preventDefault();
-    $('restart').focus();
+    ($('reader').hidden ? $('restart') : $('reading')).focus();
     return;
   }
   let name = codes[k] ?? (/^F([1-9]|1[0-2])$/.test(k) ? lower : undefined);

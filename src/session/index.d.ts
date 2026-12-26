@@ -36,12 +36,16 @@ export interface CellTransport extends Endpoint {
 
 export type Transport = ByteTransport | CellTransport;
 export interface SessionOptions {
+  /** Append semantic text on byte transports. Reserves Ctrl+L for rereading. */
+  plain?: boolean;
   /** true enables cell events on virtual hosts or SGR on byte hosts. Default follows explicit caps. */
   mouse?: boolean | 'none' | 'sgr' | 'legacy';
   clock?: Clock;
   maxKeys?: number;
   diagnostics?: boolean;
   beforeClose?: () => void;
+  /** Local host only. Observe active runView trees including nested application views. */
+  onSemantics?(items: readonly import('../ui/semantics.js').SemanticItem[]): void;
   createDecoder?(emit: (key: KeyInput) => void, options: DecoderOptions): KeyDecoder;
 }
 

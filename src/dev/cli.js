@@ -15,15 +15,21 @@ const usage = `TAF ${manifest.version}
   taf create <new-directory> [--template basic|jsx|horizon|reader]
   taf check [taf.json] [--target 1.3.0|1.4.0]
   taf packages --help
-  taf start [src/app.js] [--export name] [--mouse sgr|legacy|none] [--inspect]
-  taf dev [src/app.js] [--export name] [--port 3000] [--host 127.0.0.1] [--no-watch] [--inspect]
-  taf dev --examples [--inspect]
+  taf locale check BASE.json TARGET.json --locale es
+  taf locale pseudo BASE.json
+  taf start [src/app.js] [--export name] [--mouse sgr|legacy|none] [--inspect] [--locale TAG] [--plain]
+  taf dev [src/app.js] [--export name] [--port 3000] [--host 127.0.0.1] [--no-watch] [--inspect] [--reader] [--locale TAG]
+  taf dev --examples [--inspect] [--reader] [--locale TAG]
   taf sqlite [database.sqlite] [--csv new-file.csv]
   taf sqlite [database.sqlite] --web [--port 3000]
 
 An entry exports a TAF application function as default. Only run trusted projects.`;
 
 async function main() {
+  if (process.argv[2] === 'locale') {
+    const { localeCommand } = await import('./locales.js');
+    return console.log(localeCommand(process.argv.slice(3)));
+  }
   if (process.argv[2] === 'packages') {
     const { packageCommand } = await import('./packages.js');
     return console.log(packageCommand(process.argv.slice(3)));
@@ -32,12 +38,22 @@ async function main() {
     help:{type:'boolean',short:'h'},version:{type:'boolean',short:'v'},
     target:{type:'string'},examples:{type:'boolean'},template:{type:'string'},export:{type:'string'},
     web:{type:'boolean'},mouse:{type:'string'},csv:{type:'string'},
+    reader:{type:'boolean'},plain:{type:'boolean'},locale:{type:'string',multiple:true},
     port:{type:'string'},host:{type:'string'},'no-watch':{type:'boolean'},inspect:{type:'boolean'},
   }});
   if (flags.version) return console.log(manifest.version);
   if (flags.help || !command) return console.log(usage);
   if (flags.target !== undefined && command !== 'check') throw Error(usage);
   if (flags.inspect && !['dev','start'].includes(command)) throw new Error(usage);
+  if (flags.reader && command !== 'dev') throw Error(usage);
+  if (flags.plain && (command !== 'start' || (flags.mouse && flags.mouse !== 'none'))) throw Error(usage);
+  let locale;
+  if (flags.locale) {
+    if (!['dev','start'].includes(command) || flags.locale.length !== 1 || flags.locale[0].length > 96)
+      throw Error(usage);
+    try { [locale] = Intl.getCanonicalLocales(flags.locale[0]); }
+    catch { throw Error('Expected a valid locale tag such as en or es-MX'); }
+  }
   if (rest.length || (flags.mouse !== undefined &&
       (command !== 'start' || !['sgr','legacy','none'].includes(flags.mouse)))) throw new Error(usage);
   if (command === 'check') {
@@ -93,12 +109,14 @@ async function main() {
   if (!sqlite && !flags.examples && !existsSync(entry)) throw new Error('Missing app entry: '+entry);
   if (command === 'start' || sqlite && !flags.web) {
     const fn = await loadApp(app);
-    const terminal = stdioTransport();
+    const terminal = stdioTransport({alternateScreen:!flags.plain});
     const services = sqlite ? {database:app.database,title:app.title} : {};
+    if (locale) services.locale = locale;
+    if (flags.plain) services.plain = true;
     if (flags.csv) services.download=(_,csv)=>writeFileSync(flags.csv,csv,{flag:'wx',mode:0o600});
     let report;
     try {
-      const session = new TerminalSession(terminal,{mouse:flags.mouse});
+      const session = new TerminalSession(terminal,{mouse:flags.mouse,plain:flags.plain});
       if (flags.inspect) report = inspectSession(session);
       await runApp(session,fn,services);
     }
@@ -114,7 +132,7 @@ async function main() {
   const server = await startServer({
     apps:flags.examples ? gallery : [app],
     host:flags.host, port:Number(flags.port ?? 3000), watch, inspect:flags.inspect,
-    project:flags.examples ? root : process.cwd(),
+    project:flags.examples ? root : process.cwd(), reader:flags.reader, locale,
     allowedHost:process.env.CODEX_PREVIEW_HOST,
   });
   console.log('TAF '+manifest.version+'   '+server.url);

@@ -24,7 +24,7 @@ try {
     port:0, watch:false, inspect:true});
   const catalogSource = 'examples/catalog/app.jsx';
   catalog = await startServer({apps:[{name:'Catalog',icon:'code',path:catalogSource,entry:resolve(root,catalogSource),exportName:'default'}],
-    port:0,watch:false,inspect:true});
+    port:0,watch:false,inspect:true,reader:true});
   for (const touch of [false,true]) {
     const page = await browser.newPage({
       viewport:touch ? {width:412,height:860} : {width:1366,height:900},
@@ -233,8 +233,31 @@ try {
       await press('[ P Panel ]');
       await wait('APPLICATION CATALOG  Plain',false);
       await wait('example.workbench');
+      await press('[ L ES ]');
+      await wait('Catálogo de aplicaciones');
+      await press('Tablón de anuncios');
+      await page.waitForFunction(()=>document.querySelector('#announcement').textContent.includes('Tablón de anuncios'));
+      const transcript = page.locator('#reading');
+      assert.equal(await transcript.getAttribute('lang'),'es');
+      assert.match(await transcript.textContent(),/lista 2 aplicaciones aprobadas.*Tablón de anuncios/);
+      await page.locator('#screen').focus();
+      await page.keyboard.press('Shift+Escape');
+      assert.ok(await transcript.evaluate(node=>node===document.activeElement));
+      await page.keyboard.press('Escape');
+      assert.ok(await page.locator('#screen').evaluate(node=>node===document.activeElement));
+      await page.keyboard.press('Enter');
+      await wait('Intercambio de fotos');
+      await page.keyboard.press('n');
+      await wait('Cosecha de manzanas');
+      await page.waitForFunction(()=>document.querySelector('#announcement').textContent.includes('Cosecha de manzanas'));
+      assert.match(await transcript.textContent(),/puerta roja/);
+      await page.keyboard.press('Escape');
+      await wait('example.reader');
+      await press('[ L EN ]');
+      await wait('APPLICATION CATALOG');
+      assert.equal(await transcript.getAttribute('lang'),'en');
       assert.deepEqual(errors,[]);
-      console.log('Chrome',browser.version(),touch?'emulated touch':'mouse and wheel','passed cancel, resize, Escape, confirm, surface coordinates, child selection, opt-in Web Audio, JSX kit drag, keyed timers, live inspection and catalog child return');
+      console.log('Chrome',browser.version(),touch?'emulated touch':'mouse and wheel','passed cancel, resize, Escape, confirm, surface coordinates, child selection, opt-in Web Audio, JSX kit drag, keyed timers, live inspection, catalog child return, language switching, reading view and live announcements');
     } catch (err) {
       console.error(errors,await page.evaluate(()=>window.lastFrame?.ch.join('').trim() ?? document.body.innerText));
       throw err;

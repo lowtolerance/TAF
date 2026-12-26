@@ -1,0 +1,18 @@
+{
+  "reader.language": "es",
+  "reader.title": "Tablón de anuncios",
+  "reader.prints.title": "Intercambio de fotos",
+  "reader.prints.text": "Trae una foto impresa a la biblioteca el sábado. Deja una en la mesa larga y llévate otra.",
+  "reader.orchard.title": "Cosecha de manzanas",
+  "reader.orchard.text": "Empezamos al amanecer. Nos vemos en la puerta roja. Hay más cestas en el cobertizo.",
+  "reader.workshop.title": "Taller de radio",
+  "reader.workshop.text": "Necesitamos ayuda para reparar el receptor del club. Pasa el martes después de las seis.",
+  "reader.position": "{index} / {total}   {title}",
+  "reader.next": "Siguiente anuncio",
+  "reader.plain": "Cambiar modo de texto",
+  "reader.quit": "Salir",
+  "reader.actions": "Acciones",
+  "reader.hints": "Pulsa N para el siguiente anuncio, P para el modo de texto o Q para salir.",
+  "reader.navigation": "Flechas para elegir, Intro abre",
+  "reader.resize": "Amplía a 32x12 o Q"
+}

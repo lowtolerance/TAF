@@ -69,6 +69,13 @@ kbd { display:inline-block; text-align:center; font:500 12px var(--mono); min-wi
 #componentTree li+li { border-top:1px solid #f0f0f6 }
 #componentTree small { margin-left:auto; color:#63677d; font-size:11px }
 #componentTree span { flex-basis:100%; color:#5942ac; margin-top:4px; font-size:12px; word-spacing:2px }
+#reader { grid-column:1/-1; margin:-8px 0 28px; border:1px solid #dcdee8; border-radius:10px; background:#fff; min-width:0 }
+#reader > div { display:flex; flex-wrap:wrap; align-items:center; gap:6px 18px; padding:10px 16px; color:#53576b; font-size:13px }
+#reader h2 { font-size:15px; color:#403771 }
+#resume { margin-left:auto; font-size:13px; font-weight:600; background:#f2efff; color:#4b329d }
+#reading { border-top:1px solid #e5e6ed; white-space:pre-wrap; overflow-wrap:anywhere; font:14px/1.65 var(--mono); padding:14px 16px; max-height:20rem; overflow:auto; margin:0 }
+#reading:focus-visible { outline:3px solid #6744e4 }
+#announcement { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap }
 @media(min-width:1180px) {
   main:has(#inspector:not([hidden])) {
     width:min(1480px,95vw); display:grid; grid-template-columns:minmax(0,1fr) clamp(316px,26vw,360px); column-gap:18px;

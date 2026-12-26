@@ -10,6 +10,8 @@ Run `npm run catalog` for a terminal session or `npm run catalog:web` for the br
 2. Press **Down** to select Community board. Its details show the app ID, version, compatible TAF range, services and available actions.
 3. Press **Enter** to read the board. Press **N** for the next bulletin, then **Esc**. Community board stays selected.
 
+Try `npm run catalog -- --locale es` to start in Spanish. Press **L** to switch between English and Spanish in place. Both demo children start with the current language and layout preference. For a [text-only terminal or browser reader](localization.md), use `--plain` with the terminal or run `npm run catalog:web`.
+
 At 80 × 25 the apps and details appear side by side. At 40 × 16 the list sits above the details. Below that size you can resize or press Escape.
 
 | Control | Action |
@@ -20,6 +22,7 @@ At 80 × 25 the apps and details appear side by side. At 40 × 16 the list sits 
 | Tab and Shift+Tab | Move between the list and buttons |
 | Left and Right | Move within a row of buttons |
 | P, P Plain or P Panel | Toggle between the single-column plain view and the panel layout |
+| L, L ES or L EN | Switch language and keep the same app selected |
 | R or Refresh | Recheck availability and update the list |
 | Esc or Quit | Close the catalog |
 
@@ -27,7 +30,7 @@ At 80 × 25 the apps and details appear side by side. At 40 × 16 the list sits 
 
 Press **P** or choose **P Plain** to put the list, details and actions in a single column without the decorative frame. The selection stays on the same app. Press **P** again for the panel. A child owns its own layout and keyboard shortcuts while open.
 
-The demo keeps the choice for this visit. To remember it across visits, pass a dedicated `catalogPreferences` handle from the host via `runApp`. See [the SSH example](ssh.md#connect-an-account-to-the-jsx-catalog) for an account-scoped connection. This works on any transport. The catalog reads the record once per visit and writes schema 1 with a boolean `plain` field only when toggled. A stale revision, failed read or write, or unknown schema leaves the stored value alone and keeps the choice local. The catalog never passes this handle on to a child.
+The demo keeps the choice for this visit. To remember it across visits, pass a dedicated `catalogPreferences` handle from the host via `runApp`. See [the SSH example](ssh.md#connect-an-account-to-the-jsx-catalog) for an account-scoped connection. This works on any transport. The catalog reads the record once per visit and writes schema 1 when a caller changes a preference. The boolean `plain` field remains compatible with existing records. An optional `locale` field stores `en` or `es` after an explicit language change. Otherwise each visit uses the host's `ui.services.locale` default. A stale revision, failed read or write, or unknown schema leaves the stored value alone and keeps the choice local. The catalog never passes this handle on to a child.
 
 ## Connect a host
 

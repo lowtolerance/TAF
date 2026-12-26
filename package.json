@@ -1,6 +1,6 @@
 {
   "name": "@lowtolerance/taf",
-  "version": "1.4.0-dev.4",
+  "version": "1.4.0-dev.5",
   "description": "Textmode Application Framework",
   "private": true,
   "license": "MIT",
@@ -19,6 +19,9 @@
     "docs/packages.md",
     "docs/package-cli.md",
     "docs/catalog.md",
+    "docs/localization.md",
+    "docs/translation-tools.md",
+    "docs/semantics.md",
     "docs/ssh.md",
     "docs/components.md",
     "docs/focus.md",
@@ -49,12 +52,13 @@
     "./manifest": "./src/services/manifest.js",
     "./interop": "./src/services/interop.js",
     "./settings": "./src/services/settings.js",
+    "./locale-packs": "./src/services/locale-packs.js",
     "./locale": "./src/services/locale.js"
   },
   "scripts": {
     "verify": "npm test && npm run check:foundations && npm run check:jsx && npm run check:dev && npm run check:clients && node scripts/check-workbench.mjs && npm run check:package",
     "catalog": "node src/dev/cli.js start examples/catalog/app.js",
-    "catalog:web": "node src/dev/cli.js dev examples/catalog/app.jsx --inspect",
+    "catalog:web": "node src/dev/cli.js dev examples/catalog/app.jsx --inspect --reader",
     "workbench": "node src/dev/cli.js start examples/workbench/app.js",
     "workbench:web": "node src/dev/cli.js dev examples/workbench/app.jsx --inspect",
     "kit:setup": "npm ci --prefix packages/kit --offline --ignore-scripts --no-audit --no-fund",

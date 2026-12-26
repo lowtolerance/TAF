@@ -1,7 +1,10 @@
 import {
   Button, Column, FocusScope, Panel, Row, Status, Text, runView, themes,
-  createContext, useContext, useEffect, useReducer, useRef, useState,
+  createContext, useContext, useEffect, useMemo, useReducer, useRef, useState,
 } from '@lowtolerance/taf';
+import {createLocale} from '@lowtolerance/taf/locale';
+import en from './locales/en.json' with {type:'json'};
+import es from './locales/es.json' with {type:'json'};
 
 const liveClock = {now:() => performance.now(), setInterval, clearInterval};
 const Clock = createContext(liveClock);
@@ -38,31 +41,37 @@ function time(ms) {
   return [pair(seconds/3600), pair(seconds/60 % 60), pair(seconds % 60)].join(':');
 }
 
-function Timer({name, compact}) {
+function Timer({name, compact, text}) {
   const {running, elapsed, toggle, reset} = useStopwatch();
-  const action = running ? 'Pause' : elapsed ? 'Resume' : 'Start';
+  const task = text('workbench.'+name.toLowerCase());
+  const action = text(running ? 'workbench.pause' : elapsed ? 'workbench.resume' : 'workbench.start');
+  const state = text(running ? 'workbench.running' : elapsed ? 'workbench.paused' : 'workbench.ready');
+  const display = time(elapsed);
   return (
     <FocusScope id={name} as="row" arrows="horizontal" h={1} gap={1}>
-      <Text grow={1} fg={15}>{name}</Text>
-      <Text w={8} fg={running ? 10 : 11}>{time(elapsed)}</Text>
-      {!compact && <Text w={12} fg={running ? 10 : 7}>
-        {running ? '  Running' : elapsed ? '  Paused' : '  Ready'}
-      </Text>}
-      <Button id={name+'-run'} autoFocus={name === 'Design'} w={10}
-        accessibleLabel={action+' '+name} onActivate={toggle}>{action}</Button>
-      <Button id={name+'-reset'} accessibleLabel={'Reset '+name} onActivate={reset}>Reset</Button>
+      <Text grow={1} fg={15}>{task}</Text>
+      <Text w={8} fg={running ? 10 : 11}>{display}</Text>
+      {!compact && <Text w={12} fg={running ? 10 : 7}>{'  '+state}</Text>}
+      <Row w={20} gap={1}>
+        <Button id={name+'-run'} autoFocus={name === 'Design'} grow={1}
+          accessibleLabel={text('workbench.timerAction',{action,task})}
+          accessibleDescription={state}
+          onActivate={toggle}>{action}</Button>
+        <Button id={name+'-reset'} accessibleLabel={text('workbench.resetTask',{task})}
+          accessibleDescription={text('workbench.resetHint')} onActivate={reset}>{text('workbench.reset')}</Button>
+      </Row>
     </FocusScope>
   );
 }
 
-function TimerList({compact, children}) {
+function TimerList({compact, text, children}) {
   return (
     <Column h={7}>
       <Row h={1} gap={1} fg={14}>
-        <Text grow={1}>TASK</Text>
-        <Text w={8}>ELAPSED</Text>
-        {!compact && <Text w={12}>  STATE</Text>}
-        <Text w={20}>ACTIONS</Text>
+        <Text grow={1}>{text('workbench.task')}</Text>
+        <Text w={8}>{text('workbench.elapsed')}</Text>
+        {!compact && <Text w={12}>{'  '+text('workbench.state')}</Text>}
+        <Text w={20}>{text('workbench.actions')}</Text>
       </Row>
       <Text h={1} />
       <Column gap={1} h={5}>{children}</Column>
@@ -75,8 +84,12 @@ function changeTasks(tasks, action) {
   return tasks.includes('Review') ? tasks.filter(name => name !== 'Review') : [...tasks,'Review'];
 }
 
-export function Workbench({cols, rows, exit, clock = liveClock}) {
+export function Workbench({cols, rows, exit, clock = liveClock, locale, plain = false}) {
   const [tasks, change] = useReducer(changeTasks, ['Design','Build']);
+  const {text} = useMemo(() => createLocale({locale,catalogs:{en,es}}),[locale]);
+  const language = text('workbench.language');
+  const title = text('workbench.title');
+  const Frame = plain ? Column : Panel;
   const review = tasks.includes('Review');
   const compact = cols < 64 || rows < 19;
   const small = cols < 40 || rows < 14;
@@ -92,34 +105,37 @@ export function Workbench({cols, rows, exit, clock = liveClock}) {
   // Keep the same children mounted across resizes, even below the minimum.
   return (
     <Clock.Provider value={clock}>
-      <Panel center kind="double" title="WORKBENCH   /   SESSION TIMERS" fg={14}
+      <Frame center language={language} {...(plain ? {} : {kind:'double',title})} fg={14}
         w={small ? 0 : Math.min(74,cols)} h={compact ? 14 : 19} onKey={shortcuts}>
-        <Column padding={compact ? 0 : 1} fg={7}>
+        {plain && <Text h={1}>{title}</Text>}
+        <Column grow={1} padding={compact ? 0 : 1} fg={7}>
           <FocusScope id="tools" as="row" arrows="horizontal" h={1} gap={1}>
-            <Button id="reverse" onActivate={() => change('reverse')}>Reverse</Button>
-            <Button id="review" onActivate={() => change('review')}>
-              {review ? 'Drop Review' : 'Add Review'}
+            <Button id="reverse" accessibleDescription={text('workbench.reverseHint')}
+              onActivate={() => change('reverse')}>{text('workbench.reverse')}</Button>
+            <Button id="review" accessibleDescription={text(review ? 'workbench.dropHint' : 'workbench.addHint')}
+              onActivate={() => change('review')}>
+              {text(review ? 'workbench.drop' : 'workbench.add')}
             </Button>
-            <Button id="quit" onActivate={() => exit()}>Quit</Button>
+            <Button id="quit" accessibleDescription={text('workbench.quitHint')}
+              onActivate={() => exit()}>{text('workbench.quit')}</Button>
           </FocusScope>
           <Text h={1} />
-          <TimerList compact={compact}>
-            {tasks.map(name => <Timer key={name} name={name} compact={compact} />)}
+          <TimerList compact={compact} text={text}>
+            {tasks.map(name => <Timer key={name} name={name} compact={compact} text={text} />)}
           </TimerList>
-          <Text grow={1} fg={11}>{!compact && (review
-            ? 'Drop Review to clear its timer. The others keep their time.'
-            : 'Start a timer, then reverse the rows. Time follows the task.')}</Text>
-          <Text fg={11}>R reverse   A toggle Review   Esc quit</Text>
-          <Status>Tab move   Left/Right   Enter select</Status>
+          <Text grow={1} fg={11}>{!compact && text(review ? 'workbench.withReview' : 'workbench.withoutReview')}</Text>
+          <Text fg={11}>{text('workbench.shortcuts')}</Text>
+          <Status>{text('workbench.navigation')}</Status>
         </Column>
-      </Panel>
-      {small && <Text>Esc or resize to 40x14</Text>}
+      </Frame>
+      {small && <Text language={language}>{text('workbench.resize')}</Text>}
     </Clock.Provider>
   );
 }
 
 export default function workbench(ui, clock) {
-  return runView(ui, ctx => <Workbench clock={clock} cols={ctx.cols} rows={ctx.rows} exit={ctx.exit} />, {
+  return runView(ui, ctx => <Workbench clock={clock} cols={ctx.cols} rows={ctx.rows} exit={ctx.exit}
+    locale={ui.services.locale} plain={ui.services.plain === true} />, {
     pointer:true, theme:themes.ocean,
     onKey({key}, {exit}) { if (key.name === 'escape') exit(); },
   });

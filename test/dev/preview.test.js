@@ -38,9 +38,9 @@ test('preview accepts only bounded, normalized browser events', () => {
     assert.equal(cleanInput({type:'keys',keys:[...keys,item]}),null);
 });
 
-function preview(t,app,inspect) {
+function preview(t,app,inspect,reader=false,locale) {
   const worker = new Worker(new URL('../../src/dev/worker.js',import.meta.url),{
-    workerData:{app,cols:80,rows:25,inspect},execArgv:[],
+    workerData:{app,cols:80,rows:25,inspect,reader,locale},execArgv:[],
   });
   t.after(() => worker.terminate());
   return async (...messages) => {
@@ -81,6 +81,8 @@ test('JSX inspection is opt-in per preview, reports focus and omits secrets and 
   assert.equal(first.type,'frame',first.message);
   assert.equal(other.type,'frame',other.message);
   assert.equal('inspector' in other,false);
+  assert.equal('reader' in other,false);
+  assert.equal('reader' in first,false);
   assert.equal(first.inspector.summary,'2 components · Focus 1 of 2');
   assert.match(formatInspection(first.inspector),/^Form  inspect.jsx:\d+:\d+\n  Field  useState  inspect.jsx:\d+:\d+$/);
   // Under load the dispatcher can yield halfway through a batch. Acknowledge
@@ -93,6 +95,31 @@ test('JSX inspection is opt-in per preview, reports focus and omits secrets and 
   assert.equal(second.inspector.summary,'2 components · Focus 2 of 2');
   assert.doesNotMatch(JSON.stringify(second.inspector),/secret|private|fixtures/i);
   assert.equal('inspector' in await normal(keys('tab'),drain),false);
+});
+
+test('preview reader is loopback only and omits field values and control IDs', async t => {
+  await assert.rejects(startServer({apps:[],reader:true,host:'0.0.0.0',port:0,watch:false}),/loopback/);
+  const app = {entry:fileURLToPath(new URL('./fixtures/inspect.jsx',import.meta.url)),exportName:'default'};
+  const read = preview(t,app,false,true);
+  const first = await read();
+  assert.equal('inspector' in first,false);
+  assert.match(first.reader.text,/> input protected/);
+  assert.doesNotMatch(JSON.stringify(first.reader),/private-(id|state|key)/);
+  const typed = await read(keys('s'),drain);
+  assert.equal(typed.reader.text,first.reader.text);
+  assert.equal(typed.reader.announcement,'');
+  const next = await read(keys('tab'),drain);
+  assert.match(next.reader.announcement,/button Private label/);
+});
+
+test('preview applies the requested locale to the displayed and spoken catalog', async t => {
+  const app = {entry:fileURLToPath(new URL('../../examples/catalog/app.js',import.meta.url)),exportName:'default'};
+  const read = preview(t,app,false,true,'es-MX');
+  const first = await read();
+  assert.match(first.ch.join(''),/CATÁLOGO|Catálogo/);
+  assert.equal(first.reader.language,'es');
+  assert.match(first.reader.text,/Catálogo de aplicaciones/i);
+  assert.equal((await read(keys('l'),drain)).reader.language,'en');
 });
 
 test('Horizon publishes colored cell snapshots, handles queued input and exits', async t => {

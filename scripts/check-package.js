@@ -20,6 +20,10 @@ try {
   const files = new Set(pkg.files.map(entry => entry.path));
   for (const name of ['LICENSE','CHANGELOG.md','docs/release.md','docs/live.md','src/runtime/live.js','src/runtime/process.js','src/runtime/process.d.ts','docs/foundations.md','docs/panels.md','src/jsx-runtime.d.ts','src/jsx-dev-runtime.d.ts','src/index.d.ts',
       'src/packages/store.js','src/packages/store.d.ts','src/packages/files.js','src/packages/archive.js',
+      'docs/semantics.md','docs/localization.md','docs/translation-tools.md','src/dev/locales.js',
+      'src/session/plain.js','src/ui/locale.js','src/ui/locale.d.ts','src/ui/semantics.js','src/ui/semantics.d.ts',
+      'src/services/locale-packs.js','src/services/locale-packs.d.ts','src/services/json.js',
+      ...['catalog','reader','workbench'].flatMap(app=>['en','es'].map(tag=>'examples/'+app+'/locales/'+tag+'.json')),
       'src/transport/ssh.js','src/transport/ssh.d.ts','docs/ssh.md',
       'src/dev/packages.js','src/dev/templates/jsx/taf.json','docs/packages.md','docs/package-cli.md','docs/catalog.md',
       'examples/catalog/app.jsx','examples/catalog/app.js','src/ui/components.js','src/ui/components.d.ts','src/ui/focus.js','src/ui/focus.d.ts','src/dev/inspect.js',
@@ -36,7 +40,7 @@ try {
       'src/dev/web/index.html','src/dev/web/client.js','src/dev/web/style.css','src/dev/web/mark.svg'])
     assert.ok(files.has(name), name);
   for (const path of files)
-    assert.match(path, /^(src\/|examples\/|docs\/(views|packages|package-cli|catalog|ssh|components|focus|workbench|widgets|data-entry|development|sqlite|release|live|foundations|panels)\.md$|LICENSE$|CHANGELOG\.md$|README\.md$|package\.json$)/);
+    assert.match(path, /^(src\/|examples\/|docs\/(views|localization|semantics|translation-tools|packages|package-cli|catalog|ssh|components|focus|workbench|widgets|data-entry|development|sqlite|release|live|foundations|panels)\.md$|LICENSE$|CHANGELOG\.md$|README\.md$|package\.json$)/);
 
   writeFileSync(join(dir,'package.json'), '{"private":true,"type":"module"}');
   npm(dir, 'install', '--no-save', join(dir,pkg.filename));
@@ -123,6 +127,10 @@ try {
   assert.match(cli('create','reader project','--template','reader'),/npm test/);
   const reader = join(dir,'reader project');
   assert.match(cli('check',join(reader,'taf.json')),/example[.]reader@0[.]1[.]0/);
+  const english = join(reader,'src/locales/en.json');
+  assert.match(cli('locale','check',english,join(reader,'src/locales/es.json'),'--locale','es'),/Valid es/);
+  const expanded = JSON.parse(cli('locale','pseudo',english));
+  assert.deepEqual(Object.keys(expanded).sort(),Object.keys(JSON.parse(readFileSync(english,'utf8'))).sort());
   npm(reader,'ci');
   const [readerPkg] = JSON.parse(npm(reader,'pack','--json','--pack-destination',dir));
   execFileSync(process.execPath,['packages.js',kit.filename,readerPkg.filename],{cwd:dir,stdio:'inherit',timeout:20000});
@@ -131,7 +139,7 @@ try {
   // Check the exact files delivered to a new developer, including the
   // exported result, command callbacks and headless transport fixture.
   const starterProgram = ts.createProgram(['app.js','check.mjs'].map(name=>join(reader,'src',name)), {
-    ...program.getCompilerOptions(), allowJs:true, checkJs:true, noEmit:true,
+    ...program.getCompilerOptions(), allowJs:true, checkJs:true, resolveJsonModule:true, noEmit:true,
   });
   assert.equal(ts.formatDiagnostics(ts.getPreEmitDiagnostics(starterProgram),host), '');
   cli('create','generated');

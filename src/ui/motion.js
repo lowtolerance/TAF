@@ -11,6 +11,7 @@ function checkMode(mode) {
 // a redraw. Players never read input, retain screen buffers or start timers.
 export function viewMotion({mode = 'full', fps = 20, maxTracks = 64, maxCompositeCells = 262144} = {}, clock, wake, output) {
   checkMode(mode);
+  if (output?.plain) mode = 'off';
   if (!Number.isInteger(fps) || fps < 1 || fps > 60 ||
       !Number.isInteger(maxTracks) || maxTracks < 1 || maxTracks > 64 ||
       !Number.isInteger(maxCompositeCells) || maxCompositeCells < 0 || maxCompositeCells > 262144)
@@ -212,7 +213,7 @@ export function viewMotion({mode = 'full', fps = 20, maxTracks = 64, maxComposit
       return true;
     },
     setMode(value) {
-      if (disposed || mode === checkMode(value)) return;
+      if (disposed || mode === checkMode(value) || output?.plain) return;
       mode = value;
       if (mode !== 'full') {
         pending = [];

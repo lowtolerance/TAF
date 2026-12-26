@@ -11,3 +11,4 @@ export const Form: 'form', FormError: 'formError', Table: 'table', Editor: 'edit
 export * from './ui/theme.js';
 export * from './ui/components.js';
 export * from './ui/focus.js';
+export * from './ui/locale.js';

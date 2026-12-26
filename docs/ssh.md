@@ -47,7 +47,7 @@ export function attach(socket, hostKeys, directory) {
 }
 ```
 
-Press **P** in the [catalog](catalog.md) to change the layout. This example stores that choice in memory for the lifetime of the host. Use a host-owned [settings adapter](foundations.md#a-host-and-two-callers) for persistence across restarts. The catalog receives only its scoped preferences handle. Child apps get their own grants. The login name, fingerprint and account directory stay at the host.
+Press **P** in the [catalog](catalog.md) to change the layout or **L** to switch language. This example stores these choices in memory for the lifetime of the host. Use a host-owned [settings adapter](foundations.md#a-host-and-two-callers) for persistence across restarts. The catalog receives only its scoped preferences handle. Child apps get their own grants. The login name, fingerprint and account directory stay at the host.
 
 ## Choose an admission policy
 

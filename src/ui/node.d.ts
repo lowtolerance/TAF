@@ -24,6 +24,12 @@ export interface Style {
 
 interface Bounds extends Style {
   accessibleLabel?: string;
+  /** A short hint or description in the caller's language. */
+  accessibleDescription?: string;
+  /** Inherited BCP 47 language of the semantic content. */
+  language?: string;
+  /** Omit this passive decoration from reading order. Children remain independent. */
+  decorative?: boolean;
   grow?: number;
   theme?: Theme;
   center?: boolean;

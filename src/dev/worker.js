@@ -5,6 +5,12 @@ import { Disconnected, TerminalSession } from '../session/index.js';
 import { previewAudio } from './preview-audio.js';
 import { loadApp } from './load.js';
 import { inspectSession } from './inspect.js';
+import { sessionReader } from '../session/plain.js';
+
+// Read the last committed tree only when the corresponding frame can be
+// delivered. Intermediate draws must not consume or queue announcements.
+let items;
+const read = workerData.reader === true && sessionReader();
 
 // A snapshot is already detached from the app. Encode changes of ink once
 // per run, leaving one entry per cell (including empty wide continuations).
@@ -25,6 +31,12 @@ const transport = Object.assign(new EventEmitter(), {
   write(frame) {
     const snapshot = encode(frame);
     if (report) snapshot.inspector = report();
+    if (read) {
+      const language = items?.find(item => item.focused)?.language ?? items?.find(item => item.language)?.language;
+      const spoken = read(items ?? []);
+      if (items) snapshot.reader = {...spoken,language};
+      items = undefined;
+    }
     port.postMessage(snapshot);
     // Do not enqueue snapshots while the server is writing a previous one.
     // TerminalSession will coalesce any intervening animation ticks.
@@ -32,7 +44,9 @@ const transport = Object.assign(new EventEmitter(), {
   },
   close() { transport.emit('close'); },
 });
-const session = new TerminalSession(transport,{mouse:true});
+const session = new TerminalSession(transport,{
+  mouse:true, onSemantics:read ? snapshot => { items = snapshot; } : undefined,
+});
 const report = workerData.inspect === true ? inspectSession(session) : undefined;
 const audio = workerData.app.icon === 'database' ? null : previewAudio(data => port.postMessage(data));
 port.on('message', message => {
@@ -53,6 +67,7 @@ try {
     download:(filename,csv)=>port.postMessage({type:'download',filename,csv}),
     opened:(title,error)=>port.postMessage({type:'database',title,error}),
   } : {audio:audio.service};
+  if (workerData.locale) services.locale = workerData.locale;
   await runApp(session,app,services);
   port.postMessage({type:'exit'});
 } catch (error) {

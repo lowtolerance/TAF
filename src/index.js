@@ -13,3 +13,4 @@ export const Form = 'form', FormError = 'formError', Table = 'table', Editor = '
 export { createTheme, themes } from './ui/theme.js';
 export { createContext, useContext, useState, useReducer, useRef, useMemo, useEffect } from './ui/components.js';
 export * from './ui/focus.js';
+export { LocaleProvider, useLocale, LocalizedText } from './ui/locale.js';

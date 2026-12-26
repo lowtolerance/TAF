@@ -1,0 +1,18 @@
+{
+  "reader.language": "en",
+  "reader.title": "Community board",
+  "reader.prints.title": "Print swap",
+  "reader.prints.text": "Bring a print to the library on Saturday. Leave one on the long table and take one home.",
+  "reader.orchard.title": "Apple harvest",
+  "reader.orchard.text": "Picking starts at sunrise. Meet at the red gate. Extra baskets are waiting in the shed.",
+  "reader.workshop.title": "Radio workshop",
+  "reader.workshop.text": "Two more hands needed to repair the club receiver. Drop in after six on Tuesday.",
+  "reader.position": "{index} / {total}   {title}",
+  "reader.next": "Next post",
+  "reader.plain": "Toggle text mode",
+  "reader.quit": "Quit",
+  "reader.actions": "Actions",
+  "reader.hints": "Press N for the next post, P for text mode or Q to quit.",
+  "reader.navigation": "Arrows select, Enter opens",
+  "reader.resize": "Resize to 32x12 or Q"
+}

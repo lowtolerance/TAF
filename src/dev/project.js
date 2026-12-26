@@ -72,6 +72,8 @@ export function writeStarter(dir,name,template,filename) {
     project.scripts.test = 'npm run build && node --test src/check.mjs';
   } else if (template === 'reader') {
     const from = join(root,'examples','reader');
+    mkdirSync(join(src,'locales'));
+    for (const file of ['en.json','es.json']) copyFileSync(join(from,'locales',file),join(src,'locales',file));
     for (const file of ['app.js','check.mjs']) copyFileSync(join(from,file),join(src,file));
     copyFileSync(join(from,'taf.json'),join(dir,'taf.json'));
     project.scripts.test = 'taf check && node --test src/check.mjs';
@@ -93,7 +95,7 @@ export function writeStarter(dir,name,template,filename) {
       'Run `npm test` to compile the app and check keyboard and mouse activation in memory.',
       'Use `npm run build` to compile JSX, then `npx --no-install taf start dist/app.js` to try the compiled entry without a JSX loader.',
     ].join('\n\n')
-      : template === 'reader' ? 'Press N for the next bulletin, P for text mode and Q to quit. Run `npm test` to validate taf.json and exercise both presentations offline. Change the example ID before registering with a host.'
+      : template === 'reader' ? 'Use `npm start -- --locale es` for Spanish. Edit the JSON packs in `src/locales`. Press N for the next bulletin, P for text mode and Q to quit. Run `npm test` to validate taf.json and exercise both presentations offline. Change the example ID before registering with a host.'
       : template === 'horizon' ? 'Press Left or Right to change scenes, Space to pause, H to toggle labels and Q to quit.'
       : 'Press Enter to increment the counter. Press Tab and Enter to quit.', '',
     'This development server runs trusted local code. Keep it on a private machine.', '',

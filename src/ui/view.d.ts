@@ -90,6 +90,8 @@ export interface ViewOptions {
   /** Schedule a later draw for a manual host. Synchronous updates coalesce. */
   onInvalidate?():void;
   onInspect?(snapshot:ComponentInspection):void;
+  /** A bounded, read-only snapshot after each draw, without input or editor values. */
+  onSemantics?(items:readonly import('./semantics.js').SemanticItem[]):void;
   /** Set to true to expose pointer dispatch on this controller. */
   pointer?: boolean;
   motion?: MotionOptions;
@@ -210,6 +212,8 @@ export interface DispatchOptions {
 export function createDispatchBudget(options?: DispatchOptions): {begin(): void; spent(): boolean};
 export interface RunOptions<T> extends DispatchOptions {
   onInspect?(snapshot:ComponentInspection):void;
+  /** A bounded, read-only snapshot after each draw, without input or editor values. */
+  onSemantics?(items:readonly import('./semantics.js').SemanticItem[]):void;
   /** Enable clicks and vertical scroll when the host grants mouse input. */
   pointer?: boolean;
   motion?: MotionOptions;

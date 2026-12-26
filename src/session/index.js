@@ -1,5 +1,6 @@
 import { character } from './character.js';
 import { presentation } from './presentation.js';
+import { plainOutput } from './plain.js';
 import { isPointerMove, mouseInput } from './mouse.js';
 import { createEventDecoder } from '../term/events.js';
 import { byteMode } from '../modes/bytes.js';
@@ -23,6 +24,7 @@ export class TerminalSession {
   #clock;
   #decoder;
   #mouse;
+  #plain;
   #mode;
   #cursorHidden = false;
   #listeners = [];
@@ -41,12 +43,20 @@ export class TerminalSession {
   #oldest;
 
   constructor(transport, {clock = globalThis, maxKeys = 1024, diagnostics = false, beforeClose,
-    createDecoder = createKeyDecoder,
+    onSemantics, plain = false, createDecoder = createKeyDecoder,
     mouse = transport.cells || createDecoder !== createKeyDecoder ? false : transport.caps?.mouse ?? false} = {}) {
     const {cols, rows} = transport;
     if (!validSize(cols, rows)) throw new RangeError('Invalid terminal dimensions');
     if (!Number.isSafeInteger(maxKeys) || maxKeys < 1) throw new RangeError('Invalid input capacity');
     if (transport.closed) throw new Disconnected();
+    if (onSemantics !== undefined && typeof onSemantics !== 'function')
+      throw TypeError('Expected a semantic observer');
+    if (typeof plain !== 'boolean' || (plain && transport.cells))
+      throw TypeError('Plain output requires a byte transport');
+    if (plain) {
+      this.#plain = plainOutput();
+      mouse = false;
+    }
     if (mouse === true && !transport.cells) mouse = 'sgr';
     if (mouse === 'none') mouse = false;
     if (mouse !== false && (transport.cells ? mouse !== true : !['sgr','legacy'].includes(mouse)))
@@ -64,6 +74,9 @@ export class TerminalSession {
     this.#beforeClose = beforeClose;
     this.screen = new Screen(cols, rows);
     const output = {
+      plain,
+      resetReader:plain ? () => this.#plain.clear() : undefined,
+      onSemantics:plain ? items => { this.#plain.capture(items); onSemantics?.(items); } : onSemantics,
       blocked:() => this.#blocked !== undefined,
       // Full snapshots are charged by area. Classic byte clients start slow.
       fps:() => transport.cells ? Math.max(1,Math.floor(40000/(this.cols*this.rows)))
@@ -141,6 +154,7 @@ export class TerminalSession {
   get diagnostics() { return this.#stats && {...this.#stats, queueDepth:this.#queue.length}; }
 
   #deliver(key) {
+    if (key) this.#plain?.input();
     if (this.#stats && key) {
       this.#oldest ??= this.#arrivals.get(key) ?? performance.now();
       this.#arrivals.delete(key);
@@ -183,6 +197,10 @@ export class TerminalSession {
 
   #push(key) {
     if (this.closed) return;
+    if (this.#plain && key.name === 'l' && key.ctrl === true) {
+      this.#plain.repeat();
+      return this.flush();
+    }
     if (this.#pending) return this.#pending.resolve(this.#deliver(key));
     if (key.name === 'resize' && this.#queue.at(-1)?.name === 'resize') return;
     // Keep the first and latest contiguous moves so an out-and-back gesture
@@ -251,6 +269,7 @@ export class TerminalSession {
     });
     // Queue the reset ahead of all raw/binary output, including a blocked writer.
     this.#mouse?.pause();
+    this.#plain?.clear();
     this.signal.throwIfAborted();
     this.#mode = mode;
     // A completed raw handoff hides the cursor again, even without a redraw.
@@ -338,7 +357,11 @@ export class TerminalSession {
     const s = this.screen;
     const revision = this.#mouse?.present();
     let output;
-    if (t.cells) {
+    if (this.#plain) {
+      const text = this.#plain.flush();
+      if (!text) return;
+      output = t.caps.encode(text.replaceAll('\n','\r\n')+'\r\n');
+    } else if (t.cells) {
       output = {...s.snapshot(), cursor:{...s.cursor}};
       if (revision) output.pointerRevision = revision;
       if (revision && this.#mouse.drag) output.pointerDrag = true;
@@ -370,6 +393,7 @@ export class TerminalSession {
     for (const [name,fn] of this.#listeners) this.#transport.off(name,fn);
     this.#listeners.length = 0;
     this.#decoder?.reset();
+    this.#plain?.clear();
     if (this.#blocked !== undefined) this.#clock.clearTimeout(this.#blocked);
     this.#controls.length = this.#controlBytes = 0;
     this.#queue.length = 0;

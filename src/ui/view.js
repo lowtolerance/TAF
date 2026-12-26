@@ -58,7 +58,7 @@ export function createView(options = {}) {
   return buildView(options).controller;
 }
 
-function buildView({initialFocus, onKey, onResize, onInvalidate, onInspect, theme, pointer = false,
+function buildView({initialFocus, onKey, onResize, onInvalidate, onInspect, onSemantics, theme, pointer = false,
   now = () => performance.now(), motion:settings}, clock, wake, output) {
   const motion = viewMotion(settings, clock ?? {time:now,remaining:()=>0}, wake, output);
   const palette = createTheme(theme);
@@ -127,6 +127,11 @@ function buildView({initialFocus, onKey, onResize, onInvalidate, onInspect, them
       components.commit(draft);
       output?.onInspect?.(inspect());
       onInspect?.(inspect());
+      if (onSemantics || output?.onSemantics) {
+        const items = describeView(mounted.values(),modal,active,true);
+        output?.onSemantics?.(items);
+        onSemantics?.(items);
+      }
     } catch (error) {
       // A rejected tree must never receive the next Enter or Tab event.
       if (!painted) {
@@ -375,6 +380,7 @@ export async function runView(ui, render, options = {}) {
   const output = presentation.get(ui);
   const {controller:view,motion,components} = buildView({
     onInspect:options.onInspect,
+    onSemantics:options.onSemantics,
     pointer:options.pointer,
     motion:options.motion,
     now:options.now,
