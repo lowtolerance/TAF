@@ -1,6 +1,8 @@
 // External consumer checks for the two opt-in, Node-only developer entry points.
 import {apiIndex, previewProject, packageProject, buildProject, testProject, validateProject, scaffold} from '@lowtolerance/taf/dev';
-import {captureApp, createTestClock, type CaptureStep} from '@lowtolerance/taf/testing';
+import {captureApp, createTestClock, type CaptureStep, recordApp, replayApp, assertAccessible,
+  assertSnapshot, snapshotCapture, diffSnapshots, assertCleanCapture, assertCaptureBudget,
+  summarizeCaptures, createTestRandom, type InteractionTrace} from '@lowtolerance/taf/testing';
 import {runView,createElement as h,Button,type ViewHost} from '@lowtolerance/taf';
 
 export async function rehearsal(folder:string) {
@@ -14,9 +16,22 @@ export async function rehearsal(folder:string) {
     const snapshot = await captureApp(app,{clock:createTestClock(),profile:'ansi',steps});
     const result:number|undefined = snapshot.result;
     const byteCount = Buffer.from(snapshot.wireBase64,'base64').length;
+    const {trace, capture} = await recordApp(app,{next:(_,i)=>i===0 ? {key:'enter'} : undefined,
+      inspect:true,reducedMotion:true,seed:1});
+    const stored:InteractionTrace = trace;
+    const replay = await replayApp(app,stored);
+    assertCleanCapture(replay);
+    assertAccessible(capture,{actions:['Finish'],motion:'reduced'});
+    const expected = snapshotCapture(capture);
+    const actual = snapshotCapture(replay);
+    assertSnapshot(expected,actual);
+    const changes:number = diffSnapshots(expected,actual).changedCells;
+    const summary = summarizeCaptures([capture,replay]);
+    assertCaptureBudget([capture,replay],{overflows:0,flushes:8});
+    const sample = createTestRandom(2)();
     const {entry} = buildProject({directory});
     if (!testProject({directory}).passed) throw Error('Verification failed');
     const {sha256} = packageProject({directory,target:'1.4.0'});
-    return {manifest,entry,sha256,result,byteCount,modules:apiIndex().modules.length};
+    return {manifest,entry,sha256,result,byteCount,summary,changes,sample,modules:apiIndex().modules.length};
   } finally { await preview.close(); }
 }

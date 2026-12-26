@@ -61,7 +61,9 @@ try {
   }
   const {api} = cli(true,'api');
   for (const item of api.modules) assert.ok(existsSync(join(local,item.declaration)));
-  assert.ok(api.modules.some(m=>m.specifier.endsWith('/testing') && m.values.includes('captureApp')));
+  const testing = api.modules.find(m=>m.specifier.endsWith('/testing'));
+  for (const name of ['captureApp','recordApp','replayApp','assertSnapshot','assertAccessible',
+    'assertCleanCapture','assertCaptureBudget']) assert.ok(testing.values.includes(name),name);
   writeFileSync(join(directory,'installed.mjs'),`
     export {previewProject} from '@lowtolerance/taf/dev';
     export {createPackageStore} from '@lowtolerance/taf/packages';
@@ -111,6 +113,29 @@ try {
   assert.equal(web.diagnostics.overflows,0);
   assert.ok(!('result' in web));
   assert.equal(cli(false,'capture','--profile','bad').error.code,'TAF_CAPTURE');
+  // Record the installed compiled entry. Replay against the source. A fault
+  // at Verse must fail at step one even though the last cue still matches.
+  const fileName = 'cues.trace.json';
+  const saved = cli(true,'capture','dist/app.js','--size','40x14','--tap','18,8','--key','enter',
+    '--record',fileName,'--seed','42','--reduced-motion','--inspect').capture;
+  assert.match(saved.text,/Chorus/);
+  assert.equal(saved.lifecycle.newTimers,0);
+  assert.equal(saved.inspector.motion.mode,'reduced');
+  assert.equal(cli(false,'capture','dist/app.js','--record',fileName).error.code,'TAF_TRACE');
+  assert.equal(cli(false,'capture','--replay',fileName,'--key','enter').error.code,'TAF_OPTIONS');
+  const replay = () => cli(true,'capture','--replay',fileName).capture;
+  assert.equal(replay().text,saved.text);
+  writeFileSync(input,original.replace('Verse','Wrong'));
+  const mismatch = cli(false,'capture','--replay',fileName).error;
+  assert.equal(mismatch.code,'TAF_REPLAY');
+  assert.equal(mismatch.step,1);
+  assert.ok(mismatch.diff.changedCells>0);
+  assert.ok(mismatch.diff.changedSemantics>0);
+  writeFileSync(input,original);
+  assert.equal(replay().text,saved.text);
+  const bytes = cli(true,'capture','dist/app.js','--profile','ansi','--key','enter','--record','ansi.trace.json').capture;
+  assert.equal(cli(true,'capture','dist/app.js','--replay','ansi.trace.json').capture.wireBase64,bytes.wireBase64);
+  console.log('Installed W4 passed adaptive size, tap, CP437 transcript, step 1 divergence and repair.');
   const project = join(directory,'package.json');
   const settings = readFileSync(project,'utf8');
   writeFileSync(project,JSON.stringify({...JSON.parse(settings),type:'commonjs'}));

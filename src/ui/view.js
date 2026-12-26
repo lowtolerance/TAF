@@ -396,17 +396,21 @@ export async function runView(ui, render, options = {}) {
     throw new RangeError('tickMs must be an integer between 1 and 2147483647');
   const budget = createDispatchBudget(options);
   let batching = false, yieldDue = false;
-  const animation = createAnimationClock({quietMs: options.quietMs ?? 0, now: options.now});
+  // A test host may drive view time and scheduled paints with the session
+  // clock. Keep the CPU dispatch budget on real time in that case.
+  const output = presentation.get(ui);
+  const timers = output?.viewClock ?? globalThis;
+  const now = options.now ?? (output?.viewClock && (() => timers.now()));
+  const animation = createAnimationClock({quietMs: options.quietMs ?? 0, now});
   let done = false, result, wake;
   let dirty = true, tree, animationTimer;
   const invalidate = () => { dirty = true; wake?.(); };
-  const output = presentation.get(ui);
   const {controller:view,motion,components} = buildView({
     onInspect:options.onInspect,
     onSemantics:options.onSemantics,
     pointer:options.pointer,
     motion:options.motion,
-    now:options.now,
+    now,
     initialFocus:options.initialFocus,
     theme:options.theme,
     onKey:event => options.onKey?.(event, context),
@@ -499,7 +503,7 @@ export async function runView(ui, render, options = {}) {
         const delay = view.nextUpdateIn();
         if (!dirty && delay !== undefined) {
           delayedWake = update.resolve;
-          animationTimer = setTimeout(() => {
+          animationTimer = timers.setTimeout(() => {
             // A blocked display has already accepted a frame. Let drain wake
             // this view once, unless input or an app refresh gets here first.
             if (output?.blocked()) output.afterDrain = update.resolve;
@@ -509,7 +513,7 @@ export async function runView(ui, render, options = {}) {
         // A draw that always invalidates would otherwise starve timers and I/O.
         if (dirty) await new Promise(resolve => setImmediate(resolve));
         else await update.promise;
-        if (animationTimer !== undefined) clearTimeout(animationTimer);
+        if (animationTimer !== undefined) timers.clearTimeout(animationTimer);
         if (output && output.afterDrain === delayedWake) output.afterDrain = undefined;
         animationTimer = delayedWake = undefined;
         wake = undefined;
@@ -536,7 +540,7 @@ export async function runView(ui, render, options = {}) {
   } finally {
     wake = undefined;
     // An external exit or a failing redraw may leave a key read in flight.
-    if (animationTimer !== undefined) clearTimeout(animationTimer);
+    if (animationTimer !== undefined) timers.clearTimeout(animationTimer);
     if (output && output.afterDrain === delayedWake) output.afterDrain = undefined;
     if (activeMotion.get(ui) === motion) activeMotion.delete(ui);
     lifetime.abort();

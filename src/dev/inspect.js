@@ -76,7 +76,7 @@ export function formatInspection({tree,note,motion,layout}) {
 
 // The host and its child views share one presentation. A new worker or
 // terminal session gets a fresh observer. Each frame consumes its own report.
-export function inspectSession(session) {
+export function inspectSession(session, {includeMotion=false} = {}) {
   let latest, owner, serial = 0;
   const tokens = new WeakMap(), commands = new Map();
   const output = presentation.get(session);
@@ -90,7 +90,7 @@ export function inspectSession(session) {
     latest = inspectionReport(snapshot);
     commands.clear();
     const controls = motion.controls();
-    if (!controls.length) return;
+    if (!controls.length && !includeMotion) return;
     const timelines = motion.api.inspect().map((sample,index) => {
       const {player,command} = controls[index];
       if (!tokens.has(player)) tokens.set(player,++serial);

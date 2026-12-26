@@ -19,7 +19,9 @@ const usage = `TAF ${manifest.version}
   taf api|build|test [--json]
   taf package [--target 1.3.0|1.4.0] [--asset assets/file ...] [--json]
   taf capture [entry] [--profile ansi|modern|web] [--size COLSxROWS] [--plain] [--inspect] [--json]
-      Replay in order: --key enter --click COL,ROW --resize COLSxROWS --text TEXT --advance MS
+      Ordered input: --key enter --click COL,ROW --tap COL,ROW --resize COLSxROWS --text TEXT --advance MS
+      Record synthetic inputs and frames: [--seed N] [--reduced-motion] [--record NEW.json]
+      Verify saved inputs and frames: --replay FILE.json [--inspect] [--json]
   taf packages --help
   taf locale check BASE.json TARGET.json --locale es
   taf locale pseudo BASE.json

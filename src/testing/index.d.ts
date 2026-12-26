@@ -5,19 +5,28 @@ import type { Clock } from '../term/decoder.js';
 import type { LayoutInspection, MotionInspection, MotionMode } from '../ui/view.js';
 import type { SemanticItem } from '../ui/semantics.js';
 
-/** Per-caller logical time for input decoding and ui.key(ms). Does not replace global timers. */
+import type { CaptureLifecycle } from './budgets.js';
+export * from './budgets.js';
+export * from './compare.js';
+export * from './replay.js';
+
+/** Per-caller time for input decoding, ui.key(ms) and runView animation. Global timers are untouched. */
 export interface TestClock extends Clock {
   now(): number;
   advance(ms: number): void;
   readonly pending: number;
 }
 export function createTestClock(): TestClock;
+/** Deterministic test sequence in [0,1) for an unsigned 32-bit seed. */
+export function createTestRandom(seed: number): () => number;
 
 export type CaptureStep =
   | {key: string}
   | {text: string}
   | {resize: readonly [cols: number, rows: number]}
   | {click: readonly [col: number, row: number]}
+  /** Web only. Normalized primary touch press/release in cell coordinates. */
+  | {tap: readonly [col: number, row: number]}
   | {advance: number};
 export interface CaptureOptions {
   /** web uses cell frames. ansi and modern use the byte decoder and renderer. */
@@ -25,6 +34,9 @@ export interface CaptureOptions {
   cols?: number;
   rows?: number;
   mouse?: boolean;
+  reducedMotion?: boolean;
+  /** Explicitly grant ui.services.random. Cannot override an existing random service. */
+  seed?: number;
   /** Request the preview's bounded metadata for the last JSX draw. */
   inspect?: boolean;
   plain?: boolean;
@@ -58,6 +70,8 @@ export interface AppCapture<R> {
   wireBase64: string;
   semantics: readonly SemanticItem[];
   diagnostics: NonNullable<TerminalSession['diagnostics']>;
+  /** Measured after cleanup, independently of the last frame and diagnostics. */
+  lifecycle: CaptureLifecycle;
   exited: boolean;
   /** Only available for normal exits. App-defined values may be private or non-serializable. */
   result: Awaited<R> | undefined;
