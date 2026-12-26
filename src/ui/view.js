@@ -1,3 +1,4 @@
+import { inspectGeometry } from './responsive.js';
 import { componentRuntime } from './components.js';
 import { presentation, activeMotion } from '../session/presentation.js';
 import { createElement as h } from './node.js';
@@ -66,7 +67,7 @@ function buildView({initialFocus, onKey, onResize, onInvalidate, onInspect, onSe
   let drawing = false, disposed = false;
   let mounted = new Map(), order = [], active, root;
   let changing = false, dispatching = false;
-  let preferred = initialFocus, preferredGroup, modal;
+  let preferred = initialFocus, preferredGroup, modal, hiddenFocus;
   const router = pointer === true ? pointerRouter() : undefined;
   let savedFocus = new Map();
   let marquees, deadline = Infinity;
@@ -78,7 +79,8 @@ function buildView({initialFocus, onKey, onResize, onInvalidate, onInspect, onSe
     return Math.min(delay ?? Infinity, Math.max(1, Math.ceil(deadline - now())));
   }
 
-  function change(next) {
+  function change(next,automatic=false) {
+    if (!automatic) hiddenFocus = undefined;
     if (changing) throw new Error('Recursive focus change');
     const previous = active;
     active = next;
@@ -119,7 +121,7 @@ function buildView({initialFocus, onKey, onResize, onInvalidate, onInspect, onSe
     if (dispatching || changing || drawing) throw new Error('Finish the current event before drawing');
     drawing = true;
     const draft = components.begin();
-    const previous = {mounted,order,active,root,preferred,preferredGroup,modal,savedFocus};
+    const previous = {mounted,order,active,root,preferred,preferredGroup,modal,savedFocus,hiddenFocus};
     let painted = false;
     try {
       mount(screen,tree,bounds,draft);
@@ -135,7 +137,7 @@ function buildView({initialFocus, onKey, onResize, onInvalidate, onInspect, onSe
     } catch (error) {
       // A rejected tree must never receive the next Enter or Tab event.
       if (!painted) {
-        ({mounted,order,active,root,preferred,preferredGroup,modal,savedFocus} = previous);
+        ({mounted,order,active,root,preferred,preferredGroup,modal,savedFocus,hiddenFocus} = previous);
         components.discard(draft);
       }
       router?.dispose();
@@ -145,7 +147,7 @@ function buildView({initialFocus, onKey, onResize, onInvalidate, onInspect, onSe
 
   function mount(screen, tree, bounds, draft) {
     const declarations = [];
-    const frame = layout(screen, tree, bounds, declarations, draft);
+    const frame = layout(screen, tree, bounds, declarations, draft, output?.encoding);
     const next = new Map(), stops = [];
     const scope = scopeFrame(frame.nodes);
     for (const node of frame.nodes) {
@@ -161,7 +163,14 @@ function buildView({initialFocus, onKey, onResize, onInvalidate, onInspect, onSe
       node.id = id;
       const prior = mounted.get(id);
       const old = prior?.form?.id === form?.id && prior?.props.name === props.name ? prior : undefined;
-      if (node.widget) initWidget(node, old?.type === node.type ? old.state : undefined);
+      if (node.widget) {
+        const previous = old?.type === node.type ? old : undefined;
+        // An invisible list has no meaningful page height. Use its previous
+        // page to keep the scroll anchor while still validating new data.
+        if (node.hidden && previous)
+          node.hiddenHeight = previous.hiddenHeight ?? Math.max(1,previous.area.bottom-previous.area.top);
+        initWidget(node, previous?.state);
+      }
       bindForm(node, old);
       bindGroup(node, old);
       if (!node.visible || node.disabled || node.scope !== scope) continue;
@@ -172,6 +181,10 @@ function buildView({initialFocus, onKey, onResize, onInvalidate, onInspect, onSe
         for (let group = node.focusGroup; group; group = group.parent) group.stops.push(node);
       }
     }
+    // A responsive region can return before the user interacts with the
+    // fallback control. Never pull focus back after a deliberate action.
+    if (modal?.id!==scope?.id || (hiddenFocus && !next.has(hiddenFocus))) hiddenFocus = undefined;
+    else if (active && next.get(active.id)?.hidden) hiddenFocus ??= active.id;
     if (modal || scope) {
       savedFocus = new Map(savedFocus);
       if (modal?.id !== scope?.id) {
@@ -190,8 +203,10 @@ function buildView({initialFocus, onKey, onResize, onInvalidate, onInspect, onSe
     order = stops;
     root = modal ? (modal.visible && !modal.disabled ? modal : undefined)
       : frame.nodes.find(node => !node.parent && node.visible && !node.disabled);
-    change(destination(preferred) ?? groupEntry(mounted.get(preferredGroup)) ??
-      order.find(node => node.props.autoFocus === true) ?? order[0]);
+    const restored = hiddenFocus && destination(hiddenFocus);
+    if (restored) hiddenFocus = undefined;
+    change(restored ?? destination(preferred) ?? groupEntry(mounted.get(preferredGroup)) ??
+      order.find(node => node.props.autoFocus === true) ?? order[0],true);
     motion.sample(frame,declarations,mounted,active);
     let time, current;
     deadline = Infinity;
@@ -278,6 +293,7 @@ function buildView({initialFocus, onKey, onResize, onInvalidate, onInspect, onSe
         await onResize?.(key);
         return true;
       }
+      hiddenFocus = undefined;
       const target = active ?? root;
       const arrow = !key.ctrl && (key.name === 'up' || key.name === 'down');
       if (target && arrow) {
@@ -295,12 +311,16 @@ function buildView({initialFocus, onKey, onResize, onInvalidate, onInspect, onSe
     if (disposed) throw Error('View is disposed');
     if (dispatching || changing || drawing) throw new Error('An event is already in progress');
     dispatching = true;
+    if (event?.action==='press') hiddenFocus = undefined;
     try { return await router.dispatch(event,active,focus,perform); }
     finally { dispatching = false; }
   }
 
   function inspect() {
-    return {components:components.inspect(), focusIndex:order.indexOf(active), focusCount:order.length};
+    const snapshot = {components:components.inspect(), focusIndex:order.indexOf(active), focusCount:order.length};
+    const layout = inspectGeometry(mounted.values());
+    if (layout.length) snapshot.layout = layout;
+    return snapshot;
   }
 
   function dispose() {
@@ -395,6 +415,7 @@ export async function runView(ui, render, options = {}) {
   const context = {
     motion:view.motion,
     get drag() { return view.drag; },
+    encoding:output?.encoding ?? 'utf8',
     get cols() { return ui.cols; },
     get rows() { return ui.rows; },
     get focused() { return view.focused; },

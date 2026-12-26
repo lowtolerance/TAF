@@ -7,7 +7,7 @@ const sources = ['components/cell-grid.jsx', 'atlas-jsx/pilot.jsx', 'tinycode/ga
   'logbook/app.jsx', 'surface/app.jsx', 'stepdeck/app.jsx', 'animation/app.jsx', 'harbor/app.jsx',
   'workbench/app.jsx', 'catalog/app.jsx', 'office/app.jsx', 'office/dialogs.jsx', 'office/deck.jsx',
   '../packages/kit/navigation.jsx', '../packages/kit/document.jsx', '../packages/kit/split.jsx',
-  '../packages/kit/example/app.jsx', '../packages/audio/examples/soundcheck/app.jsx'];
+  '../packages/kit/example/app.jsx', '../packages/kit/example/workspace.jsx', '../packages/audio/examples/soundcheck/app.jsx'];
 for (const name of sources) {
   const input = new URL('../examples/' + name, import.meta.url);
   const output = new URL(input.href.replace(/\.jsx$/, '.js'));

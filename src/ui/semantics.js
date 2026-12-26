@@ -134,7 +134,7 @@ export function createReader({translate}={}) {
       const word = token => brief(translate?.(token,item.language) ??
         (token==='formError' ? 'error' : token),64);
       const {role,masked,checked} = item;
-      const kind = item.modal ? 'dialog' : role==='column' || role==='row' ? 'group' : role;
+      const kind = item.modal ? 'dialog' : ['column','row','stack','container'].includes(role) ? 'group' : role;
       const value = !masked && role!=='input' && role!=='editor' ? item.value : undefined;
       const words = [word(kind),item.label && brief(item.label),value && brief(value),
         masked && word('protected'), checked!==undefined && word(checked?'checked':'unchecked'),

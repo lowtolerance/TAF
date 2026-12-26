@@ -1,3 +1,4 @@
+import type { Breakpoints, SizeQuery, ContainerSize } from './responsive.js';
 import type { TimelineSpec } from './timeline.js';
 import type { Theme } from './theme.js';
 import type { Activate, Change, FocusEvent, Handler, KeyEvent, KeyInput, WidgetEvent } from './view.js';
@@ -22,7 +23,27 @@ export interface Style {
   at?: number;
 }
 
-interface Bounds extends Style {
+export interface Sizing {
+  minW?:number;
+  maxW?:number;
+  minH?:number;
+  maxH?:number;
+  shrink?:number;
+  priority?:number;
+  hidden?:boolean;
+}
+export interface LayoutOverride extends Sizing, Style {
+  x?:number;
+  y?:number;
+  w?:number;
+  h?:number;
+  grow?:number;
+  center?:boolean;
+}
+// Only properties supported by this intrinsic can change at a breakpoint.
+export type Responsive<T extends object = {}> = Readonly<Record<string,LayoutOverride & T>>;
+interface Bounds extends Style, Sizing {
+  responsive?:Responsive;
   accessibleLabel?: string;
   /** A short hint or description in the caller's language. */
   accessibleDescription?: string;
@@ -65,13 +86,23 @@ interface ContainerProps extends CustomProps {
   onScroll?(request: ScrollRequest): boolean | Promise<boolean>;
 }
 export interface LayoutProps extends ContainerProps {
+  responsive?:Responsive<Pick<LayoutProps,'wrap'|'direction'|'gap'|'padding'|'align'|'justify'>>;
+  wrap?:boolean;
+  direction?:'row'|'column';
   gap?: number;
   padding?: number;
   align?: 'start' | 'center' | 'end' | 'stretch';
   justify?: 'start' | 'center' | 'end';
   children?: Tree;
 }
+export type ContainerContent = (size:ContainerSize)=>Tree;
+export interface GeometryProps extends Omit<LayoutProps,'children'> {
+  breakpoints?:Breakpoints;
+  children?:Tree | ContainerContent;
+}
+export function ContainerQuery(props:SizeQuery & {children?:Tree; otherwise?:Tree}):Tree;
 export interface BoxProps extends ContainerProps {
+  responsive?:Responsive<{padding?:number}>;
   padding?: number;
   kind?: 'single' | 'double' | 'round' | 'block' | 'heavy';
   title?: string;
@@ -81,6 +112,9 @@ export interface BoxProps extends ContainerProps {
 }
 export type TextOverflow = 'clip' | 'ellipsis' | 'scroll';
 export interface TextProps extends CustomProps {
+  responsive?:Responsive<Pick<TextProps,'wrap'|'align'|'overflow'>>;
+  wrap?:'word'|'grapheme'|false;
+  encoding?:'utf8'|'cp437';
   overflow?: TextOverflow;
   align?: 'start' | 'center' | 'end';
   children?: Tree;
@@ -170,6 +204,7 @@ export interface FormProps extends LayoutProps {
   onReset?: Handler<FormEvent<'reset'>>;
 }
 export interface FormErrorProps extends Bounds {
+  responsive?:Responsive<{overflow?:TextOverflow}>;
   overflow?: TextOverflow;
   name?: string;
   children?: never;
@@ -199,6 +234,7 @@ export interface InputProps extends Bounds, Field<string> {
 }
 export type Item = string | {label: string; disabled?: boolean; action?: Activate<number>};
 export interface ListProps extends Bounds, Field<number> {
+  responsive?:Responsive<{overflow?:TextOverflow}>;
   overflow?: TextOverflow;
   children?: never;
   items: readonly Item[];
@@ -239,6 +275,7 @@ export interface ProgressProps extends Bounds {
   value: number;
 }
 export interface StatusProps extends Labeled {
+  responsive?:Responsive<Pick<StatusProps,'align'|'overflow'>>;
   overflow?: TextOverflow;
   align?: 'start' | 'center' | 'end';
 }
@@ -249,6 +286,8 @@ export namespace JSX {
   interface ElementChildrenAttribute { children: unknown }
   interface IntrinsicAttributes { key?: Key }
   interface IntrinsicElements {
+    stack: LayoutProps;
+    container: GeometryProps;
     box: BoxProps;
     text: TextProps;
     surface: SurfaceProps;
@@ -306,7 +345,8 @@ export interface TimelineProps extends TimelinePlaybackOptions {
 }
 export function Timeline(props: TimelineProps): Tree;
 export function Fragment(props: { children?: Tree }): Tree;
-export function createElement(type: 'row' | 'column', props?: LayoutProps | null, ...children: Tree[]): ViewNode;
+export function createElement(type:'container', props?:GeometryProps | null, ...children:Tree[] | [ContainerContent]):ViewNode;
+export function createElement(type: 'row' | 'column' | 'stack', props?: LayoutProps | null, ...children: Tree[]): ViewNode;
 export function createElement(type: 'button', props?: ButtonProps | null, ...children: Tree[]): ViewNode;
 export function createElement(type: 'checkbox', props?: CheckboxProps | null, ...children: Tree[]): ViewNode;
 export function createElement(type: 'status', props?: StatusProps | null, ...children: Tree[]): ViewNode;

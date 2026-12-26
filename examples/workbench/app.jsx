@@ -1,5 +1,5 @@
 import {
-  Button, Column, FocusScope, Panel, Row, Status, Text, runView, themes,
+  Button, Column, Container, FocusScope, Panel, Row, Status, Text, matchesSize, runView, themes,
   createContext, useContext, useEffect, useMemo, useReducer, useRef, useState,
 } from '@lowtolerance/taf';
 import {createLocale} from '@lowtolerance/taf/locale';
@@ -41,7 +41,7 @@ function time(ms) {
   return [pair(seconds/3600), pair(seconds/60 % 60), pair(seconds % 60)].join(':');
 }
 
-function Timer({name, compact, text}) {
+function Timer({name, text}) {
   const {running, elapsed, toggle, reset} = useStopwatch();
   const task = text('workbench.'+name.toLowerCase());
   const action = text(running ? 'workbench.pause' : elapsed ? 'workbench.resume' : 'workbench.start');
@@ -51,7 +51,7 @@ function Timer({name, compact, text}) {
     <FocusScope id={name} as="row" arrows="horizontal" h={1} gap={1}>
       <Text grow={1} fg={15}>{task}</Text>
       <Text w={8} fg={running ? 10 : 11}>{display}</Text>
-      {!compact && <Text w={12} fg={running ? 10 : 7}>{'  '+state}</Text>}
+      <Text w={12} hidden responsive={showState} fg={running ? 10 : 7}>{'  '+state}</Text>
       <Row w={20} gap={1}>
         <Button id={name+'-run'} autoFocus={name === 'Design'} grow={1}
           accessibleLabel={text('workbench.timerAction',{action,task})}
@@ -64,13 +64,17 @@ function Timer({name, compact, text}) {
   );
 }
 
-function TimerList({compact, text, children}) {
+// Keep the state column and its heading in sync across all timer rows.
+const showState = {roomy:{hidden:false}};
+const sizes = {roomy:{minCols:64,minRows:19}};
+
+function TimerList({text, children}) {
   return (
     <Column h={7}>
       <Row h={1} gap={1} fg={14}>
         <Text grow={1}>{text('workbench.task')}</Text>
         <Text w={8}>{text('workbench.elapsed')}</Text>
-        {!compact && <Text w={12}>{'  '+text('workbench.state')}</Text>}
+        <Text w={12} hidden responsive={showState}>{'  '+text('workbench.state')}</Text>
         <Text w={20}>{text('workbench.actions')}</Text>
       </Row>
       <Text h={1} />
@@ -91,8 +95,8 @@ export function Workbench({cols, rows, exit, clock = liveClock, locale, plain = 
   const title = text('workbench.title');
   const Frame = plain ? Column : Panel;
   const review = tasks.includes('Review');
-  const compact = cols < 64 || rows < 19;
-  const small = cols < 40 || rows < 14;
+  const small = !matchesSize({cols,rows},{minCols:40,minRows:14});
+  const height = matchesSize({cols,rows},sizes.roomy) ? 19 : 14;
   function shortcuts(event) {
     const {key} = event;
     if (key.name !== 'char' || key.ctrl || key.alt || event.defaultPrevented) return;
@@ -105,29 +109,33 @@ export function Workbench({cols, rows, exit, clock = liveClock, locale, plain = 
   // Keep the same children mounted across resizes, even below the minimum.
   return (
     <Clock.Provider value={clock}>
-      <Frame center language={language} {...(plain ? {} : {kind:'double',title})} fg={14}
-        w={small ? 0 : Math.min(74,cols)} h={compact ? 14 : 19} onKey={shortcuts}>
-        {plain && <Text h={1}>{title}</Text>}
-        <Column grow={1} padding={compact ? 0 : 1} fg={7}>
-          <FocusScope id="tools" as="row" arrows="horizontal" h={1} gap={1}>
-            <Button id="reverse" accessibleDescription={text('workbench.reverseHint')}
-              onActivate={() => change('reverse')}>{text('workbench.reverse')}</Button>
-            <Button id="review" accessibleDescription={text(review ? 'workbench.dropHint' : 'workbench.addHint')}
-              onActivate={() => change('review')}>
-              {text(review ? 'workbench.drop' : 'workbench.add')}
-            </Button>
-            <Button id="quit" accessibleDescription={text('workbench.quitHint')}
-              onActivate={() => exit()}>{text('workbench.quit')}</Button>
-          </FocusScope>
-          <Text h={1} />
-          <TimerList compact={compact} text={text}>
-            {tasks.map(name => <Timer key={name} name={name} compact={compact} text={text} />)}
-          </TimerList>
-          <Text grow={1} fg={11}>{!compact && text(review ? 'workbench.withReview' : 'workbench.withoutReview')}</Text>
-          <Text fg={11}>{text('workbench.shortcuts')}</Text>
-          <Status>{text('workbench.navigation')}</Status>
-        </Column>
-      </Frame>
+      <Container center w={small ? 0 : Math.min(74,cols)} h={height} breakpoints={sizes}>
+        <Frame language={language} {...(plain ? {} : {kind:'double',title})} fg={14}
+          grow={1} onKey={shortcuts}>
+          {plain && <Text h={1}>{title}</Text>}
+          <Column grow={1} responsive={{roomy:{padding:1}}} fg={7}>
+            <FocusScope id="tools" as="row" arrows="horizontal" h={1} gap={1}>
+              <Button id="reverse" accessibleDescription={text('workbench.reverseHint')}
+                onActivate={() => change('reverse')}>{text('workbench.reverse')}</Button>
+              <Button id="review" accessibleDescription={text(review ? 'workbench.dropHint' : 'workbench.addHint')}
+                onActivate={() => change('review')}>
+                {text(review ? 'workbench.drop' : 'workbench.add')}
+              </Button>
+              <Button id="quit" accessibleDescription={text('workbench.quitHint')}
+                onActivate={() => exit()}>{text('workbench.quit')}</Button>
+            </FocusScope>
+            <Text h={1} />
+            <TimerList text={text}>
+              {tasks.map(name => <Timer key={name} name={name} text={text} />)}
+            </TimerList>
+            <Column grow={1}>
+              <Text fg={11} hidden responsive={showState}>{text(review ? 'workbench.withReview' : 'workbench.withoutReview')}</Text>
+            </Column>
+            <Text fg={11}>{text('workbench.shortcuts')}</Text>
+            <Status>{text('workbench.navigation')}</Status>
+          </Column>
+        </Frame>
+      </Container>
       {small && <Text language={language}>{text('workbench.resize')}</Text>}
     </Clock.Provider>
   );

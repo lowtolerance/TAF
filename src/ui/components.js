@@ -41,6 +41,19 @@ export function useContext(context) {
   return context.defaultValue;
 }
 
+function useSize(kind, field) {
+  const size = current?.geometry?.[field];
+  return slot(kind, previous => {
+    if (!size) throw Error('Missing view geometry');
+    const old = previous?.size;
+    return old?.cols===size.cols && old.rows===size.rows && old.active.length===size.active.length &&
+      old.active.every((name,i)=>name===size.active[i]) ? previous : {size};
+  }).size;
+}
+
+export function useContainerSize() { return useSize('useContainerSize','size'); }
+export function useViewportSize() { return useSize('useViewportSize','viewport'); }
+
 export function useRef(initial) {
   return slot('useRef', previous => previous ?? {ref:{current:initial}}).ref;
 }
@@ -115,7 +128,7 @@ export function descend(cursor, type, key, index) {
   const child = {type};
   node.children.set(position,child);
   const old = prior?.children?.get(position);
-  return {node:child, prior:old?.type === type ? old : undefined, scope, depth, instances};
+  return {node:child, prior:old?.type === type ? old : undefined, scope, depth, instances, geometry:cursor.geometry};
 }
 
 export function renderComponent(type, props, source, cursor) {
@@ -131,7 +144,7 @@ export function renderComponent(type, props, source, cursor) {
     const context = providers.get(type);
     if (context) cursor.scope = {context,value:props.value,parent:scope};
     cursor.depth++;
-    current = {instance,prior,scope};
+    current = {instance,prior,scope,geometry:cursor.geometry};
     const result = type(props);
     if (prior && instance.hooks.length !== prior.hooks.length)
       throw Error(instance.name + ': hook order changed (fewer hooks than before)');

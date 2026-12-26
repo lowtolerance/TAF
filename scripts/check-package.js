@@ -20,6 +20,7 @@ try {
   const files = new Set(pkg.files.map(entry => entry.path));
   for (const name of ['LICENSE','CHANGELOG.md','docs/release.md','docs/live.md','src/runtime/live.js','src/runtime/process.js','src/runtime/process.d.ts','docs/foundations.md','docs/panels.md','src/jsx-runtime.d.ts','src/jsx-dev-runtime.d.ts','src/index.d.ts',
       'src/packages/store.js','src/packages/store.d.ts','src/packages/files.js','src/packages/archive.js',
+      'docs/responsive.md','src/ui/flow.js','src/ui/reflow.js','src/ui/responsive.js','src/ui/responsive.d.ts',
       'docs/animation.md','examples/harbor/coast.js','src/ui/motion-audio.js','examples/harbor/app.js','examples/harbor/app.jsx','src/ui/animation.js','src/ui/animation.d.ts',
       'src/ui/frames.js','src/ui/frames.d.ts','src/ui/particles.js','src/ui/particles.d.ts',
       'docs/audio.md','src/dev/audio.js','src/ui/audio.js','src/ui/audio.d.ts','docs/semantics.md','docs/localization.md','docs/translation-tools.md','src/dev/locales.js',
@@ -42,7 +43,7 @@ try {
       'src/dev/web/index.html','src/dev/web/client.js','src/dev/web/style.css','src/dev/web/mark.svg'])
     assert.ok(files.has(name), name);
   for (const path of files)
-    assert.match(path, /^(src\/|examples\/|docs\/(views|animation|audio|localization|semantics|translation-tools|packages|package-cli|catalog|ssh|components|focus|workbench|widgets|data-entry|development|sqlite|release|live|foundations|panels)\.md$|LICENSE$|CHANGELOG\.md$|README\.md$|package\.json$)/);
+    assert.match(path, /^(src\/|examples\/|docs\/(views|responsive|animation|audio|localization|semantics|translation-tools|packages|package-cli|catalog|ssh|components|focus|workbench|widgets|data-entry|development|sqlite|release|live|foundations|panels)\.md$|LICENSE$|CHANGELOG\.md$|README\.md$|package\.json$)/);
 
   writeFileSync(join(dir,'package.json'), '{"private":true,"type":"module"}');
   npm(dir, 'install', '--no-save', join(dir,pkg.filename));
@@ -92,7 +93,7 @@ try {
   // core archive using an empty cache, with no compiler on the runtime path.
   const [kit] = JSON.parse(npm(join(root,'packages','kit'),'pack','--json','--pack-destination',dir));
   assert.equal(kit.version,pkg.version);
-  for (const path of ['taf.json','index.js','index.d.ts','split.jsx','navigation.jsx','document.jsx','example/app.js'])
+  for (const path of ['taf.json','index.js','index.d.ts','split.jsx','navigation.jsx','document.jsx','example/app.js','example/workspace.jsx','example/workspace.js'])
     assert.ok(kit.files.some(f => f.path === path),path);
   npm(dir,'install','--no-save',join(dir,pkg.filename),join(dir,kit.filename));
   const components = join(dir,'components.tsx');
@@ -103,11 +104,13 @@ try {
 
   // UI-only consumers need neither Node nor DOM declarations. Exercise both
   // automatic JSX runtimes against the installed package and its exports.
+  const responsive = join(dir,'responsive.tsx');
+  copyFileSync(join(root,'scripts/fixtures/responsive.tsx'),responsive);
   const panel = join(dir,'panel.tsx');
   copyFileSync(join(root,'scripts/fixtures/panel.tsx'),panel);
   for (const mode of ['ReactJSX','ReactJSXDev']) {
     const outDir = join(dir,mode);
-    const ui = ts.createProgram([panel,kitFixture,components], {
+    const ui = ts.createProgram([panel,kitFixture,components,responsive], {
       ...program.getCompilerOptions(), types:[], typeRoots:[], outDir,
       jsx:ts.JsxEmit[mode], jsxImportSource:'@lowtolerance/taf',
     });
@@ -117,6 +120,7 @@ try {
     execFileSync(process.execPath,[join(outDir,'panel.js')],{cwd:dir,stdio:'inherit',timeout:10000});
     execFileSync(process.execPath,[join(outDir,'kit.js')],{cwd:dir,stdio:'inherit',timeout:10000});
     execFileSync(process.execPath,[join(outDir,'components.js')],{cwd:dir,stdio:'inherit',timeout:10000});
+    execFileSync(process.execPath,[join(outDir,'responsive.js')],{cwd:dir,stdio:'inherit',timeout:10000});
     console.log('Verified '+mode+' panel, surface, component lifetimes and JSX kit with keyboard and pointer input.');
   }
 

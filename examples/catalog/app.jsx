@@ -1,5 +1,5 @@
 import {
-  Button, Column, FocusScope, List, Panel, Row, Status, Text, runView, themes, useMemo, useState,
+  Button, Column, Container, FocusScope, List, Panel, Stack, Status, Text, runView, themes, useMemo, useState, useContainerSize,
   LocaleProvider, LocalizedText, useLocale,
 } from '@lowtolerance/taf';
 import { createCatalog, parseManifest } from '@lowtolerance/taf/manifest';
@@ -108,20 +108,26 @@ function Catalog({ui,...props}) {
     return preferences && revision === undefined ? 'local' : undefined;
   }
   return <LocaleProvider value={locale}>
-    <CatalogView {...props} ui={ui} plain={choice.plain} change={change} />
+    <Container center={!choice.plain} w={Math.min(props.cols,96)} h={Math.min(props.rows,26)}
+      breakpoints={choice.plain ? single : panels}>
+      <CatalogView {...props} ui={ui} plain={choice.plain} change={change} />
+    </Container>
   </LocaleProvider>;
 }
 
-function CatalogView({ui, catalog, initial, cols, rows, exit, plain, change, demo}) {
+const single = {ready:{minCols:40,minRows:16}, labels:{minCols:52}};
+const panels = {...single, dual:{minCols:76,minRows:18}};
+
+function CatalogView({ui, catalog, initial, exit, plain, change, demo}) {
   const locale = useLocale();
   const t = (key,values) => locale.text('catalog.'+key,values);
   const [state, setState] = useState(initial);
   const [page, setPage] = useState(0);
   const {apps, selected, record, notice} = state;
-  const wide = !plain && cols >= 76 && rows >= 18;
-  const Layout = wide ? Row : Column;
+  const {cols:w,rows:h,active} = useContainerSize();
+  const wide = active.includes('dual');
+  const dual = style => plain ? undefined : {dual:style};
   const Frame = plain ? Column : Panel;
-  const w = Math.min(cols,96), h = Math.min(rows,26);
   const body = h - (plain ? 4 : wide ? 7 : 5);
   const width = plain ? w : wide ? w-40 : w-2;
   const height = Math.max(1,body - (wide ? 1 : 5));
@@ -166,14 +172,14 @@ function CatalogView({ui, catalog, initial, cols, rows, exit, plain, change, dem
     event.preventDefault();
   }
 
-  if (cols < 40 || rows < 16) return <LocalizedText message="catalog.resize" />;
+  if (!active.includes('ready')) return <LocalizedText message="catalog.resize" />;
   return (
-    <Frame {...(plain ? {} : {center:true,title:t('title'),kind:'double',fg:14})}
+    <Frame {...(plain ? {} : {title:t('title'),kind:'double',fg:14})}
       language={locale.locale} w={w} h={h} onKey={shortcuts}>
       {plain && <LocalizedText h={1} message="catalog.plainTitle" />}
-      <Column padding={wide ? 1 : 0} fg={plain ? 15 : 7}>
-        <Layout h={body} gap={wide ? 2 : 0}>
-          <Column w={wide ? 34 : width} h={wide ? body : 4}>
+      <Column responsive={dual({padding:1})} fg={plain ? 15 : 7}>
+        <Stack h={body} responsive={dual({direction:'row',gap:2})}>
+          <Column w={width} h={4} responsive={dual({w:34,h:body})}>
             <LocalizedText fg={11} message="catalog.apps"
               values={{current:apps.length ? selected+1 : 0,total:apps.length}} />
             <List id="apps" autoFocus accessibleLabel={t('approved',{count:apps.length})}
@@ -187,18 +193,18 @@ function CatalogView({ui, catalog, initial, cols, rows, exit, plain, change, dem
               {lines.slice(shown*height,(shown+1)*height).join('\n')}
             </Text>
           </Column>
-        </Layout>
+        </Stack>
         <FocusScope as="row" arrows="horizontal" id="actions" h={1} gap={1}>
           <Button id="open" disabled={!record} onActivate={open}>{t('open')}</Button>
           <Button id="prev" disabled={pages === 1} onActivate={() => turn(-1)}>{t('previous')}</Button>
           <Button id="next" disabled={pages === 1} onActivate={() => turn(1)}>{t('next')}</Button>
         </FocusScope>
         <FocusScope as="row" arrows="horizontal" id="tools" h={1} gap={1}>
-          <Button id="refresh" accessibleLabel={t('refresh')} onActivate={refresh}>{w < 52 ? 'R' : t('refresh')}</Button>
+          <Button id="refresh" accessibleLabel={t('refresh')} onActivate={refresh}>{active.includes('labels') ? t('refresh') : 'R'}</Button>
           <Button id="layout" onActivate={() => switchLayout()}>{t(plain ? 'panel' : 'plain')}</Button>
           <Button id="language" accessibleLabel={t('language')} onActivate={() => switchLayout(true)}>{t('switch')}</Button>
           <Button id="quit" onActivate={() => exit()}>{t('quit')}</Button>
-          {w >= 52 && <Text fg={11}>Esc</Text>}
+          <Text hidden responsive={{labels:{hidden:false}}} fg={11}>Esc</Text>
         </FocusScope>
         <Status>{t(notice || 'keys')}</Status>
       </Column>

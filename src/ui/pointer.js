@@ -5,8 +5,8 @@ import { pointerPart, pointerCommand, scrollWidget } from './pointer-widget.js';
 export function scopeFrame(nodes) {
   let modal;
   for (const node of nodes) {
-    if (node.props.modal === true) {
-      if (!node.props.id || !['box','form','row','column'].includes(node.type))
+    if (!node.hidden && node.props.modal === true) {
+      if (!node.props.id || !['box','form','row','column','stack','container'].includes(node.type))
         throw TypeError('Expected a modal container with a stable id');
       modal = node;
       node.scope = node;

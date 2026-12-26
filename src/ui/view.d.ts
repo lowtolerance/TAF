@@ -85,7 +85,18 @@ export interface MotionScope {
   readonly motion: MotionController;
 }
 
+export interface LayoutInspection {
+  readonly type:string;
+  readonly x:number;
+  readonly y:number;
+  readonly w:number;
+  readonly h:number;
+  readonly active:readonly string[];
+  readonly overflowX:boolean;
+  readonly overflowY:boolean;
+}
 export interface ComponentInspection {
+  readonly layout?:readonly LayoutInspection[];
   readonly components: readonly {
     readonly name:string;
     readonly depth:number;
@@ -206,6 +217,7 @@ export interface ConfirmOptions {
   resize?:string;
 }
 export interface ViewContext<T> {
+  readonly encoding:'utf8'|'cp437';
   /** Last move of the current gesture. Cleared automatically on release or cancellation. */
   readonly drag?: SurfaceDragEvent;
   /** Elapsed decorative time, excluding input quiet periods. */

@@ -11,7 +11,7 @@ const {chromium} = load('playwright-core');
 const browser = await chromium.launch(process.env.TAF_CHROMIUM
   ? {executablePath:process.env.TAF_CHROMIUM,headless:true}
   : {channel:'chrome',headless:true});
-let server, survey, deck, guide, workbench, catalog, harbor;
+let server, survey, deck, guide, workbench, catalog, harbor, workspace;
 try {
   server = await startServer({apps:[examples.find(app=>app.name==='Checklist')],port:0,watch:false});
   const path = 'examples/surface/app.js';
@@ -25,6 +25,9 @@ try {
   const catalogSource = 'examples/catalog/app.jsx';
   catalog = await startServer({apps:[{name:'Catalog',icon:'code',path:catalogSource,entry:resolve(root,catalogSource),exportName:'default'}],
     port:0,watch:false,inspect:true,reader:true});
+  const desk = 'packages/kit/example/workspace.jsx';
+  workspace = await startServer({apps:[{name:'Liner Notes',icon:'code',path:desk,
+    entry:resolve(root,desk),exportName:'default'}],port:0,watch:false,inspect:true,reader:true,size:'75x21'});
   const harborSource = 'examples/harbor/app.jsx';
   harbor = await startServer({apps:[{name:'Night Harbor',icon:'code',path:harborSource,
     entry:resolve(root,harborSource),exportName:'default'}],port:0,watch:false,inspect:true,reader:true});
@@ -80,6 +83,11 @@ try {
         window.lastFrame?.ch.join('').includes(label)===present,[label,present]);
       await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))));
     };
+    async function resize(cols,rows) {
+      await page.locator('#size').selectOption(cols+'x'+rows);
+      await page.waitForFunction(([w,h])=>window.lastFrame.cols===w && window.lastFrame.rows===h,[cols,rows]);
+      await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))));
+    }
     async function position(label) {
       await wait(label);
       return page.evaluate(label=>{
@@ -94,6 +102,28 @@ try {
       const coords = await position(label);
       if (touch) await page.touchscreen.tap(...coords);
       else await page.mouse.click(...coords);
+    }
+    async function dragDivider(cells,hint) {
+      const [x,y] = await position('╬');
+      const dx = await page.evaluate(distance=>
+        document.querySelector('#screen').getBoundingClientRect().width/window.lastFrame.cols*distance,cells);
+      if (touch) {
+        const cdp = await page.context().newCDPSession(page);
+        const drag = (type,touchPoints) => cdp.send('Input.dispatchTouchEvent',{type,touchPoints});
+        await drag('touchStart',[{x,y}]);
+        await drag('touchMove',[{x:x+dx,y}]);
+        await wait(hint);
+        await drag('touchEnd',[]);
+        await cdp.detach();
+      } else {
+        await page.mouse.move(x,y);
+        await page.mouse.down();
+        await page.mouse.move(x+dx,y,{steps:5});
+        await wait(hint);
+        await page.mouse.up();
+      }
+      await wait(hint,false);
+      assert.ok(Math.abs((await position('╬'))[0]-x-dx)<2);
     }
     const question = 'Delete the selected task?';
     try {
@@ -160,23 +190,7 @@ try {
       await press('Components');
       await press('A first component');
       await wait('Counter.jsx');
-      const [x,y] = await position('╬');
-      const dx = await page.evaluate(()=>document.querySelector('#screen').getBoundingClientRect().width/80*6);
-      if (touch) {
-        const cdp = await page.context().newCDPSession(page);
-        const drag = (type,touchPoints) => cdp.send('Input.dispatchTouchEvent',{type,touchPoints});
-        await drag('touchStart',[{x,y}]);
-        await drag('touchMove',[{x:x+dx,y}]);
-        await wait('Release to resize');
-        await drag('touchEnd',[]);
-        await cdp.detach();
-      } else {
-        await page.mouse.move(x,y);
-        await page.mouse.down();
-        await page.mouse.move(x+dx,y,{steps:5});
-        await wait('Release to resize');
-        await page.mouse.up();
-      }
+      await dragDivider(6,'Release to resize');
       await wait('Index 30  /  49 Page');
       await page.keyboard.press('ArrowLeft');
       await wait('Index 29  /  50 Page');
@@ -199,6 +213,17 @@ try {
       assert.match(await page.locator('#inspectionSummary').textContent(),/Focus 4 of 7/);
       await press('Start');
       await wait('Pause');
+      for (const [cols,rows] of [[40,14],[132,43],[160,50],[240,80],[80,25]]) {
+        await resize(cols,rows);
+        await wait('Pause');
+        const active = await page.locator('#layoutActive').textContent();
+        assert.equal(active.includes('roomy'),cols>=64);
+      }
+      await tap(page.locator('#layoutHighlight'));
+      const outline = page.locator('#layoutOutline');
+      await outline.waitFor({state:'visible'});
+      assert.equal(await outline.evaluate(el=>getComputedStyle(el).pointerEvents),'none');
+      await page.locator('#screen').scrollIntoViewIfNeeded();
       await press('Reverse');
       await page.waitForFunction(()=> {
         const text = window.lastFrame.ch.join('');
@@ -267,6 +292,35 @@ try {
       await press('[ L EN ]');
       await wait('APPLICATION CATALOG');
       assert.equal(await transcript.getAttribute('lang'),'en');
+      await page.goto(workspace.url);
+      await wait('LINER NOTES');
+      assert.equal(await page.locator('#size').inputValue(),'75x21');
+      await page.keyboard.type('Keep');
+      await wait('Keep');
+      await tap(sound);
+      await page.waitForFunction(()=>window.peak>0.001,undefined,{timeout:16000});
+      const token = await page.evaluate(()=>window.lastFrame.inspector.motion.timelines[0].token);
+      await resize(40,14);
+      await page.keyboard.type(' this');
+      await wait('Keep this');
+      await page.keyboard.press('F2');
+      await wait('Esc Back to draft');
+      await resize(132,43);
+      await wait('Esc Back to draft');
+      await page.keyboard.press('Escape');
+      await wait('Esc Back to draft',false);
+      await wait('Crate');
+      await page.keyboard.type(' edit');
+      await wait('Keep this edit');
+      assert.doesNotMatch(await transcript.textContent(),/Keep this edit/);
+      await resize(80,25);
+      await dragDivider(7,'Release to set draft');
+      assert.equal(await page.evaluate(()=>window.lastFrame.inspector.motion.timelines[0].token),token);
+      await page.evaluate(()=>{window.peak=0;});
+      await page.waitForFunction(()=>window.peak>0.001,undefined,{timeout:16000});
+      assert.equal(await page.evaluate(()=>window.contexts.length),1);
+      await tap(sound);
+      console.log('Responsive inspector and Liner Notes passed presets, typing, modal, divider, motion and optional sound');
       await page.goto(harbor.url);
       await wait('NIGHT HARBOR');
       const transport = page.locator('#motionPlay');
@@ -312,4 +366,5 @@ try {
   await workbench?.close();
   await catalog?.close();
   await harbor?.close();
+  await workspace?.close();
 }

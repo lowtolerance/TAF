@@ -98,7 +98,9 @@ test('preview validates mouse input separately from SQLite clicks', () => {
   const data = mouse(5,'press');
   const body = fields => ({...data,event:{...data.event,...fields}});
   assert.deepEqual(cleanInput(body({name:'escape',path:'ignored'})),data);
-  for (const fields of [{revision:0},{row:60},{col:180},{row:-1},{col:0.25},
+  const edge = body({row:79,col:239});
+  assert.deepEqual(cleanInput(edge),edge);
+  for (const fields of [{revision:0},{row:80},{col:240},{row:-1},{col:0.25},
     {ctrl:'true'},{action:'wheel'},{action:'move'},{deltaRows:-1},{kind:'key'}])
     assert.equal(cleanInput(body(fields)),null);
   assert.equal(cleanInput({type:'mouse'}),null);

@@ -15,3 +15,5 @@ export function useReducer<S,A,I>(reducer:(state:S,action:A)=>S, initial:I, init
 export function useRef<T>(initial:T): {current:T};
 export function useMemo<T>(factory:()=>T, deps?:Dependencies): T;
 export function useEffect(setup:()=>void | (()=>void), deps?:Dependencies): void;
+export function useContainerSize(): import('./responsive.js').ContainerSize;
+export function useViewportSize(): import('./responsive.js').ContainerSize;

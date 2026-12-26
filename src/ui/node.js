@@ -1,4 +1,13 @@
-import { descend, renderComponent } from './components.js';
+import { descend, renderComponent, useContainerSize } from './components.js';
+import { matchesSize } from './responsive.js';
+
+function select(size,{children,otherwise=null,...query}) {
+  return matchesSize(size,query) ? children : otherwise;
+}
+
+export function ContainerQuery(props) {
+  return select(useContainerSize(),props);
+}
 
 // Views are descriptions. Components run only when the app draws the tree.
 export function Fragment({ children }) {
@@ -18,11 +27,11 @@ export function createElement(type, props, ...children) {
 }
 
 const tags = new Set([
-  'box', 'text', 'surface', 'row', 'column', 'form', 'formError', 'editor', 'table',
+  'stack', 'container', 'box', 'text', 'surface', 'row', 'column', 'form', 'formError', 'editor', 'table',
   'button', 'checkbox', 'input', 'menu', 'list', 'tabs', 'progress', 'status',
 ]);
 
-function append(value, output, timelines, owner, cursor, index = 0) {
+function append(value, output, timelines, owner, cursor, index, geometry) {
   if (value == null || typeof value === 'boolean') return;
   if (typeof value === 'string' || typeof value === 'number') {
     output.push(String(value));
@@ -30,7 +39,7 @@ function append(value, output, timelines, owner, cursor, index = 0) {
   }
   if (Array.isArray(value)) {
     const array = cursor && descend(cursor, Array, null, index);
-    for (let i = 0; i < value.length; i++) append(value[i], output, timelines, owner, array, i);
+    for (let i = 0; i < value.length; i++) append(value[i], output, timelines, owner, array, i, geometry);
     return;
   }
   if (typeof value.then === 'function') {
@@ -52,8 +61,9 @@ function append(value, output, timelines, owner, cursor, index = 0) {
       timelines.push(owner);
     }
     if (typeof type === 'function') {
-      const result = renderComponent(type, props, source, child);
-      return append(result, output, timelines, owner, child);
+      const result = type===ContainerQuery && !child && geometry
+        ? select(geometry.size,props) : renderComponent(type,props,source,child);
+      return append(result, output, timelines, owner, child, 0, geometry);
     }
     if (!tags.has(type)) {
       throw new TypeError(`Unsupported TAF element: ${String(type)}`);
@@ -61,8 +71,23 @@ function append(value, output, timelines, owner, cursor, index = 0) {
     if (props.id && owner) {
       for (let scope = owner; scope; scope = scope.parent) scope.ids.add(props.id);
     }
+    // A size boundary has no child-dependent intrinsic size. Resolve the
+    // subtree exactly once, after its parent has distributed space.
+    if (type === 'container' && geometry) {
+      const expand = inner => {
+        if (child) child.geometry = inner;
+        const children = [];
+        const tree = typeof props.children === 'function'
+          ? createElement(ContainerContent,{render:props.children,size:inner.size})
+          : props.children;
+        append(tree, children, timelines, owner, child, 0, inner);
+        return children;
+      };
+      output.push({type,props:{...props,children:[]},key,expand});
+      return;
+    }
     const children = [];
-    append(props.children, children, timelines, owner, child);
+    append(props.children, children, timelines, owner, child, 0, geometry);
     output.push({ type, props: { ...props, children }, key });
   } catch (error) {
     if (!source) throw error;
@@ -71,8 +96,11 @@ function append(value, output, timelines, owner, cursor, index = 0) {
   }
 }
 
-export function normalize(tree, timelines, components) {
+function ContainerContent({render,size}) { return render(size); }
+
+export function normalize(tree, timelines, components, geometry) {
+  if (components) components.geometry = geometry;
   const output = [];
-  append(tree, output, Array.isArray(timelines) ? timelines : undefined, undefined, components);
+  append(tree, output, Array.isArray(timelines) ? timelines : undefined, undefined, components, 0, geometry);
   return output;
 }

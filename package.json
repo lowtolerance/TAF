@@ -1,6 +1,6 @@
 {
   "name": "@lowtolerance/taf",
-  "version": "1.4.0-dev.7",
+  "version": "1.4.0-dev.8",
   "description": "Textmode Application Framework",
   "private": true,
   "license": "MIT",
@@ -25,6 +25,7 @@
     "docs/ssh.md",
     "docs/audio.md",
     "docs/animation.md",
+    "docs/responsive.md",
     "docs/components.md",
     "docs/focus.md",
     "docs/workbench.md",
@@ -58,7 +59,10 @@
     "./locale": "./src/services/locale.js"
   },
   "scripts": {
-    "verify": "npm test && npm run check:foundations && npm run check:jsx && npm run check:dev && npm run check:clients && node scripts/check-workbench.mjs && node scripts/bench-animation.mjs --quick && npm run check:package",
+    "verify": "npm test && npm run check:foundations && npm run check:jsx && npm run check:dev && npm run check:clients && node scripts/check-workbench.mjs && node scripts/bench-animation.mjs --quick && node scripts/bench-responsive.mjs --quick && npm run check:package",
+    "workspace": "npm run kit:setup && node src/dev/cli.js start packages/kit/example/workspace.js",
+    "workspace:web": "npm run kit:setup && node src/dev/cli.js dev packages/kit/example/workspace.jsx --inspect --reader",
+    "bench:responsive": "node --expose-gc scripts/bench-responsive.mjs",
     "catalog": "node src/dev/cli.js start examples/catalog/app.js",
     "catalog:web": "node src/dev/cli.js dev examples/catalog/app.jsx --inspect --reader",
     "workbench": "node src/dev/cli.js start examples/workbench/app.js",

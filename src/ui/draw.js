@@ -22,13 +22,22 @@ function writer(screen, bounds) {
   };
 }
 
-function line(put, area, y, {value,width:cells}, {fg,bg,at}, align = 'start', offset = 0) {
+function line(put, area, y, {value,width:cells,runs}, {fg,bg,at}, align = 'start', offset = 0) {
   if (area.left >= area.right || y < area.top || y >= area.bottom) return;
   let x = area.x;
   if (align === 'center') x += Math.floor((area.w - cells) / 2);
   else if (align === 'end') x += area.w - cells;
   else if (align !== 'start') throw new TypeError('Invalid text alignment');
   x -= offset;
+  if (runs) {
+    for (const {display,cells} of runs) {
+      if (x>=area.right) break;
+      if (x>=area.left && x+cells<=area.right) put(x,y,display,fg,bg,at,cells);
+      else if (x+cells>area.left) put(Math.max(x,area.left),y,' ',fg,bg,at);
+      x += cells;
+    }
+    return;
+  }
   for (const glyph of value) {
     if (x >= area.right) break;
     const width = charWidth(glyph);

@@ -1,6 +1,6 @@
 // Generated from catalog/app.jsx with npm run build:jsx.
 import { jsx as _jsx, jsxs as _jsxs } from "@lowtolerance/taf/jsx-runtime";
-import { Button, Column, FocusScope, List, Panel, Row, Status, Text, runView, themes, useMemo, useState, LocaleProvider, LocalizedText, useLocale, } from '@lowtolerance/taf';
+import { Button, Column, Container, FocusScope, List, Panel, Stack, Status, Text, runView, themes, useMemo, useState, useContainerSize, LocaleProvider, LocalizedText, useLocale, } from '@lowtolerance/taf';
 import { createCatalog, parseManifest } from '@lowtolerance/taf/manifest';
 import { createLocale } from '@lowtolerance/taf/locale';
 import { measure } from '@lowtolerance/taf/term/measure';
@@ -121,18 +121,20 @@ function Catalog({ ui, ...props }) {
         setChoice({ ...choice, ...update, revision });
         return preferences && revision === undefined ? 'local' : undefined;
     }
-    return _jsx(LocaleProvider, { value: locale, children: _jsx(CatalogView, { ...props, ui: ui, plain: choice.plain, change: change }) });
+    return _jsx(LocaleProvider, { value: locale, children: _jsx(Container, { center: !choice.plain, w: Math.min(props.cols, 96), h: Math.min(props.rows, 26), breakpoints: choice.plain ? single : panels, children: _jsx(CatalogView, { ...props, ui: ui, plain: choice.plain, change: change }) }) });
 }
-function CatalogView({ ui, catalog, initial, cols, rows, exit, plain, change, demo }) {
+const single = { ready: { minCols: 40, minRows: 16 }, labels: { minCols: 52 } };
+const panels = { ...single, dual: { minCols: 76, minRows: 18 } };
+function CatalogView({ ui, catalog, initial, exit, plain, change, demo }) {
     const locale = useLocale();
     const t = (key, values) => locale.text('catalog.' + key, values);
     const [state, setState] = useState(initial);
     const [page, setPage] = useState(0);
     const { apps, selected, record, notice } = state;
-    const wide = !plain && cols >= 76 && rows >= 18;
-    const Layout = wide ? Row : Column;
+    const { cols: w, rows: h, active } = useContainerSize();
+    const wide = active.includes('dual');
+    const dual = style => plain ? undefined : { dual: style };
     const Frame = plain ? Column : Panel;
-    const w = Math.min(cols, 96), h = Math.min(rows, 26);
     const body = h - (plain ? 4 : wide ? 7 : 5);
     const width = plain ? w : wide ? w - 40 : w - 2;
     const height = Math.max(1, body - (wide ? 1 : 5));
@@ -185,9 +187,9 @@ function CatalogView({ ui, catalog, initial, cols, rows, exit, plain, change, de
             return;
         event.preventDefault();
     }
-    if (cols < 40 || rows < 16)
+    if (!active.includes('ready'))
         return _jsx(LocalizedText, { message: "catalog.resize" });
-    return (_jsxs(Frame, { ...(plain ? {} : { center: true, title: t('title'), kind: 'double', fg: 14 }), language: locale.locale, w: w, h: h, onKey: shortcuts, children: [plain && _jsx(LocalizedText, { h: 1, message: "catalog.plainTitle" }), _jsxs(Column, { padding: wide ? 1 : 0, fg: plain ? 15 : 7, children: [_jsxs(Layout, { h: body, gap: wide ? 2 : 0, children: [_jsxs(Column, { w: wide ? 34 : width, h: wide ? body : 4, children: [_jsx(LocalizedText, { fg: 11, message: "catalog.apps", values: { current: apps.length ? selected + 1 : 0, total: apps.length } }), _jsx(List, { id: "apps", autoFocus: true, accessibleLabel: t('approved', { count: apps.length }), accessibleDescription: t('browse'), grow: 1, fg: 15, items: apps.map(app => demo ? t(app.id === 'example.reader' ? 'reader' : 'workbench') : literal(app.label, 32)), selected: selected, onChange: ({ value }) => select(apps[value].id, undefined, apps), onActivate: open })] }), _jsxs(Column, { w: width, h: height + 1, children: [_jsx(LocalizedText, { fg: 11, message: "catalog.details", values: { current: shown + 1, total: pages } }), _jsx(Text, { h: height, overflow: "clip", children: lines.slice(shown * height, (shown + 1) * height).join('\n') })] })] }), _jsxs(FocusScope, { as: "row", arrows: "horizontal", id: "actions", h: 1, gap: 1, children: [_jsx(Button, { id: "open", disabled: !record, onActivate: open, children: t('open') }), _jsx(Button, { id: "prev", disabled: pages === 1, onActivate: () => turn(-1), children: t('previous') }), _jsx(Button, { id: "next", disabled: pages === 1, onActivate: () => turn(1), children: t('next') })] }), _jsxs(FocusScope, { as: "row", arrows: "horizontal", id: "tools", h: 1, gap: 1, children: [_jsx(Button, { id: "refresh", accessibleLabel: t('refresh'), onActivate: refresh, children: w < 52 ? 'R' : t('refresh') }), _jsx(Button, { id: "layout", onActivate: () => switchLayout(), children: t(plain ? 'panel' : 'plain') }), _jsx(Button, { id: "language", accessibleLabel: t('language'), onActivate: () => switchLayout(true), children: t('switch') }), _jsx(Button, { id: "quit", onActivate: () => exit(), children: t('quit') }), w >= 52 && _jsx(Text, { fg: 11, children: "Esc" })] }), _jsx(Status, { children: t(notice || 'keys') })] })] }));
+    return (_jsxs(Frame, { ...(plain ? {} : { title: t('title'), kind: 'double', fg: 14 }), language: locale.locale, w: w, h: h, onKey: shortcuts, children: [plain && _jsx(LocalizedText, { h: 1, message: "catalog.plainTitle" }), _jsxs(Column, { responsive: dual({ padding: 1 }), fg: plain ? 15 : 7, children: [_jsxs(Stack, { h: body, responsive: dual({ direction: 'row', gap: 2 }), children: [_jsxs(Column, { w: width, h: 4, responsive: dual({ w: 34, h: body }), children: [_jsx(LocalizedText, { fg: 11, message: "catalog.apps", values: { current: apps.length ? selected + 1 : 0, total: apps.length } }), _jsx(List, { id: "apps", autoFocus: true, accessibleLabel: t('approved', { count: apps.length }), accessibleDescription: t('browse'), grow: 1, fg: 15, items: apps.map(app => demo ? t(app.id === 'example.reader' ? 'reader' : 'workbench') : literal(app.label, 32)), selected: selected, onChange: ({ value }) => select(apps[value].id, undefined, apps), onActivate: open })] }), _jsxs(Column, { w: width, h: height + 1, children: [_jsx(LocalizedText, { fg: 11, message: "catalog.details", values: { current: shown + 1, total: pages } }), _jsx(Text, { h: height, overflow: "clip", children: lines.slice(shown * height, (shown + 1) * height).join('\n') })] })] }), _jsxs(FocusScope, { as: "row", arrows: "horizontal", id: "actions", h: 1, gap: 1, children: [_jsx(Button, { id: "open", disabled: !record, onActivate: open, children: t('open') }), _jsx(Button, { id: "prev", disabled: pages === 1, onActivate: () => turn(-1), children: t('previous') }), _jsx(Button, { id: "next", disabled: pages === 1, onActivate: () => turn(1), children: t('next') })] }), _jsxs(FocusScope, { as: "row", arrows: "horizontal", id: "tools", h: 1, gap: 1, children: [_jsx(Button, { id: "refresh", accessibleLabel: t('refresh'), onActivate: refresh, children: active.includes('labels') ? t('refresh') : 'R' }), _jsx(Button, { id: "layout", onActivate: () => switchLayout(), children: t(plain ? 'panel' : 'plain') }), _jsx(Button, { id: "language", accessibleLabel: t('language'), onActivate: () => switchLayout(true), children: t('switch') }), _jsx(Button, { id: "quit", onActivate: () => exit(), children: t('quit') }), _jsx(Text, { hidden: true, responsive: { labels: { hidden: false } }, fg: 11, children: "Esc" })] }), _jsx(Status, { children: t(notice || 'keys') })] })] }));
 }
 export function catalogApp(ui, catalog) {
     return runCatalog(ui, catalog, false);

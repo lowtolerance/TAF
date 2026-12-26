@@ -12,9 +12,9 @@ export function useLocale() {
   return locale;
 }
 
-export function LocalizedText({message, values, maxCells, encoding = 'utf8', ...props}) {
+export function LocalizedText({message, values, maxCells, encoding, ...props}) {
   const locale = useLocale();
   const full = locale.text(message,values);
-  const text = maxCells === undefined ? full : clip(measure(full,{encoding,width:'grapheme'}),maxCells);
-  return createElement('text',{language:locale.locale,accessibleLabel:full,...props},text);
+  const text = maxCells === undefined ? full : clip(measure(full,{encoding:encoding ?? 'utf8',width:'grapheme'}),maxCells);
+  return createElement('text',{language:locale.locale,accessibleLabel:full,encoding,...props},text);
 }

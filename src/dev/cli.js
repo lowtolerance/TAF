@@ -19,8 +19,8 @@ const usage = `TAF ${manifest.version}
   taf locale check BASE.json TARGET.json --locale es
   taf locale pseudo BASE.json
   taf start [src/app.js] [--export name] [--mouse sgr|legacy|none] [--inspect] [--locale TAG] [--plain] [--audio]
-  taf dev [src/app.js] [--export name] [--port 3000] [--host 127.0.0.1] [--no-watch] [--inspect] [--reader] [--locale TAG] [--audio]
-  taf dev --examples [--inspect] [--reader] [--locale TAG]
+  taf dev [src/app.js] [--export name] [--size COLSxROWS] [--port 3000] [--host 127.0.0.1] [--no-watch] [--inspect] [--reader] [--locale TAG] [--audio]
+  taf dev --examples [--size COLSxROWS] [--inspect] [--reader] [--locale TAG]
   taf sqlite [database.sqlite] [--csv new-file.csv]
   taf sqlite [database.sqlite] --web [--port 3000]
 
@@ -41,11 +41,12 @@ async function main() {
     target:{type:'string'},examples:{type:'boolean'},template:{type:'string'},export:{type:'string'},
     web:{type:'boolean'},mouse:{type:'string'},csv:{type:'string'},
     audio:{type:'boolean'},reader:{type:'boolean'},plain:{type:'boolean'},locale:{type:'string',multiple:true},
-    port:{type:'string'},host:{type:'string'},'no-watch':{type:'boolean'},inspect:{type:'boolean'},
+    size:{type:'string'},port:{type:'string'},host:{type:'string'},'no-watch':{type:'boolean'},inspect:{type:'boolean'},
   }});
   if (flags.version) return console.log(manifest.version);
   if (flags.help || !command) return console.log(usage);
   if (flags.target !== undefined && command !== 'check') throw Error(usage);
+  if (flags.size !== undefined && command !== 'dev') throw Error(usage);
   if (flags.inspect && !['dev','start'].includes(command)) throw new Error(usage);
   if (flags.audio && (!['start','dev'].includes(command) || flags.examples || flags.plain))
     throw Error('Use --audio with a single app in dev or start. Plain sessions stay silent.');
@@ -138,7 +139,7 @@ async function main() {
   const server = await startServer({
     audio:flags.audio ? await browserAudio(entry) : undefined,
     apps:flags.examples ? gallery : [app],
-    host:flags.host, port:Number(flags.port ?? 3000), watch, inspect:flags.inspect,
+    host:flags.host, port:Number(flags.port ?? 3000), watch, inspect:flags.inspect, size:flags.size,
     project:flags.examples ? root : process.cwd(), reader:flags.reader, locale,
     allowedHost:process.env.CODEX_PREVIEW_HOST,
   });

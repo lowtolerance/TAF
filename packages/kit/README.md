@@ -53,7 +53,7 @@ Pass the focused ID to highlight the handle. Tab to its stable ID. Arrows along 
 Use matching development archives. From the checkout run `npm pack --offline --ignore-scripts` and then `npm pack ./packages/kit --offline --ignore-scripts`. Move both archives to your project and install them together.
 
 ```sh
-npm install --offline --ignore-scripts ./lowtolerance-taf-1.4.0-dev.7.tgz ./lowtolerance-taf-kit-1.4.0-dev.7.tgz
+npm install --offline --ignore-scripts ./lowtolerance-taf-1.4.0-dev.8.tgz ./lowtolerance-taf-kit-1.4.0-dev.8.tgz
 ```
 
 The kit ships precompiled JavaScript, JSX source and declarations. Its only peer is TAF. Both packages are private development builds. The core-only starter and older consumers can run without the kit.

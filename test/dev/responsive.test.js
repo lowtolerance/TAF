@@ -14,10 +14,11 @@ test('first key sends immediately; rapid keys batch without loss or crossing res
   assert.equal(sent.length,1);
   const burst = '0123456789'.repeat(20);
   for (const ch of burst) push(key(ch));
-  push({type:'resize',cols:132,rows:43});
+  for (let cols=20;cols<=132;cols++) push({type:'resize',cols,rows:43});
   push(key('z'));
   while (release.length) { release.shift()(); await turn(); }
   assert.deepEqual(sent.map(d=>d.type),['keys','keys','keys','resize','keys']);
+  assert.deepEqual(sent[3],{type:'resize',cols:132,rows:43});
   assert.equal(sent.filter(d=>d.type==='keys').flatMap(d=>d.keys).map(k=>k.ch).join(''),'a'+burst+'z');
   assert.ok(sent.every(d=>d.type!=='keys'||d.keys.length<=128));
 });

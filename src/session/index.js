@@ -74,6 +74,7 @@ export class TerminalSession {
     this.#beforeClose = beforeClose;
     this.screen = new Screen(cols, rows);
     const output = {
+      encoding:transport.caps?.encoding==='cp437' ? 'cp437' : 'utf8',
       plain,
       resetReader:plain ? () => this.#plain.clear() : undefined,
       onSemantics:plain ? items => { this.#plain.capture(items); onSemantics?.(items); } : onSemantics,

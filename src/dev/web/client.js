@@ -1,4 +1,4 @@
-import { inputQueue, frameScheduler, changedRows, bindMouse, blockRects } from './responsive.js';
+import { inputQueue, frameScheduler, changedRows, bindMouse, blockRects, maxCols, maxRows } from './responsive.js';
 import { bindSound } from './percussion.js';
 const $ = id => document.getElementById(id);
 const icons = {
@@ -96,12 +96,57 @@ scrub.onpointerdown = () => { dragging = true; controlMotion('pause'); };
 scrub.onpointercancel = scrub.onblur = scrub.onpointerup = () => { dragging = false; };
 scrub.oninput = () => controlMotion('seek',Number(scrub.value));
 
+// The outline is a separate, non-interactive layer over the painted grid.
+// It never changes the canvas, the exported PNG or the pointer coordinates.
+const regions = $('layoutPicker'), highlight = $('layoutHighlight'), outline = $('layoutOutline');
+let shownLayout;
+function showRegion() {
+  const region = painted?.inspector?.layout?.[regions.selectedIndex];
+  outline.hidden = true;
+  if (!region) return;
+  const {x,y,w,h,active,overflowX,overflowY} = region;
+  const axes = (overflowX ? 'X' : '') + (overflowY ? 'Y' : '');
+  $('layoutOverflow').textContent = axes ? 'Overflow '+axes : '';
+  $('layoutActive').replaceChildren(...active.map(name=>{
+    const tag = document.createElement('span');
+    tag.textContent = name;
+    return tag;
+  }));
+  if (!highlight.checked || !$('inspector').open || $('inspector').hidden) return;
+  const {cols,rows} = painted;
+  const left = Math.max(0,x), top = Math.max(0,y);
+  const width = Math.min(cols,x+w)-left, height = Math.min(rows,y+h)-top;
+  if (width <= 0 || height <= 0) return;
+  Object.assign(outline.style,{left:100*left/cols+'%',top:100*top/rows+'%',
+    width:100*width/cols+'%',height:100*height/rows+'%'});
+  outline.classList.toggle('overflow',!!axes);
+  outline.hidden = false;
+}
+regions.onchange = highlight.onchange = $('inspector').ontoggle = showRegion;
+function inspectLayout(layout) {
+  const signature = layout?.length && JSON.stringify([painted.cols,painted.rows,layout]);
+  if (shownLayout === signature) return;
+  shownLayout = signature;
+  $('layoutPanel').hidden = !signature;
+  const index = regions.selectedIndex;
+  regions.replaceChildren();
+  outline.hidden = true;
+  if (!signature) return;
+  const overflow = layout.filter(item=>item.overflowX || item.overflowY).length;
+  $('layoutCount').textContent = layout.length+' region'+(layout.length===1?'':'s')+' · '+overflow+' overflow';
+  for (const [i,{type,x,y,w,h,overflowX,overflowY}] of layout.entries())
+    regions.add(new Option((i+1)+' '+type+' · '+w+'×'+h+' at '+x+','+y+(overflowX||overflowY?' !':''),String(i)));
+  if (index >= 0 && index < layout.length) regions.selectedIndex = index;
+  showRegion();
+}
+
 let shownTree;
 function inspect(report) {
   const inspector = $('inspector');
   if (!report && inspector.hidden) return;
   inspector.hidden = !report;
   inspectMotion(report?.motion);
+  inspectLayout(report?.layout);
   const tree = $('componentTree'), summary = $('inspectionSummary');
   const title = report?.summary ?? '';
   if (summary.textContent !== title) summary.textContent = title;
@@ -267,6 +312,7 @@ const shortcuts = {
   radio:[['↑','up','Previous'],['↓','down','Next'],['Enter','enter','Listen / save'],['Esc','escape','Back'],['Q','q','Quit']],
   book:[['↑','up'],['↓','down'],['←','left'],['→','right'],['Space',' ','Sort'],['N','n','New'],['Enter','enter','Edit'],['Tab','tab'],['Ctrl+S','ctrl-s','Save'],['F2','f2'],['Esc','escape']],
   check:[['↑','up'],['↓','down'],['←','left'],['→','right'],['Tab','tab','Focus'],['Space',' '],['Enter','enter','Select'],['Esc','escape','Back']],
+  workspace:[['F2','f2','Proof'],['F3','f3','Next'],['Tab','tab','Focus'],['←','left'],['→','right'],['Esc','escape','Back']],
   harbor:[['←','left','Back'],['→','right','Step'],['P','p','Play / pause'],['R','r','Replay'],['D','d','Sky'],['M','m','Motion'],['Q','q','Quit']],
   gallery:[['↑','up'],['↓','down'],['←','left'],['→','right'],['Enter','enter','Play'],['Space',' ','Pause'],['S','s','Source'],['Esc','escape','Back']],
   code:[['↑','up'],['↓','down'],['←','left'],['→','right'],['Tab','tab','Focus'],['Space',' '],['Enter','enter','Select'],['Esc','escape','Back']],
@@ -326,7 +372,8 @@ function key(name) {
 function controls(app) {
   const box = $('controls');
   box.replaceChildren();
-  const layout = app.path.includes('tinycode/') ? 'gallery' : app.path.includes('harbor/') ? 'harbor' : app.icon;
+  const layout = app.path.includes('tinycode/') ? 'gallery' : app.path.includes('harbor/') ? 'harbor' :
+    /kit[\\/]example[\\/]workspace\.jsx?$/.test(app.path) ? 'workspace' : app.icon;
   const bindings=shortcuts[layout].slice();
   if (database() && matchMedia('(pointer: coarse)').matches)
     bindings.push(['↑','up'],['↓','down'],['←','left'],['→','right'],['Enter','enter'],['Tab','tab']);
@@ -356,12 +403,12 @@ function controls(app) {
 
 function size() {
   if ($('size').value==='fit' && database()) return {
-    cols:Math.max(40,Math.min(180,Math.floor(canvas.clientWidth/9.5))),
-    rows:Math.max(15,Math.min(60,Math.floor(canvas.clientHeight/20))),
+    cols:Math.max(40,Math.min(maxCols,Math.floor(canvas.clientWidth/9.5))),
+    rows:Math.max(15,Math.min(maxRows,Math.floor(canvas.clientHeight/20))),
   };
   if ($('size').value === 'fit') return {
-    cols:Math.max(20,Math.min(180,Math.floor(canvas.clientWidth/10))),
-    rows:Math.max(8,Math.min(60,Math.floor(canvas.clientHeight/19))),
+    cols:Math.max(20,Math.min(maxCols,Math.floor(canvas.clientWidth/10))),
+    rows:Math.max(8,Math.min(maxRows,Math.floor(canvas.clientHeight/19))),
   };
   const [cols,rows] = $('size').value.split('x').map(Number);
   return {cols,rows};
@@ -594,6 +641,13 @@ $('mobile').oninput = e => {
 
 try {
   config = await (await fetch('/config')).json();
+  if (config.size) {
+    const sizes = $('size');
+    if (![...sizes.options].some(o => o.value === config.size))
+      sizes.add(new Option(config.size.replace('x',' × '),config.size));
+    sizes.value = config.size;
+    sizes.dataset.manual = '1';
+  }
   if (config.audio) config.engine = config.audio===true && await enableEngine();
   $('version').textContent = 'v'+config.version;
   $('watch').hidden = !config.watch;

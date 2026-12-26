@@ -70,6 +70,27 @@ Inspection is off by default. Browser inspection runs on loopback only. Each tab
 
 For a headless test, call `view.inspect()` after `view.draw(...)`, or pass `onInspect(snapshot)` in the options for `createView` or `runView`. Each snapshot contains `components` in render order, `focusCount` and a zero-based `focusIndex` (`-1` with no focus). A component includes its name, depth, hook names and optional source location. The programmatic API preserves source paths supplied by the JSX compiler. Keep those paths local when writing your own reports.
 
+## Inspect responsive layouts
+
+From the source checkout, run `node src/dev/cli.js dev examples/workbench/app.jsx --inspect --size 40x14`.
+The terminal size menu includes 40×14, 80×25, 132×43, 160×50 and 240×80. To check a breakpoint
+one cell at a time, start the preview with a custom size such as `--size 63x19`. It stays in the
+menu for that server. Switching sizes sends resize events to the current session. **Auto fit**
+tracks changes in the available canvas area. While an input request is in flight the browser
+combines consecutive pending resize reports, keeping the latest dimensions. An intervening key,
+pointer or other input always separates the reports.
+
+In **Layout**, choose a region to see its allocated width × height, zero-based column and row,
+and active breakpoint names. A **!** marks overflow. The X and Y indicators distinguish width
+and height issues. Turn on **Highlight region** for a cyan outline that turns amber on overflow.
+The outline clips to the viewport and passes clicks and drags through to the application.
+The saved PNG contains only terminal output.
+
+The terminal inspector (`taf start … --inspect`) lists the same regions in its final report.
+Responsive views report up to 128 entries in `view.inspect().layout`. Region numbers refer to
+the current frame only. Use static names for breakpoints because they appear in diagnostics.
+Keep customer data out of those names.
+
 ## Compose the 1.4 kit
 
 From the source checkout, run `npm run kit:web` for the JSX field guide or `npm run kit` for its compiled terminal entry. Open Components in the index, choose a chapter, drag the divider and use F10 to open the menu. The separate `@lowtolerance/taf-kit` package supplies `MenuBar`, `TreeView`, `SplitPane` and `DocumentView`. See `packages/kit/README.md` in the checkout for installation and examples.
@@ -185,7 +206,7 @@ Every browser tab has an independent TAF session and worker. The browser renders
 
 Saving JavaScript, JSX, TypeScript, TSX or JSON under the working directory restarts all connected app workers. This reloads imported modules and clears in-memory data. The server ignores hidden paths, `node_modules`, `vendor` and `dist`. Launch from the project root so your edited files are watched. After a syntax error, fix the file and save again. The same page will resume. Use `npm run dev -- --no-watch` for manual restarts.
 
-The server runs trusted Node.js code with access to your files and environment. Workers isolate in-memory sessions. Your code can still share files and external services. Keep development data disposable. Browser input selects a registered app and sends key and resize events. The preview accepts up to eight sessions, each between 20×8 and 180×60 cells.
+The server runs trusted Node.js code with access to your files and environment. Workers isolate in-memory sessions. Your code can still share files and external services. Keep development data disposable. Browser input selects a registered app and sends key and resize events. The preview accepts up to eight sessions, each between 20×8 and 240×80 cells.
 
 Use `npm run dev -- --port 3100` if the default port is busy. The server binds to loopback by default. Use `--host 0.0.0.0` only in a trusted environment with access controls. The development server provides no authentication or TLS. For deployed services, use [a host-supplied transport](../README.md#host-supplied-network-transports).
 

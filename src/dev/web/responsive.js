@@ -1,3 +1,6 @@
+// Browser and HTTP input must accept the same cells, including the last one.
+export const maxCols = 240, maxRows = 80;
+
 // A single in-flight HTTP request preserves event order. While it is in
 // flight, combine adjacent key events into the server's bounded key batches.
 export function inputQueue(current, send, failed) {
@@ -23,6 +26,9 @@ export function inputQueue(current, send, failed) {
     if (data.type === 'keys' && tail?.session === session && tail.data.type === 'keys' &&
         tail.data.keys.length + data.keys.length <= 128) {
       tail.data = {type:'keys',keys:[...tail.data.keys,...data.keys]};
+    } else if (data.type === 'resize' && tail?.session === session && tail.data.type === 'resize') {
+      // Keep only the latest consecutive dimensions. Never cross a key or pointer.
+      tail.data = data;
     } else if (data.type === 'motion' && data.action === 'seek' && tail?.session === session &&
         tail.data.type === 'motion' && tail.data.action === 'seek' && tail.data.token === data.token) {
       tail.data = data;

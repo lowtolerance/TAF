@@ -1,5 +1,11 @@
 # TAF changelog
 
+## 1.4.0-dev.8 (unreleased)
+
+- Add [responsive JSX](docs/responsive.md) with container measurements, configurable size queries, adaptive stacks, flow wrapping, constrained allocation and grapheme-aware text.
+- Inspect active breakpoints, allocated regions and overflow at sizes up to 240×80 in the developer preview. Try `npm run workspace:web -- --size 40x14`.
+- Resize Liner Notes, Catalog and Workbench. Exercise keyboard, drag, semantic output, W9b playback and session cleanup with the [responsive qualification workload](docs/responsive-qualification.md).
+
 ## 1.4.0-dev.7 (unreleased)
 
 - Compose JSX animations with nested groups, offsets, stagger, easing per keyframe, seeded dissolves, particles and timed sprites. [The animation guide](docs/animation.md) covers data validation, lifecycle, reduced motion and optional audio cues.

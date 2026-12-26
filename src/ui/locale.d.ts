@@ -9,7 +9,7 @@ export interface LocalizedTextProps extends Omit<TextProps,'children'> {
   values?: Readonly<Record<string,string|number>>;
   /** Optionally clip at a grapheme boundary while preserving the full accessible label. */
   maxCells?: number;
-  /** Used only when clipping. Independent of the chosen language. */
+  /** Used when clipping or wrapping. Independent of the chosen language. */
   encoding?: 'utf8' | 'cp437';
 }
 export function LocalizedText(props: LocalizedTextProps): ViewNode;

@@ -28,12 +28,15 @@
         <label class="size">
           <span data-icon="grid"></span>
           <select id="size" aria-label="Terminal size">
+            <option value="40x14">40 × 14</option>
             <option value="56x20">56 × 20</option>
             <option value="72x24">72 × 24</option>
             <option value="80x25">80 × 25</option>
             <option value="96x30" selected>96 × 30</option>
             <option value="100x30">100 × 30</option>
             <option value="132x43">132 × 43</option>
+            <option value="160x50">160 × 50</option>
+            <option value="240x80">240 × 80</option>
             <option value="fit">Auto fit</option>
           </select>
           <span data-icon="down"></span>
@@ -47,6 +50,7 @@
       </div>
       <div id="stage">
         <canvas id="screen" tabindex="0" role="application" aria-label="Interactive TAF terminal. Press Shift and Escape to leave terminal input."></canvas>
+        <div id="layoutOutline" hidden aria-hidden="true"></div>
         <section id="notice" aria-live="polite" hidden>
           <strong id="headline"></strong><pre id="detail"></pre>
           <button id="retry">Run again</button>
@@ -70,6 +74,12 @@
         </div>
         <p id="motionStats"></p>
         <details><summary>Sampling cost per channel</summary><pre id="motionCosts"></pre></details>
+      </section>
+      <section id="layoutPanel" aria-label="Layout inspector" hidden>
+        <div><strong>Layout</strong><span id="layoutCount"></span></div>
+        <select id="layoutPicker" aria-label="Inspect layout region"></select>
+        <div id="layoutActive" aria-label="Active breakpoints"></div>
+        <div><label><input type="checkbox" id="layoutHighlight"> Highlight region</label><span id="layoutOverflow"></span></div>
       </section>
       <ol id="componentTree" tabindex="0" aria-label="Component tree"></ol>
     </details>

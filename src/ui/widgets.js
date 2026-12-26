@@ -91,8 +91,8 @@ export function initWidget(node, previous) {
   }
 }
 
-function page({area}) {
-  return Math.max(1, area.bottom - area.top);
+function page({area,hiddenHeight}) {
+  return hiddenHeight ?? Math.max(1, area.bottom - area.top);
 }
 
 function select(node, key) {

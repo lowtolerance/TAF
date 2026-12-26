@@ -1,6 +1,6 @@
 {
   "name": "@lowtolerance/taf-kit",
-  "version": "1.4.0-dev.7",
+  "version": "1.4.0-dev.8",
   "description": "Optional JSX components for TAF applications",
   "private": true,
   "license": "MIT",

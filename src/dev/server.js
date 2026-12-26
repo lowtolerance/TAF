@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync, watch as watchFiles } from 'node:fs';
 import { networkInterfaces } from 'node:os';
 import { Worker } from 'node:worker_threads';
+import { maxCols, maxRows } from './web/responsive.js';
 import { manifest } from './project.js';
 
 const assets = new Map([
@@ -19,8 +20,8 @@ const keyNames = new Set(['enter','tab','backtab','escape','left','right','up','
   'pagedown','home','end','delete','insert','backspace', ...Array.from({length:12}, (_,i) => 'f'+(i+1))]);
 
 function validSize(cols, rows) {
-  return Number.isInteger(cols) && cols >= 20 && cols <= 180 &&
-    Number.isInteger(rows) && rows >= 8 && rows <= 60;
+  return Number.isInteger(cols) && cols >= 20 && cols <= maxCols &&
+    Number.isInteger(rows) && rows >= 8 && rows <= maxRows;
 }
 
 function cleanKey(key) {
@@ -46,11 +47,11 @@ export function cleanInput(data, drag = false) {
     return {type:'audio',enabled:data.enabled,nonce:data.nonce};
   if (data?.type === 'export') return {type:'export'};
   if (data?.type === 'mouse') {
-    const event = normalizePointer(data.event,180,60,drag);
+    const event = normalizePointer(data.event,maxCols,maxRows,drag);
     return event ? {type:'mouse',event} : null;
   }
   if (data?.type === 'pointer' && Number.isInteger(data.x) && Number.isInteger(data.y) &&
-      data.x>=0 && data.x<180 && data.y>=0 && data.y<60)
+      data.x>=0 && data.x<maxCols && data.y>=0 && data.y<maxRows)
     return {type:'pointer',x:data.x,y:data.y,double:data.double===true};
   if (data?.type === 'paste' && typeof data.text==='string' && data.text.length>0 && data.text.length<=8192)
     return {type:'paste',text:data.text};
@@ -78,7 +79,10 @@ function observe(project, changed) {
 // Browser requests can select a registered app by index, never a filename.
 // Every stream gets an independent worker and one revocable input capability.
 export async function startServer({apps, project, host='127.0.0.1', port=3000, watch=true, allowedHost,
-  inspect=false, reader=false, locale, audio}) {
+  inspect=false, reader=false, locale, audio, size}) {
+  if (size !== undefined && (typeof size !== 'string' || !/^[1-9]\d{1,2}x[1-9]\d?$/.test(size) ||
+      !validSize(...size.split('x').map(Number))))
+    throw RangeError('Expected --size COLSxROWS between 20x8 and '+maxCols+'x'+maxRows);
   const modules = new Map(Object.entries(audio?.routes ?? {}));
   if (audio && host === '0.0.0.0') throw new Error('Keep --audio on the loopback interface.');
   if (!['127.0.0.1','localhost','0.0.0.0'].includes(host)) throw new Error('Invalid preview host');
@@ -92,7 +96,7 @@ export async function startServer({apps, project, host='127.0.0.1', port=3000, w
     for (const net of Object.values(networkInterfaces()).flat())
       if (net.family === 'IPv4') names.add(net.address);
   }
-  const info = JSON.stringify({version:manifest.version,watch,...audio && {audio:audio.module ? true : 'unavailable'},apps:apps.map(({name,path,icon}) => ({name,path,icon}))});
+  const info = JSON.stringify({version:manifest.version,watch,size,...audio && {audio:audio.module ? true : 'unavailable'},apps:apps.map(({name,path,icon}) => ({name,path,icon}))});
   let revision = 1;
 
   function connect(res, app, cols, rows, reduced) {
