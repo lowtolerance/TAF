@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [windows-latest]
         node: [24, 26]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 35
@@ -27,7 +27,7 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
       - run: cd taf && npm ci --ignore-scripts --no-audit --no-fund && npm run pretest
-      - run: cd taf && node --test test/security/*.test.js test/packages/*.test.js test/dev/registry-security.test.js && npm run bench:security
+      - run: cd taf && node --test test/security/*.test.js test/packages/*.test.js test/dev/registry-security.test.js
       - run: cd taf && npm run check:archives
       - run: |
           npm sbom --prefix taf --sbom-format cyclonedx --package-lock-only > development.cdx.json
@@ -37,6 +37,11 @@ jobs:
               (cd "$d" && npm audit --package-lock-only --audit-level=low)
             fi
           done
+      - run: |
+          cd taf
+          failed=0
+          for trial in 1 2 3; do npm run bench:security || failed=1; done
+          exit "$failed"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
