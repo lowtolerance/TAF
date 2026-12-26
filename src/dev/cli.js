@@ -54,7 +54,7 @@ async function main() {
   }
   if (command === 'create') {
     const dir = scaffold(arg,flags.template);
-    const check = flags.template==='reader' ? '\n  npm test' : '';
+    const check = ['reader','jsx'].includes(flags.template) ? '\n  npm test' : '';
     return console.log('Created '+dir+'\n  cd '+JSON.stringify(dir)+check+'\n  npm run dev\n\nFor a terminal session, run npm start.');
   }
   const sqlite = command === 'sqlite';

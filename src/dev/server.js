@@ -12,6 +12,7 @@ const assets = new Map([
   ['/mark.svg',['image/svg+xml','mark.svg']],
   ['/', ['text/html','index.html']], ['/client.js',['text/javascript','client.js']],
   ['/style.css',['text/css','style.css']],
+  ['/percussion.js',['text/javascript','percussion.js']],
   ['/responsive.js',['text/javascript','responsive.js']],
 ]);
 const keyNames = new Set(['enter','tab','backtab','escape','left','right','up','down','pageup',
@@ -33,6 +34,9 @@ function cleanKey(key) {
 }
 
 export function cleanInput(data) {
+  if (data?.type === 'audio' && typeof data.enabled === 'boolean' &&
+      Number.isSafeInteger(data.nonce) && data.nonce > 0)
+    return {type:'audio',enabled:data.enabled,nonce:data.nonce};
   if (data?.type === 'export') return {type:'export'};
   if (data?.type === 'mouse') {
     const event = normalizePointer(data.event,180,60);
@@ -81,11 +85,27 @@ export async function startServer({apps, project, host='127.0.0.1', port=3000, w
 
   function connect(res, app, cols, rows) {
     const id = randomUUID();
-    let worker, timer, pulse, uploading, pointerRevision, generation = 0;
+    let worker, pulse, uploading, pointerRevision, generation = 0;
+    const drains = new Map();
     res.writeHead(200,{'Content-Type':'text/event-stream','X-Accel-Buffering':'no'});
     const send = message => res.write('data: '+JSON.stringify(message)+'\n\n');
+    // Acknowledge the two bounded worker streams independently. Unhook
+    // both timers and pending HTTP drain listeners when live reload wins.
+    function acknowledge(current,type,delay) {
+      let timer;
+      const schedule = () => {
+        timer = setTimeout(() => {
+          drains.delete(type);
+          if (worker === current) current.postMessage({type});
+        },delay);
+      };
+      drains.set(type,() => { clearTimeout(timer); res.off('drain',schedule); });
+      if (res.writableNeedDrain) res.once('drain',schedule);
+      else schedule();
+    }
     function stop() {
-      clearTimeout(timer);
+      for (const cancel of drains.values()) cancel();
+      drains.clear();
       const old = worker;
       worker = undefined;
       if (old) {
@@ -115,21 +135,27 @@ export async function startServer({apps, project, host='127.0.0.1', port=3000, w
           send(data);
           return;
         }
-        const ready = send(data);
+        if (data.type === 'audioBatch') {
+          for (const message of data.messages) send({type:'audio',nonce:data.nonce,...message});
+          return acknowledge(current,'audioDrain',8);
+        }
+        send(data);
         if (data.type !== 'frame') return stop();
         pointerRevision = data.cols === cols && data.rows === rows ? data.pointerRevision : undefined;
-        const ack = () => {
-          if (worker === current) timer = setTimeout(() => current.postMessage({type:'drain'}),16);
-        };
-        if (ready) ack();
-        else res.once('drain',ack);
+        acknowledge(current,'drain',16);
       });
+    }
+    function disconnect() {
+      clearInterval(pulse);
+      stop();
+      clients.delete(id);
     }
     clients.set(id,{
       start,
       canOpen:epoch => app.icon==='database' && worker && !uploading && epoch===generation,
       input(data, epoch) {
         if (!worker || epoch !== generation) return false;
+        if (data.type==='audio' && app.icon==='database') return false;
         if (data.type==='database') uploading=true;
         if (data.type==='export' && app.icon!=='database') return false;
         if (data.type==='pointer' && (app.icon!=='database' || data.x>=cols || data.y>=rows)) return false;
@@ -142,10 +168,12 @@ export async function startServer({apps, project, host='127.0.0.1', port=3000, w
         worker.postMessage(data);
         return true;
       },
-      end:() => res.end(),
+      // Invalidate worker callbacks synchronously. 'close' may arrive
+      // after a final worker message or exit on a busy event loop.
+      end() { disconnect(); res.end(); },
     });
     pulse = setInterval(() => res.write(': keepalive\n\n'),12000);
-    res.once('close',() => { clearInterval(pulse); stop(); clients.delete(id); });
+    res.once('close',disconnect);
     start();
   }
 

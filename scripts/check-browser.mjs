@@ -9,11 +9,12 @@ import {startServer} from '../src/dev/server.js';
 const load = createRequire(resolve(process.argv[2] || '.', 'package.json'));
 const {chromium} = load('playwright-core');
 const browser = await chromium.launch({channel:'chrome', headless:true});
-let server, survey;
+let server, survey, deck;
 try {
   server = await startServer({apps:[examples.find(app=>app.name==='Checklist')],port:0,watch:false});
   const path = 'examples/surface/app.js';
   survey = await startServer({apps:[{name:'Survey',icon:'code',path,entry:resolve(root,path),exportName:'default'}],port:0,watch:false});
+  deck = await startServer({apps:[examples.find(app=>app.name==='Stepdeck')],port:0,watch:false});
   for (const touch of [false,true]) {
     const page = await browser.newPage({
       viewport:touch ? {width:412,height:860} : {width:1366,height:900},
@@ -25,6 +26,31 @@ try {
     // Observe public frame messages to locate the visible labels. All input
     // travels through the browser, canvas hit testing and the real preview host.
     await page.addInitScript(()=>{
+      // Observe the real preview mix after gain. Leave the destination
+      // connection intact and inspect rendered samples in a second branch.
+      window.contexts = [];
+      window.peak = 0;
+      window.AudioContext = class extends AudioContext {
+        constructor(...args) {
+          super(...args);
+          window.contexts.push(this);
+          const meter = this.createAnalyser();
+          const samples = new Float32Array(meter.fftSize);
+          const measure = () => {
+            if (this.state === 'closed') return;
+            meter.getFloatTimeDomainData(samples);
+            window.peak = Math.max(window.peak, ...samples);
+            requestAnimationFrame(measure);
+          };
+          requestAnimationFrame(measure);
+          const gain = this.createGain.bind(this);
+          this.createGain = () => {
+            const node = gain();
+            node.connect(meter);
+            return node;
+          };
+        }
+      };
       window.EventSource = class extends EventSource {
         constructor(...args) {
           super(...args);
@@ -91,8 +117,30 @@ try {
       await page.keyboard.press('ArrowRight');
       await page.keyboard.press('Enter');
       await wait('Selected (9,3)');
+      await page.goto(deck.url);
+      await wait('KICK 01 ON');
+      const sound = page.locator('#sound');
+      const tap = locator => touch ? locator.tap() : locator.click();
+      await press('[ Play ]');
+      await wait('PLAYING');
+      assert.equal(await page.evaluate(()=>window.contexts.length),0);
+      await tap(sound);
+      await page.waitForFunction(()=>document.querySelector('#sound').ariaPressed==='true' && window.peak>0.001);
+      await tap(sound);
+      await page.waitForFunction(()=>window.contexts[0].state==='closed');
+      await press('[ Stop ]');
+      await wait('STOPPED');
+      await press('[ Bank ]');
+      await press('Four floor');
+      await wait('02    Four floor');
+      await tap(sound);
+      await page.waitForFunction(()=>document.querySelector('#sound').ariaPressed==='true');
+      await tap(page.locator('#restart'));
+      await wait('Backbeat');
+      await page.waitForFunction(()=>window.contexts.length===2 && window.contexts.every(ctx=>ctx.state==='closed'));
+      assert.equal(await sound.getAttribute('aria-pressed'),'false');
       assert.deepEqual(errors,[]);
-      console.log('Chrome',browser.version(),touch?'emulated touch':'mouse and wheel','passed cancel, resize, Escape, confirm and surface coordinates');
+      console.log('Chrome',browser.version(),touch?'emulated touch':'mouse and wheel','passed cancel, resize, Escape, confirm, surface coordinates, child selection and opt-in Web Audio');
     } catch (err) {
       console.error(errors,await page.evaluate(()=>window.lastFrame?.ch.join('').trim() ?? document.body.innerText));
       throw err;
@@ -102,4 +150,5 @@ try {
   await browser.close();
   await server?.close();
   await survey?.close();
+  await deck?.close();
 }

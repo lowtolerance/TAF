@@ -19,8 +19,12 @@ try {
   const [pkg] = JSON.parse(npm(root, 'pack', '--json', '--pack-destination', dir));
   const files = new Set(pkg.files.map(entry => entry.path));
   for (const name of ['LICENSE','CHANGELOG.md','docs/release.md','docs/live.md','src/runtime/live.js','src/runtime/process.js','src/runtime/process.d.ts','docs/foundations.md','docs/panels.md','src/jsx-runtime.d.ts','src/jsx-dev-runtime.d.ts','src/index.d.ts',
+      'src/ui/diagnostics.js','src/ui/diagnostics.d.ts','src/dev/web/percussion.js','src/dev/preview-audio.js',
+      'src/dev/templates/jsx/app.jsx','src/dev/templates/jsx/check.mjs','src/dev/templates/jsx/tsconfig.json',
+      'examples/stepdeck/app.js','examples/stepdeck/app.jsx','examples/stepdeck/clock.js',
+      'examples/components/cell-grid.js','examples/components/cell-grid.jsx','examples/surface/app.js',
       'src/ui/view.d.ts','src/ui/timeline.d.ts','src/ui/timeline.js','src/ui/motion.js','src/ui/motion-layout.js',
-      'src/session/presentation.js','examples/animation/app.js','examples/checklist/app.js','docs/views.md','docs/widgets.md',
+      'src/session/presentation.js','examples/animation/app.js','examples/animation/app.jsx','examples/checklist/app.js','docs/views.md','docs/widgets.md',
       'src/ui/theme.d.ts','examples/logbook/app.js','docs/data-entry.md',
       'docs/development.md','examples/horizon/app.js','src/dev/cli.js','src/dev/worker.js',
       'docs/sqlite.md','examples/sqlite/app.js','src/sqlite/app.js','src/sqlite/app.d.ts','src/sqlite/runner.js','src/sqlite/database.js',
@@ -72,6 +76,23 @@ try {
   for (const script of ['consumer-1.1.js','consumer-1.2.js','foundations.js','motion-pointer.js'])
     execFileSync(process.execPath,[script],{cwd:dir,stdio:'inherit',timeout:10000});
   console.log('Verified unmodified TAF 1.1 and 1.2 consumers and the 1.3 byte and cell application.');
+
+  // UI-only consumers need neither Node nor DOM declarations. Exercise both
+  // automatic JSX runtimes against the installed package and its exports.
+  const panel = join(dir,'panel.tsx');
+  copyFileSync(join(root,'scripts/fixtures/panel.tsx'),panel);
+  for (const mode of ['ReactJSX','ReactJSXDev']) {
+    const outDir = join(dir,mode);
+    const ui = ts.createProgram([panel], {
+      ...program.getCompilerOptions(), types:[], typeRoots:[], outDir,
+      jsx:ts.JsxEmit[mode], jsxImportSource:'@lowtolerance/taf',
+    });
+    const result = ui.emit();
+    assert.equal(ts.formatDiagnostics(result.diagnostics,host),'');
+    assert.equal(result.emitSkipped,false);
+    execFileSync(process.execPath,[join(outDir,'panel.js')],{cwd:dir,stdio:'inherit',timeout:10000});
+    console.log('Verified '+mode+' panel and surface with keyboard and pointer input.');
+  }
 
   const cli = (...args) => execFileSync(process.execPath,[join(installed,manifest.bin.taf),...args], {
     cwd:dir, encoding:'utf8', timeout:30000,
@@ -137,6 +158,8 @@ try {
     import { createView, run, Menu, Panel, createElement as h } from '@lowtolerance/taf';
     import sqlite from '@lowtolerance/taf/sqlite';
     import { logbook } from './node_modules/@lowtolerance/taf/examples/logbook/app.js';
+    import stepdeck from './node_modules/@lowtolerance/taf/examples/stepdeck/app.js';
+    import { createViewDiagnostics } from '@lowtolerance/taf/ui/diagnostics';
     import { checklist } from './node_modules/@lowtolerance/taf/examples/checklist/app.js';
     import { gallery } from './node_modules/@lowtolerance/taf/examples/tinycode/gallery.js';
     for (const mode of ['ReactJSX','ReactJSXDev']) {
@@ -166,6 +189,14 @@ try {
       for (const name of ['down','enter','escape']) t.send({name});
       assert.equal((await tasks)[1].done,true);
       assert.ok(t.take().some(frame => frame.ch.join('').includes('2 / 4 complete')));
+      const stats = createViewDiagnostics();
+      const deck = runApp(session, stats.track(stepdeck));
+      for (const name of ['f2','down','enter','right','enter','escape']) t.send({name});
+      const beat = await deck;
+      assert.equal(beat.slot,1);
+      assert.equal(beat.bank[1].tracks[0][1],true);
+      assert.equal(stats.snapshot().completed,1);
+      assert.ok(t.take().some(frame => frame.ch.join('').includes('Pattern bank')));
       const book = runApp(session, logbook);
       for (const name of ['right','enter','tab','tab','tab','enter']) t.send({name});
       t.send({name:'char',ch:'!'});

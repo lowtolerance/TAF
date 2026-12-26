@@ -1,4 +1,5 @@
 import { inputQueue, frameScheduler, changedRows, bindMouse, blockRects } from './responsive.js';
+import { bindSound } from './percussion.js';
 const $ = id => document.getElementById(id);
 const icons = {
   database:'M4 6a8 3 0 1 0 16 0a8 3 0 1 0-16 0M4 6v12c0 4 16 4 16 0V6M4 12c0 4 16 4 16 0',
@@ -7,6 +8,8 @@ const icons = {
   lock:'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3',
   keyboard:'M4 5h16q2 0 2 2v10q0 2-2 2H4q-2 0-2-2V7q0-2 2-2 M6 9h.2M10 9h.2M14 9h.2M18 9h.2M6 12h.2M10 12h.2M14 12h.2M18 12h.2M8 15h8',
   terminal:'M4 5l7 7-7 7M13 19h7', down:'M6 9l6 6 6-6', grid:'M3 3h18v18H3zM3 12h18M12 3v18',
+  muted:'M3 9h4l5-4v14l-5-4H3zM16 9l6 6m0-6-6 6',
+  sound:'M3 9h4l5-4v14l-5-4H3zM16 9a5 5 0 0 1 0 6M19 6a9 9 0 0 1 0 12',
   restart:'M3 11a9 9 0 1 1 2 7M3 4v7h7',
   camera:'M3 7h4l2-3h6l2 3h4v13H3z M16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0',
   expand:'M3 9V3h6M15 3h6v6M21 15v6h-6M3 15v6h6',
@@ -169,8 +172,11 @@ function show(title,detail,mode) {
 const input = inputQueue(() => session, async (active,data) => {
   const response = await fetch('/input',{method:'POST',headers:{'Content-Type':'application/json'},
     body:JSON.stringify({...active,...data})});
-  if (!response.ok && response.status !== 409) throw new Error('Input failed');
-}, () => state('error','Input interrupted'));
+  if (!response.ok && (response.status !== 409 || data.type === 'audio')) throw new Error('Input failed');
+}, () => { sound.mute(); state('error','Input interrupted'); });
+const sound = bindSound($('sound'),input,() => canvas.focus({preventScroll:true}));
+document.addEventListener('visibilitychange', () => { if (document.hidden) sound.mute(); });
+window.addEventListener('pagehide', () => sound.mute());
 const resetMouse = bindMouse(canvas, () => {
   if (session && painted?.cols === dimensions.cols && painted.rows === dimensions.rows)
     return painted;
@@ -225,6 +231,8 @@ function size() {
 
 function start() {
   connection?.close();
+  sound.reset();
+  $('sound').hidden=database();
   resetMouse();
   session = frame = painted = undefined;
   const app = config.apps[current];
@@ -245,6 +253,7 @@ function start() {
   source.onerror = () => {
     if (source !== connection) return;
     session = undefined;
+    sound.reset();
     if (source.readyState === EventSource.CLOSED) show('Preview unavailable','Restart the app to reconnect.','error');
     else show('Reconnecting','Waiting for the development server.','waiting');
   };
@@ -254,6 +263,7 @@ function start() {
     if (data.type === 'ready') {
       resetMouse();
       frame = painted = undefined;
+      sound.reset(!database());
       session = {id:data.id,generation:data.generation};
       const sample=database() && app.path==='examples/sqlite/app.js';
       $('sample').hidden=!sample;
@@ -261,6 +271,8 @@ function start() {
       $('openDialog').close();
       show('Starting app','', 'waiting');
       canvas.focus({preventScroll:true});
+    } else if (data.type === 'audio') {
+      sound.receive(data);
     } else if (data.type === 'frame') {
       if (data.cols !== dimensions.cols || data.rows !== dimensions.rows) {
         input({type:'resize',...dimensions});
@@ -289,9 +301,11 @@ function start() {
       setTimeout(()=>URL.revokeObjectURL(link.href),10000);
     } else if (data.type === 'failure') {
       session = undefined;
+      sound.reset();
       show('App error',data.message,'error');
     } else if (data.type === 'exit') {
       session = undefined;
+      sound.reset();
       show('Session ended','Restart to open a fresh session.','ended');
     }
   };

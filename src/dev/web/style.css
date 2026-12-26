@@ -40,6 +40,8 @@ nav button[aria-pressed=true]::after { content:""; position:absolute; inset:auto
 .size svg { width:14px; height:14px }
 select { appearance:none; background:none; border:none; font:12px var(--mono); height:100%; padding:0 27px 0 30px; border-radius:6px; width:113px }
 select option { background:#242636 }
+#sound[aria-pressed=true] { background:#473880; color:#fff }
+#sound[aria-pressed=true] [data-icon=muted],#sound[aria-pressed=false] [data-icon=sound] { display:none }
 #restart { margin-right:8px }
 #capture { position:relative }
 #capture::before { content:""; position:absolute; left:-8px; height:20px; width:1px; background:#3b3d50 }
@@ -72,7 +74,7 @@ dialog p { line-height:1.5; color:#606372; font-size:13px; margin:0; padding-top
 @media (max-width:800px) {
   main { width:94vw }
   .product { font-size:14px }
-  #version,#help span:last-child,#restart span:last-child { display:none }
+  #version,#help span:last-child,#sound span:last-child,#restart span:last-child { display:none }
   .bar { padding:0 8px; gap:0 }
   #stage { height:56vw; min-height:0 }
   #controls { gap:5px 12px }
