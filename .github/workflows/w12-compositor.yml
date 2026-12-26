@@ -24,6 +24,11 @@ jobs:
       - run: node -e "console.log(process.version,require('crypto').createHash('sha256').update(require('fs').readFileSync('package-lock.json')).digest('hex'))"
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npm run pretest
+      - if: runner.os == 'Windows'
+        run: |
+          git diff --stat
+          git diff --ignore-space-at-eol --exit-code -- src/dev/cli.js
+          git restore --worktree -- src/dev/cli.js
       - run: node --test test/ui/blend.test.js test/ui/composite.test.js
       - run: node scripts/soak-w12.mjs ../rehearse --rehearse
       - if: always()
@@ -31,10 +36,13 @@ jobs:
       - run: node -e "const d=require('../rehearse/workload.json'); console.log(JSON.stringify([d.keys,d.overflows,d.inputToFlushMs,d.retainedHeap.at(-1),d.w10]))"
       - run: node scripts/bench-mixed.js --seed=42 --cycles=10
       - run: node scripts/qualify-w10.mjs --out ../controls
+      - if: always()
+        shell: bash
+        run: |
+          mkdir -p results
+          for d in ../controls ../rehearse; do if test -d "$d"; then cp -R "$d" results/; fi; done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: w12-${{ matrix.os }}-${{ matrix.node }}
-          path: |
-            ${{ github.workspace }}/../controls
-            ${{ github.workspace }}/../rehearse
+          path: results/
