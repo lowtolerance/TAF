@@ -2,6 +2,7 @@ import type { Application } from '../runtime/index.js';
 import type { CellFrame, TerminalSession } from '../session/index.js';
 import type { ProfileName } from '../term/caps.js';
 import type { Clock } from '../term/decoder.js';
+import type { LayoutInspection, MotionInspection, MotionMode } from '../ui/view.js';
 import type { SemanticItem } from '../ui/semantics.js';
 
 /** Per-caller logical time for input decoding and ui.key(ms). Does not replace global timers. */
@@ -24,6 +25,8 @@ export interface CaptureOptions {
   cols?: number;
   rows?: number;
   mouse?: boolean;
+  /** Request the preview's bounded metadata for the last JSX draw. */
+  inspect?: boolean;
   plain?: boolean;
   clock?: TestClock;
   steps?: readonly CaptureStep[];
@@ -35,7 +38,15 @@ export interface CapturedFrame extends Omit<CellFrame, 'fg' | 'bg' | 'at'> {
   bg: number[];
   at: number[];
 }
+export interface CaptureInspection {
+  summary:string;
+  tree:{depth:number; label:string; calls:string[]; location:string}[];
+  note:string;
+  layout?:LayoutInspection[];
+  motion?:{mode:MotionMode; fps:number; timelines:(MotionInspection & {token:number})[]};
+}
 export interface AppCapture<R> {
+  inspector?: CaptureInspection;
   profile: ProfileName;
   cols: number;
   rows: number;

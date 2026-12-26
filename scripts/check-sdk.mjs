@@ -35,6 +35,7 @@ async function exercisePreview(previewProject,directory) {
     assert.equal(first.type,'frame',first.message);
     assert.match(first.ch.join(''),/1 \/ 4  Intro/);
     assert.ok(first.inspector.tree.some(c=>c.label==='SetList'));
+    assert.ok(first.inspector.layout.some(r=>r.type==='stack' && r.w>0 && r.h>0));
     const res = await fetch(server.url+'/input',{method:'POST',signal,
       headers:{'content-type':'application/json'},
       body:JSON.stringify({id,generation,type:'keys',keys:[{name:'enter'}]})});
@@ -85,6 +86,12 @@ try {
   assert.equal(outer.status,0,outer.stderr+outer.stdout.slice(0,300));
   assert.match(JSON.parse(outer.stdout).capture.text,/Verse/);
 
+  const terminal = spawnSync(process.execPath,[join(import.meta.dirname,'../src/dev/cli.js'),
+    'run','--profile','ansi','--plain','--inspect'],{cwd:directory,input:'\r\t\r',encoding:'utf8',timeout:30000});
+  assert.equal(terminal.status,0,terminal.stderr);
+  assert.match(terminal.stdout,/Verse/);
+  assert.doesNotMatch(terminal.stdout,/\x1b/);
+  assert.match(terminal.stderr,/SetList/);
   const target = ['--target','1.4.0'];
   const original = readFileSync(join(directory,'src/cues.ts'),'utf8');
   const input = join(directory,'src/cues.ts');
@@ -94,9 +101,13 @@ try {
   const {capture:ansi} = cli(true,'capture','dist/app.js','--profile','ansi','--key','enter','--resize','40x14');
   assert.match(ansi.text,/2 \/ 4  Verse/);
   assert.ok(Buffer.from(ansi.wireBase64,'base64').includes(0xdb));
-  const {capture:web} = cli(true,'capture','--profile','web','--size','40x14','--click','18,8');
+  const {capture:web} = cli(true,'capture','--profile','web','--size','40x14','--click','18,8','--inspect');
   assert.equal(web.text,ansi.text);
   assert.equal(web.wireBase64,'');
+  assert.equal(ansi.inspector,undefined);
+  assert.deepEqual(web.inspector.tree[0].calls,['useState']);
+  assert.ok(web.inspector.layout.some(r=>r.type==='stack' && r.active.includes('compact')));
+  assert.doesNotMatch(JSON.stringify(web.inspector),/Verse|Next cue/);
   assert.equal(web.diagnostics.overflows,0);
   assert.ok(!('result' in web));
   assert.equal(cli(false,'capture','--profile','bad').error.code,'TAF_CAPTURE');

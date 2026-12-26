@@ -1,17 +1,17 @@
-import { Button, Column, Panel, Progress, Text, runView, themes, useState } from '@lowtolerance/taf'
+import { Button, Stack, Panel, Progress, Text, runView, themes, useState } from '@lowtolerance/taf'
 import type { ViewHost } from '@lowtolerance/taf'
 import { cues } from './cues.js'
 
 function SetList({exit, roomy}: {exit: (index: number) => void, roomy: boolean}) {
   const [index, setIndex] = useState(0)
   return (
-    <Column gap={roomy ? 1 : 0}>
+    <Stack gap={roomy ? 1 : 0}>
       <Text align="center">{index + 1} / {cues.length}  {cues[index]}</Text>
       <Progress value={(index + 1) / cues.length} accessibleLabel="Set progress" />
       {roomy && <Text align="center">Enter advances. Tab moves focus.</Text>}
       <Button id="next" autoFocus onActivate={() => setIndex(i => (i + 1) % cues.length)}>Next cue</Button>
       <Button id="quit" onActivate={() => exit(index)}>Quit</Button>
-    </Column>
+    </Stack>
   )
 }
 

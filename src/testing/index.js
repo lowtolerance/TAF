@@ -1,4 +1,5 @@
 import {setImmediate as turn, setTimeout as delay} from 'node:timers/promises';
+import {inspectSession} from '../dev/inspect.js';
 import {runApp} from '../runtime/index.js';
 import {Disconnected, TerminalSession} from '../session/index.js';
 import {makeCaps} from '../term/caps.js';
@@ -98,7 +99,7 @@ function snapshot(screen) {
 // separate because CP437 fallback and color downgrade occur during encoding.
 export async function captureApp(app, {
   profile='web', cols=80, rows=25, plain=false, clock=createTestClock(), services={},
-  steps=[], mouse, timeoutMs=5000,
+  steps=[], mouse, inspect=false, timeoutMs=5000,
 } = {}) {
   if (typeof app !== 'function') throw TypeError('Expected an application function');
   if (!Array.isArray(steps) || steps.length > 1024) throw RangeError('Expected at most 1024 capture steps');
@@ -134,6 +135,7 @@ export async function captureApp(app, {
   const session = new CaptureSession(wire, {
     mouse,plain,clock,diagnostics:true,onSemantics:items => { semantics = items; },
   });
+  const inspection = inspect === true ? inspectSession(session) : undefined;
   frame = snapshot(session.screen);
   const deadline = performance.now() + timeoutMs;
   // Observe rejections immediately, including during disconnect and timeouts.
@@ -171,7 +173,7 @@ export async function captureApp(app, {
       Array.from({length:rows},(_,y) => ch.slice(y*cols,(y+1)*cols).join('')).join('\n');
     return {profile,cols,rows,text,semantics,wireBase64:raw.toString('base64'),
       frame:{...frame,fg:[...fg],bg:[...bg],at:[...at]},diagnostics:session.diagnostics,
-      exited:!!outcome,result:outcome?.result};
+      ...(inspection && {inspector:inspection()}),exited:!!outcome,result:outcome?.result};
   } finally {
     session.close();
     if (!outcome && !timedOut) {

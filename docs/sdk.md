@@ -20,7 +20,7 @@ Run the following commands in the generated folder. You can keep the browser ope
 ```sh
 npm start
 npm run --silent capture -- --profile ansi --size 40x14 --key enter
-npm run --silent capture -- --profile web --size 40x14 --click 18,8 --resize 80x25 --json
+npm run --silent capture -- --profile web --size 40x14 --click 18,8 --resize 80x25 --inspect --json
 npm test
 npm run validate
 npm run build
@@ -41,7 +41,7 @@ In Set List, temporarily change the first string in the typed array in `src/cues
 | --- | --- |
 | `taf run [entry]` or `taf start [entry]` | Run an exported application on stdio. Use `--profile ansi` for CP437/16 colors, `modern` for UTF-8/truecolor or omit for local defaults. Try `--plain` for described views. |
 | `taf dev [entry]` | One browser worker per caller. Existing size, watcher, inspection, reader, audio and locale options apply. Use the project's installed CLI so the app and host share a framework instance. |
-| `taf capture [entry]` | Source or compiled entry. Choose web cells (default), modern or ansi. Replay ordered, repeatable `--key`, `--text`, `--click COL,ROW`, `--resize COLSxROWS` and `--advance MS`. Use `--plain` with byte profiles. |
+| `taf capture [entry]` | Source or compiled entry. Choose web cells (default), modern or ansi. Replay ordered, repeatable `--key`, `--text`, `--click COL,ROW`, `--resize COLSxROWS` and `--advance MS`. Use `--plain` with byte profiles. Add `--inspect` for the same bounded JSX report as the browser. |
 | `taf build` | One emitting NodeNext ESM project. Export a default app function from src/app, set rootDir to src and outDir to dist. Keep one source extension per stem. Exclude declarations, maps, incremental output and project references. |
 | `taf test` | Build first, then run src/check.mjs and files ending in .test.js, .test.mjs or .test.cjs under test with Node. Bounded to 60 seconds and 1 MiB per output stream. |
 | `taf validate [file]` or `taf check [file]` | Data-only schema 1 validation. Default target 1.3.0. The generated JSX/TSX npm scripts select `--target 1.4.0` for their runtime needs. A compatible range cannot prove API usage or grants. |
@@ -66,9 +66,9 @@ try {
   console.log(server.url)
   for (const profile of ['ansi','web']) {
     const report = await captureApp(app, {
-      profile, steps:[{key:'enter'}, {resize:[40,14]}, {key:'tab'}],
+      profile, inspect:true, steps:[{key:'enter'}, {resize:[40,14]}, {key:'tab'}],
     })
-    console.log(report.text, report.semantics.find(item => item.focused))
+    console.log(report.text, report.inspector?.layout, report.semantics.find(item => item.focused))
   }
 } finally {
   await server.close()

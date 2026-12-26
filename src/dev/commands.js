@@ -1,6 +1,7 @@
 import { parseArgs } from 'node:util';
 import { Worker } from 'node:worker_threads';
 import { apiIndex, buildProject, packageProject, testProject, validateProject, ProjectError } from './index.js';
+import { formatInspection } from './inspect.js';
 import { sourceEntry } from './project.js';
 
 const text = {type:'string'}, flag = {type:'boolean'}, repeat = {...text,multiple:true};
@@ -8,7 +9,7 @@ const commands = {
   api:{}, build:{}, test:{}, validate:{target:text}, check:{target:text},
   package:{target:text,asset:repeat},
   capture:{profile:text,size:text,key:repeat,text:repeat,resize:repeat,click:repeat,
-    advance:repeat,plain:flag,export:text},
+    advance:repeat,plain:flag,inspect:flag,export:text},
 };
 
 function pair(value,separator) {
@@ -27,7 +28,7 @@ async function capture(entry,flags,tokens) {
         : name==='advance' ? Number(value) : value,
     }));
   const [cols,rows] = pair(flags.size ?? '80x25','x');
-  const options = {cols,rows,profile:flags.profile ?? (flags.plain?'ansi':'web'),steps,plain:flags.plain};
+  const options = {cols,rows,profile:flags.profile ?? (flags.plain?'ansi':'web'),steps,plain:flags.plain,inspect:flags.inspect};
   const app = {entry:sourceEntry(process.cwd(),entry),exportName:flags.export ?? 'default'};
   const worker = new Worker(new URL('./capture-worker.js',import.meta.url),{
     workerData:{app,options},stdout:true,stderr:true,execArgv:[],
@@ -96,7 +97,8 @@ export async function projectCommand(command,args) {
       }
       case 'capture': {
         const result = await capture(file,flags,tokens);
-        return report({capture:result},result.text);
+        const detail = result.inspector ? '\n'+result.inspector.summary+'\n'+formatInspection(result.inspector) : '';
+        return report({capture:result},result.text+detail);
       }
     }
   } catch (error) {

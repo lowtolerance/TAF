@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { parseArgs } from 'node:util';
 import { basename, relative, resolve } from 'node:path';
-import { projectPeer } from './peer.js';
+import { projectCLI } from './peer.js';
 import { makeCaps } from '../term/caps.js';
 import { existsSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { examples, manifest, root, scaffold, sourceEntry } from './project.js';
@@ -18,7 +18,7 @@ const usage = `TAF ${manifest.version}
   taf check|validate [taf.json] [--target 1.3.0|1.4.0] [--json]
   taf api|build|test [--json]
   taf package [--target 1.3.0|1.4.0] [--asset assets/file ...] [--json]
-  taf capture [entry] [--profile ansi|modern|web] [--size COLSxROWS] [--plain] [--json]
+  taf capture [entry] [--profile ansi|modern|web] [--size COLSxROWS] [--plain] [--inspect] [--json]
       Replay in order: --key enter --click COL,ROW --resize COLSxROWS --text TEXT --advance MS
   taf packages --help
   taf locale check BASE.json TARGET.json --locale es
@@ -100,8 +100,9 @@ async function main() {
     app.title=basename(entry);
     app.path=app.title;
   }
-  if (!sqlite && !flags.examples && projectPeer(entry,'dev')) {
-    throw Error('This app owns a separate TAF installation. Run npm start or npm run dev from its project folder to use its session and inspector.');
+  if (!sqlite && !flags.examples) {
+    const local = projectCLI(entry);
+    if (local) return import(local);
   }
   if (command === 'start' || sqlite && !flags.web) {
     const fn = await loadApp(app);
