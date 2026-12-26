@@ -19,6 +19,8 @@ try {
   const [pkg] = JSON.parse(npm(root, 'pack', '--json', '--pack-destination', dir));
   const files = new Set(pkg.files.map(entry => entry.path));
   for (const name of ['LICENSE','CHANGELOG.md','docs/release.md','docs/live.md','src/runtime/live.js','src/runtime/process.js','src/runtime/process.d.ts','docs/foundations.md','docs/panels.md','src/jsx-runtime.d.ts','src/jsx-dev-runtime.d.ts','src/index.d.ts',
+      'docs/graphics.md','docs/bitmap.md','examples/light-table/app.js','examples/light-table/app.jsx',
+      ...['ui/brushes','ui/composite','term/bitmap'].flatMap(path=>['src/'+path+'.js','src/'+path+'.d.ts']),
       'docs/agents.md','src/dev/api.d.ts','src/dev/capture.js','src/dev/checks.js','src/dev/qualify.js',
       'src/dev/components.json','src/dev/exports.json','src/dev/schemas.js','src/dev/diagnostics.js','src/dev/templates/AGENTS.md',
       'docs/intents.md','src/intents/router.js','src/intents/contracts.js',
@@ -52,7 +54,7 @@ try {
       'src/dev/web/index.html','src/dev/web/client.js','src/dev/web/style.css','src/dev/web/mark.svg'])
     assert.ok(files.has(name), name);
   for (const path of files)
-    assert.match(path, /^(src\/|examples\/|docs\/(sdk|agents|intents|security|registry|roadmap-1\.5|views|responsive|animation|audio|localization|semantics|translation-tools|packages|package-cli|catalog|ssh|components|focus|workbench|widgets|data-entry|development|sqlite|release|live|foundations|panels)\.md$|LICENSE$|CHANGELOG\.md$|README\.md$|package\.json$)/);
+    assert.match(path, /^(src\/|examples\/|docs\/(sdk|agents|graphics|bitmap|intents|security|registry|roadmap-1\.5|views|responsive|animation|audio|localization|semantics|translation-tools|packages|package-cli|catalog|ssh|components|focus|workbench|widgets|data-entry|development|sqlite|release|live|foundations|panels)\.md$|LICENSE$|CHANGELOG\.md$|README\.md$|package\.json$)/);
 
   writeFileSync(join(dir,'package.json'), '{"private":true,"type":"module"}');
   npm(dir, 'install', '--no-save', join(dir,pkg.filename));
@@ -68,7 +70,7 @@ try {
 
   // Resolve TAF exclusively from the packed install. Borrow the compiler
   // and ambient Node and provider declarations from the checkout.
-  const fixtures = ['developer.ts','security.ts','intents.ts','packages.ts','providers.ts','foundations.ts','combined.ts','motion-pointer.ts'].map(name => {
+  const fixtures = ['graphics.ts','developer.ts','security.ts','intents.ts','packages.ts','providers.ts','foundations.ts','combined.ts','motion-pointer.ts'].map(name => {
     const file = join(dir,name);
     copyFileSync(join(root,'scripts/fixtures',name), file);
     return file;
@@ -94,7 +96,7 @@ try {
   const host = ts.createCompilerHost(program.getCompilerOptions());
   assert.equal(ts.formatDiagnostics(emitted.diagnostics,host), '');
   assert.equal(emitted.emitSkipped, false);
-  for (const script of ['consumer-1.1.js','consumer-1.2.js','foundations.js','motion-pointer.js'])
+  for (const script of ['consumer-1.1.js','consumer-1.2.js','foundations.js','motion-pointer.js','graphics.js'])
     execFileSync(process.execPath,[script],{cwd:dir,stdio:'inherit',timeout:10000});
   console.log('Verified unmodified TAF 1.1 and 1.2 consumers and the 1.3 byte and cell application.');
 

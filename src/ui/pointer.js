@@ -6,7 +6,7 @@ export function scopeFrame(nodes) {
   let modal;
   for (const node of nodes) {
     if (!node.hidden && node.props.modal === true) {
-      if (!node.props.id || !['box','form','row','column','stack','container'].includes(node.type))
+      if (!node.props.id || !['box','layer','form','row','column','stack','container'].includes(node.type))
         throw TypeError('Expected a modal container with a stable id');
       modal = node;
       node.scope = node;
@@ -65,6 +65,7 @@ function sameRegion(a, b, atRest = false) {
   if (!b || a.id !== b.id || a.type !== b.type || a.disabled !== b.disabled ||
       a.scope?.id !== b.scope?.id || a.parent?.id !== b.parent?.id || a.stop !== b.stop)
     return false;
+  if (a.props.pointerEvents !== b.props.pointerEvents) return false;
   if (a.pointerCols !== b.pointerCols || a.pointerRows !== b.pointerRows ||
       !!a.props.onDrag !== !!b.props.onDrag || !!a.props.onPointer !== !!b.props.onPointer) return false;
   // A reorder or viewport change may place a different command in the same cell.
@@ -107,26 +108,26 @@ export function pointerRouter(trace) {
     scope = undefined;
   }
 
-  function mount(frame, surface, modal) {
+  function mount(painted, surface, modal) {
     if (screen !== surface || cols !== surface.cols || rows !== surface.rows || modal?.id !== scope?.id) {
       invalidate();
-    } else if (nodes.length !== frame.nodes.length || frame.nodes.some((node,i) => !sameRegion(node,nodes[i]))) {
+    } else if (nodes.length !== painted.length || painted.some((node,i) => !sameRegion(node,nodes[i]))) {
       // Still reject old reports. An unrelated animation may change the
       // revision between a valid press and a fresh release on a fixed button.
       revision++;
       if (held?.capture) {
         // A sibling may scroll on blur. The captured source must still have
         // the same bounds and own the press cell. Old revisions stay stale.
-        const next = frame.nodes.find(node => node.id === held.id);
+        const next = painted.find(node => node.id === held.id);
         if (!next || !sameRegion(next,hit(held.col,held.row))) held = undefined;
-      } else if (held && (nodes.length !== frame.nodes.length ||
-          frame.nodes.some((node,i) => !sameRegion(node,nodes[i]) &&
+      } else if (held && (nodes.length !== painted.length ||
+          painted.some((node,i) => !sameRegion(node,nodes[i]) &&
             (node.id === held.id || !sameRegion(node,nodes[i],true))))) held = undefined;
     }
     screen = surface;
     cols = screen.cols;
     rows = screen.rows;
-    nodes = frame.nodes;
+    nodes = painted;
     scope = modal;
     dragEnabled = nodes.some(n => n.pointerCols && n.props.onDrag && n.visible &&
       n.scope === scope && !n.disabled);
@@ -136,10 +137,13 @@ export function pointerRouter(trace) {
   function hit(col, row) {
     for (let i = nodes.length-1; i >= 0; i--) {
       const node = nodes[i];
+      if (node.type==='surface' && node.props.pointerEvents==='none') continue;
       if (!contains(node.area,col,row)) {
         if (contains(node.transitionBounds,col,row)) return;
         continue;
       }
+      // Empty space between children of a borderless group is transparent.
+      if (node.type==='layer' && !node.disabled && !node.props.modal && !node.stop && !node.props.onScroll) continue;
       // Disabled regions and opaque overlays occlude controls painted earlier.
       return node.scope === scope && !node.disabled ? node : undefined;
     }

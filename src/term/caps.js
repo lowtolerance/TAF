@@ -1,6 +1,7 @@
 // Terminal capability profiles: encoding, color depth, quirks.
 // The screen renderer asks this module how to express a style for a given client.
 
+import { indexedRGB } from './palette.js';
 import { encodeCP437, decodeCP437 } from './cp437.js';
 
 export const PROFILES = {
@@ -64,8 +65,14 @@ export function nearest16(c) {
     if (gray && sat > 0.3 && max > 60) d += 40000 * sat;
     if (d < bestD) { bestD = d; best = i; }
   }
+  // Dynamic blends can generate a new color on every frame. Bound retention.
+  if (nearest16Cache.size>=4096) nearest16Cache.clear();
   nearest16Cache.set(c, best);
   return best;
+}
+
+function classic(c) {
+  return c<16 ? c : nearest16(indexedRGB(c,PALETTE16));
 }
 
 function nearest256(c) {
@@ -84,7 +91,7 @@ export function sameColor(a, b, caps, tol = 0) {
   if (a < 0x1000000 || b < 0x1000000) {
     // a palette index against an RGB color: compare on a 16-color terminal only
     if (caps.color !== 16 || a < 0 || b < 0) return false;
-    return (a < 0x1000000 ? a : nearest16(a)) === (b < 0x1000000 ? b : nearest16(b));
+    return classic(a) === classic(b);
   }
   if (caps.color === 'truecolor') {
     return Math.abs(((a >> 16) & 255) - ((b >> 16) & 255)) <= tol &&
@@ -101,7 +108,7 @@ function colorCode(c, isBg, caps) {
   if (rgbColor && caps.color === 'truecolor')
     return `${isBg ? 48 : 38};2;${(c >> 16) & 255};${(c >> 8) & 255};${c & 255}`;
   if (rgbColor && caps.color === 256) return `${isBg ? 48 : 38};5;${nearest256(c)}`;
-  let idx = rgbColor ? nearest16(c) : c;
+  const idx = caps.color===16 ? classic(c) : rgbColor ? nearest16(c) : c;
   if (idx > 15) return `${isBg ? 48 : 38};5;${idx}`; // 256-color index passed directly
   if (idx < 8) return String((isBg ? 40 : 30) + idx);
   if (isBg) return caps.boldBright ? String(40 + idx - 8) : String(100 + idx - 8);

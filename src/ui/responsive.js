@@ -42,7 +42,7 @@ export function geometry(cols,rows,definitions=defaultBreakpoints) {
   return Object.freeze({cols,rows,active:Object.freeze(active)});
 }
 
-const overrides = new Set(['w','h','x','y','grow','shrink','priority','minW','maxW','minH','maxH',
+const overrides = new Set(['w','h','x','y','zIndex','grow','shrink','priority','minW','maxW','minH','maxH',
   'hidden','center','padding','gap','align','justify','direction','wrap','overflow','fg','bg','at']);
 
 export function adapt(props, scope) {
@@ -69,7 +69,7 @@ export function inspectGeometry(nodes) {
     const {x,y,w,h,left,right,top,bottom} = node.restArea ?? node.area;
     const overflowX = right-left<w || node.contentW>w;
     const overflowY = bottom-top<h || node.contentH>h;
-    if (node.type!=='container' && node.type!=='stack' && !node.props.responsive &&
+    if (node.type!=='container' && node.type!=='stack' && node.type!=='layer' && !node.props.responsive &&
         !node.props.wrap && !overflowX && !overflowY) continue;
     layout.push({type:node.type,x,y,w,h,active:[...node.inspectSize.active],overflowX,overflowY});
     if (layout.length===128) break;

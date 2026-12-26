@@ -55,6 +55,13 @@ function capabilities() {
     },['name','encoding','color','boldBright','avoidLastCell']),structuredClone(Object.values(PROFILES))),
     description:'Serializable Profile fields. makeCaps adds the live encoder and decoder.',
     'x-taf-profiles':Object.keys(PROFILES),'x-taf-default':'ansi',
+    // Separate host assertions. These do not extend the serializable Profile.
+    'x-taf-bitmap':{
+      module:'@lowtolerance/taf/term/bitmap',capabilities:'BitmapCapabilities',
+      default:'text',requests:['text','auto','kitty','sixel'],exclusive:true,
+      requires:{kitty:['kittyGraphics'],sixel:['sixel','cellWidth','cellHeight']},
+      fallback:['plain','cells','cp437','16-color'],
+    },
   };
 }
 

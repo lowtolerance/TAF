@@ -164,7 +164,7 @@ function buildView({initialFocus, onKey, onResize, onInvalidate, onInspect, onSe
     const declarations = [];
     const frame = layout(screen, tree, bounds, declarations, draft, output?.encoding);
     const next = new Map(), stops = [];
-    const scope = scopeFrame(frame.nodes);
+    const scope = scopeFrame(frame.paintNodes ?? frame.nodes);
     for (const node of frame.nodes) {
       const {props, area} = node;
       const form = node.scope === node ? undefined : node.parent?.form;
@@ -247,7 +247,7 @@ function buildView({initialFocus, onKey, onResize, onInvalidate, onInspect, onSe
       return offset;
     };
     const cursor = paint(screen, frame, active, palette, motion.api.mode === 'full' ? marquee : undefined);
-    router?.mount(frame,screen,modal);
+    router?.mount(frame.paintNodes ?? frame.nodes,screen,modal);
     marquees = current;
     if (cursor) screen.showCursor(cursor.x, cursor.y);
     else screen.hideCursor();

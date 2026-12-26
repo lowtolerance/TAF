@@ -22,6 +22,11 @@ For application links, read [navigation and intents](docs/intents.md). Reuse the
 - Run `npm run --silent capture -- --replay example.trace.json --debug --json` after editing. For `TAF_REPLAY`, inspect error.step (0 is startup), error.diff.cells and error.diff.semanticIndices. Match error.debug.events to that step and check focus, activation and the next frame. [Diagnostics](docs/sdk.md#debug-a-session) are opt-in. Only select reviewed synthetic values and keep timing out of goldens. Repair the first mismatch and replay before updating a reference.
 - Test motion with `advance`, `reducedMotion` and an observed mode. Check `assertAccessible` and `assertCleanCapture`. Scope optional resource counters to each caller. Read [the testing guide](docs/sdk.md#record-and-replay) for budgets and limits.
 
+## Graphics changes
+
+- Use [Layer and Surface](docs/graphics.md) on the shared Screen. Check the true paint order, source-order keyboard focus, modal ownership, stale pointer reports, clipped wide glyphs and caret occlusion. Compare both still and animated frames in Light Table. Run `npm run bench:graphics` and report encoded bytes separately from timing.
+- [Fullscreen bitmaps](docs/bitmap.md) require explicit per-caller host capabilities and an independent text path. Keep encoder imports out of ordinary views. Verify cleanup before returning to text, including a blocked writer. Never infer terminal support from a browser capture or an in-memory transcript.
+
 ## Framework changes
 
 - Preserve the single input reader, keyed state, focus, lifecycle cleanup, clipping and shared screen. Keep terminal protocols out of application logic. Pair every pointer action with a keyboard path. Respect plain mode, reduced motion and caller-specific grants.

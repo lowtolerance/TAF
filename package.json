@@ -42,6 +42,8 @@
     "docs/foundations.md",
     "docs/sdk.md",
     "docs/agents.md",
+    "docs/graphics.md",
+    "docs/bitmap.md",
     "docs/roadmap-1.5.md"
   ],
   "exports": {
@@ -70,7 +72,7 @@
     "./testing": "./src/testing/index.js"
   },
   "scripts": {
-    "verify": "npm run check:api && npm test && npm run check:foundations && npm run check:jsx && npm run check:dev && npm run check:clients && node scripts/check-workbench.mjs && node scripts/bench-animation.mjs --quick && node scripts/bench-responsive.mjs --quick && node scripts/bench-testing.mjs --quick && node scripts/bench-testing.mjs --quick --debug && npm run check:package && npm run check:sdk",
+    "verify": "npm run check:api && npm test && npm run check:foundations && npm run check:jsx && npm run check:dev && npm run check:clients && node scripts/check-workbench.mjs && node scripts/bench-animation.mjs --quick && node scripts/bench-graphics.mjs --quick && node scripts/bench-responsive.mjs --quick && node scripts/bench-testing.mjs --quick && node scripts/bench-testing.mjs --quick --debug && npm run check:package && npm run check:sdk",
     "workspace": "npm run kit:setup && node src/dev/cli.js start packages/kit/example/workspace.js",
     "workspace:web": "npm run kit:setup && node src/dev/cli.js dev packages/kit/example/workspace.jsx --inspect --reader",
     "bench:testing": "node --expose-gc scripts/bench-testing.mjs",
@@ -80,6 +82,9 @@
     "bench:packages": "node scripts/bench-packages.mjs",
     "bench:preview": "node --expose-gc scripts/bench-preview.mjs",
     "bench:responsive": "node --expose-gc scripts/bench-responsive.mjs",
+    "bench:graphics": "node scripts/bench-graphics.mjs",
+    "light-table": "node src/dev/cli.js start examples/light-table/app.js",
+    "light-table:web": "node src/dev/cli.js dev examples/light-table/app.jsx --inspect --reader",
     "catalog": "node src/dev/cli.js start examples/catalog/app.js",
     "catalog:web": "node src/dev/cli.js dev examples/catalog/app.jsx --inspect --reader",
     "workbench": "node src/dev/cli.js start examples/workbench/app.js",

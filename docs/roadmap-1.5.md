@@ -93,7 +93,11 @@ The signed rehearsal models a menu opening a topic and an editor offering a read
 
 Use a trusted TSX project to catch compiler and intermediate-frame regressions, replay a reviewed trace, and verify that the tested bytes match a fresh bundle. Run the signed two-app rehearsal with unchanged permissions. Check that examples, the error catalog and generated starter guidance work against the installed SDK. Qualification is a local opt-in workflow for semantic applications with project tests. It does not certify an application for distribution or replace the release gates below.
 
-Begin W10 by reviewing the optional graphics encoders in [#53](https://github.com/lowtolerance/TAF/pull/53) independently of layer composition. Use W4 snapshots, W9 discovery and installed application checks to protect shared geometry, ANSI fallback and keyboard hit testing. Reconcile the rendering contracts before integrating any separate backend.
+## W10 implementation checkpoint
+
+[Composition and Light Table](graphics.md) extend the existing geometry, painter, focus, pointer and timeline paths. Ordinary and offscreen JSX share the same cell rules. Keep source order for Tab and reading, use stable sibling z-order for paint and reverse paint order for hits. Allocate isolated groups only for effects. Test clipped wide pairs, masks, opacity, caret occlusion, motion, stale gestures and CP437 output. Run `npm run bench:graphics` to measure a chart, grid, editor and moving sprite in one terminal diff. Preserve the existing default text path and the compiled gallery.
+
+[Fullscreen bitmap output](bitmap.md) adapts [#53 at e9e646f](https://github.com/lowtolerance/TAF/commit/e9e646f8e838a15a7dafe201312387c79bd74023) in isolation. Keep its standalone encoder contract and add typed, host-controlled presentation with cleanup on return to text. Neither transport bytes nor browser screenshots verify a physical terminal. Leave the original draft and downstream pins separate. Require client evidence and concurrent encoder CPU, bandwidth and backpressure measurements before wider use. Arbitrary transforms, programmable filters and mixed bitmap overlays remain deferred. Studio should use the same public drawing and developer APIs.
 
 ## Trust and composition decisions
 

@@ -86,6 +86,10 @@ export class TerminalSession {
   readonly queue: KeyInput[];
   post<E extends KeyInput>(event: E): void;
   control(bytes: Uint8Array): void;
+  /** Host write readiness only. Verify explicit graphics capabilities separately. */
+  readonly bitmapReady: boolean;
+  /** Submit one bounded host-encoded image. Never queues a blocked frame. */
+  tryBitmap(bytes: Uint8Array): boolean;
   key(ms?: undefined, signal?: AbortSignal): Promise<KeyInput>;
   key(ms?: number, signal?: AbortSignal): Promise<KeyInput | null>;
   flush(): void;

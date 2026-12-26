@@ -27,7 +27,7 @@ export function createElement(type, props, ...children) {
 }
 
 const tags = new Set([
-  'stack', 'container', 'box', 'text', 'surface', 'row', 'column', 'form', 'formError', 'editor', 'table',
+  'stack', 'container', 'layer', 'box', 'text', 'surface', 'row', 'column', 'form', 'formError', 'editor', 'table',
   'button', 'checkbox', 'input', 'menu', 'list', 'tabs', 'progress', 'status',
 ]);
 

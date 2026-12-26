@@ -137,3 +137,16 @@ test('standard intent metadata matches the public contracts and signed manifest 
       assert.equal(c.output(value),spec.output.enum.includes(value));
   }
 });
+
+test('bitmap discovery keeps host assertions separate from ordinary profiles',async ()=>{
+  const {capabilities}=schemas(), metadata=capabilities['x-taf-bitmap'];
+  const {graphicsMode}=await import('@lowtolerance/taf/term/bitmap');
+  const grants={kittyGraphics:true,sixel:true,cellWidth:8,cellHeight:16};
+  assert.equal(metadata.module,'@lowtolerance/taf/term/bitmap');
+  assert.equal(graphicsMode(grants),metadata.default);
+  assert.deepEqual(metadata.requests.map(r=>graphicsMode(grants,r)),['text','kitty','kitty','sixel']);
+  for (const [mode,keys] of Object.entries(metadata.requires)) for (const key of keys) {
+    assert.equal(Object.hasOwn(capabilities.properties,key),false);
+    assert.equal(graphicsMode({...grants,[key]:undefined},mode),'text');
+  }
+});

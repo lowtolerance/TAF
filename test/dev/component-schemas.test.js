@@ -9,7 +9,9 @@ const schemas = componentSchemas();
 
 test('JSX schema entries resolve to supported intrinsic tags and runtime aliases',()=>{
   const aliases = Object.entries(taf).filter(([,v])=>typeof v==='string');
-  assert.equal(aliases.length,19);
+  assert.equal(aliases.length,20);
+  assert.deepEqual(schemas.layer.properties.blend.values,['normal','screen','multiply','add']);
+  assert.ok(schemas.surface.properties.responsive.overrideKeys.includes('zIndex'));
   assert.deepEqual(Object.keys(schemas),aliases.map(([,v])=>v).sort());
   for (const [name,intrinsic] of aliases) {
     assert.equal(schemas[intrinsic].name,name);

@@ -1,3 +1,4 @@
+import { coverageByte } from './blend.js';
 import { surfaceFrame } from './layout.js';
 import { checkSeed, isTransition, noise } from './transition-kind.js';
 import { surfaceSpan } from './surface.js';
@@ -24,6 +25,16 @@ export function composeTransition(outgoing, incoming, progress, {transition='wip
   }
   const slide = transition === 'slide' || transition === 'slideDown';
   const ch = new Array(size), fg = new Int32Array(size), bg = new Int32Array(size), at = new Uint8Array(size);
+  const coverage = incoming.coverage!==undefined || ((dissolve || split<length) && outgoing?.coverage!==undefined)
+    ? new Uint8Array(size) : undefined;
+  function copy(frame,row,start,count,x,y) {
+    surfaceSpan(frame,row,start,count,x,y,put);
+    if (coverage) {
+      const src = row*cols+start, dest = y*cols+x;
+      for (let i=0;i<count;i++)
+        coverage[dest+i] = frame.coverage===undefined ? 255 : coverageByte(frame.coverage[src+i]);
+    }
+  }
   function put(x,y,g,f,b,a,w) {
     const i = y*cols+x;
     ch[i] = g;
@@ -47,22 +58,22 @@ export function composeTransition(outgoing, incoming, progress, {transition='wip
         if (x && (incoming.ch[i] === '' || outgoing.ch[i] === '')) continue;
         const next = noise(i,seed) < progress ? incoming : outgoing;
         if (source && source !== next) {
-          surfaceSpan(source,y,start,x-start,start,y,put);
+          copy(source,y,start,x-start,start,y);
           start = x;
         }
         source = next;
       }
-      surfaceSpan(source,y,start,cols-start,start,y,put);
+      copy(source,y,start,cols-start,start,y);
       continue;
     }
     if (vertical) {
       const entered = y < split;
       const row = slide ? y - split + (entered ? rows : 0) : y;
-      surfaceSpan(entered ? incoming : outgoing,row,0,cols,0,y,put);
+      copy(entered ? incoming : outgoing,row,0,cols,0,y);
       continue;
     }
-    if (split) surfaceSpan(incoming,y,slide ? cols-split : 0,split,0,y,put);
-    if (split < cols) surfaceSpan(outgoing,y,slide ? 0 : split,cols-split,split,y,put);
+    if (split) copy(incoming,y,slide ? cols-split : 0,split,0,y);
+    if (split < cols) copy(outgoing,y,slide ? 0 : split,cols-split,split,y);
   }
-  return {cols,rows,ch,fg,bg,at};
+  return {cols,rows,ch,fg,bg,at,...(coverage && {coverage})};
 }

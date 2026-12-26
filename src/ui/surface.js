@@ -1,3 +1,4 @@
+import { coverageByte } from './blend.js';
 import { glyphWidth } from '../term/cell.js';
 import { checkStyle } from './theme.js';
 
@@ -32,7 +33,7 @@ export function surfaceSpan(frame, y, start, count, x, destY, put) {
 // An opt-in immutable copy of frequently reused art. Validate the actual
 // copy rather than trusting the source to remain unchanged between paints.
 const narrow = new WeakSet();
-export function prepareFrame({cols,rows,ch,fg,bg,at}) {
+export function prepareFrame({cols,rows,ch,fg,bg,at,coverage}) {
   const size = cols*rows;
   if (![cols,rows].every(n=>Number.isSafeInteger(n) && n>0) || size>262144 ||
       ![ch,fg,bg,at].every(a=>(Array.isArray(a) || ArrayBuffer.isView(a)) && a.length===size))
@@ -42,7 +43,9 @@ export function prepareFrame({cols,rows,ch,fg,bg,at}) {
     for (let i=0;i<size;i++) cells[i] = source[i];
     return Object.freeze(cells);
   }
-  const frame = Object.freeze({cols,rows,ch:copy(ch),fg:copy(fg),bg:copy(bg),at:copy(at)});
+  if (coverage!==undefined && coverage?.length!==size) throw RangeError('Invalid coverage size');
+  const frame = Object.freeze({cols,rows,ch:copy(ch),fg:copy(fg),bg:copy(bg),at:copy(at),
+    ...(coverage!==undefined && {coverage:Object.freeze(Array.from({length:size},(_,i)=>coverageByte(coverage[i])))})});
   let single = true;
   const check = (x,y,g,f,b,a,w)=>{ if (w===2) single=false; };
   for (let y=0;y<rows;y++) surfaceSpan(frame,y,0,cols,0,y,check);

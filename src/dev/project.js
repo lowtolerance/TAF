@@ -127,6 +127,7 @@ export const examples = [
   ['Workbench','workbench/app.js','default','code'],
   ['Night Harbor','harbor/app.js','default','code'],
   ['TinyCode','tinycode/gallery.js','gallery','code'],
+  ['Light Table','light-table/app.js','default','code'],
 ].map(([name,path,exportName,icon]) => ({
   name, entry:join(root,'examples',path), path:'examples/'+path, exportName, icon,
 }));

@@ -20,7 +20,7 @@ const topics = {
   Logbook:['editor','form'], Checklist:['list','focus'], Office:['documents','editor'],
   Stepdeck:['presentation','navigation'], Catalog:['localization','launch','accessibility'],
   Workbench:['commands','panels'], 'Night Harbor':['animation','reduced-motion'],
-  TinyCode:['surface','graphics'],
+  TinyCode:['surface','graphics'], 'Light Table':['layers','graphics','subcells','reduced-motion'],
 };
 function references() {
   return examples.map(({name,path,exportName})=>({
