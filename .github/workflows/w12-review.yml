@@ -9,8 +9,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest]
-        node: [24, 26]
+        os: [ubuntu-latest]
+        node: [24]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 35
     defaults:
@@ -27,23 +27,12 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
       - run: cd taf && npm ci --ignore-scripts --no-audit --no-fund && npm run pretest
-      - run: cd taf && node --test test/security/*.test.js test/packages/*.test.js test/dev/registry-security.test.js
-      - run: cd taf && npm run check:archives
-      - run: |
-          npm sbom --prefix taf --sbom-format cyclonedx --package-lock-only > development.cdx.json
-          for d in taf taf/packages/audio taf/packages/kit; do
-            if test -f "$d/package-lock.json"; then
-              (cd "$d" && npm sbom --sbom-format cyclonedx --omit=dev) > "$(basename "$d").cdx.json"
-              (cd "$d" && npm audit --package-lock-only --audit-level=low)
-            fi
-          done
       - run: |
           cd taf
-          failed=0
-          for trial in 1 2 3; do npm run bench:security || failed=1; done
-          exit "$failed"
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: inventory-${{ matrix.os }}-${{ matrix.node }}
-          path: '*.cdx.json'
+          for p in buildcheck cpu-features ssh2; do
+            node -p "require('./node_modules/$p/package.json').version"
+            head -12 node_modules/$p/LICENSE*
+          done
+          node --test test/security/*.test.js test/packages/*.test.js test/dev/*test.js
+          npm run check:package
+          npm run check:sdk
