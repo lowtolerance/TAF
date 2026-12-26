@@ -4,12 +4,12 @@ import assert from 'node:assert/strict';
 import {readFileSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 
-export async function exerciseHot(previewProject,directory) {
+export async function withHotTabs(previewProject,directory,run,timeout=120000) {
   const app = join(directory,'src/app.tsx'), cues = join(directory,'src/cues.ts');
   const source = readFileSync(app,'utf8'), original = readFileSync(cues,'utf8');
   await assert.rejects(previewProject({directory,hot:true,watch:false}),/watched/);
   const server = await previewProject({directory,hot:true,inspect:true,reader:true,size:'40x14'});
-  const signal = AbortSignal.timeout(120000);
+  const signal = AbortSignal.timeout(timeout);
   const streams = new Set();
   async function connect() {
     const stream = await fetch(server.url+'/events?app=0&cols=40&rows=14',{signal});
@@ -63,6 +63,17 @@ export async function exerciseHot(previewProject,directory) {
     assert.match((await a.text('Verse')).inspector.summary,/Focus 2 of 2/);
     await b.input({type:'resize',cols:80,rows:25});
     assert.equal((await b.text('Intro')).cols,80);
+    await run({app,cues,source,original,connect,both,a,b});
+  } finally {
+    await Promise.allSettled([...streams].map(reader=>reader.cancel()));
+    await server.close();
+    writeFileSync(app,source);
+    writeFileSync(cues,original);
+  }
+}
+
+export function exerciseHot(previewProject,directory) {
+  return withHotTabs(previewProject,directory,async ({app,cues,source,original,connect,both,a,b})=>{
     const changed = original.replace('Intro','Overture').replace('Verse','Bridge');
     const start = performance.now();
     writeFileSync(cues,changed);
@@ -147,10 +158,5 @@ export async function exerciseHot(previewProject,directory) {
     await a.text('Las!t');
     console.log('Installed W2 passed two callers, focus, resize, stale input, compile and startup failures, recovery, concurrent input, reset, editor draft, scroll and cursor.',
       'First edit to both tabs '+elapsed+' ms ('+update.rebuilt+'/'+update.total+' files emitted).');
-  } finally {
-    await Promise.allSettled([...streams].map(reader=>reader.cancel()));
-    await server.close();
-    writeFileSync(app,source);
-    writeFileSync(cues,original);
-  }
+  });
 }

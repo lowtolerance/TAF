@@ -69,6 +69,12 @@ A compile, import, first-render or restore failure leaves a running tab in place
 
 **Use trusted code and synthetic data.** The old and candidate workers can overlap briefly. Initialization and effects can run more than once, even for a discarded change. Use disposable services and idempotent setup with cleanup. The preview cannot undo external writes. Keep it away from production services and secrets. This workflow does not install an application update or provide process isolation.
 
+### Measure repeated edits
+
+In the framework checkout, run `npm run --silent bench:preview` for 100 saves or append `-- --edits 10` for a short run. It creates a disposable installed TSX project. Two loopback callers keep different sizes, cue selections and keyboard focus as the title changes. Each edit must emit just the affected module and update both callers once. The final check verifies that no worker message ports remain after closing the server.
+
+Each JSON line reports elapsed milliseconds from the source write through both updated frame streams, before browser painting. A sample 120 ms later records whole-process resident memory, main-thread heap after collection and active message ports. The final line includes the median, p95, maximum and highest sampled RSS. The RSS includes TypeScript and the workers. Allocators can retain memory after shutdown. Use a matched Node version and workload, inspect the trend over time and check host resources separately before drawing conclusions about leaks.
+
 ## Inspect, break and repair
 
 Run `npm run --silent api -- --json`. Search api.modules for the package specifier and read its package-relative declaration for signatures. The index lists explicit typed exports, intrinsic JSX aliases with prop type names, profiles and examples. Helpers without declarations and full property schemas are outside this first index. The compiler checks for drift in CI.
