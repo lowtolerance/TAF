@@ -36,9 +36,12 @@ export function compile(directory, preview) {
     });
     throw new ProjectError('TAF_COMPILE','Fix the TypeScript diagnostics and rebuild.',diagnostics);
   }
-  const {config:json,error} = ts.readConfigFile(config,ts.sys.readFile);
+  // TypeScript compares the supplied name with its slash-normalized source
+  // when attaching JSON parse diagnostics. Keep native paths for Node I/O.
+  const configName = portable(config);
+  const {config:json,error} = ts.readConfigFile(configName,ts.sys.readFile);
   if (error) check([error]);
-  const parsed = ts.parseJsonConfigFileContent(json,ts.sys,directory,undefined,config);
+  const parsed = ts.parseJsonConfigFileContent(json,ts.sys,portable(directory),undefined,configName);
   check(parsed.errors);
   const options = {...parsed.options, noEmitOnError:true, newLine:ts.NewLineKind.LineFeed};
   if (options.module !== ts.ModuleKind.NodeNext || !options.outDir || resolve(options.outDir) !== join(directory,'dist') || options.noEmit ||

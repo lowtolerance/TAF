@@ -45,7 +45,14 @@ test('typed builds use incremental emit, isolate failed saves and keep JSX sourc
   rmSync(config);
   await assert.rejects(builder.build(),{code:'TAF_CONFIG'});
   writeFileSync(config,'{ malformed');
-  await assert.rejects(builder.build(),{code:'TAF_COMPILE'});
+  await assert.rejects(builder.build(),error=>{
+    assert.equal(error.code,'TAF_COMPILE');
+    const [diagnostic] = error.diagnostics;
+    assert.equal(diagnostic.file,'tsconfig.json');
+    assert.equal(diagnostic.line,1);
+    assert.ok(diagnostic.column>0);
+    return true;
+  });
   writeFileSync(config,original);
   const first = await builder.build();
   assert.equal(first.total,2);
