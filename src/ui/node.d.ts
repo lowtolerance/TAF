@@ -265,7 +265,10 @@ export interface ListProps extends Bounds, Field<number> {
   onChange?: Change<number>;
   onActivate?: Activate<number>;
 }
-export type EditorProps = Omit<InputProps, 'password' | 'onActivate'>;
+export type EditorProps = Omit<InputProps, 'password' | 'onActivate'> & {
+  /** One-based line and UTF-16 column on mount or value replacement. Defaults to end of text. */
+  initialCursor?: {line:number; column:number};
+};
 export type TableCell = string | number | boolean | null | undefined;
 export type TableRow = readonly TableCell[] | Readonly<Record<string, TableCell>>;
 export type TableColumn = string | {

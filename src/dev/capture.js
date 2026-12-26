@@ -1,5 +1,8 @@
 import { readFileSync, statSync, writeFileSync } from 'node:fs';
 import { maxTraceBytes, readTrace } from '../testing/replay.js';
+import { validateStep } from '../testing/capture.js';
+import { makeCaps } from '../term/caps.js';
+import { checkSeed } from '../ui/transition-kind.js';
 import { Worker } from 'node:worker_threads';
 import {sourceEntry} from './project.js';
 import {ProjectError} from './compiler.js';
@@ -24,8 +27,50 @@ export function loadTrace(file) {
   }
 }
 
-// Keep app stdout and app-owned timers out of the CLI protocol. A worker is
-// disposable, not a sandbox. The in-process testing SDK remains directly usable.
+// Validate the entire script before importing the developer's entry. The
+// host owns the deadline and cancellation. Only data crosses into the worker.
+function projectRequest(input) {
+  const flags = ['mouse','plain','reducedMotion','inspect','debug'];
+  const names = ['directory','entry','exportName','signal','cols','rows','profile','seed','steps',...flags];
+  if (!input || typeof input!=='object' || ![Object.prototype,null].includes(Object.getPrototypeOf(input)) ||
+      Reflect.ownKeys(input).some(k=>!names.includes(k)))
+    throw new ProjectError('TAF_OPTIONS','Expected project capture options. Use captureApp for clocks and services.');
+  const {directory=process.cwd(),entry,exportName='default',signal,...options} = input;
+  const {cols=80,rows=25,plain=false,profile=plain?'ansi':'web',steps=[],seed,mouse} = options;
+  if ([directory,exportName,...(entry===undefined ? [] : [entry])].some(v=>typeof v!=='string' || !v || v.includes('\0')) ||
+      (signal!==undefined && !(signal instanceof AbortSignal)))
+    throw new ProjectError('TAF_OPTIONS','Choose a project directory, entry, export name and optional AbortSignal.');
+  if (flags.some(k=>options[k]!==undefined && typeof options[k]!=='boolean') ||
+      (plain && (profile==='web' || mouse)))
+    throw new ProjectError('TAF_OPTIONS','Use boolean capture flags. Plain output requires a byte profile without mouse input.');
+  if (!Array.isArray(steps) || steps.length>1024)
+    throw new ProjectError('TAF_OPTIONS','Expected at most 1024 capture steps.');
+  try {
+    makeCaps(profile);
+    if (seed!==undefined) checkSeed(seed);
+    validateStep({resize:[cols,rows]},{});
+    const geometry = {cols,rows,cells:profile==='web'};
+    for (const step of steps) {
+      validateStep(step,geometry);
+      if ((step.click || step.tap) && (mouse===false || plain)) throw TypeError('Pointer input requires a mouse-enabled capture.');
+      if (step.resize) [geometry.cols,geometry.rows] = step.resize;
+    }
+  } catch (error) { throw new ProjectError('TAF_OPTIONS',error.message); }
+  signal?.throwIfAborted();
+  return {app:{entry:sourceEntry(directory,entry),exportName},options:{...options,profile},signal};
+}
+
+export async function captureProject(input={}) {
+  const {app,options,signal} = projectRequest(input);
+  try {
+    const {capture} = await runWorker({app,options},signal);
+    return capture;
+  } catch (error) {
+    if (error instanceof ProjectError || signal?.aborted) throw error;
+    throw new ProjectError('TAF_CAPTURE',error?.message ?? 'The project capture failed.');
+  }
+}
+
 export async function capture(entry,flags,tokens,directory=process.cwd(),baseline) {
   const recording = flags.record !== undefined, replaying = flags.replay !== undefined;
   if (replaying && Object.keys(flags).some(k=>!['replay','inspect','debug','json','export'].includes(k)))
@@ -44,36 +89,49 @@ export async function capture(entry,flags,tokens,directory=process.cwd(),baselin
   const options = {cols,rows,profile:flags.profile ?? (flags.plain?'ansi':'web'),steps,plain:flags.plain,inspect:flags.inspect,
     debug:flags.debug,reducedMotion:flags['reduced-motion'],seed:flags.seed === undefined ? undefined : Number(flags.seed)};
   const app = {entry:sourceEntry(directory,entry),exportName:flags.export ?? 'default'};
+  const result = await runWorker({app,options,recording,trace});
+  if (recording) {
+    try { writeFileSync(flags.record,JSON.stringify(result.trace),{mode:0o600,flag:'wx'}); }
+    catch (error) {
+      throw new ProjectError('TAF_TRACE',error.code==='EEXIST' ?
+        'Recording already exists. Choose a new filename.' : 'Could not write the recording. Choose a writable directory.');
+    }
+  }
+  const stepsRun = trace?.steps.length ?? result.trace?.steps.length;
+  return {capture:result.capture,...(stepsRun !== undefined && {
+    trace:{mode:recording ? 'record' : 'replay',steps:stepsRun,checkpoints:stepsRun+1},
+  })};
+}
+
+// Keep app stdout, module state and timers local to each trusted run. A
+// worker is disposable and does not restrict the app's host privileges.
+async function runWorker(workerData,signal) {
   const worker = new Worker(new URL('./capture-worker.js',import.meta.url),{
-    workerData:{app,options,recording,trace},stdout:true,stderr:true,execArgv:[],
+    workerData,stdout:true,stderr:true,execArgv:[],
   });
   worker.stdout.resume();
   worker.stderr.resume();
-  let timeout;
+  let timeout, cancel;
   try {
     const result = await new Promise((resolve,reject)=>{
       timeout = setTimeout(()=>reject(Error('Capture worker timed out. Check startup and input waits.')),15000);
       worker.once('message',resolve);
       worker.once('error',reject);
       worker.once('exit',()=>reject(Error('App exited before producing a capture.')));
+      if (signal) {
+        cancel = ()=>reject(signal.reason);
+        signal.addEventListener('abort',cancel,{once:true});
+        if (signal.aborted) cancel();
+      }
     });
     if (result.failure) {
       const {code,message,...evidence} = result.failure;
       throw Object.assign(new ProjectError(code,message),{evidence});
     }
-    if (recording) {
-      try { writeFileSync(flags.record,JSON.stringify(result.trace),{mode:0o600,flag:'wx'}); }
-      catch (error) {
-        throw new ProjectError('TAF_TRACE',error.code==='EEXIST' ?
-          'Recording already exists. Choose a new filename.' : 'Could not write the recording. Choose a writable directory.');
-      }
-    }
-    const stepsRun = trace?.steps.length ?? result.trace?.steps.length;
-    return {capture:result.capture,...(stepsRun !== undefined && {
-      trace:{mode:recording ? 'record' : 'replay',steps:stepsRun,checkpoints:stepsRun+1},
-    })};
+    return result;
   } finally {
     clearTimeout(timeout);
+    if (cancel) signal.removeEventListener('abort',cancel);
     await worker.terminate();
   }
 }

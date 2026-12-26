@@ -14,6 +14,8 @@ import { TerminalSession, Disconnected } from '../session/index.js';
 import { stdioTransport } from '../transport/stdio.js';
 
 const usage = `TAF ${manifest.version}
+  taf studio [directory [--trust-project] [--write]] [--profile ansi|modern] [--mouse sgr|legacy|none] [--plain]
+  taf studio --web [--port 3000] [--size COLSxROWS]   (bundled samples only)
   taf create <new-directory> [--template basic|jsx|tsx|horizon|reader]
   taf check|validate [taf.json] [--target 1.3.0|1.4.0] [--json]
   taf api [--all | --module SPECIFIER [--symbol NAME] | --component NAME |
@@ -37,6 +39,8 @@ const usage = `TAF ${manifest.version}
   taf sqlite [database.sqlite] --web [--port 3000]
 
 An entry exports a TAF application function as default. Only run trusted projects.
+Studio opens local sources read-only. --write grants source saves. --trust-project
+allows code execution, including builds, tests and local archives with your OS permissions.
 --debug adds bounded diagnostics for synthetic sessions. Browser debugging requires loopback.
 --audio enables app sounds via @lowtolerance/taf-audio. With start, this uses local speakers.`;
 
@@ -61,13 +65,20 @@ async function main() {
   const {positionals:[verb,arg,...rest],values:flags} = parseArgs({allowPositionals:true,options:{
     help:{type:'boolean',short:'h'},version:{type:'boolean',short:'v'},
     profile:{type:'string'},examples:{type:'boolean'},template:{type:'string'},export:{type:'string'},
-    hot:{type:'boolean'},web:{type:'boolean'},mouse:{type:'string'},csv:{type:'string'},
+    'trust-project':{type:'boolean'},write:{type:'boolean'},hot:{type:'boolean'},web:{type:'boolean'},mouse:{type:'string'},csv:{type:'string'},
     audio:{type:'boolean'},reader:{type:'boolean'},plain:{type:'boolean'},locale:{type:'string',multiple:true},
     size:{type:'string'},port:{type:'string'},host:{type:'string'},'no-watch':{type:'boolean'},inspect:{type:'boolean'},debug:{type:'boolean'},
   }});
-  const command = verb==='run' ? 'start' : verb;
+  const studio = verb==='studio';
+  const command = studio ? (flags.web?'dev':'start') : verb==='run' ? 'start' : verb;
   if (flags.version) return console.log(manifest.version);
   if (flags.help || !command) return console.log(usage);
+  if (studio) {
+    const allowed = flags.web ? ['web','size','port'] : ['trust-project','write','mouse','profile','plain'];
+    if (Object.keys(flags).some(k=>!allowed.includes(k)) || (flags.web && arg!==undefined) ||
+        ((flags.write || flags['trust-project']) && !arg) || arg==='')
+      throw Error('Use taf studio --web for samples or taf studio DIRECTORY [--trust-project] [--write] in a terminal.');
+  } else if (flags['trust-project'] || flags.write) throw Error(usage);
   if (flags.profile !== undefined && (command!=='start' || !['ansi','modern'].includes(flags.profile))) throw Error(usage);
   if (flags.hot && (command!=='dev' || flags.examples || flags['no-watch'] || flags.host==='0.0.0.0'))
     throw Error('Use --hot on loopback with a watched single project. See taf dev --help.');
@@ -101,10 +112,10 @@ async function main() {
     }
   }
   if (!['dev','start','sqlite'].includes(command) || flags.examples && (arg || command !== 'dev') ||
-      (!sqlite && (flags.web || flags.csv)) || (flags.web && flags.csv))
+      (!sqlite && !studio && (flags.web || flags.csv)) || (flags.web && flags.csv))
     throw new Error(usage);
-  const entry = sqlite || flags.examples ? resolve(arg ?? 'src/app.js') : sourceEntry(process.cwd(),arg);
-  const app = sqlite ? {...examples.find(a=>a.icon==='database')} : {
+  const entry = studio ? resolve(root,'examples/studio/app.js') : sqlite || flags.examples ? resolve(arg ?? 'src/app.js') : sourceEntry(process.cwd(),arg);
+  const app = studio ? {...examples.find(a=>a.name==='TAF Studio')} : sqlite ? {...examples.find(a=>a.icon==='database')} : {
     entry, name:basename(process.cwd()),path:relative(process.cwd(),entry),
     exportName:flags.export ?? 'default',icon:'code'};
   if (sqlite && arg) {
@@ -114,12 +125,17 @@ async function main() {
     app.title=basename(entry);
     app.path=app.title;
   }
-  if (!sqlite && !flags.examples) {
+  if (!sqlite && !studio && !flags.examples) {
     const local = projectCLI(entry);
     if (local) return import(local);
   }
   if (command === 'start' || sqlite && !flags.web) {
-    const fn = await loadApp(app);
+    const fn = studio && arg ? (await import('../../examples/studio/app.js')).projectStudio({
+      directory:arg,trust:!!flags['trust-project'],writable:!!flags.write,
+    }) : await loadApp(app);
+    // The terminal command owns this process. Project-relative I/O in its
+    // trusted workers should resolve exactly like running from the checkout.
+    if (studio && flags['trust-project']) process.chdir(arg);
     const speakers = flags.audio ? await localAudio(entry) : undefined;
     const services = sqlite ? {database:app.database,title:app.title} : {};
     if (speakers) services.audio = speakers.service;
@@ -151,12 +167,12 @@ async function main() {
     }
     return;
   }
-  const watch=!sqlite && !flags['no-watch'];
+  const watch=!studio && !sqlite && !flags['no-watch'];
   const server = await startServer({
     audio:flags.audio ? await browserAudio(entry) : undefined,
     apps:flags.examples ? gallery : [app],
     debug:flags.debug, hot:flags.hot, host:flags.host, port:Number(flags.port ?? 3000), watch, inspect:flags.inspect, size:flags.size,
-    project:flags.examples ? root : process.cwd(), reader:flags.reader, locale,
+    project:flags.examples || studio ? root : process.cwd(), reader:studio || flags.reader, locale,
     allowedHost:process.env.CODEX_PREVIEW_HOST,
   });
   console.log('TAF '+manifest.version+'   '+server.url);

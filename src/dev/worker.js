@@ -12,6 +12,7 @@ import { sessionReader } from '../session/plain.js';
 // Read the last committed tree only when the corresponding frame can be
 // delivered. Intermediate draws must not consume or queue announcements.
 let items, prepared, preparing;
+const embedded = workerData.embedded === true;
 const read = workerData.reader === true && sessionReader();
 
 // A snapshot is already detached from the app. Encode changes of ink once
@@ -31,7 +32,8 @@ function encode({cols,rows,ch,fg,bg,at,cursor,pointerRevision,pointerDrag}) {
 const transport = Object.assign(new EventEmitter(), {
   cols:workerData.cols, rows:workerData.rows, cells:true,
   write(frame) {
-    const snapshot = encode(frame);
+    const snapshot = embedded ? {type:'frame',frame,semantics:items ?? []} : encode(frame);
+    if (embedded) items = undefined;
     if (debug) snapshot.debug = debug.snapshot();
     if (report) snapshot.inspector = report();
     if (read) {
@@ -49,7 +51,7 @@ const transport = Object.assign(new EventEmitter(), {
   close() { transport.emit('close'); },
 });
 const session = new TerminalSession(transport,{
-  mouse:true, onSemantics:read ? snapshot => { items = snapshot; } : undefined,
+  mouse:true, onSemantics:read || embedded ? snapshot => { items = snapshot; } : undefined,
 });
 if (workerData.reduced) presentation.get(session).reduced = true;
 // A candidate must produce a real frame and return control to its input
@@ -71,7 +73,7 @@ function prepare() {
 const debug = workerData.debug ?
   (await import('./debug.js')).debugSession(session,{generation:workerData.generation}) : undefined;
 let step = 0;
-const report = workerData.inspect === true ? inspectSession(session) : undefined;
+const report = workerData.inspect === true ? inspectSession(session,{includeMotion:embedded}) : undefined;
 const send = data => port.postMessage(data);
 let audio = workerData.app.icon === 'database' || workerData.audio ? null : previewAudio(send);
 port.on('message', message => {
@@ -87,6 +89,7 @@ port.on('message', message => {
       return send({...reply,error:'Cannot transfer this state. Use bounded JSON values or restart this tab.'});
     }
   }
+  if (embedded && ['keys','paste','mouse','resize'].includes(message.type)) send({type:'ack'});
   if (message.type === 'close') { audio?.dispose(); session.close(); }
   if (message.type === 'motion') report?.control(message);
   if (message.type === 'audio') audio?.configure(message);
@@ -127,7 +130,7 @@ try {
   result = {type:'exit'};
 } catch (error) {
   if (!(error instanceof Disconnected) || !session.closed)
-    result = {type:'failure',message:String((preview ? error?.message : error?.stack) ?? error).slice(0,4000)};
+    result = {type:'failure',message:String((preview || embedded ? error?.message : error?.stack) ?? error).slice(0,4000)};
 } finally {
   clearTimeout(preparing);
   audio?.dispose();

@@ -29,6 +29,7 @@ export async function runApp(session, app, services = {}) {
     output?.resetReader?.();
     const view = Object.freeze({
       signal, services:Object.freeze({...grants}),
+      get reducedMotion() { return !!output?.reduced; },
       get screen() { active(); return session.screen; },
       get cols() { return session.cols; },
       get rows() { return session.rows; },

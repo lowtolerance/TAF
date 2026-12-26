@@ -73,7 +73,7 @@ export function writeStarter(dir,name,template,filename) {
     copyFileSync(join(root,'src/dev/templates/jsx/tsconfig.json'),join(dir,'tsconfig.json'));
     project.devDependencies = {typescript:manifest.devDependencies.typescript};
     Object.assign(project.scripts,{
-      'dev:hot':'taf dev '+entry+' --hot', build:'taf build', test:'taf test', capture:'taf capture', api:'taf api',
+      studio:'taf studio .', 'dev:hot':'taf dev '+entry+' --hot', build:'taf build', test:'taf test', capture:'taf capture', api:'taf api',
       qualify:'taf qualify --target 1.4.0',
       validate:'taf validate --target 1.4.0', package:'taf package --target 1.4.0', packages:'taf packages', registry:'taf registry',
     });
@@ -94,6 +94,7 @@ export function writeStarter(dir,name,template,filename) {
     'Run `npm run dev` and open the printed URL for a browser preview. Use `npm start` for a terminal session.',
     'Edit `'+entry+'` and save to restart the preview. A restart clears in-memory state.', '',
     typed ? [
+      'Run `npm run studio` to browse this project. Use `-- --write` for source saves. Add `--trust-project` only to run trusted local code with developer privileges.',
       'Run `npx --no-install taf check --target 1.4.0` to validate the preview descriptor. Change the example ID and version in `taf.json` before distributing your own app.',
       'Use `npm run --silent qualify -- --key enter --json` to run tests and accessibility checks on ANSI and web before bundling. See AGENTS.md for API discovery and replay.',
       'Run `npm run validate` and `npm run package` to generate a local .tgz and its SHA-256 digest. Review the files and grants before installation.',
@@ -128,6 +129,7 @@ export const examples = [
   ['Night Harbor','harbor/app.js','default','code'],
   ['TinyCode','tinycode/gallery.js','gallery','code'],
   ['Light Table','light-table/app.js','default','code'],
+  ['TAF Studio','studio/app.js','default','code'],
 ].map(([name,path,exportName,icon]) => ({
   name, entry:join(root,'examples',path), path:'examples/'+path, exportName, icon,
 }));
