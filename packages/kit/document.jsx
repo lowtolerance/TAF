@@ -1,3 +1,4 @@
+import { message } from './messages.js';
 import { createTheme, draw, Surface } from '@lowtolerance/taf';
 import { Screen, REVERSE, UNDERLINE } from '@lowtolerance/taf/term/screen';
 import { measure } from '@lowtolerance/taf/term/measure';
@@ -228,7 +229,7 @@ export function createReader(source, {anchor, follow = false} = {}) {
 }
 
 export function DocumentView({id,reader,w,h:height,x,y,encoding = 'utf8',wrap = 'grapheme',
-  accessibleLabel = 'Document',disabled,focused}) {
+  locale, accessibleLabel = message(locale,'kit.document'),disabled,focused}) {
   if (!validSize(w,300) || !validSize(height,120)) throw RangeError('Invalid reader viewport');
   if (typeof id !== 'string' || !id || !readers.has(reader) || !['utf8','cp437'].includes(encoding))
     throw TypeError('Expected a document id, reader and supported encoding');
@@ -236,8 +237,8 @@ export function DocumentView({id,reader,w,h:height,x,y,encoding = 'utf8',wrap = 
   const profile = {width:'grapheme',encoding};
   const {rows,move,key,highlight} = readers.get(reader)(w,height,profile,wrap);
   const frame = new Screen(w,height), description = [accessibleLabel];
-  if (reader.following) description.push('Following');
-  if (highlight) description.push('Match');
+  if (reader.following) description.push(message(locale,'kit.following'));
+  if (highlight) description.push(message(locale,'kit.match'));
   for (let row = 0; row < rows.length; row++) {
     const {block,offset,text} = rows[row];
     if (block.art) {

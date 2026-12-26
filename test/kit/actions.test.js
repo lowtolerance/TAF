@@ -4,7 +4,8 @@ import { createElement as h, createView } from '@lowtolerance/taf';
 import { createCommands } from '@lowtolerance/taf/ui/commands';
 import { Screen } from '@lowtolerance/taf/term/screen';
 import { assertAccessible, assertCleanCapture, captureApp, recordApp, replayApp } from '@lowtolerance/taf/testing';
-import { ActionStrip, RailPane } from '../../packages/kit/index.js';
+import { createLocale } from '@lowtolerance/taf/locale';
+import { ActionStrip, RailPane, kitCatalogs } from '../../packages/kit/index.js';
 import post from '../../packages/kit/example/post.js';
 
 test('the allocated strip chooses whole labels, restores focus and rejects a stale hit', async () => {
@@ -115,4 +116,16 @@ test('compact menu, plain transcript and minimum-size fallback keep keyboard-onl
   const small = await captureApp(post,{...options,steps:[...steps,{resize:[28,9]},{text:'n'},{key:'escape'}]});
   assert.equal(small.result.selected,1);
   for (const capture of [chosen,plain,small]) assertCleanCapture(capture);
+});
+
+test('post-freeze actions retain localized divider semantics and accessible overflow labels', () => {
+  const locale = createLocale({locale:'es-MX',catalogs:kitCatalogs});
+  const view = createView(), screen = new Screen(40,12);
+  const commands = createCommands([{id:'doc.open',label:'Abrir documento',run(){}}]);
+  view.draw(screen,h(RailPane,{id:'split',w:40,h:12,size:12,open:true,minMain:20,minRail:10,
+    onResize(){},locale,children:[()=>'Texto',()=>h(ActionStrip,{id:'bar',commands,moreLabel:'Más',onMore(){}})]}));
+  assert.ok(view.describe().some(item=>item.label.startsWith('Divisor, 27 columnas.')));
+  assert.ok(view.describe().some(item=>item.label==='Más' && item.actions.includes('activate')));
+  assert.match(screen.ch.join(''),/\[ Más \]/);
+  view.dispose();
 });

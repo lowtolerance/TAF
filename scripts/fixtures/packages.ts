@@ -36,7 +36,7 @@ const sha = (file:string)=>createHash('sha256').update(readFileSync(file)).diges
 const guideHash = sha(kit), readerHash = sha(reader);
 const staged = store.install(kit,{sha256:guideHash,dryRun:true});
 // The older W9c and 1.4 RC guide bytes retain their own immutable pins.
-assert.equal(staged.manifest.version,'0.2.0');
+assert.equal(staged.manifest.version,'0.2.1');
 assert.equal(existsSync(folder),false);
 for (const [file,sha256,id,host,module] of [
   [kit,guideHash,'example.kit-guide','node_modules/@lowtolerance/taf-kit/example/app.js','example/app.js'],

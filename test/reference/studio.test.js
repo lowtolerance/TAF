@@ -77,6 +77,9 @@ test('sample navigation, API lookup, timeline stepping, undo and tests stay call
   const [a,b]=await Promise.all([see(studio,['g','1','enter']),see(studio,['.','enter','u','z'])]);
   assert.match(a.text,/workbench\/app.jsx/);
   assert.match(a.text,/Read only/);
+  // Focus should retain the source pane's dark background. Only the
+  // selected toolbar control gets the full highlight when tabbing out.
+  assert.equal(a.frame.bg[a.cols],0x10c1424);
   assert.match(b.text,/80x25 +\/ +Step 1/);
   assert.match(b.text,/Light Table/);
   const lookup=await see(studio,['a','enter'],{cols:40,rows:12});

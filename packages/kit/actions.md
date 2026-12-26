@@ -1,4 +1,16 @@
-# Actions and rails
+# Post-freeze preview · Actions and rails
+
+This optional draft is separate from the frozen 1.5 RC1 candidate. The walkthrough uses the development checkout. No release or archive is promoted by these checks.
+
+## Try Post
+
+Run `npm ci --ignore-scripts` then `npm run post` in the framework checkout. For the browser preview use `npm run post:web`. [Post](example/post.jsx) uses synthetic letters and three updates. Nothing is sent, stored or fetched.
+
+- At 40×13 or 80×25, press Down to read the second letter. F2 opens activity. Move through the updates, then press Escape to return to the same letter.
+- Press P to pin the activity rail. The compact hint remains until the body has space for 80 columns of mail, one divider and 35 columns of activity. At 116 columns the rail appears. At 120 or more, Tab to the divider and use Left, Right, Shift+Left, Shift+Right, Home or End. A drag applies on release.
+- Shrink and expand again. The rail keeps its preferred width and selected update. Tab and arrow keys reach every visible button. More or F10 opens the command menu, including hidden actions. Escape returns or exits the visit.
+
+## Fit the available space
 
 Use the optional kit when a view needs whole button labels or a user-controlled side pane. Both components render native TAF widgets. The host supplies data, keyboard shortcuts and service lifetimes.
 
@@ -42,7 +54,7 @@ const body = <Container grow={1}>
 
 The dimensions belong to the allocated body, even when the app is inside another split. The primary renderer receives all cells when closed, shorter than `minHeight` or narrower than `minMain + 1 + minRail`. The unmounted rail does no rendering then. Keep the selected item and any draft above the conditional layout. Use stable control IDs. Keep the first primary focus target safe because it may receive focus if the divider or rail disappears. A modal opened from a visible control returns to that control when possible.
 
-The host stores the trailing width in cells. Only a deliberate keyboard or pointer resize updates that preference. The divider inherits keyboard and drag behavior from SplitPane. Stop subscriptions on unmount unless a separately authorized host task needs them. Never start an app, socket or timer just to paint a count.
+Pass the caller’s kit locale in `locale` to translate divider descriptions. Supply a localized `moreLabel` and localized command labels to ActionStrip. The host stores the trailing width in cells. Only a deliberate keyboard or pointer resize updates that preference. The divider inherits keyboard and drag behavior from SplitPane. Stop subscriptions on unmount unless a separately authorized host task needs them. Never start an app, socket or timer just to paint a count.
 
 ## Reproduce the fixture
 
@@ -52,7 +64,7 @@ Run these from a framework checkout with the kit linked.
 npm run kit:setup
 npm run --silent check:post
 npm run check:post-sessions
-npm run check:package
+npm run check:post-package
 ```
 
 The [matrix](example/verify-post.mjs) records and replays one deterministic journey at nine sizes across three profiles. Each trace includes the settled frames after selection, pinning, expansion, moving in activity and returning. The verifier checks focus, actions, selected letter, visibility, encoded dividers and teardown. Its JSON output has version numbers, selected source digests, fixture grants, transforms, trace hashes, wire sizes and outcomes. It omits raw frames. A blocked import exits unsuccessfully. A replay of the same build checks determinism. Keep a reviewed output with the exact checkout commit to compare later revisions.

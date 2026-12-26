@@ -1,6 +1,7 @@
 import type { Handler, Tree, ViewNode } from '@lowtolerance/taf';
 import type { createCommands } from '@lowtolerance/taf/ui/commands';
 import type { PaneSize } from './split.js';
+import type { KitLocale } from './messages.js';
 
 export interface ActionStripProps {
   /** Focus scope, also the prefix for /more and /<command id>. */
@@ -29,6 +30,7 @@ export interface RailPaneProps extends PaneSize {
   onResize: Handler<number>;
   focused?: string;
   accessibleLabel?: string;
+  locale?: KitLocale;
   children: readonly [
     (bounds: PaneSize & {paired:boolean}) => Tree,
     (bounds: PaneSize) => Tree,
