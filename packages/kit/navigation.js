@@ -1,5 +1,6 @@
 // Generated from ../packages/kit/navigation.jsx with npm run build:jsx.
 import { jsx as _jsx, jsxs as _jsxs } from "@lowtolerance/taf/jsx-runtime";
+import { message } from './messages.js';
 function checkLabel(text) {
     if (typeof text !== 'string' || !text.trim() || text.length > 256)
         throw TypeError('Expected a nonempty label of at most 256 characters');
@@ -34,7 +35,7 @@ export function createMenuBar(groups, { shortcut = 'f10' } = {}) {
         event.stopPropagation();
         return true;
     }
-    function render({ id, accessibleLabel = 'Menu', ...layout }) {
+    function render({ id, locale, accessibleLabel = message(locale, 'kit.menu'), ...layout }) {
         function onHeading(event, index) {
             const { key } = event;
             if (event.defaultPrevented || key.ctrl || key.alt || !['down', 'left', 'right'].includes(key.name))
@@ -55,7 +56,7 @@ export function createMenuBar(groups, { shortcut = 'f10' } = {}) {
                 await commands.invoke(entry.id);
             },
         }));
-        items.push({ label: 'Back', action() { open = false; } });
+        items.push({ label: message(locale, 'kit.back'), action() { open = false; } });
         function onKeyCapture(event) {
             if (onKey(event))
                 return;
@@ -69,7 +70,7 @@ export function createMenuBar(groups, { shortcut = 'f10' } = {}) {
             event.stopPropagation();
             return items[index].action();
         }
-        return (_jsxs("column", { ...layout, id: id, modal: true, onKeyCapture: onKeyCapture, children: [_jsx("status", { label: label + '   Left/Right change menu   Esc back' }), _jsx("menu", { id: id + ':commands:' + current, accessibleLabel: label, items: items, h: Math.min(8, items.length) })] }));
+        return (_jsxs("column", { ...layout, id: id, modal: true, onKeyCapture: onKeyCapture, children: [_jsx("status", { label: label + '   ' + message(locale, 'kit.menuHint') }), _jsx("menu", { id: id + ':commands:' + current, accessibleLabel: label, items: items, h: Math.min(8, items.length) })] }));
     }
     return Object.freeze({ onKey, render, get open() { return open; } });
 }
@@ -101,7 +102,7 @@ export function createTreeView(roots) {
     }
     const top = branch(roots);
     let selected = top[0];
-    function render({ id, accessibleLabel = 'Tree', onSelect, onActivate, onError, ...layout }) {
+    function render({ id, locale, accessibleLabel = message(locale, 'kit.tree'), onSelect, onActivate, onError, ...layout }) {
         const rows = [];
         function visit(entries) {
             for (const row of entries) {
@@ -112,7 +113,7 @@ export function createTreeView(roots) {
         }
         visit(top);
         if (!rows.length)
-            return _jsx("status", { ...layout, id: id, label: accessibleLabel + ' (empty)' });
+            return _jsx("status", { ...layout, id: id, label: message(locale, 'kit.emptyTree', { label: accessibleLabel }) });
         async function select(row) {
             if (row === selected)
                 return;
@@ -163,7 +164,8 @@ export function createTreeView(roots) {
             const indent = row.depth > 3 ? '    ..' : '  '.repeat(row.depth);
             return indent + mark + row.node.label;
         });
-        return (_jsx("menu", { ...layout, id: id, selected: rows.indexOf(selected), items: items, accessibleLabel: accessibleLabel + ', level ' + (selected.depth + 1) + ', ' + state, onChange: ({ value }) => select(rows[value]), onActivate: onActivateRow, onKey: onKey }));
+        return (_jsx("menu", { ...layout, id: id, selected: rows.indexOf(selected), items: items, accessibleLabel: message(locale, 'kit.selection', { label: accessibleLabel, level: selected.depth + 1,
+                state: message(locale, 'kit.' + state) }), onChange: ({ value }) => select(rows[value]), onActivate: onActivateRow, onKey: onKey }));
     }
     return Object.freeze({ render, get selected() { return selected?.node; } });
 }

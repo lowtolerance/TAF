@@ -1,11 +1,12 @@
 // Generated from ../packages/kit/split.jsx with npm run build:jsx.
 import { jsx as _jsx, jsxs as _jsxs } from "@lowtolerance/taf/jsx-runtime";
+import { message } from './messages.js';
 import { Column, Row, Surface } from '@lowtolerance/taf';
 import { Screen, REVERSE } from '@lowtolerance/taf/term/screen';
 const integer = n => Number.isSafeInteger(n) && n >= 1;
 // A controlled divider. The press cell never moves during capture. Even a
 // client that reports only the two endpoints can make the same adjustment.
-export function SplitPane({ id, w, h, axis = 'columns', size, minFirst = 1, minSecond = 1, children, onResize, accessibleLabel = 'Divider', focused, disabled, x, y }) {
+export function SplitPane({ id, w, h, axis = 'columns', size, minFirst = 1, minSecond = 1, children, onResize, locale, accessibleLabel = message(locale, 'kit.divider'), focused, disabled, x, y }) {
     const across = axis === 'columns';
     const available = (across ? w : h) - 1;
     if (!['columns', 'rows'].includes(axis) || !integer(w) || w > 300 || !integer(h) || h > 120 ||
@@ -47,5 +48,5 @@ export function SplitPane({ id, w, h, axis = 'columns', size, minFirst = 1, minS
     const ink = { at: focused === id ? REVERSE : 0 };
     frame.fill(0, 0, frame.cols, frame.rows, across ? '│' : '─', ink);
     frame.set(Math.floor(frame.cols / 2), Math.floor(frame.rows / 2), '╬', -1, -1, ink.at);
-    return (_jsxs(Stack, { w: w, h: h, x: x, y: y, disabled: disabled, children: [pane(children[0], first), _jsx(Surface, { id: id, focusable: true, frame: frame, onKey: key, onDrag: drag, describe: () => accessibleLabel + ', ' + first + ' ' + axis + '. ' + back + ' or ' + forward + ' to resize.' }), pane(children[1], available - first)] }));
+    return (_jsxs(Stack, { w: w, h: h, x: x, y: y, disabled: disabled, children: [pane(children[0], first), _jsx(Surface, { id: id, focusable: true, frame: frame, onKey: key, onDrag: drag, describe: () => message(locale, 'kit.' + axis, { label: accessibleLabel, size: first }) }), pane(children[1], available - first)] }));
 }

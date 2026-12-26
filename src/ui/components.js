@@ -24,7 +24,9 @@ function slot(kind, build) {
   const cursor = current;
   current = computing;
   try {
-    const hook = build(previous);
+    // A restored signature checks every slot, but only state has a
+    // previous cell. Recreate refs, memo values and effects in this worker.
+    const hook = build(previous?.fresh ? undefined : previous);
     hook.kind = kind;
     instance.hooks.push(hook);
     return hook;
@@ -128,7 +130,14 @@ export function descend(cursor, type, key, index) {
   const child = {type};
   node.children.set(position,child);
   const old = prior?.children?.get(position);
-  return {node:child, prior:old?.type === type ? old : undefined, scope, depth, instances, geometry:cursor.geometry};
+  // The preview host can match a type across modules on the first draw.
+  const match = old?.type === type || old?.matches?.(type);
+  const next = {node:child, prior:match ? old : undefined, scope, depth, instances, geometry:cursor.geometry};
+  if (cursor.debug) {
+    next.debug = cursor.debug;
+    next.owner = cursor.owner;
+  }
+  return next;
 }
 
 export function renderComponent(type, props, source, cursor) {
@@ -148,6 +157,7 @@ export function renderComponent(type, props, source, cursor) {
     const result = type(props);
     if (prior && instance.hooks.length !== prior.hooks.length)
       throw Error(instance.name + ': hook order changed (fewer hooks than before)');
+    if (cursor.debug) cursor.owner = cursor.debug.enter(cursor.owner,instance,props);
     return result;
   } finally { current = saved; }
 }
@@ -167,8 +177,8 @@ function finish(errors) {
 
 // Commit only after a successful layout and paint. No speculative subscriptions.
 // Deactivate all retired dispatchers before any cleanup can publish an update.
-export function componentRuntime(wake) {
-  let root, instances = [], pending = false;
+export function componentRuntime(wake, restore, debug) {
+  let root = restore?.(stateCell), instances = [], pending = false;
   function update() {
     if (pending) return;
     pending = true;
@@ -199,7 +209,10 @@ export function componentRuntime(wake) {
       for (let j = hooks.length-1; j >= 0; j--) {
         const hook = hooks[j];
         if (!hook.cleanup || retained.has(hook)) continue;
-        try { sync(hook.cleanup()); } catch (error) { errors.push(error); }
+        try {
+          sync(hook.cleanup());
+          debug?.effect('cleanup');
+        } catch (error) { errors.push(error); }
       }
     }
     for (const instance of instances) {
@@ -212,12 +225,14 @@ export function componentRuntime(wake) {
           if (cleanup !== undefined && typeof cleanup !== 'function')
             throw TypeError(instance.name + ': an effect must return a cleanup function or undefined');
           hook.cleanup = cleanup;
+          debug?.effect('setup');
         } catch (error) { errors.push(error); }
       }
     }
     finish(errors);
   }
   return {
+    get tree() { return root; },
     get pending() { return pending; },
     begin() {
       pending = false;

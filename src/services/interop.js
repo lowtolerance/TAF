@@ -1,3 +1,4 @@
+import { observeService } from './observation.js';
 import { liveViews } from './live-views.js';
 import { randomUUID } from 'node:crypto';
 
@@ -74,9 +75,10 @@ export function createHub({canSee = () => false, canView = () => false, now = ()
       if (p.watch !== watch) return;
       const {fn} = watch, {revision} = p;
       try {
+        observeService(p.handle,'event','presence');
         const result = fn(revision);
         if (typeof result?.then === 'function') await result;
-      } catch { failures++; }
+      } catch { failures++; observeService(p.handle,'event','failure'); }
       watch.pending = false;
       if (p.watch === watch && p.revision !== revision) wake(p);
     });
@@ -115,7 +117,7 @@ export function createHub({canSee = () => false, canView = () => false, now = ()
     if (!handler) return;
     const offer = feed && views.prepare(p,feed,handler,event.expiresAt);
     if (feed ? !offer : !visible(p,source)) return;
-    if (p.queue.length + p.inFlight >= 64) { dropped++; return; }
+    if (p.queue.length + p.inFlight >= 64) { dropped++; observeService(p.handle,'event','drop'); return; }
     // Keep waiting work visible to sweep and unsubscribe during callbacks.
     // A listener can enqueue again, but that always belongs to a later turn.
     const batch = p.scheduled ?? {};
@@ -128,12 +130,14 @@ export function createHub({canSee = () => false, canView = () => false, now = ()
         const item = p.queue.shift();
         if (item.event.expiresAt !== undefined && item.event.expiresAt <= now()) {
           dropped++;
+          observeService(p.handle,'event','drop');
           continue;
         }
         if (p.listeners.get(item.event.topic) !== item.handler ||
             (!item.offer && !visible(p,item.source))) continue;
         const event = item.offer ? views.notice(p,item.offer,item.event) : item.event;
         if (!event) continue;
+        observeService(p.handle,'event','deliver');
         p.inFlight++;
         try {
           const {fn} = item.handler;
@@ -141,10 +145,10 @@ export function createHub({canSee = () => false, canView = () => false, now = ()
           if (typeof result?.then === 'function') {
             Promise.resolve(result).then(
               () => { p.inFlight--; },
-              () => { p.inFlight--; failures++; });
+              () => { p.inFlight--; failures++; observeService(p.handle,'event','failure'); });
             continue;
           }
-        } catch { failures++; }
+        } catch { failures++; observeService(p.handle,'event','failure'); }
         p.inFlight--;
       }
     });
@@ -169,6 +173,8 @@ export function createHub({canSee = () => false, canView = () => false, now = ()
       if (!ports.delete(p)) return;
       signal?.removeEventListener('abort',close);
       views.close(p);
+      if (p.watch) observeService(p.handle,'subscription','unwatch',p.watch);
+      for (const entry of p.listeners.values()) observeService(p.handle,'subscription','unsubscribe',entry);
       p.watch = p.lease = undefined;
       p.rows.clear();
       p.listeners.clear();
@@ -182,6 +188,7 @@ export function createHub({canSee = () => false, canView = () => false, now = ()
         throw TypeError('Expected bounded printable text');
       const event = Object.freeze({topic,user:p.user,app:p.app,text,...notice});
       if (Buffer.byteLength(JSON.stringify(event)) > 4096) throw RangeError('Event exceeds 4 KiB');
+      observeService(p.handle,'event','publish');
       for (const viewer of ports) enqueue(viewer,p,event,feed);
     }
     function sendNotice(topic,text,{level='info',ttlMs=5000}={},feed) {
@@ -193,7 +200,7 @@ export function createHub({canSee = () => false, canView = () => false, now = ()
     }
     ports.add(p);
     signal?.addEventListener('abort',close,{once:true});
-    return Object.freeze({
+    p.handle = Object.freeze({
       close,
       enter(offer) {
         requireGrant('presence');
@@ -222,7 +229,12 @@ export function createHub({canSee = () => false, canView = () => false, now = ()
         readPresence(p);
         const watch = {fn};
         p.watch = watch;
-        return () => { if (p.watch === watch) p.watch = undefined; };
+        observeService(p.handle,'subscription','watch',watch);
+        return () => {
+          if (p.watch !== watch) return;
+          p.watch = undefined;
+          observeService(p.handle,'subscription','unwatch',watch);
+        };
       },
       get revision() {
         requireGrant('watch');
@@ -258,9 +270,11 @@ export function createHub({canSee = () => false, canView = () => false, now = ()
         if (p.listeners.has(topic) || typeof fn !== 'function') throw Error('Expected one listener per topic');
         const entry = {fn};
         p.listeners.set(topic,entry);
+        observeService(p.handle,'subscription','subscribe',entry);
         return () => {
           if (p.listeners.get(topic) !== entry) return;
           p.listeners.delete(topic);
+          observeService(p.handle,'subscription','unsubscribe',entry);
           p.queue = p.queue.filter(item=>item.handler!==entry);
           views.reconcile(p);
         };
@@ -276,6 +290,7 @@ export function createHub({canSee = () => false, canView = () => false, now = ()
         return views.open(p,token,mode,onChange);
       },
     });
+    return p.handle;
   }
 
   function stats() {

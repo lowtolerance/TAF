@@ -1,6 +1,6 @@
 {
   "name": "@lowtolerance/taf-kit",
-  "version": "1.4.0-dev.8",
+  "version": "1.5.0-dev.1",
   "description": "Optional JSX components for TAF applications",
   "private": true,
   "license": "MIT",
@@ -23,7 +23,7 @@
     }
   },
   "peerDependencies": {
-    "@lowtolerance/taf": "^1.4.0-dev.1"
+    "@lowtolerance/taf": "^1.4.0-dev.1 || 1.5.0-dev.1"
   },
   "devDependencies": {
     "@lowtolerance/taf": "file:../.."

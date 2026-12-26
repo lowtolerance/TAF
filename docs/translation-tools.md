@@ -1,6 +1,6 @@
 # Check a translation pack
 
-A translation pack is one UTF-8 JSON object per language. Use dotted message keys and one line of display text for each translation. Start with the [English application catalog](../examples/catalog/locales/en.json) and its [Spanish translations](../examples/catalog/locales/es.json).
+A translation pack is one UTF-8 JSON object per language. Use dotted message keys and a display string for each translation. Start with the [English application catalog](../examples/catalog/locales/en.json) and its [Spanish translations](../examples/catalog/locales/es.json).
 
 ## Try it from the checkout
 
@@ -31,8 +31,8 @@ Use `--locale TAG` with `taf start` or `taf dev` to pass a canonical locale tag 
 
 - Keep the same keys, message types and named values in every language. You can reorder or repeat a placeholder. Names are case-sensitive and use ASCII letters, digits and underscores, starting with a letter. Braces are reserved for placeholders.
 - For a plural message, supply a numeric `count` at runtime. Every form must accept the same named values. Include `other` for fallback. Add language-specific forms such as `few` where supported by `Intl.PluralRules`. The checker validates the target language's cardinal categories. It allows a different set of categories in the source.
-- Store one to 2,048 messages per pack, up to 256 KiB total. Each key is at most 128 ASCII characters. Each period-separated part begins with a letter and can contain letters, digits, underscores and hyphens.
-- Each template must be nonblank and fit within 4,096 UTF-16 code units. Duplicate JSON fields, malformed UTF-8, unpaired surrogates, control characters, line separators and bidirectional controls fail validation. Keep terminal styling in the view.
+- Store one to 2,048 messages per pack, up to 256 KiB total. Each key is at most 128 ASCII characters. Start the namespace with a letter. Later parts may start with a letter or digit (for example `game.1.title`). Remaining characters can include ASCII letters, digits, underscores and hyphens.
+- Each template must be nonblank and fit within 4,096 UTF-16 code units. Use JSON escapes `\n` or `\r\n` for line breaks. Duplicate JSON fields, malformed UTF-8, unpaired surrogates, other control characters, Unicode line separators and bidirectional controls fail validation. Keep terminal styling in the view.
 
 ## Load a pack and test narrow layouts
 

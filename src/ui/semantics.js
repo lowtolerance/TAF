@@ -34,7 +34,7 @@ export function describeView(nodes,modal,active,snapshot=false) {
   const format = snapshot ? brief : clean;
   let order = 0, messages = 0;
   for (const node of nodes) {
-    if (node.scope!==modal) continue;
+    if (node.scope!==modal || node.tint) continue;
     const {props,type,state} = node;
     const a = node.restArea ?? node.area;
     if (a.left>=a.right || a.top>=a.bottom) continue;
@@ -134,7 +134,7 @@ export function createReader({translate}={}) {
       const word = token => brief(translate?.(token,item.language) ??
         (token==='formError' ? 'error' : token),64);
       const {role,masked,checked} = item;
-      const kind = item.modal ? 'dialog' : ['column','row','stack','container'].includes(role) ? 'group' : role;
+      const kind = item.modal ? 'dialog' : ['column','row','stack','container','layer'].includes(role) ? 'group' : role;
       const value = !masked && role!=='input' && role!=='editor' ? item.value : undefined;
       const words = [word(kind),item.label && brief(item.label),value && brief(value),
         masked && word('protected'), checked!==undefined && word(checked?'checked':'unchecked'),

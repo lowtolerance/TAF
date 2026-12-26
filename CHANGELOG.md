@@ -1,5 +1,11 @@
 # TAF changelog
 
+## 1.5.0-dev.1 (unreleased)
+
+- Try [Set List and the developer SDK](docs/sdk.md) with JSX/TSX scaffolding, strict builds, terminal profiles, structured errors, replayable input, frame capture and verified local bundles.
+- Discover explicitly typed public APIs with `taf api --json`. Use the opt-in `/dev` and `/testing` exports from Node. Keep earlier runtime and package target defaults.
+- See the [audit and release plan](docs/roadmap-1.5.md) for the 1.4 snapshot and remaining qualification.
+
 ## 1.4.0-dev.8 (unreleased)
 
 - Add [responsive JSX](docs/responsive.md) with container measurements, configurable size queries, adaptive stacks, flow wrapping, constrained allocation and grapheme-aware text.

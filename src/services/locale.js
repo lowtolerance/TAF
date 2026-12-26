@@ -1,3 +1,4 @@
+import {namespaced} from './locale-key.js';
 // Catalog keys are namespaced by the host. Encoding is a later display choice.
 const clean = value => value.replace(/[\p{Cc}\p{Cs}\p{Zl}\p{Zp}\p{Bidi_Control}]/gu,'?');
 export function createLocale({locale='en',fallback='en',timeZone='UTC',catalogs={}}={}) {
@@ -10,7 +11,7 @@ export function createLocale({locale='en',fallback='en',timeZone='UTC',catalogs=
     rules:new Intl.PluralRules(tag),
   }));
   function text(key,values={}) {
-    if (typeof key!=='string' || !/^[a-z][a-z0-9_-]*(\.[a-z][a-z0-9_-]*)+$/i.test(key))
+    if (typeof key!=='string' || !namespaced.test(key))
       throw TypeError('Expected a namespaced catalog key');
     for (const {catalog,rules} of chain) {
       if (!Object.hasOwn(catalog,key)) continue;
@@ -20,12 +21,13 @@ export function createLocale({locale='en',fallback='en',timeZone='UTC',catalogs=
         template = template[rules.select(values.count)] ?? template.other;
       }
       if (typeof template!=='string') continue;
-      return clean(template.replace(/\{([A-Za-z][A-Za-z0-9_]*)\}/g,(_,name)=>{
+      // Only templates control line layout. Values cannot inject extra rows.
+      return template.split(/\r?\n/).map(line=>clean(line.replace(/\{([A-Za-z][A-Za-z0-9_]*)\}/g,(_,name)=>{
         const value = Object.hasOwn(values,name) ? values[name] : undefined;
         if (Number.isFinite(value)) return numbers.format(value);
         if (typeof value==='string') return value;
         throw TypeError('Missing catalog value '+name);
-      }));
+      }))).join('\n');
     }
     return key;
   }

@@ -1,6 +1,28 @@
 import { charWidth, strWidth } from '../term/width.js';
+import { measure } from '../term/measure.js';
 import { editUnits, positionAt, indexAt, sourceEdit, applySourceEdit } from './edit-units.js';
 import { DIM } from '../term/screen.js';
+
+// Compiler locations count UTF-16 units within a source line, even where a
+// grapheme occupies two terminal cells or becomes one CP437 fallback glyph.
+function sourceOffset(value,{line,column}) {
+  let start = 0, end = value.indexOf('\n');
+  while (line>1 && end!==-1) {
+    start = end+1;
+    end = value.indexOf('\n',start);
+    line--;
+  }
+  return Math.min(end===-1 ? value.length : end,start+Math.max(0,column-1));
+}
+
+function cursorAt(value,units,offset) {
+  if (!offset) return 0;
+  // Legacy editing still moves by code point after initial placement.
+  const runs = units?.runs ?? measure(value,{width:'grapheme',encoding:'utf8'});
+  let index = 0;
+  while (index<runs.length && runs[index].end<=offset) index++;
+  return units ? index : [...value.slice(0,runs[index]?.start)].length;
+}
 
 // Legacy controls count code points. The opt-in profile keeps a cluster
 // index across draws, recomputing it only after the underlying text changes.
@@ -11,12 +33,26 @@ export function initEditor({props:p}, old) {
   const text = raw.replace(/\r\n?/g, '\n');
   if (/[\x00-\x09\x0b-\x1f\x7f-\x9f\ud800-\udfff]/u.test(text))
     throw new TypeError('Invalid editor text');
+  const point = p.initialCursor;
+  if (point!==undefined && (!Number.isSafeInteger(point?.line) || !Number.isSafeInteger(point?.column)))
+    throw new TypeError('Expected integer initialCursor line and column');
   if (old?.value===text && p.maxLength===old.limit && p.textProfile?.encoding===old.units?.encoding)
     return old;
   const units = p.textProfile && editUnits(text,p.textProfile,p.maxLength);
   const chars = units?.chars ?? [...text].slice(0,p.maxLength);
   const value = chars.join('');
-  return {value, units, cursor:chars.length, top:0, left:0, undo:[], redo:[], limit:p.maxLength};
+  let cursor = chars.length;
+  if (point) {
+    if (!old || (text!==old.value && value!==old.value)) {
+      cursor = cursorAt(value,units,sourceOffset(value,point));
+    } else {
+      // Changing limits or display encoding alone is not a new document.
+      const offset = old.units ? old.units.runs[old.cursor]?.start ?? old.value.length :
+        [...old.value].slice(0,old.cursor).join('').length;
+      cursor = cursorAt(value,units,offset);
+    }
+  }
+  return {value, units, cursor, top:0, left:0, undo:[], redo:[], limit:p.maxLength};
 }
 
 function position(state) {

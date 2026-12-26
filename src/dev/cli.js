@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 import { parseArgs } from 'node:util';
 import { basename, relative, resolve } from 'node:path';
-import { parseManifest } from '../services/manifest.js';
-import { readFileSync, existsSync, realpathSync, statSync, writeFileSync } from 'node:fs';
-import { examples, manifest, root, scaffold } from './project.js';
+import { projectCLI } from './peer.js';
+import { makeCaps } from '../term/caps.js';
+import { existsSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { examples, manifest, root, scaffold, sourceEntry } from './project.js';
 import { browserAudio, localAudio } from './audio.js';
 import { loadApp } from './load.js';
 import { formatInspection, inspectSession } from './inspect.js';
@@ -13,41 +14,76 @@ import { TerminalSession, Disconnected } from '../session/index.js';
 import { stdioTransport } from '../transport/stdio.js';
 
 const usage = `TAF ${manifest.version}
-  taf create <new-directory> [--template basic|jsx|horizon|reader]
-  taf check [taf.json] [--target 1.3.0|1.4.0]
+  taf studio [directory [--trust-project] [--write]] [--profile ansi|modern] [--mouse sgr|legacy|none] [--plain]
+  taf studio --web [--port 3000] [--size COLSxROWS]   (bundled samples only)
+  taf create <new-directory> [--template basic|jsx|tsx|horizon|reader]
+  taf check|validate [taf.json] [--target 1.3.0|1.4.0] [--json]
+  taf api [--all | --module SPECIFIER [--symbol NAME] | --component NAME |
+           --schema NAME | --diagnostic CODE | --example NAME] [--json]
+  taf build|test [--json]
+  taf qualify [--target 1.3.0|1.4.0] [--size COLSxROWS] [--key KEY ...]
+              [--replay FILE] [--asset assets/file ...] [--json]
+  taf package [--target 1.3.0|1.4.0] [--asset assets/file ...] [--json]
+  taf capture [entry] [--profile ansi|modern|web] [--size COLSxROWS] [--plain] [--inspect] [--debug] [--json]
+      Ordered input: --key enter --click COL,ROW --tap COL,ROW --resize COLSxROWS --text TEXT --advance MS
+      Record synthetic inputs and frames: [--seed N] [--reduced-motion] [--record NEW.json]
+      Verify saved inputs and frames: --replay FILE.json [--inspect] [--debug] [--json]
   taf packages --help
+  taf registry --help
   taf locale check BASE.json TARGET.json --locale es
   taf locale pseudo BASE.json
-  taf start [src/app.js] [--export name] [--mouse sgr|legacy|none] [--inspect] [--locale TAG] [--plain] [--audio]
-  taf dev [src/app.js] [--export name] [--size COLSxROWS] [--port 3000] [--host 127.0.0.1] [--no-watch] [--inspect] [--reader] [--locale TAG] [--audio]
-  taf dev --examples [--size COLSxROWS] [--inspect] [--reader] [--locale TAG]
+  taf start|run [entry] [--profile ansi|modern] [--export name] [--mouse sgr|legacy|none] [--inspect] [--debug] [--locale TAG] [--plain] [--audio]
+  taf dev [entry] [--export name] [--size COLSxROWS] [--port 3000] [--host 127.0.0.1] [--hot|--no-watch] [--inspect] [--debug] [--reader] [--locale TAG] [--audio]
+  taf dev --examples [--size COLSxROWS] [--inspect] [--debug] [--reader] [--locale TAG]
   taf sqlite [database.sqlite] [--csv new-file.csv]
   taf sqlite [database.sqlite] --web [--port 3000]
 
 An entry exports a TAF application function as default. Only run trusted projects.
+Studio opens local sources read-only. --write grants source saves. --trust-project
+allows code execution, including builds, tests and local archives with your OS permissions.
+--debug adds bounded diagnostics for synthetic sessions. Browser debugging requires loopback.
 --audio enables app sounds via @lowtolerance/taf-audio. With start, this uses local speakers.`;
 
 async function main() {
+  if (['api','check','validate','build','test','package','capture','qualify'].includes(process.argv[2]) &&
+      !process.argv.slice(3).some(arg=>arg==='--help' || arg==='-h')) {
+    const { projectCommand } = await import('./commands.js');
+    return projectCommand(process.argv[2],process.argv.slice(3));
+  }
   if (process.argv[2] === 'locale') {
     const { localeCommand } = await import('./locales.js');
     return console.log(localeCommand(process.argv.slice(3)));
   }
   if (process.argv[2] === 'packages') {
-    const { packageCommand } = await import('./packages.js');
-    return console.log(packageCommand(process.argv.slice(3)));
+    const { runPackageCommand } = await import('./packages.js');
+    return runPackageCommand(process.argv.slice(3));
   }
-  const {positionals:[command,arg,...rest],values:flags} = parseArgs({allowPositionals:true,options:{
+  if (process.argv[2] === 'registry') {
+    const { runRegistryCommand } = await import('./registry.js');
+    return runRegistryCommand(process.argv.slice(3));
+  }
+  const {positionals:[verb,arg,...rest],values:flags} = parseArgs({allowPositionals:true,options:{
     help:{type:'boolean',short:'h'},version:{type:'boolean',short:'v'},
-    target:{type:'string'},examples:{type:'boolean'},template:{type:'string'},export:{type:'string'},
-    web:{type:'boolean'},mouse:{type:'string'},csv:{type:'string'},
+    profile:{type:'string'},examples:{type:'boolean'},template:{type:'string'},export:{type:'string'},
+    'trust-project':{type:'boolean'},write:{type:'boolean'},hot:{type:'boolean'},web:{type:'boolean'},mouse:{type:'string'},csv:{type:'string'},
     audio:{type:'boolean'},reader:{type:'boolean'},plain:{type:'boolean'},locale:{type:'string',multiple:true},
-    size:{type:'string'},port:{type:'string'},host:{type:'string'},'no-watch':{type:'boolean'},inspect:{type:'boolean'},
+    size:{type:'string'},port:{type:'string'},host:{type:'string'},'no-watch':{type:'boolean'},inspect:{type:'boolean'},debug:{type:'boolean'},
   }});
+  const studio = verb==='studio';
+  const command = studio ? (flags.web?'dev':'start') : verb==='run' ? 'start' : verb;
   if (flags.version) return console.log(manifest.version);
   if (flags.help || !command) return console.log(usage);
-  if (flags.target !== undefined && command !== 'check') throw Error(usage);
+  if (studio) {
+    const allowed = flags.web ? ['web','size','port'] : ['trust-project','write','mouse','profile','plain'];
+    if (Object.keys(flags).some(k=>!allowed.includes(k)) || (flags.web && arg!==undefined) ||
+        ((flags.write || flags['trust-project']) && !arg) || arg==='')
+      throw Error('Use taf studio --web for samples or taf studio DIRECTORY [--trust-project] [--write] in a terminal.');
+  } else if (flags['trust-project'] || flags.write) throw Error(usage);
+  if (flags.profile !== undefined && (command!=='start' || !['ansi','modern'].includes(flags.profile))) throw Error(usage);
+  if (flags.hot && (command!=='dev' || flags.examples || flags['no-watch'] || flags.host==='0.0.0.0'))
+    throw Error('Use --hot on loopback with a watched single project. See taf dev --help.');
   if (flags.size !== undefined && command !== 'dev') throw Error(usage);
-  if (flags.inspect && !['dev','start'].includes(command)) throw new Error(usage);
+  if ((flags.inspect || flags.debug) && !['dev','start'].includes(command)) throw new Error(usage);
   if (flags.audio && (!['start','dev'].includes(command) || flags.examples || flags.plain))
     throw Error('Use --audio with a single app in dev or start. Plain sessions stay silent.');
   if (flags.reader && command !== 'dev') throw Error(usage);
@@ -61,31 +97,9 @@ async function main() {
   }
   if (rest.length || (flags.mouse !== undefined &&
       (command !== 'start' || !['sgr','legacy','none'].includes(flags.mouse)))) throw new Error(usage);
-  if (command === 'check') {
-    const target = flags.target ?? '1.3.0';
-    if (Object.keys(flags).some(key=>key!=='target') || !['1.3.0','1.4.0'].includes(target))
-      throw Error(usage);
-    const path = arg ?? 'taf.json';
-    const info = statSync(path,{throwIfNoEntry:false});
-    if (!info) throw Error('Missing manifest. Run taf check from the project folder or supply a file path');
-    if (!info.isFile() || info.size>8192) throw Error('Expected a manifest file of up to 8 KiB');
-    const bytes = readFileSync(path);
-    let descriptor;
-    try {
-      descriptor = parseManifest(new TextDecoder('utf-8',{fatal:true}).decode(bytes),{target});
-    } catch (error) {
-      // JSON.parse errors can echo arbitrary descriptor text to the terminal.
-      if (error instanceof SyntaxError) throw Error('Malformed manifest JSON');
-      if (error.code==='ERR_ENCODING_INVALID_ENCODED_DATA') throw Error('Save the manifest as UTF-8');
-      if (error instanceof TypeError) throw Error('TAF '+target+' manifest check failed. '+error.message);
-      throw error;
-    }
-    const {id,version,requires} = descriptor;
-    return console.log('Valid for TAF '+target+'  '+id+'@'+version+'  required services '+(requires.join(', ')||'none'));
-  }
   if (command === 'create') {
     const dir = scaffold(arg,flags.template);
-    const check = ['reader','jsx'].includes(flags.template) ? '\n  npm test' : '';
+    const check = ['reader','jsx','tsx'].includes(flags.template) ? '\n  npm test' : '';
     return console.log('Created '+dir+'\n  cd '+JSON.stringify(dir)+check+'\n  npm run dev\n\nFor a terminal session, run npm start.');
   }
   const sqlite = command === 'sqlite';
@@ -98,10 +112,10 @@ async function main() {
     }
   }
   if (!['dev','start','sqlite'].includes(command) || flags.examples && (arg || command !== 'dev') ||
-      (!sqlite && (flags.web || flags.csv)) || (flags.web && flags.csv))
+      (!sqlite && !studio && (flags.web || flags.csv)) || (flags.web && flags.csv))
     throw new Error(usage);
-  const entry = resolve(arg ?? 'src/app.js');
-  const app = sqlite ? {...examples.find(a=>a.icon==='database')} : {
+  const entry = studio ? resolve(root,'examples/studio/app.js') : sqlite || flags.examples ? resolve(arg ?? 'src/app.js') : sourceEntry(process.cwd(),arg);
+  const app = studio ? {...examples.find(a=>a.name==='TAF Studio')} : sqlite ? {...examples.find(a=>a.icon==='database')} : {
     entry, name:basename(process.cwd()),path:relative(process.cwd(),entry),
     exportName:flags.export ?? 'default',icon:'code'};
   if (sqlite && arg) {
@@ -111,40 +125,58 @@ async function main() {
     app.title=basename(entry);
     app.path=app.title;
   }
-  if (!sqlite && !flags.examples && !existsSync(entry)) throw new Error('Missing app entry: '+entry);
+  if (!sqlite && !studio && !flags.examples) {
+    const local = projectCLI(entry);
+    if (local) return import(local);
+  }
   if (command === 'start' || sqlite && !flags.web) {
-    const fn = await loadApp(app);
+    const fn = studio && arg ? (await import('../../examples/studio/app.js')).projectStudio({
+      directory:arg,trust:!!flags['trust-project'],writable:!!flags.write,
+    }) : await loadApp(app);
+    // The terminal command owns this process. Project-relative I/O in its
+    // trusted workers should resolve exactly like running from the checkout.
+    if (studio && flags['trust-project']) process.chdir(arg);
     const speakers = flags.audio ? await localAudio(entry) : undefined;
     const services = sqlite ? {database:app.database,title:app.title} : {};
     if (speakers) services.audio = speakers.service;
     if (locale) services.locale = locale;
     if (flags.plain) services.plain = true;
     if (flags.csv) services.download=(_,csv)=>writeFileSync(flags.csv,csv,{flag:'wx',mode:0o600});
-    let report, terminal;
+    let report, terminal, session, debug, tools;
+    if (flags.debug) tools = await import('./debug.js');
     try {
-      terminal = stdioTransport({alternateScreen:!flags.plain});
-      const session = new TerminalSession(terminal,{mouse:flags.mouse,plain:flags.plain});
-      if (flags.inspect) report = inspectSession(session);
+      terminal = stdioTransport({alternateScreen:!flags.plain,caps:flags.profile && makeCaps(flags.profile)});
+      session = new TerminalSession(terminal,{mouse:flags.mouse,plain:flags.plain});
+      if (tools) debug = tools.debugSession(session);
+      if (flags.inspect || flags.debug) report = inspectSession(session);
       await runApp(session,fn,services);
     }
     catch (error) { if (!(error instanceof Disconnected)) throw error; }
-    finally { terminal?.close(); await speakers?.close(); }
+    finally {
+      terminal?.close();
+      await speakers?.close();
+      if (debug) {
+        session.close();
+        debug.close();
+        console.error(tools.formatDebug(debug.snapshot()));
+      }
+    }
     if (report) {
       const last = report();
       console.error(last ? 'TAF · '+last.summary+'\n'+formatInspection(last) : 'TAF · No view inspected');
     }
     return;
   }
-  const watch=!sqlite && !flags['no-watch'];
+  const watch=!studio && !sqlite && !flags['no-watch'];
   const server = await startServer({
     audio:flags.audio ? await browserAudio(entry) : undefined,
     apps:flags.examples ? gallery : [app],
-    host:flags.host, port:Number(flags.port ?? 3000), watch, inspect:flags.inspect, size:flags.size,
-    project:flags.examples ? root : process.cwd(), reader:flags.reader, locale,
+    debug:flags.debug, hot:flags.hot, host:flags.host, port:Number(flags.port ?? 3000), watch, inspect:flags.inspect, size:flags.size,
+    project:flags.examples || studio ? root : process.cwd(), reader:studio || flags.reader, locale,
     allowedHost:process.env.CODEX_PREVIEW_HOST,
   });
   console.log('TAF '+manifest.version+'   '+server.url);
-  console.log(watch ? 'Watching source files. Each save restarts the app.' : 'Live reload is off.');
+  console.log(flags.hot ? 'Staging checked edits. Compatible views keep their state.' : watch ? 'Watching source files. Each save restarts the app.' : 'Live reload is off.');
   if (flags.host === '0.0.0.0') console.warn('Listening on all interfaces. Use a trusted network only.');
   for (const event of ['SIGTERM','SIGINT']) process.once(event,() => server.close());
 }

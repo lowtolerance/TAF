@@ -18,6 +18,8 @@ For an explicit terminal protocol, run `node src/dev/cli.js start examples/reade
 
 ## Start a project
 
+For the 1.5 [end-to-end workflow](sdk.md), try `npm run create -- ../set-list --template tsx`.
+
 For a new component-based UI, start with the JSX counter. From the checkout, choose one of these commands. Each creates a new directory under an existing parent and installs the project. An existing destination is left untouched.
 
 ```sh
@@ -33,6 +35,7 @@ In the new project, run `npm run dev` for the browser or `npm start` in an inter
 | --- | --- | --- |
 | `basic` (default) | `src/app.js` | Plain JavaScript, offline install |
 | `jsx` | `src/app.jsx` | TypeScript as a development dependency, downloaded if absent from the npm cache |
+| `tsx` | `src/app.tsx` | Set List with a typed data module, same compiler requirement as JSX |
 | `horizon` | `src/app.js` | Animated cell drawing, offline install |
 | `reader` | `src/app.js` | Command menu, plain mode, an app descriptor and a headless test, offline install |
 
@@ -46,9 +49,9 @@ Open `src/app.jsx` in the generated JSX project. The application renders `<Count
 
 The `Counter` component in `src/Counter.jsx` receives `value`, `onIncrement` and `onQuit` as props. To reuse it, pass a different pair of callbacks from the parent. Each instance gets its own place in the focus order.
 
-The live loader and compiled entry both use `import { Counter } from './Counter.js'`. In JSX and TSX files a missing relative `.js` import resolves to a sibling `.jsx`, then `.tsx`. A real `.js` file takes priority. The starter builds to a separate `dist` folder and checks props under strict TypeScript settings.
+The live loader and compiled entry both use `import { Counter } from './Counter.js'`. In JSX and TSX files a missing relative `.js` import resolves to a sibling `.jsx`, then `.tsx`, then `.ts`. A real `.js` file takes priority. The starter builds to a separate `dist` folder and checks props under strict TypeScript settings.
 
-Run `npm test` in the generated project to build `dist/app.js` and run `src/check.mjs` against it. One session sends Enter and another clicks the rendered button in a compact view. Both start at zero and exit at one. Use `npm run build` for compilation alone.
+Run `npm test` in the generated project to build `dist/app.js` and run `src/check.mjs` against it. Byte and cell sessions increment, resize and exit at one. A compact session clicks the rendered button. Use `npm run build` for compilation alone.
 
 For an example with multiple components, see [the friends panel](../examples/animation/app.jsx). A `Friend` renders one row and `FriendsPanel` groups the rows inside a timeline. The toggle sits outside the timeline and stays usable during a wipe.
 
@@ -56,7 +59,7 @@ Run `npm run animation` from the framework checkout to try the compiled example.
 
 For your own app, keep the entry point in JSX or TSX when using the live loader. Use the [automatic JSX transform](views.md#try-a-view) to compile source for distribution. Start the generated entry with `npx --no-install taf start dist/app.js`. The runtime needs no JSX compiler. For a JavaScript host that imports a JSX component, precompile the components before loading the host.
 
-The generated JSX counter includes a preview descriptor. Run `npx --no-install taf check --target 1.4.0` in the project, then `npm run build` and `npm pack --offline --ignore-scripts` to include the compiled app. Use the [package commands](package-cli.md) with a separate 1.4.0 store and [bind the approved entry](packages.md#launch-for-one-caller) at the host.
+The generated JSX counter includes a preview descriptor. Run `npx --no-install taf check --target 1.4.0` in the project, then `npm run package` to produce a local archive from current compiler output. Use the [package commands](package-cli.md) with a separate 1.4.0 store and [bind the approved entry](packages.md#launch-for-one-caller) at the host.
 
 ## Inspect JSX components
 
@@ -66,7 +69,9 @@ The live JSX and TSX loader includes the file name, line and column of the JSX e
 
 Run `npm run harbor:web` to try the [animation inspector](animation.md#inspect-and-qualify). Each timeline gets a numbered slot, independent playback controls and timing metrics. The terminal inspector prints a final summary of channel costs and skipped frames.
 
-Inspection is off by default. Browser inspection runs on loopback only. Each tab receives its own report with the rendered frame. It shows up to 32 components, 12 indentation levels and eight hook names per component. Reports omit props, keys, widget IDs, state values, typed input, screen text and directory paths. The preview still displays the application's normal output. Use trusted local apps and disposable test data.
+For event routing, frame costs, selected synthetic state and JSON downloads, try [session diagnostics](sdk.md#debug-a-session) with `--debug`.
+
+Basic inspection (`--inspect`) is off by default. Browser inspection runs on loopback only. Each tab receives its own report with the rendered frame. It shows up to 32 components, 12 indentation levels and eight hook names per component. Reports omit props, keys, widget IDs, state values, typed input, screen text and directory paths. The preview still displays the application's normal output. Use trusted local apps and disposable test data.
 
 For a headless test, call `view.inspect()` after `view.draw(...)`, or pass `onInspect(snapshot)` in the options for `createView` or `runView`. Each snapshot contains `components` in render order, `focusCount` and a zero-based `focusIndex` (`-1` with no focus). A component includes its name, depth, hook names and optional source location. The programmatic API preserves source paths supplied by the JSX compiler. Keep those paths local when writing your own reports.
 
@@ -204,7 +209,9 @@ Every browser tab has an independent TAF session and worker. The browser renders
 
 ## Live reload and safety
 
-Saving JavaScript, JSX, TypeScript, TSX or JSON under the working directory restarts all connected app workers. This reloads imported modules and clears in-memory data. The server ignores hidden paths, `node_modules`, `vendor` and `dist`. Launch from the project root so your edited files are watched. After a syntax error, fix the file and save again. The same page will resume. Use `npm run dev -- --no-watch` for manual restarts.
+By default, saving JavaScript, JSX, TypeScript, TSX or JSON under the working directory restarts all connected app workers. This reloads imported modules and clears in-memory data. The server ignores hidden paths, `node_modules`, `vendor` and `dist`. Launch from the project root so your edited files are watched. After a syntax error, fix the file and save again. The same page will resume. Use `npm run dev -- --no-watch` for manual restarts.
+
+In a generated JSX or TSX project, use `npm run dev:hot` for [state-preserving preview](sdk.md#state-preserving-preview). Each tab can keep its own compatible state, drafts and focus across saves. Use trusted synthetic inputs because a staged worker can execute setup and effects even when an update fails.
 
 The server runs trusted Node.js code with access to your files and environment. Workers isolate in-memory sessions. Your code can still share files and external services. Keep development data disposable. Browser input selects a registered app and sends key and resize events. The preview accepts up to eight sessions, each between 20×8 and 240×80 cells.
 

@@ -4,6 +4,9 @@ export { createRegions, draw } from './ui/draw.js';
 export { createDispatchBudget, createAnimationClock, createView, runView, run, confirm } from './ui/view.js';
 
 // Named JSX and factory aliases share the exact same intrinsic nodes.
+export { createSurface } from './ui/composite.js';
+export * from './ui/brushes.js';
+export const Layer = 'layer';
 export const Text = 'text', Surface = 'surface';
 export const Stack = 'stack', Container = 'container';
 export const Row = 'row', Column = 'column', Panel = 'box';

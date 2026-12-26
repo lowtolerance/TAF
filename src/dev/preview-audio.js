@@ -1,3 +1,4 @@
+import { observeService } from '../services/observation.js';
 import { createAudio } from '../services/audio.js';
 import { cues, voiceLimit } from './web/percussion.js';
 
@@ -34,17 +35,21 @@ export function previewAudio(send) {
     queued = true;
     queueMicrotask(flush);
   }
+  const note = phase => observeService(service,'audio',phase);
   const adapter = {
     start(token,asset,ended,{level}) {
       const timer = setTimeout(() => {
         live.delete(token);
         sent.delete(token);
+        note('end');
         ended();
       },cues[asset]);
+      note('start');
       live.set(token,{id:++serial,asset,level,timer});
       schedule();
     },
     stop(token) {
+      note('stop');
       clearTimeout(live.get(token)?.timer);
       live.delete(token);
       schedule();
@@ -69,7 +74,10 @@ export function previewAudio(send) {
       level = value;
       return true;
     },
-    mute:value => audio.mute(value),
+    mute(value) {
+      audio.mute(value);
+      note(audio.muted ? 'mute' : 'unmute');
+    },
     stopAll:() => audio.stopAll(),
     dispose() {
       if (disposed || closed) return;
@@ -92,6 +100,7 @@ export function previewAudio(send) {
       audio = ready && !disposed ? createAudio({granted:true,consent:true,effects:true,adapter,
         assets:Object.keys(cues),limit:voiceLimit}) : createAudio();
       audio.mute(muted);
+      note(audio.supported ? 'ready' : 'disabled');
       if (audio.supported) audio.setLevel('effects',level);
       schedule();
     },

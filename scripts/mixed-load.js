@@ -187,7 +187,10 @@ export async function mixedLoad({groups=20,cycles=3,seed=42,paced=true}={}) {
     const start = performance.now();
     for (const {c,key,at} of plan) {
       const due = start+(paced ? at : 0);
-      while (performance.now()<due) await sleep(Math.ceil(due-performance.now()));
+      // Use one clock reading per wait. A preemption between a separate
+      // deadline check and subtraction can otherwise create a negative timer.
+      let remaining;
+      while ((remaining = due-performance.now())>0) await sleep(Math.ceil(remaining));
       if (failure) throw failure;
       c.inputs.push({key,due,sent:performance.now()});
       c.tr.send(key.length===1 ? {name:'char',ch:key} : {name:key});

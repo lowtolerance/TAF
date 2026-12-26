@@ -20,7 +20,7 @@ export function viewMotion({mode = 'full', fps = 20, profile = false, maxTracks 
       !Number.isInteger(maxCompositeCells) || maxCompositeCells < 0 || maxCompositeCells > 262144)
     throw RangeError('Invalid motion budget');
   let entries = new Map(), disposed = false, deadline = Infinity;
-  let frameTime, suspended, elapsed = 0, pending = [];
+  let frameTime, suspended, elapsed = 0, pending = [], transitioning = false;
   const budget = {cells:0,cuts:0};
   const cadence = () => Math.min(fps,output?.fps() ?? fps);
   const now = () => frameTime ?? (suspended ?? clock.time()) - elapsed;
@@ -140,6 +140,7 @@ export function viewMotion({mode = 'full', fps = 20, profile = false, maxTracks 
   function sample(frame, declarations, mounted, focused) {
     deadline = Infinity;
     budget.cells = budget.cuts = 0;
+    transitioning = false;
     if (disposed || (!declarations.length && !entries.size)) return;
     frameTime = now();
     try {
@@ -190,6 +191,9 @@ export function viewMotion({mode = 'full', fps = 20, profile = false, maxTracks 
           const effect = effects.get(target);
           effect[property] = value;
           if (isTransition(property)) {
+            // Other channels can continue long after a reveal is complete.
+            if (output?.preview && value < 1 && mounted.get(target)?.visible &&
+                ['playing','paused'].includes(entry.player.status)) transitioning = true;
             effect.owner = entry;
             effect.seed = seed;
             effect.transition = property;
@@ -311,5 +315,6 @@ export function viewMotion({mode = 'full', fps = 20, profile = false, maxTracks 
       },
     }));
   }
-  return {api,sample,notify,nextUpdateIn,suspend,resume,controls};
+  return {api,sample,notify,nextUpdateIn,suspend,resume,controls,
+    get transitioning() { return transitioning || suspended !== undefined; }};
 }

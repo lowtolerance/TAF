@@ -15,6 +15,7 @@ export function useLocale() {
 export function LocalizedText({message, values, maxCells, encoding, ...props}) {
   const locale = useLocale();
   const full = locale.text(message,values);
-  const text = maxCells === undefined ? full : clip(measure(full,{encoding:encoding ?? 'utf8',width:'grapheme'}),maxCells);
+  const text = maxCells === undefined ? full : full.split('\n')
+    .map(line=>clip(measure(line,{encoding:encoding ?? 'utf8',width:'grapheme'}),maxCells)).join('\n');
   return createElement('text',{language:locale.locale,accessibleLabel:full,encoding,...props},text);
 }

@@ -15,7 +15,7 @@ export function digest(bytes) {
   return createHash('sha256').update(bytes).digest('hex');
 }
 
-function regular(path, limit, optional = false) {
+export function regular(path, limit, optional = false) {
   const info = lstatSync(path,{throwIfNoEntry:false});
   if (!info && optional) return;
   check(info?.isFile() && !info.isSymbolicLink(), 'Expected a regular local file');
@@ -79,6 +79,7 @@ export function storage(directory) {
     return true;
   }
   return {
+    root,directoryExists,
     read() {
       if (!directoryExists()) return;
       return regular(index,indexLimit,true)?.toString('utf8');

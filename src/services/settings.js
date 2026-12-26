@@ -1,3 +1,5 @@
+import {encodeJSON} from './json.js';
+
 // The host owns the adapter. Apps receive only a scoped handle. No filenames,
 // database handles, credentials or principal selection cross that boundary.
 export function memorySettings() {
@@ -26,39 +28,6 @@ export function sqliteSettings(db) {
       return Number(result.changes) === 1;
     },
   };
-}
-
-function encode(data,limit) {
-  // Do not let JSON.stringify silently coerce unsupported types or invoke getters.
-  let remaining = limit;
-  function check(value,depth) {
-    if (depth>32 || --remaining<0) throw RangeError('Settings limit exceeded');
-    if (value===null || typeof value==='boolean' || Number.isFinite(value)) return;
-    if (typeof value==='string') {
-      remaining -= value.length;
-      if (remaining<0) throw RangeError('Settings limit exceeded');
-      return;
-    }
-    const array = Array.isArray(value);
-    if (typeof value!=='object' || Object.hasOwn(value,'toJSON') ||
-        !(array || [Object.prototype,null].includes(Object.getPrototypeOf(value))))
-      throw TypeError('Expected JSON data');
-    const keys = Reflect.ownKeys(value);
-    if (array && (keys.length!==value.length+1 ||
-        keys.some((key,i)=>key!==(i===value.length?'length':String(i)))))
-      throw TypeError('Expected a dense array');
-    for (const key of keys) {
-      if (array && key==='length') continue;
-      const field = Object.getOwnPropertyDescriptor(value,key);
-      if (typeof key!=='string' || !field.enumerable || !('value' in field)) throw TypeError('Expected JSON data');
-      remaining -= key.length;
-      check(field.value,depth+1);
-    }
-  }
-  check(data,0);
-  const json = JSON.stringify(data);
-  if (Buffer.byteLength(json)>limit) throw RangeError('Settings limit exceeded');
-  return json;
 }
 
 export function createSettings({adapter=memorySettings(),maxBytes=16384}={}) {
@@ -94,7 +63,7 @@ export function createSettings({adapter=memorySettings(),maxBytes=16384}={}) {
             data.catch(()=>{});
             throw TypeError('Expected a synchronous update');
           }
-          const value = encode({schema,revision,data},maxBytes);
+          const value = encodeJSON({schema,revision,data},maxBytes);
           live();
           if (!adapter.save(key,raw,value)) throw Error('Settings conflict');
           return revision;

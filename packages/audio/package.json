@@ -37,7 +37,7 @@
     "dev": "taf dev examples/soundcheck/app.js --audio --reader"
   },
   "peerDependencies": {
-    "@lowtolerance/taf": "^1.4.0-dev.6"
+    "@lowtolerance/taf": "^1.4.0-dev.6 || 1.5.0-dev.1"
   },
   "devDependencies": {
     "@lowtolerance/taf": "file:../.."

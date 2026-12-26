@@ -21,11 +21,13 @@ const sleeve = {illustrated:{minCols:28,minRows:15}, deluxe:{minCols:52,minRows:
 
 // This meter has a fixed geometry and a single timeline across every layout.
 // Sound is a host-granted preview effect. A silent host needs no substitute timer.
+const meterFps = 4, frameMs = 1000/meterFps;
 const meter = decodeFrames({version:1,kind:'sprite',cols:10,rows:1,
   frames:['▄▌██▄ ▄ ▄ ', ' ▄██▌▌ ▄ ▄', '▄▄▌▄██▄  ▄', '  ▄▌███▄  ', '▄  ▄▌█▄██▄',
-    '   ▄██▄ ▄ ', ' ▄▄▌▄ ▄ ▄ ', '▄ ▄ ▄  ▄  '].map(data=>({data,durationMs:250,fg:11,bg:1}))});
+    '   ▄██▄ ▄ ', ' ▄▄▌▄ ▄ ▄ ', '▄ ▄ ▄  ▄  '].map(data=>({data,durationMs:frameMs,fg:11,bg:1}))});
 const mix = {id:'meter',loop:true,tracks:[frameTrack('levels',meter)],markers:[{name:'beat',atMs:1000}]};
-const cues = [{name:'beat',asset:'hat'}];
+// A keypress can shift the next sample anywhere within this meter frame.
+const cues = [{name:'beat',asset:'hat',maxLateMs:frameMs-1}];
 
 // Draw two square pixels per character cell. The art is regenerated only
 // when the sleeve changes size or the caller selects another record.
@@ -173,6 +175,6 @@ export function Workspace({ctx,audio,encoding='utf8'}) {
 
 export default function workspace(ui,{now,mode='full'}={}) {
   return runView(ui,ctx=><Workspace ctx={ctx} audio={ui.services?.audio} encoding={ctx.encoding} />, {
-    pointer:true, theme:themes.ocean, motion:{mode,fps:4}, now,
+    pointer:true, theme:themes.ocean, motion:{mode,fps:meterFps}, now,
   });
 }

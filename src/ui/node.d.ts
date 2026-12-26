@@ -15,6 +15,8 @@ export interface Frame {
   readonly fg: ArrayLike<number>;
   readonly bg: ArrayLike<number>;
   readonly at: ArrayLike<number>;
+  /** Optional byte coverage per cell. Omit for a fully covered frame. */
+  readonly coverage?: ArrayLike<number>;
 }
 
 export interface Style {
@@ -33,6 +35,7 @@ export interface Sizing {
   hidden?:boolean;
 }
 export interface LayoutOverride extends Sizing, Style {
+  zIndex?:number;
   x?:number;
   y?:number;
   w?:number;
@@ -43,6 +46,8 @@ export interface LayoutOverride extends Sizing, Style {
 // Only properties supported by this intrinsic can change at a breakpoint.
 export type Responsive<T extends object = {}> = Readonly<Record<string,LayoutOverride & T>>;
 interface Bounds extends Style, Sizing {
+  /** Sibling paint order. Does not reorder keyboard navigation. */
+  zIndex?: number;
   responsive?:Responsive;
   accessibleLabel?: string;
   /** A short hint or description in the caller's language. */
@@ -101,6 +106,18 @@ export interface GeometryProps extends Omit<LayoutProps,'children'> {
   children?:Tree | ContainerContent;
 }
 export function ContainerQuery(props:SizeQuery & {children?:Tree; otherwise?:Tree}):Tree;
+export type BlendMode = 'normal' | 'screen' | 'multiply' | 'add';
+export interface CompositeProps {
+  /** Uniform source coverage, from zero to one. */
+  opacity?: number;
+  blend?: BlendMode;
+  /** Replace the first N indexed colors before blending. */
+  palette?: readonly number[];
+}
+export interface LayerProps extends ContainerProps, CompositeProps {
+  padding?: number;
+  children?: Tree;
+}
 export interface BoxProps extends ContainerProps {
   responsive?:Responsive<{padding?:number}>;
   padding?: number;
@@ -157,7 +174,11 @@ export interface SurfaceDragEvent {
   readonly ctrl: boolean;
 }
 
-export interface SurfaceProps extends CustomProps {
+export interface SurfaceProps extends CustomProps, CompositeProps {
+  /** One coverage byte per source cell, before clipping. */
+  mask?: Uint8Array;
+  /** Explicit pass-through for a passive overlay. Defaults to rectangular hits. */
+  pointerEvents?: 'auto' | 'none';
   /** Composite spaces as holes. Other glyphs and hit bounds are unchanged. */
   transparentSpaces?: boolean;
   /** Requires a stable id. Commit reversible changes on end. */
@@ -244,7 +265,10 @@ export interface ListProps extends Bounds, Field<number> {
   onChange?: Change<number>;
   onActivate?: Activate<number>;
 }
-export type EditorProps = Omit<InputProps, 'password' | 'onActivate'>;
+export type EditorProps = Omit<InputProps, 'password' | 'onActivate'> & {
+  /** One-based line and UTF-16 column on mount or value replacement. Defaults to end of text. */
+  initialCursor?: {line:number; column:number};
+};
 export type TableCell = string | number | boolean | null | undefined;
 export type TableRow = readonly TableCell[] | Readonly<Record<string, TableCell>>;
 export type TableColumn = string | {
@@ -289,6 +313,7 @@ export namespace JSX {
     stack: LayoutProps;
     container: GeometryProps;
     box: BoxProps;
+    layer: LayerProps;
     text: TextProps;
     surface: SurfaceProps;
     row: LayoutProps;
@@ -357,6 +382,7 @@ export function createElement(type: 'formError', props?: FormErrorProps | null):
 export function createElement(type: 'editor', props?: EditorProps | null): ViewNode;
 export function createElement(type: 'table', props: TableProps): ViewNode;
 export function createElement(type: 'progress', props: ProgressProps): ViewNode;
+export function createElement(type: 'layer', props?: LayerProps | null, ...children: Tree[]): ViewNode;
 export function createElement(type: 'box', props?: BoxProps | null, ...children: Tree[]): ViewNode;
 export function createElement(type: 'text', props?: TextProps | null, ...children: Tree[]): ViewNode;
 export function createElement(type: 'surface', props: SurfaceProps): ViewNode;

@@ -27,7 +27,7 @@ export function createElement(type, props, ...children) {
 }
 
 const tags = new Set([
-  'stack', 'container', 'box', 'text', 'surface', 'row', 'column', 'form', 'formError', 'editor', 'table',
+  'stack', 'container', 'layer', 'box', 'text', 'surface', 'row', 'column', 'form', 'formError', 'editor', 'table',
   'button', 'checkbox', 'input', 'menu', 'list', 'tabs', 'progress', 'status',
 ]);
 
@@ -83,12 +83,16 @@ function append(value, output, timelines, owner, cursor, index, geometry) {
         append(tree, children, timelines, owner, child, 0, inner);
         return children;
       };
-      output.push({type,props:{...props,children:[]},key,expand});
+      const node = {type,props:{...props,children:[]},key,expand};
+      if (child?.debug) node.owner = child.owner;
+      output.push(node);
       return;
     }
     const children = [];
     append(props.children, children, timelines, owner, child, 0, geometry);
-    output.push({ type, props: { ...props, children }, key });
+    const node = {type, props:{...props,children}, key};
+    if (child?.debug) node.owner = child.owner;
+    output.push(node);
   } catch (error) {
     if (!source) throw error;
     const location = `${source.fileName}:${source.lineNumber}:${source.columnNumber}`;

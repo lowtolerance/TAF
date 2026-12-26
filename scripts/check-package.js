@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, mkdtempSync, rmSync, writeFileSync, readFileSync, renameSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync, readFileSync, renameSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -19,7 +19,21 @@ try {
   const [pkg] = JSON.parse(npm(root, 'pack', '--json', '--pack-destination', dir));
   const files = new Set(pkg.files.map(entry => entry.path));
   for (const name of ['LICENSE','CHANGELOG.md','docs/release.md','docs/live.md','src/runtime/live.js','src/runtime/process.js','src/runtime/process.d.ts','docs/foundations.md','docs/panels.md','src/jsx-runtime.d.ts','src/jsx-dev-runtime.d.ts','src/index.d.ts',
-      'src/packages/store.js','src/packages/store.d.ts','src/packages/files.js','src/packages/archive.js',
+      'docs/studio.md','examples/studio/app.js','examples/studio/app.jsx','examples/studio/project.js',
+      'examples/studio/preview.js','examples/studio/inspect.js','src/dev/embedded.js','src/dev/embedded.d.ts',
+      'src/dev/sources.js','src/dev/sources.d.ts',
+      'docs/graphics.md','docs/bitmap.md','examples/light-table/app.js','examples/light-table/app.jsx',
+      ...['ui/brushes','ui/composite','term/bitmap'].flatMap(path=>['src/'+path+'.js','src/'+path+'.d.ts']),
+      'docs/agents.md','src/dev/api.d.ts','src/dev/capture.js','src/dev/checks.js','src/dev/qualify.js',
+      'src/dev/components.json','src/dev/exports.json','src/dev/schemas.js','src/dev/diagnostics.js','src/dev/templates/AGENTS.md',
+      'docs/intents.md','src/intents/router.js','src/intents/contracts.js',
+      ...['intents/index','intents/exchange','ui/link','ui/routes'].flatMap(path=>['src/'+path+'.js','src/'+path+'.d.ts']),
+      'docs/security.md','src/runtime/scope.js','src/registry/signed.js','src/security/admission.js','src/security/host.js',
+      ...['index','audit','publishers','resources'].flatMap(name=>['src/security/'+name+'.js','src/security/'+name+'.d.ts']),
+      'src/dev/registry.js','src/registry/paths.js','docs/registry.md','src/services/versions.js',
+      ...['index','resolve','snapshot'].flatMap(name=>['src/registry/'+name+'.js','src/registry/'+name+'.d.ts']),
+      'src/packages/plan.js','src/packages/inventory.js','src/packages/inventory.d.ts',
+      'src/packages/policy.js','src/packages/policy.d.ts','src/packages/store.js','src/packages/store.d.ts','src/packages/files.js','src/packages/archive.js',
       'docs/responsive.md','src/ui/flow.js','src/ui/reflow.js','src/ui/responsive.js','src/ui/responsive.d.ts',
       'docs/animation.md','examples/harbor/coast.js','src/ui/motion-audio.js','examples/harbor/app.js','examples/harbor/app.jsx','src/ui/animation.js','src/ui/animation.d.ts',
       'src/ui/frames.js','src/ui/frames.d.ts','src/ui/particles.js','src/ui/particles.d.ts',
@@ -43,7 +57,7 @@ try {
       'src/dev/web/index.html','src/dev/web/client.js','src/dev/web/style.css','src/dev/web/mark.svg'])
     assert.ok(files.has(name), name);
   for (const path of files)
-    assert.match(path, /^(src\/|examples\/|docs\/(views|responsive|animation|audio|localization|semantics|translation-tools|packages|package-cli|catalog|ssh|components|focus|workbench|widgets|data-entry|development|sqlite|release|live|foundations|panels)\.md$|LICENSE$|CHANGELOG\.md$|README\.md$|package\.json$)/);
+    assert.match(path, /^(src\/|examples\/|docs\/(sdk|agents|studio|graphics|bitmap|intents|security|registry|roadmap-1\.5|views|responsive|animation|audio|localization|semantics|translation-tools|packages|package-cli|catalog|ssh|components|focus|workbench|widgets|data-entry|development|sqlite|release|live|foundations|panels)\.md$|LICENSE$|CHANGELOG\.md$|README\.md$|package\.json$)/);
 
   writeFileSync(join(dir,'package.json'), '{"private":true,"type":"module"}');
   npm(dir, 'install', '--no-save', join(dir,pkg.filename));
@@ -59,7 +73,7 @@ try {
 
   // Resolve TAF exclusively from the packed install. Borrow the compiler
   // and ambient Node and provider declarations from the checkout.
-  const fixtures = ['packages.ts','providers.ts','foundations.ts','combined.ts','motion-pointer.ts'].map(name => {
+  const fixtures = ['graphics.ts','developer.ts','security.ts','intents.ts','packages.ts','providers.ts','foundations.ts','combined.ts','motion-pointer.ts'].map(name => {
     const file = join(dir,name);
     copyFileSync(join(root,'scripts/fixtures',name), file);
     return file;
@@ -85,9 +99,25 @@ try {
   const host = ts.createCompilerHost(program.getCompilerOptions());
   assert.equal(ts.formatDiagnostics(emitted.diagnostics,host), '');
   assert.equal(emitted.emitSkipped, false);
-  for (const script of ['consumer-1.1.js','consumer-1.2.js','foundations.js','motion-pointer.js'])
+  for (const script of ['consumer-1.1.js','consumer-1.2.js','foundations.js','motion-pointer.js','graphics.js'])
     execFileSync(process.execPath,[script],{cwd:dir,stdio:'inherit',timeout:10000});
   console.log('Verified unmodified TAF 1.1 and 1.2 consumers and the 1.3 byte and cell application.');
+
+  mkdirSync(join(dir,'fixtures'));
+  for (const name of ['intent-host.mjs','tar.mjs']) copyFileSync(join(root,'scripts/fixtures',name),join(dir,'fixtures',name));
+  writeFileSync(join(dir,'check-intents.mjs'),`
+    import {intentHost} from './fixtures/intent-host.mjs';
+    import {apps,intents,exercise} from './intents.js';
+    const signed = intentHost({apps,intents});
+    try { await exercise(signed.host); } finally { signed.close(); }
+  `);
+  execFileSync(process.execPath,['check-intents.mjs'],{cwd:dir,stdio:'inherit',timeout:20000});
+  copyFileSync(join(root,'scripts/check-agent-intents.mjs'),join(dir,'check-agent-intents.mjs'));
+  const handoff = JSON.parse(execFileSync(process.execPath,['check-agent-intents.mjs'],{cwd:dir,encoding:'utf8',timeout:20000}));
+  assert.equal(handoff.ok,true);
+  assert.deepEqual(handoff.checks.map(c=>c.profile),['ansi','web']);
+  assert.ok(handoff.checks.every(c=>c.step===1 && c.code==='INTENT_DENIED' && c.replayed && c.controlDenied && c.active===0));
+  console.log('Installed W9 verified denied intent, repair, replay and unchanged access policy on ANSI and web.');
 
   // First prove core alone. Then install the separate peer beside the same
   // core archive using an empty cache, with no compiler on the runtime path.
@@ -140,6 +170,7 @@ try {
   npm(reader,'ci');
   const [readerPkg] = JSON.parse(npm(reader,'pack','--json','--pack-destination',dir));
   execFileSync(process.execPath,['packages.js',kit.filename,readerPkg.filename],{cwd:dir,stdio:'inherit',timeout:20000});
+  execFileSync(process.execPath,['security.js',readerPkg.filename],{cwd:dir,stdio:'inherit',timeout:20000});
   console.log('Verified local package installation, approved kit and Reader launches, revocation and rollback on CP437 and cells.');
   assert.match(npm(reader,'test'),/example[.]reader@0[.]1[.]0/);
   // Check the exact files delivered to a new developer, including the

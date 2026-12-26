@@ -124,3 +124,15 @@ live.draw(screen,scene);
 if (at !== 100 || ease('hold',0.5) !== 0 || live.motion.inspect()[0].tracks !== 2 ||
     !screen.ch.includes('Y')) throw Error('Packed animation playback failed');
 live.dispose();
+
+// Routes and Link are also available without DOM or Node ambient types.
+import {createNavigation} from '@lowtolerance/taf/ui/routes';
+import {Link} from '@lowtolerance/taf/ui/link';
+const navigation = createNavigation({authorize:()=>true,dispatch:()=>true});
+navigation.register({name:'read',path:'/read/:id'});
+const links = createView();
+links.draw(screen,<Link id="manual" navigation={navigation} to="/read/Manual"
+  onError={error=>{throw error;}}>Read</Link>);
+await links.dispatch({name:'enter'});
+if (navigation.current?.path!=='/read/manual') throw Error('Packed link did not navigate');
+links.dispose();

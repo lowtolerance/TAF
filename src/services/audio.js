@@ -1,3 +1,5 @@
+import { observeService } from './observation.js';
+
 // Host-negotiated channels. A single bounded pool covers every channel.
 const silent = Object.freeze({active:false,paused:false,stop(){},pause(){},resume(){}});
 export function createAudio({granted=false, consent=false, effects=false, music=false, ambience=false,
@@ -34,12 +36,14 @@ export function createAudio({granted=false, consent=false, effects=false, music=
   if (signal?.aborted) dispose();
   else signal?.addEventListener('abort',dispose,{once:true});
   const supports = channel => supported && !closed && channels.has(channel);
-  return Object.freeze({
+  const note = phase=>observeService(service,'audio',phase);
+  const service = Object.freeze({
     get supported() { return supported && !closed; },
     supports,
     get muted() { return muted; },
     mute(value=true) {
       muted = Boolean(value);
+      note(muted ? 'mute' : 'unmute');
       if (muted) stopAll();
     },
     setLevel(channel,level) {
@@ -55,7 +59,10 @@ export function createAudio({granted=false, consent=false, effects=false, music=
     },
     play(id,{channel='effects'}={}) {
       if (!supports(channel) || !channels.get(channel) || stopping || muted || voices.size>=limit ||
-          typeof id !== 'string' || !/^[a-z][a-z0-9.-]{0,63}$/.test(id) || !allowed.has(id)) return silent;
+          typeof id !== 'string' || !/^[a-z][a-z0-9.-]{0,63}$/.test(id) || !allowed.has(id)) {
+        note('drop');
+        return silent;
+      }
       const token = Symbol(id);
       let paused = false;
       const voice = {
@@ -66,18 +73,25 @@ export function createAudio({granted=false, consent=false, effects=false, music=
           if (!voice.active || paused) return;
           if (typeof adapter.pause!=='function' || typeof adapter.resume!=='function') return voice.stop();
           paused = true;
+          note('pause');
           invoke('pause',token);
         },
         resume() {
           if (!voice.paused) return;
           paused = false;
+          note('resume');
           invoke('resume',token);
         },
-        stop() { if (voices.delete(voice)) invoke('stop',token); },
+        stop() {
+          if (!voices.delete(voice)) return;
+          note('stop');
+          invoke('stop',token);
+        },
       };
       voices.add(voice);
       const options = Object.freeze({channel,level:channels.get(channel)});
-      invoke('start',token,id,()=>{ voices.delete(voice); },options);
+      note('start');
+      invoke('start',token,id,()=>{ if (voices.delete(voice)) note('end'); },options);
       return Object.freeze({
         get active() { return voice.active; },
         get paused() { return voice.paused; },
@@ -86,4 +100,5 @@ export function createAudio({granted=false, consent=false, effects=false, music=
     },
     stopAll, dispose,
   });
+  return service;
 }

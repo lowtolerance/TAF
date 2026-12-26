@@ -37,11 +37,15 @@ export function Mail({tag, name, open}) {
 }
 ```
 
-A nested provider can override the outer language. Both helpers require a provider. Set `language` on the surrounding layout for controls and untranslated content. `LocalizedText` supplies the language and full accessible label for its own message. With `maxCells` it clips whole graphemes to the available width. Pass `encoding="cp437"` when sizing for that profile. The host still determines the actual wire encoding.
+A nested provider can override the outer language. Both helpers require a provider. Set `language` on the surrounding layout for controls and untranslated content. `LocalizedText` supplies the language and full accessible label for its own message. With `maxCells` it clips whole graphemes on each line independently. Templates preserve LF and normalize CRLF to LF. Substituted values remain single-line. Pass `encoding="cp437"` when sizing for that profile. The host still determines the actual wire encoding.
 
 The locale tries the canonical tag, its language and then the fallback (English by default). Missing messages show their key. A plural template uses a numeric `count`. Use `locale.number(value)` and `locale.date(value)` for caller-specific formatting. Dates default to UTC. Reuse the locale while the language stays the same, as in the [catalog source](../examples/catalog/app.jsx).
 
 Use [translation tools](translation-tools.md) to compare a pack with the source and rehearse long text. Check each target charset separately. The CLI passes `--locale TAG` through `ui.services.locale`. The demos select Spanish for Spanish tags and English otherwise. The [catalog](catalog.md#remember-a-layout) can save a caller's explicit language choice in the same scoped settings record as the layout. It forwards the presentation choices to its built-in demos. For installed apps the host must grant the relevant services explicitly.
+
+## Translate kit controls
+
+For `@lowtolerance/taf-kit`, merge the exported `kitCatalogs.en` and `kitCatalogs.es` messages into the matching app packs. Pass the locale object to `MenuBar`, `TreeView`, `SplitPane` and `DocumentView` using `locale={locale}`. This covers built-in commands, status and spoken descriptions, including the selected level and divider size. Provide application-specific labels separately. Omitted kit messages fall back to English.
 
 ## Choose output per connection
 

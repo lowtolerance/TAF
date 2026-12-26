@@ -17,8 +17,8 @@ try {
   assert.match(check,/1[.]4[.]0 +example[.]counter@0[.]1[.]0/);
   const pkg = JSON.parse(readFileSync(join(starter,'package.json'),'utf8'));
   assert.equal(pkg.devDependencies.typescript,manifest.devDependencies.typescript);
-  assert.equal(pkg.scripts.build,'tsc -p tsconfig.json');
-  assert.equal(pkg.scripts.test,'npm run build && node --test src/check.mjs');
+  assert.equal(pkg.scripts.build,'taf build');
+  assert.equal(pkg.scripts.test,'taf test');
   const modules = join(starter,'node_modules');
   mkdirSync(join(modules,'@lowtolerance'),{recursive:true});
   symlinkSync(root,join(modules,manifest.name),'junction');
