@@ -1,0 +1,14 @@
+// What `taf dev --audio` needs from this package: the files a page loads and
+// a service for each preview session.
+import { isBank } from './bank.js';
+import { createRemoteAudio } from './remote.js';
+
+const files = ['mixer.js','synth.js','sample.js','tracker/load.js','tracker/player.js','web/player.js','web/worklet.js','web/bind.js'];
+export const routes = Object.fromEntries(files.map(file => ['/audio/'+file,new URL('./'+file,import.meta.url).href]));
+
+/** `app` is the app's module. It offers its sounds as an export named `sounds`. */
+export function previewAudio(send, app) {
+  if (!isBank(app.sounds)) return null;
+  for (const {id,data} of app.sounds.assets.values()) if (data) send({type:'audioFile',id,data});
+  return createRemoteAudio({bank:app.sounds,send});
+}

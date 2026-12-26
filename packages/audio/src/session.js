@@ -1,0 +1,123 @@
+// One caller's audio service. TAF's own createAudio still decides what may
+// play. This adds what an engine needs: timing, pan, voice stealing, and music
+// that is remembered while sound is off so it joins in when it comes on.
+import { createAudio } from '@lowtolerance/taf/audio';
+import { channels } from './mixer.js';
+
+const within = (value, low, high, fallback) => Number.isFinite(value) ? Math.max(low,Math.min(high,value)) : fallback;
+
+export function createSession({bank, sink, limit = 12, allow = channels, now = () => performance.now()/1000}) {
+  let inner = createAudio(), granted = false, muted = false, disposed = false, serial = 0, asking = null;
+  const levels = Object.fromEntries(channels.map(name => [name,1])), voices = new Map(), cues = new Set();
+
+  const adapter = {
+    start(token, id, ended, {channel, level}) {
+      const cue = asking, voice = {id:++serial,cue,ended,timer:0};
+      voices.set(token,voice);
+      cue.begin();
+      sink.start(voice.id,id,{channel,level,...cue.options,...cue.elapsed > 0 && {at:cue.elapsed}});
+      this.arm(token);
+    },
+    // Playback ends on this clock. A backend never decides anything for an app.
+    arm(token) {
+      const voice = voices.get(token), {cue} = voice;
+      if (!cue.asset.loop) voice.timer = setTimeout(() => { voices.delete(token); cue.finish(); voice.ended(); },Math.max(0,cue.seconds-cue.elapsed)*1000);
+      voice.timer?.unref?.();
+    },
+    stop(token) { const v = voices.get(token); if (!v) return; clearTimeout(v.timer); voices.delete(token); v.cue.rest(); if (!v.cue.kept) cues.delete(v.cue); sink.stop(v.id); },
+    pause(token) { const v = voices.get(token); clearTimeout(v.timer); v.cue.rest(); sink.pause(v.id); },
+    resume(token) { const v = voices.get(token); v.cue.begin(); this.arm(token); sink.resume(v.id); },
+    setLevel(token, level) { const v = voices.get(token); if (v) sink.level(v.id,level); },
+  };
+
+  function open() {
+    inner.dispose();
+    inner = granted && !disposed ? createAudio({granted:true,consent:true,adapter,limit,assets:bank.ids,...Object.fromEntries(allow.map(name => [name,true]))}) : createAudio();
+    if (muted) inner.mute(true);
+    for (const name of channels) inner.setLevel(name,levels[name]);
+    revive();
+  }
+  // Music and loops keep their place in silence. Pick up where they would be.
+  function revive() { for (const cue of [...cues]) if (cue.kept && !cue.active && !cue.paused) cue.sound(); }
+
+  class Cue {
+    constructor(asset, channel, options) {
+      this.asset = asset; this.channel = channel; this.options = options;
+      this.kept = asset.loop || channel !== 'effects';
+      this.seconds = asset.seconds/(options.speed ?? 1);
+      this.before = 0; this.since = null; this.handle = null; this.paused = false; this.done = false; this.born = serial;
+      if (this.kept) this.begin();
+    }
+    get elapsed() { return this.before+(this.since === null ? 0 : now()-this.since); }
+    get active() { return Boolean(this.handle?.active); }
+    begin() { this.since ??= now(); }
+    rest() { if (!this.kept || this.paused) { this.before = this.elapsed; this.since = null; } }
+    finish() { this.done = true; this.before = this.seconds; this.since = null; cues.delete(this); }
+    sound() {
+      if (this.done) return;
+      if (!this.asset.loop && this.elapsed >= this.seconds) return this.finish();
+      asking = this;
+      this.handle = inner.play(this.asset.id,{channel:this.channel});
+      asking = null;
+    }
+    stop() { if (this.done) return; this.done = true; this.paused = false; cues.delete(this); this.handle?.stop(); this.before = this.elapsed; this.since = null; }
+    pause() { if (this.done || this.paused || !(this.active || this.kept)) return; this.paused = true; if (this.active) this.handle.pause(); else this.rest(); }
+    resume() {
+      if (this.done || !this.paused) return;
+      this.paused = false;
+      if (this.handle?.paused) this.handle.resume(); else { if (this.kept) this.begin(); this.sound(); }
+    }
+  }
+  const quiet = Object.freeze({active:false,paused:false,elapsed:0,position:null,stop(){},pause(){},resume(){}});
+
+  const service = Object.freeze({
+    get supported() { return inner.supported; },
+    get muted() { return muted; },
+    supports:channel => inner.supports(channel),
+    mute(value = true) { muted = Boolean(value); inner.mute(muted); if (!muted) revive(); },
+    setLevel(channel, level) {
+      if (!Number.isFinite(level) || level < 0 || level > 1) throw new RangeError('Invalid volume');
+      if (!(channel in levels)) return false;
+      levels[channel] = level;
+      const changed = inner.setLevel(channel,level);
+      if (level) revive();
+      return changed;
+    },
+    level:channel => levels[channel] ?? 0,
+    play(id, {channel, gain, pan, speed} = {}) {
+      const asset = typeof id === 'string' ? bank.get(id) : undefined;
+      if (disposed || !asset) return quiet;
+      channel ??= asset.channel;
+      if (!allow.includes(channel)) return quiet;
+      const options = {};
+      if (gain !== undefined) options.gain = within(gain,0,4,1);
+      if (pan !== undefined) options.pan = within(pan,-1,1,0);
+      if (speed !== undefined) options.speed = within(speed,.25,4,1);
+      const cue = new Cue(asset,channel,options);
+      if (cue.kept && [...cues].filter(c => c.kept).length >= limit) return quiet;
+      // At the limit, a new sound takes the place of the oldest effect that
+      // matters no more than it does. Music is never taken.
+      if (inner.supports(channel) && !muted && levels[channel] && voices.size >= limit) {
+        const spare = [...cues].filter(c => c.active && c.channel === 'effects' && !c.asset.loop && c.asset.priority <= asset.priority)
+          .sort((a,b) => a.asset.priority-b.asset.priority || a.born-b.born)[0];
+        spare?.stop();
+      }
+      cues.add(cue);
+      cue.sound();
+      if (!cue.kept && !cue.active) { cues.delete(cue); return quiet; }
+      return Object.freeze({
+        get active() { return cue.active; }, get paused() { return cue.paused; }, get elapsed() { return cue.elapsed; },
+        get position() { return bank.position(id,cue.elapsed*(options.speed ?? 1)); },
+        stop:() => cue.stop(), pause:() => cue.pause(), resume:() => cue.resume(),
+      });
+    },
+    stopAll() { for (const cue of [...cues]) cue.stop(); },
+    dispose() { service.stopAll(); disposed = true; granted = false; open(); },
+  });
+  return {
+    service,
+    /** Only the host calls this, after its own consent step. */
+    grant(value) { if (!disposed) { granted = Boolean(value); open(); } },
+    get granted() { return granted; }, get disposed() { return disposed; },
+  };
+}

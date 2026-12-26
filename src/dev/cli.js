@@ -1,5 +1,7 @@
 #!/usr/bin/env node
 import { parseArgs } from 'node:util';
+import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
 import { basename, relative, resolve } from 'node:path';
 import { parseManifest } from '../services/manifest.js';
 import { readFileSync, existsSync, realpathSync, statSync, writeFileSync } from 'node:fs';
@@ -13,23 +15,25 @@ import { stdioTransport } from '../transport/stdio.js';
 const usage = `TAF ${manifest.version}
   taf create <new-directory> [--template basic|jsx|horizon|reader]
   taf check [taf.json]
-  taf start [src/app.js] [--export name] [--mouse sgr|legacy|none]
-  taf dev [src/app.js] [--export name] [--port 3000] [--host 127.0.0.1] [--no-watch]
+  taf start [src/app.js] [--export name] [--mouse sgr|legacy|none] [--audio]
+  taf dev [src/app.js] [--export name] [--port 3000] [--host 127.0.0.1] [--no-watch] [--audio]
   taf dev --examples
   taf sqlite [database.sqlite] [--csv new-file.csv]
   taf sqlite [database.sqlite] --web [--port 3000]
 
-An entry exports a TAF application function as default. Only run trusted projects.`;
+An entry exports a TAF application function as default. Only run trusted projects.
+--audio plays the sounds an app exports, through @lowtolerance/taf-audio.`;
 
 async function main() {
   const {positionals:[command,arg,...rest],values:flags} = parseArgs({allowPositionals:true,options:{
     help:{type:'boolean',short:'h'},version:{type:'boolean',short:'v'},
     examples:{type:'boolean'},template:{type:'string'},export:{type:'string'},
     web:{type:'boolean'},mouse:{type:'string'},csv:{type:'string'},
-    port:{type:'string'},host:{type:'string'},'no-watch':{type:'boolean'},
+    port:{type:'string'},host:{type:'string'},'no-watch':{type:'boolean'},audio:{type:'boolean'},
   }});
   if (flags.version) return console.log(manifest.version);
   if (flags.help || !command) return console.log(usage);
+  if (flags.audio && !['start','dev'].includes(command)) throw new Error(usage);
   if (rest.length || (flags.mouse !== undefined &&
       (command !== 'start' || !['sgr','legacy','none'].includes(flags.mouse)))) throw new Error(usage);
   if (command === 'check') {
@@ -81,18 +85,32 @@ async function main() {
     app.path=app.title;
   }
   if (!sqlite && !flags.examples && !existsSync(entry)) throw new Error('Missing app entry: '+entry);
+  // The engine is the project's own optional dependency, never TAF's.
+  function engine(path) {
+    try { return pathToFileURL(createRequire(resolve('package.json')).resolve('@lowtolerance/taf-audio'+path)).href; }
+    catch { throw new Error('Install @lowtolerance/taf-audio in this project to use --audio'); }
+  }
   if (command === 'start' || sqlite && !flags.web) {
     const fn = await loadApp(app);
     const terminal = stdioTransport();
     const services = sqlite ? {database:app.database,title:app.title} : {};
+    let speakers;
+    if (flags.audio) {
+      const {sounds} = await import(pathToFileURL(entry).href);
+      const {createLocalAudio} = await import(engine(''));
+      if (sounds) { speakers = createLocalAudio({bank:sounds}); services.audio = speakers.service; }
+    }
     if (flags.csv) services.download=(_,csv)=>writeFileSync(flags.csv,csv,{flag:'wx',mode:0o600});
     try { await runApp(new TerminalSession(terminal,{mouse:flags.mouse}),fn,services); }
     catch (error) { if (!(error instanceof Disconnected)) throw error; }
-    finally { terminal.close(); }
+    finally { terminal.close(); await speakers?.close(); }
     return;
   }
   const watch=!sqlite && !flags['no-watch'];
+  let audio;
+  if (flags.audio) { const module = engine('/preview'); audio = {module,routes:(await import(module)).routes}; }
   const server = await startServer({
+    audio,
     apps:flags.examples ? gallery : [app],
     host:flags.host, port:Number(flags.port ?? 3000), watch,
     project:flags.examples ? root : process.cwd(),
