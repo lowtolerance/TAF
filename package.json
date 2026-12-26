@@ -73,7 +73,7 @@
     "./testing": "./src/testing/index.js"
   },
   "scripts": {
-    "verify": "npm run check:api && npm test && npm run check:foundations && npm run check:jsx && npm run check:dev && npm run check:clients && node scripts/check-workbench.mjs && node scripts/bench-animation.mjs --quick && node scripts/bench-graphics.mjs --quick && node scripts/bench-studio.mjs --quick && node scripts/bench-responsive.mjs --quick && node scripts/bench-testing.mjs --quick && node scripts/bench-testing.mjs --quick --debug && npm run check:package && npm run check:sdk",
+    "verify": "npm run check:api && npm test && npm run check:foundations && npm run check:jsx && npm run check:dev && npm run check:clients && node scripts/check-workbench.mjs && node scripts/bench-animation.mjs --quick && node scripts/bench-graphics.mjs --quick && node scripts/bench-studio.mjs --quick && node scripts/bench-responsive.mjs --quick && node scripts/bench-testing.mjs --quick && node scripts/bench-testing.mjs --quick --debug && npm run check:package && npm run check:sdk && npm run check:w10",
     "workspace": "npm run kit:setup && node src/dev/cli.js start packages/kit/example/workspace.js",
     "workspace:web": "npm run kit:setup && node src/dev/cli.js dev packages/kit/example/workspace.jsx --inspect --reader",
     "bench:testing": "node --expose-gc scripts/bench-testing.mjs",
@@ -130,7 +130,10 @@
     "build:api": "node scripts/build-api.mjs",
     "check:api": "node scripts/build-api.mjs --check",
     "check:agent": "node scripts/check-agent-intents.mjs",
-    "check:sdk": "node scripts/check-sdk.mjs"
+    "check:sdk": "node scripts/check-sdk.mjs",
+    "check:w10": "node --expose-gc --test scripts/check-w10-clients.mjs && node scripts/qualify-w10.mjs --quick && npm run check:archives",
+    "qualify:w10": "node scripts/qualify-w10.mjs",
+    "check:archives": "node scripts/rehearse-release.mjs"
   },
   "author": "lowtolerance",
   "repository": {

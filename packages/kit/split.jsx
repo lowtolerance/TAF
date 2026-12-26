@@ -1,3 +1,4 @@
+import { message } from './messages.js';
 import { Column, Row, Surface } from '@lowtolerance/taf';
 import { Screen, REVERSE } from '@lowtolerance/taf/term/screen';
 
@@ -6,7 +7,7 @@ const integer = n => Number.isSafeInteger(n) && n >= 1;
 // A controlled divider. The press cell never moves during capture. Even a
 // client that reports only the two endpoints can make the same adjustment.
 export function SplitPane({id, w, h, axis = 'columns', size, minFirst = 1, minSecond = 1,
-  children, onResize, accessibleLabel = 'Divider', focused, disabled, x, y}) {
+  children, onResize, locale, accessibleLabel = message(locale,'kit.divider'), focused, disabled, x, y}) {
   const across = axis === 'columns';
   const available = (across ? w : h) - 1;
   if (!['columns','rows'].includes(axis) || !integer(w) || w > 300 || !integer(h) || h > 120 ||
@@ -48,7 +49,7 @@ export function SplitPane({id, w, h, axis = 'columns', size, minFirst = 1, minSe
     <Stack w={w} h={h} x={x} y={y} disabled={disabled}>
       {pane(children[0], first)}
       <Surface id={id} focusable frame={frame} onKey={key} onDrag={drag}
-        describe={() => accessibleLabel+', '+first+' '+axis+'. '+back+' or '+forward+' to resize.'} />
+        describe={() => message(locale,'kit.'+axis,{label:accessibleLabel,size:first})} />
       {pane(children[1], available-first)}
     </Stack>
   );

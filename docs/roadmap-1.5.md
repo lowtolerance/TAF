@@ -2,6 +2,14 @@
 
 Phase 0 decision record, 26 December 2026. The first milestone is one interactive JSX app that a developer can create, preview, inspect, test and package from an installed TAF archive. The same steps must work from an editor or automated agent. Items below are acceptance criteria, not claims of release readiness.
 
+## W12 · Feature freeze for 1.5.0-rc.1
+
+Major features are frozen on #51. Limit work to fixes, compatibility, verification and documentation. Hold promotion and keep development versions pending review.
+
+Studio 027d659 takes the localized kit, clients, workloads and archive rehearsal from 7d6d54f relative to 538f7eb. Keep 1.5 SDK, peer ranges and lockfiles. Pin the changed guide at 0.2.1. Earlier W10 reports cover 1.4 only. This supersedes the intake plan below.
+
+Run npm run verify for the installed SDK, Bird Count, client, interruption, rollback and offline archive checks on every matrix target. Pending dedicated runs, compare npm run qualify:w10 -- --seconds=180 --out=results on clean checkouts with separate output directories. Rehearse guide upgrades and rollback through 0.1.0, 0.1.1, 0.2.0 and 0.2.1 with retained bindings. All release gates below remain mandatory, including downstream acceptance and the 12-hour soak. Repeat on the exact candidate before sign-off.
+
 ## Branch and PR audit
 
 The GitHub audit covered 51 branch names and 32 open PRs. Snapshot the reviewed 1.4 W9c head [538f7eb](https://github.com/lowtolerance/TAF/commit/538f7eb8dd6004e14cda73d292b0bfc0c137b79f) on **base/taf-1.5-w9c**. Only **integration/taf-1.5-dev** takes development commits. Compare the draft against that snapshot. Do not merge into the snapshot or the upstream lines. Before accepting another upstream change, record both SHAs, review the delta and migration impact in isolation, rerun external fixtures and the OS matrix and record the outcome. Retarget for promotion only after release decisions.
