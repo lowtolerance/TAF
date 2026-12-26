@@ -1,3 +1,4 @@
+import {REVERSE} from '../term/screen.js';
 import {checkStyle} from './theme.js';
 import {PALETTE16} from '../term/caps.js';
 import {indexedRGB} from '../term/palette.js';
@@ -75,7 +76,9 @@ export function blendWriter(screen,put,area,props,dx,dy) {
         if (screen.ch[dest]==='') return;
         if (x+offset-dx+1<screen.cols && screen.ch[dest+1]==='' && span!==2) return;
       }
-      const f = color(screen.fg[dest],fg,weight,under,blend);
+      // A space exposes its background, or its foreground in reverse video.
+      const blank = screen.ch[dest]===' ' && !(screen.at[dest] & REVERSE);
+      const f = color(blank ? screen.bg[dest] : screen.fg[dest],fg,weight,under,blend);
       const b = color(screen.bg[dest],bg,weight,under,blend);
       if (put(x+offset,y,replace ? g : screen.ch[dest],f,b,replace ? at : screen.at[dest],span,!replace)===false) return;
       if (screen.coverage) {
