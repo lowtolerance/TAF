@@ -8,6 +8,7 @@
 - Opt into four local Web Audio effects in the development preview. Terminal hosts retain their existing audio policies.
 - Add `--audio` to `taf dev` and `taf start`. It plays an app's exported `sounds` through the optional [audio engine](packages/audio/README.md), which TAF itself does not depend on.
 - Play MUS, MIDI and SCI0 songs in the audio engine through an emulated AdLib card, with 9 or 18 voices.
+- Move a sound while it plays, feed the audio engine a live stream, and use it in an app that runs in the page.
 
 ## 1.3.0
 

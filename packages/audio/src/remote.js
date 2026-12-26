@@ -11,6 +11,7 @@ export function createRemoteAudio({bank, send, limit, allow, now = () => perform
     stop(id) { live.delete(id); schedule(); },
     pause(id) { const v = live.get(id); v.stood = now(); v.paused = true; schedule(); },
     resume(id) { const v = live.get(id); v.born += now()-v.stood; v.paused = false; schedule(); },
+    adjust(id, options) { const v = live.get(id); if (v) { v.options = {...v.options,...options}; schedule(); } },
     level(id, level) { const v = live.get(id); if (v) { v.level = level; schedule(); } },
   };
   const session = createSession({bank,sink,limit,allow,now});
@@ -29,10 +30,12 @@ export function createRemoteAudio({bank, send, limit, allow, now = () => perform
         const wait = now()-v.born, at = (v.options.at ?? 0)+(wait > .05 ? wait : 0);
         messages.push({op:'start',voice:id,asset:v.asset,...v.options,level:v.level,...at > 0 && {at}});
       } else {
+        const {gain, pan} = v.options;
+        if (old.gain !== gain || old.pan !== pan) messages.push({op:'adjust',voice:id,gain:gain ?? 1,pan:pan ?? 0});
         if (old.level !== v.level) messages.push({op:'level',voice:id,level:v.level});
         if (old.paused !== v.paused) messages.push({op:v.paused ? 'pause' : 'resume',voice:id});
       }
-      sent.set(id,{level:v.level,paused:v.paused});
+      sent.set(id,{level:v.level,paused:v.paused,gain:v.options.gain,pan:v.options.pan});
     }
     if (!messages.length) return;
     pending = true;

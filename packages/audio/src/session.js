@@ -6,9 +6,11 @@ import { channels } from './mixer.js';
 
 const within = (value, low, high, fallback) => Number.isFinite(value) ? Math.max(low,Math.min(high,value)) : fallback;
 
-export function createSession({bank, sink, limit = 12, allow = channels, now = () => performance.now()/1000}) {
+const none = Object.freeze({get(){}, position:() => null, describe:() => [], ids:[], assets:new Map()});
+
+export function createSession({bank = none, sink, limit = 12, allow = channels, now = () => performance.now()/1000}) {
   let inner = createAudio(), granted = false, muted = false, disposed = false, serial = 0, asking = null;
-  const levels = Object.fromEntries(channels.map(name => [name,1])), voices = new Map(), cues = new Set();
+  const levels = Object.fromEntries(channels.map(name => [name,1])), voices = new Map(), cues = new Set(), streams = new Map();
 
   const adapter = {
     start(token, id, ended, {channel, level}) {
@@ -27,6 +29,7 @@ export function createSession({bank, sink, limit = 12, allow = channels, now = (
     stop(token) { const v = voices.get(token); if (!v) return; clearTimeout(v.timer); voices.delete(token); v.cue.rest(); if (!v.cue.kept) cues.delete(v.cue); sink.stop(v.id); },
     pause(token) { const v = voices.get(token); clearTimeout(v.timer); v.cue.rest(); sink.pause(v.id); },
     resume(token) { const v = voices.get(token); v.cue.begin(); this.arm(token); sink.resume(v.id); },
+    adjust(cue) { for (const v of voices.values()) if (v.cue === cue) sink.adjust?.(v.id,cue.options); },
     setLevel(token, level) { const v = voices.get(token); if (v) sink.level(v.id,level); },
   };
 
@@ -35,10 +38,23 @@ export function createSession({bank, sink, limit = 12, allow = channels, now = (
     inner = granted && !disposed ? createAudio({granted:true,consent:true,adapter,limit,assets:bank.ids,...Object.fromEntries(allow.map(name => [name,true]))}) : createAudio();
     if (muted) inner.mute(true);
     for (const name of channels) inner.setLevel(name,levels[name]);
+    route();
     revive();
   }
   // Music and loops keep their place in silence. Pick up where they would be.
   function revive() { for (const cue of [...cues]) if (cue.kept && !cue.active && !cue.paused) cue.sound(); }
+
+  // A stream has nothing to remember. It is heard while its channel may sound.
+  const audible = channel => granted && !disposed && !muted && allow.includes(channel) ? levels[channel] : 0;
+  function route() {
+    for (const [id,s] of streams) {
+      const level = audible(s.channel);
+      if (level && !s.open) sink.open(id,{channel:s.channel,level,gain:s.gain});
+      else if (!level && s.open) sink.stop(id);
+      else if (s.open) sink.level(id,level);
+      s.open = level > 0;
+    }
+  }
 
   class Cue {
     constructor(asset, channel, options) {
@@ -61,6 +77,11 @@ export function createSession({bank, sink, limit = 12, allow = channels, now = (
       asking = null;
     }
     stop() { if (this.done) return; this.done = true; this.paused = false; cues.delete(this); this.handle?.stop(); this.before = this.elapsed; this.since = null; }
+    adjust({gain, pan} = {}) {
+      if (gain !== undefined) this.options.gain = within(gain,0,4,1);
+      if (pan !== undefined) this.options.pan = within(pan,-1,1,0);
+      if (!this.done) adapter.adjust(this);
+    }
     pause() { if (this.done || this.paused || !(this.active || this.kept)) return; this.paused = true; if (this.active) this.handle.pause(); else this.rest(); }
     resume() {
       if (this.done || !this.paused) return;
@@ -68,18 +89,19 @@ export function createSession({bank, sink, limit = 12, allow = channels, now = (
       if (this.handle?.paused) this.handle.resume(); else { if (this.kept) this.begin(); this.sound(); }
     }
   }
-  const quiet = Object.freeze({active:false,paused:false,elapsed:0,position:null,stop(){},pause(){},resume(){}});
+  const quiet = Object.freeze({active:false,paused:false,elapsed:0,position:null,stop(){},pause(){},resume(){},adjust(){}});
 
   const service = Object.freeze({
     get supported() { return inner.supported; },
     get muted() { return muted; },
     supports:channel => inner.supports(channel),
-    mute(value = true) { muted = Boolean(value); inner.mute(muted); if (!muted) revive(); },
+    mute(value = true) { muted = Boolean(value); inner.mute(muted); route(); if (!muted) revive(); },
     setLevel(channel, level) {
       if (!Number.isFinite(level) || level < 0 || level > 1) throw new RangeError('Invalid volume');
       if (!(channel in levels)) return false;
       levels[channel] = level;
       const changed = inner.setLevel(channel,level);
+      route();
       if (level) revive();
       return changed;
     },
@@ -109,9 +131,22 @@ export function createSession({bank, sink, limit = 12, allow = channels, now = (
         get active() { return cue.active; }, get paused() { return cue.paused; }, get elapsed() { return cue.elapsed; },
         get position() { return bank.position(id,cue.elapsed*(options.speed ?? 1)); },
         stop:() => cue.stop(), pause:() => cue.pause(), resume:() => cue.resume(),
+        adjust:change => cue.adjust(change),
       });
     },
-    stopAll() { for (const cue of [...cues]) cue.stop(); },
+    /** Sound the app makes itself, a piece at a time. Silent where it cannot be carried. */
+    stream({channel = 'music', gain} = {}) {
+      if (!channels.includes(channel)) throw new TypeError('Unknown channel '+channel);
+      const id = ++serial, s = {channel,gain:within(gain,0,4,1),open:false};
+      let ended = disposed || !sink.open || streams.size >= 2;
+      if (!ended) { streams.set(id,s); route(); }
+      return Object.freeze({
+        get active() { return !ended && s.open; },
+        push(samples, rate) { if (!ended && s.open && samples.length && rate >= 4000 && rate <= 192000) sink.push(id,samples,rate); },
+        stop() { if (ended) return; ended = true; streams.delete(id); if (s.open) sink.stop(id); s.open = false; },
+      });
+    },
+    stopAll() { for (const cue of [...cues]) cue.stop(); for (const [id,s] of streams) { if (s.open) sink.stop(id); s.open = false; } streams.clear(); },
     dispose() { service.stopAll(); disposed = true; granted = false; open(); },
   });
   return {

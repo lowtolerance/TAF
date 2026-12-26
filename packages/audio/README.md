@@ -69,6 +69,18 @@ defineBank({
 
 An AdLib card has nine voices, which is the default. `voices:18` matches the later OPL3 cards and drops fewer notes in busy songs. At the limit the oldest note gives way, and doubled voices go first.
 
+### Live sound
+
+`cue.adjust({gain, pan})` moves a sound while it plays. For sound an app makes itself, such as an emulator's, open a stream and feed it as it comes. The engine evens out the pieces and stays about 45 ms behind.
+
+```js
+const stream = audio.stream({gain:.7})
+stream.push(samples, 32768)   // Int16Array, left and right by turns
+stream.stop()
+```
+
+A stream plays on this machine or in a page. It stays silent for a remote caller, because no audio crosses the wire.
+
 ## Connect a host
 
 For a browser terminal, create one service per session. `send` puts a batch on your connection. Call `drain` when the connection has taken it.
@@ -82,7 +94,9 @@ await runApp(session, app.default, {audio:sound.service})
 sound.dispose()
 ```
 
-In the page, `bindSound` from `web/bind.js` runs the button. It opens the device only on a click. Serve the bank's files by ID to that session alone. TAF's own preview server is a working example. AudioWorklet needs HTTPS or localhost.
+In the page, `bindSound` from `web/bind.js` runs the button. It opens the device only on a click. Serve the bank's files by ID to that session alone. TAF's own preview server is a working example. The engine runs in an AudioWorklet, which needs HTTPS or localhost. Elsewhere the page mixes for itself.
+
+For an app that runs in the page with no server behind it, use `createPageAudio({bank})` from `web/page.js`. Call its `start()` from a click and give the app its `service`.
 
 The wire carries IDs, levels and times. It never carries audio, code, paths or addresses.
 
@@ -94,7 +108,7 @@ The wire carries IDs, levels and times. It never carries audio, code, paths or a
 
 The chip is written from its data sheet and published behaviour. `node check/chip.js <folder>` compares it with DOSBox's emulator over 61 register settings. 51 match within 5% of level and 98% of waveform. The rest are very slow attacks, where this one follows the data sheet and DOSBox rounds, the single fastest decay, one-sample timing at high pitch, the free-running vibrato phase, and full feedback, which is close to noise. Note levels, instruments and drums were checked against libADLMIDI using the same bank, and all 76 songs in Freedoom 0.13 play.
 
-- **SCI0 songs have only been tested with files made for the tests**, never with a Sierra game. Songs that wait on game cues still need the interpreter to drive them.
+- SCI0 music has been played from one free fan-made game, Betrayed Alliance, but never from a game by Sierra. Songs that wait on game cues need an interpreter to drive them, as TAF-SCI does.
 - Rhythm mode is not emulated. Doom does not use it.
 - IT modules, AdLib instruments in S3M, 15-sample MODs and glissando are not supported.
 - Local playback uses PipeWire, PulseAudio, ALSA, SoX or FFplay on Linux, and SoX or FFplay on macOS. Windows goes through PowerShell and waveOut, which **has not been run on a Windows machine yet**.
