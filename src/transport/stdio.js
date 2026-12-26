@@ -3,7 +3,7 @@ import { makeCaps } from '../term/caps.js';
 
 // Call only when the host owns these streams. No global process handlers.
 // Redirected input/output requires an explicit profile (useful in fixtures).
-export function stdioTransport({input = process.stdin, output = process.stdout, caps} = {}) {
+export function stdioTransport({input = process.stdin, output = process.stdout, caps, interrupt = true} = {}) {
   if (!caps && (!input.isTTY || !output.isTTY)) throw new Error('A terminal or explicit caps are required');
   // Only infer support for an interactive local terminal. A remote TERM
   // string or generic ANSI profile does not grant mouse input.
@@ -24,7 +24,7 @@ export function stdioTransport({input = process.stdin, output = process.stdout, 
     t.emit('resize',{cols:t.cols,rows:t.rows});
   }
   function data(buf) {
-    if (input.isTTY && buf.includes(typeof buf === 'string' ? '\x03' : 3)) return close(); // Ctrl+C in a local raw TTY
+    if (interrupt && input.isTTY && buf.includes(typeof buf === 'string' ? '\x03' : 3)) return close(); // Ctrl+C in a local raw TTY
     t.emit('data',buf);
   }
   function drain() { t.emit('drain'); }

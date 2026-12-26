@@ -408,6 +408,7 @@ document.addEventListener('keydown',event => {
     event.preventDefault();
     const eventKey = key(name);
     if (eventKey.name==='char' && event.ctrlKey) eventKey.ctrl = true;
+    if (event.shiftKey && /^(up|down|left|right|home|end)$/.test(name)) eventKey.shift = true;
     input({type:'keys',keys:[eventKey]});
   }
 });

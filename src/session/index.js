@@ -4,6 +4,7 @@ import { mouseInput } from './mouse.js';
 import { createEventDecoder } from '../term/events.js';
 import { byteMode } from '../modes/bytes.js';
 import { Screen } from '../term/screen.js';
+import { shiftable } from '../term/input.js';
 import { createKeyDecoder } from '../term/decoder.js';
 
 export class Disconnected extends Error {
@@ -90,6 +91,8 @@ export class TerminalSession {
           this.#push(character(ch,key));
         } else if (key.name === 'tab' && key.shift === true) {
           this.#push({name:'backtab'});
+        } else if (key.shift === true && shiftable.has(key.name)) {
+          this.#push({name:key.name,shift:true});
         } else {
           this.#push(key.ctrl === true ? {name:key.name,ctrl:true} : {name:key.name});
         }
