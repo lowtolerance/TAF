@@ -345,11 +345,12 @@ function buildView({initialFocus, onKey, onResize, onInvalidate, onInspect, onSe
     if (disposed) throw Error('View is disposed');
     if (dispatching || changing || drawing) throw new Error('An event is already in progress');
     dispatching = true;
-    if (event?.action==='press') hiddenFocus = undefined;
     let handled;
     try {
       debug?.input(event?.action,undefined,order.indexOf(active),true);
       handled = await router.dispatch(event,active,focus,perform);
+      // A stale or out-of-bounds press is not an intentional focus change.
+      if (handled && event?.action==='press') hiddenFocus = undefined;
       return handled;
     } finally {
       dispatching = false;
