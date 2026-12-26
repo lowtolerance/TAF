@@ -1,0 +1,43 @@
+name: W12 review
+on:
+  push:
+    branches: [qualification/w12-9c89976]
+permissions:
+  contents: read
+jobs:
+  review:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        node: [24, 26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          repository: lowtolerance/TAF
+          ref: 9c899769368399a6adc4c5f0699ac29a335578b4
+          path: taf
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: ${{ matrix.node }}
+      - run: cd taf && npm ci --ignore-scripts --no-audit --no-fund && npm run pretest
+      - run: cd taf && node --test test/security/*.test.js test/packages/*.test.js test/dev/registry-security.test.js && npm run bench:security
+      - run: cd taf && npm run check:archives
+      - run: |
+          for d in taf taf/packages/audio taf/packages/kit; do
+            if test -f "$d/package-lock.json"; then
+              (cd "$d" && npm sbom --sbom-format cyclonedx --package-lock-only) > "$(basename "$d").cdx.json"
+              (cd "$d" && npm audit --package-lock-only --audit-level=low)
+            fi
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: inventory-${{ matrix.os }}-${{ matrix.node }}
+          path: '*.cdx.json'
