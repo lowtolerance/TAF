@@ -48,7 +48,25 @@ export function conflictsOf(items) {
   return Object.freeze(conflicts);
 }
 
-export function reviewPlan({action,target,root,base,prior,retired,release,conflicts,policy,blocked}) {
+// Include verified transitive pins in the review, so clients can enforce
+// revocation against the same snapshot the store rechecks under its lock.
+function resolvedPins(candidate,items) {
+  const byId = new Map(items.map(({report})=>[report.manifest.id,report]));
+  const pins = [];
+  function visit(report) {
+    byId.delete(report.manifest.id);
+    for (const [id,version] of Object.entries(report.manifest.dependencies)) {
+      const dep = byId.get(id);
+      if (dep?.manifest.version!==version) continue;
+      pins.push(Object.freeze({id,version,sha256:dep.sha256,size:dep.size,manifest:dep.manifest}));
+      visit(dep);
+    }
+  }
+  if (candidate) visit(candidate);
+  return Object.freeze(pins);
+}
+
+export function reviewPlan({action,target,root,base,prior,retired,release,items,conflicts,policy,blocked}) {
   const reference = prior?.report, candidate = release?.report;
   const files = inventory(release?.files ?? new Map(),prior && inventory(prior.files));
   const assessment = evaluatePolicy(candidate,reference,files,policy);
@@ -57,7 +75,7 @@ export function reviewPlan({action,target,root,base,prior,retired,release,confli
   const warnings = [...assessment.warnings,...files.warnings];
   const data = {schema:1,action,target,...reference && (retired ? {retained:reference} : {current:reference}),
     ...candidate && {candidate},
-    inventory:files,...assessment,conflicts,warnings:Object.freeze(warnings.sort()),
+    inventory:files,...assessment,resolved:resolvedPins(candidate,items),conflicts,warnings:Object.freeze(warnings.sort()),
     blockers:Object.freeze(blockers.sort()),ready:blockers.length===0};
   // Bind to the resolved store and exact index, including other apps' grants
   // and retained pins. Neither local paths nor index contents enter the report.

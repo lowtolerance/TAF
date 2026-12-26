@@ -49,6 +49,14 @@ export interface PackagePlan extends PolicyReport {
   readonly retained?:PackageReport;
   readonly candidate?:PackageReport;
   readonly inventory:PackageInventory;
+  /** Verified exact pins reachable from this candidate in the proposed store. */
+  readonly resolved:readonly {
+    readonly id:string;
+    readonly version:string;
+    readonly sha256:string;
+    readonly size:number;
+    readonly manifest:AppManifest;
+  }[];
   readonly conflicts:readonly {
     readonly id:string;
     readonly dependency:string;

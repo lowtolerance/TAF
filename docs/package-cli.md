@@ -4,6 +4,8 @@ Use `taf packages` to review a trusted local archive, choose services and manage
 
 **Verify who supplied the archive before installing it.** A matching SHA-256 digest confirms that the bytes match the expected file. Anyone who can replace both the file and the expected digest can defeat that check. For a release from another developer, get the expected digest through a channel you trust independently.
 
+When choosing among releases from several sources, [browse and pin local registry snapshots](registry.md) first. A registry approval is separate from a direct package approval.
+
 ## Plan a change before approving it
 
 Use this path for an operator review or an automated preflight. It compares exact archive bytes and proposed service grants with the active release and checks the resulting catalog. If an app was removed, its last retained release supplies the data and version baseline without any grants. Use a trusted CLI installed outside the package under review. A generated JSX or TSX project includes the `packages` npm script for rehearsing its own build.

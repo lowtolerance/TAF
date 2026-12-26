@@ -169,7 +169,7 @@ export function createPackageStore(directory,{target='1.3.0'}={}) {
           }
         }
         result = reviewPlan({action,target,root:disk.root,base,prior:previous,retired:!prior,
-          release:action==='remove' ? undefined : candidate,conflicts,policy:review.policy,blocked});
+          release:action==='remove' ? undefined : candidate,items,conflicts,policy:review.policy,blocked});
         if (preview && !result.ready) return result;
         if (!preview) {
           check(result.reviewId===review.approval,'Package plan changed. Review again before applying');

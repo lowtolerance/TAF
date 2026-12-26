@@ -18,6 +18,8 @@ The 1.4 snapshot brings the JSX-first starter, components and tooling from Track
 
 **Try SSH key login.** A host can now [authorize SSH public keys](docs/ssh.md) and give each authenticated caller their own catalog layout. Run `npm run check:openssh` on Linux with OpenSSH installed to try the keyboard workflow on loopback.
 
+**Compare releases offline.** Use [the operator registry](docs/registry.md) to browse public and private snapshots, resolve exact pins and review updates one package at a time. In a generated JSX or TSX project run `npm run --silent registry -- --help`.
+
 **Browse approved apps.** Run `npm ci`, then `npm run catalog` for a terminal or `npm run catalog:web` for the browser. Press P to toggle the plain layout. Open Workbench or Community board with Enter and return with Escape. The [JSX catalog](docs/catalog.md) uses built-in demos. Connect it to [verified local packages](docs/packages.md) for a caller-specific list.
 
 **Try stateful JSX.** Run `npm ci` and `npm run workbench:web` for the [Workbench demo](docs/workbench.md) with a live component inspector, or `npm run workbench` for a keyboard session. Start a timer with Enter and reverse the rows with R. The timer and focus follow the task. Learn about [hooks and cleanup](docs/components.md), [focus scopes](docs/focus.md) and [developer tools](docs/development.md#inspect-jsx-components).

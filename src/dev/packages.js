@@ -87,7 +87,7 @@ function describe({manifest:m,sha256,grants,missing,files,size,previous}) {
   ].join('\n');
 }
 
-function readPolicy(file) {
+export function readPolicy(file) {
   try {
     const text = new TextDecoder('utf-8',{fatal:true}).decode(regular(file,8192));
     return parseUniqueJSON(text,'Duplicate policy field');
@@ -102,7 +102,7 @@ const version = m => m ? m.id+'@'+m.version : 'none';
 const lifecycle = m => m?.lifecycle ? m.lifecycle.policy+
   (m.lifecycle.checkpointSchema ? ' checkpoint '+m.lifecycle.checkpointSchema : '') : 'none';
 
-function describePlan(plan,applied) {
+export function describePlan(plan,applied) {
   const {target,action,direction,current,retained,candidate,inventory,ready,policy} = plan;
   const before = (current ?? retained)?.manifest, after = candidate?.manifest;
   const status = applied ? 'Applied' : ready ? 'Ready for review' : 'Blocked';
@@ -128,6 +128,10 @@ function describePlan(plan,applied) {
   if (plan.dependencies.length) {
     lines.push('Dependency pins');
     for (const d of plan.dependencies) lines.push('  '+d.id+'  '+(d.before ?? 'none')+' -> '+(d.after ?? 'none'));
+  }
+  if (plan.resolved.length) {
+    lines.push('Verified dependencies including indirect pins');
+    for (const d of plan.resolved) lines.push('  '+d.id+'@'+d.version+'  SHA-256  '+d.sha256);
   }
   for (const c of plan.conflicts)
     lines.push('  '+c.id+' needs '+c.dependency+'@'+c.expected+'  found '+(c.actual ?? 'none'));

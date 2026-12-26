@@ -19,6 +19,8 @@ try {
   const [pkg] = JSON.parse(npm(root, 'pack', '--json', '--pack-destination', dir));
   const files = new Set(pkg.files.map(entry => entry.path));
   for (const name of ['LICENSE','CHANGELOG.md','docs/release.md','docs/live.md','src/runtime/live.js','src/runtime/process.js','src/runtime/process.d.ts','docs/foundations.md','docs/panels.md','src/jsx-runtime.d.ts','src/jsx-dev-runtime.d.ts','src/index.d.ts',
+      'src/dev/registry.js','src/registry/paths.js','docs/registry.md','src/services/versions.js',
+      ...['index','resolve','snapshot'].flatMap(name=>['src/registry/'+name+'.js','src/registry/'+name+'.d.ts']),
       'src/packages/plan.js','src/packages/inventory.js','src/packages/inventory.d.ts',
       'src/packages/policy.js','src/packages/policy.d.ts','src/packages/store.js','src/packages/store.d.ts','src/packages/files.js','src/packages/archive.js',
       'docs/responsive.md','src/ui/flow.js','src/ui/reflow.js','src/ui/responsive.js','src/ui/responsive.d.ts',
@@ -44,7 +46,7 @@ try {
       'src/dev/web/index.html','src/dev/web/client.js','src/dev/web/style.css','src/dev/web/mark.svg'])
     assert.ok(files.has(name), name);
   for (const path of files)
-    assert.match(path, /^(src\/|examples\/|docs\/(sdk|roadmap-1\.5|views|responsive|animation|audio|localization|semantics|translation-tools|packages|package-cli|catalog|ssh|components|focus|workbench|widgets|data-entry|development|sqlite|release|live|foundations|panels)\.md$|LICENSE$|CHANGELOG\.md$|README\.md$|package\.json$)/);
+    assert.match(path, /^(src\/|examples\/|docs\/(sdk|registry|roadmap-1\.5|views|responsive|animation|audio|localization|semantics|translation-tools|packages|package-cli|catalog|ssh|components|focus|workbench|widgets|data-entry|development|sqlite|release|live|foundations|panels)\.md$|LICENSE$|CHANGELOG\.md$|README\.md$|package\.json$)/);
 
   writeFileSync(join(dir,'package.json'), '{"private":true,"type":"module"}');
   npm(dir, 'install', '--no-save', join(dir,pkg.filename));

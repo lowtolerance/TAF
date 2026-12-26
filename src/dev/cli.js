@@ -23,6 +23,7 @@ const usage = `TAF ${manifest.version}
       Record synthetic inputs and frames: [--seed N] [--reduced-motion] [--record NEW.json]
       Verify saved inputs and frames: --replay FILE.json [--inspect] [--debug] [--json]
   taf packages --help
+  taf registry --help
   taf locale check BASE.json TARGET.json --locale es
   taf locale pseudo BASE.json
   taf start|run [entry] [--profile ansi|modern] [--export name] [--mouse sgr|legacy|none] [--inspect] [--debug] [--locale TAG] [--plain] [--audio]
@@ -48,6 +49,10 @@ async function main() {
   if (process.argv[2] === 'packages') {
     const { runPackageCommand } = await import('./packages.js');
     return runPackageCommand(process.argv.slice(3));
+  }
+  if (process.argv[2] === 'registry') {
+    const { runRegistryCommand } = await import('./registry.js');
+    return runRegistryCommand(process.argv.slice(3));
   }
   const {positionals:[verb,arg,...rest],values:flags} = parseArgs({allowPositionals:true,options:{
     help:{type:'boolean',short:'h'},version:{type:'boolean',short:'v'},

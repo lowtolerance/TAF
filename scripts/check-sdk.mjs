@@ -66,6 +66,10 @@ try {
   for (const type of ['PackageRequest','PackagePlan','PackagePolicy','PackageInventory'])
     assert.ok(packages.types.includes(type),type);
   assert.equal(JSON.parse(readFileSync(join(directory,'package.json'))).scripts.packages,'taf packages');
+  const registry = api.modules.find(m=>m.specifier.endsWith('/registry'));
+  assert.deepEqual(registry.values,['createRegistry','readSnapshot','writeSnapshot']);
+  assert.ok(registry.types.includes('RegistryPlan'));
+  assert.equal(JSON.parse(readFileSync(join(directory,'package.json'))).scripts.registry,'taf registry');
   const testing = api.modules.find(m=>m.specifier.endsWith('/testing'));
   for (const name of ['captureApp','recordApp','replayApp','assertSnapshot','assertAccessible',
     'assertCleanCapture','assertCaptureBudget']) assert.ok(testing.values.includes(name),name);
@@ -220,6 +224,36 @@ try {
   assert.equal(Buffer.from(store.readFile(id,bundle.sha256,'dist/cues.js')).toString(),good);
   writeFileSync(descriptor,originalManifest);
   console.log('Installed W5/W7 verified four files, policy denial, stale approval, upgrade and rollback with revoked audio.');
+  // Each snapshot comes from the synthetic archives built in this process.
+  // Use a different origin for the upgrade. No remote source or real store.
+  const origin = 'example.rehearsal', pub = 'example.studio';
+  const first = cli(true,'registry','build','public.json',bundle.file,'--id','example.public',
+    '--visibility','public','--publisher',pub);
+  const revised = cli(true,'registry','build','private.json',second.file,'--id',origin,
+    '--visibility','private','--publisher',pub);
+  const sources = ['--source','public.json','--source','private.json',...flags];
+  assert.ok(cli(true,'registry','list',...sources).releases.every(r=>!r.eligible));
+  const trusted = [...sources,'--pin','example.public='+first.sha256,'--pin',origin+'='+revised.sha256];
+  const updates = cli(true,'registry','list',...trusted,'--updates').releases;
+  assert.deepEqual(updates.map(r=>r.sha256),[second.sha256]);
+  assert.equal(updates[0].installed.sha256,bundle.sha256);
+  const selection = [id+'@0.2.0','--from',origin,...trusted];
+  assert.equal(cli(true,'registry','resolve',...selection).steps[0].source,origin);
+  assert.deepEqual(cli(false,'registry','plan',...selection).plan.blockers,['MISSING_GRANT']);
+  const change = [...selection,'--grant','audio','--policy',policy];
+  const decision = cli(true,'registry','plan',...change).plan;
+  assert.equal(decision.origin.sha256,revised.sha256);
+  assert.equal(cli(false,'registry','apply',...change,'--approve',next.reviewId).error.code,'TAF_REGISTRY');
+  assert.equal(cli(false,'registry','apply',...change,'--approve',decision.reviewId,
+    '--revoke',second.sha256).error.code,'TAF_REGISTRY');
+  assert.equal(store.list()[0].sha256,bundle.sha256);
+  assert.equal(cli(true,'registry','apply',...change,'--approve',decision.reviewId).applied,true);
+  assert.deepEqual(cli(true,'registry','list',...trusted,'--updates').releases,[]);
+  assert.equal(store.list()[0].sha256,second.sha256);
+  const revert = store.plan(restore);
+  store.apply(restore,revert.reviewId);
+  assert.deepEqual(store.list()[0].grants,[]);
+  console.log('Installed W6 verified two sources, one upgrade, independent approval, revocation and rollback.');
   await exerciseHot(previewProject,directory);
   assert.equal(readFileSync(output,'utf8'),good);
   console.log('Installed SDK passed preview, ANSI and cell replay, compile failure, repair, test and verified local packaging.',bundle);

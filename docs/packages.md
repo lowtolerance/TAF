@@ -8,6 +8,8 @@ Use a private local directory owned by the operator. Protect the directory, its 
 
 The store reads archives as data. It never extracts a path to disk, follows an app entry to a module, calls npm or runs an installer. An operator separately reviews, builds and provisions the corresponding application and its code dependencies. Host functions run with the privileges of their process. The catalog cannot sandbox them or establish that a supplied function came from the archive.
 
+To compare releases across repositories, use the [registry SDK](registry.md#operator-api). Reviewed changes also report the actual transitive dependency manifests, sizes and digests in `plan.resolved`. The registry uses these to check revocation and publisher metadata against the same graph that the writer revalidates.
+
 ## Reviewed changes from code
 
 Use `store.plan(request)` to inspect an install, rollback or removal. The returned [PackagePlan](../src/packages/store.d.ts) is a frozen snapshot. The plan reads bounded archives in memory and does not create a store directory or take the writer lock. The CLI and SDK share the same checks and report schema. See [operator policy and result fields](package-cli.md#operator-policy).

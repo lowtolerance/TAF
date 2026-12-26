@@ -1,3 +1,4 @@
+import {compareVersions} from '../services/versions.js';
 import {isProxy} from 'node:util/types';
 import {check} from './files.js';
 
@@ -43,12 +44,8 @@ function normalize(input) {
 function direction(before,after) {
   if (!before) return 'new';
   if (!after) return 'remove';
-  const old = before.version.split('.').map(Number);
-  const next = after.version.split('.').map(Number);
-  for (let i=0;i<3;i++) {
-    if (old[i]!==next[i]) return old[i]<next[i] ? 'upgrade' : 'downgrade';
-  }
-  return 'same';
+  const order = compareVersions(after.version,before.version);
+  return order===0 ? 'same' : order<0 ? 'downgrade' : 'upgrade';
 }
 
 function declaration(manifest,name) {

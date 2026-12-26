@@ -10,6 +10,8 @@ TAF is an ESM terminal application framework. This branch develops 1.5 against a
 4. Replay a short trace with `npm run --silent capture -- --profile ansi --size 40x14 --key enter --inspect --json`. Repeat with `--profile web`. Check capture.text, frame attributes, semantics and queue diagnostics. Use decoded wireBase64 for CP437 claims. Never copy real caller data into fixtures.
 5. Use `npm run --silent build -- --json` for compiler diagnostics. Fix the source at the reported file, line and column. Rerun the same interaction and `npm test`, then `npm run validate` and `npm run package`. Check the archive with a [read-only package plan](docs/package-cli.md#plan-a-change-before-approving-it) using the trusted digest. Check file hashes, permission changes, exact pins, warnings and blockers. Never auto-approve a review ID. Do not publish or activate it.
 
+For repository work, use [the registry guide](docs/registry.md). Browse offline with `taf registry list --source FILE --json`. Treat publisher names as claims. Only use pins supplied by a trusted operator or generated inside a disposable fixture. Resolve exact releases, review each dependency and record blockers. Never infer approval from a digest or execute code from a snapshot.
+
 ## Regression checks
 
 - In Set List, run `npm run --silent capture -- --size 40x14 --tap 18,8 --key enter --record example.trace.json`. Use synthetic data and a new file. A trace includes inputs, screen contents and, for byte transports, the transcript. Review it before sharing.

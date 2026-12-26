@@ -2,6 +2,8 @@
 
 Browse the applications approved for one caller, inspect a package and open a child in the same terminal. The interactive sample uses two built-in applications. It runs without a package directory or network connection.
 
+Looking for new releases to install? Use [the operator registry](registry.md) outside caller sessions. A repository entry never grants caller access.
+
 ## Try the sample
 
 Run `npm run catalog` for a terminal session or `npm run catalog:web` for the browser preview. For an SGR-capable terminal, use `npm run catalog -- --mouse sgr`.
