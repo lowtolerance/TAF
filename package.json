@@ -73,6 +73,10 @@
   },
   "scripts": {
     "verify": "npm run check:api && npm test && npm run check:foundations && npm run check:jsx && npm run check:dev && npm run check:clients && node scripts/check-workbench.mjs && node scripts/bench-animation.mjs --quick && node scripts/bench-graphics.mjs --quick && node scripts/bench-responsive.mjs --quick && node scripts/bench-testing.mjs --quick && node scripts/bench-testing.mjs --quick --debug && npm run check:package && npm run check:sdk",
+    "check:post-sessions": "node scripts/check-post-sessions.mjs",
+    "check:post": "node packages/kit/example/verify-post.mjs",
+    "post": "npm run kit:setup && node src/dev/cli.js start packages/kit/example/post.js",
+    "post:web": "npm run kit:setup && node src/dev/cli.js dev packages/kit/example/post.jsx --inspect --reader",
     "workspace": "npm run kit:setup && node src/dev/cli.js start packages/kit/example/workspace.js",
     "workspace:web": "npm run kit:setup && node src/dev/cli.js dev packages/kit/example/workspace.jsx --inspect --reader",
     "bench:testing": "node --expose-gc scripts/bench-testing.mjs",

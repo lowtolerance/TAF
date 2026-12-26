@@ -120,7 +120,7 @@ try {
   // core archive using an empty cache, with no compiler on the runtime path.
   const [kit] = JSON.parse(npm(join(root,'packages','kit'),'pack','--json','--pack-destination',dir));
   assert.equal(kit.version,pkg.version);
-  for (const path of ['taf.json','index.js','index.d.ts','split.jsx','navigation.jsx','document.jsx','example/app.js','example/workspace.jsx','example/workspace.js'])
+  for (const path of ['taf.json','index.js','index.d.ts','actions.jsx','actions.js','actions.d.ts','example/post.js','example/post.jsx','example/verify-post.mjs','split.jsx','navigation.jsx','document.jsx','example/app.js','example/workspace.jsx','example/workspace.js'])
     assert.ok(kit.files.some(f => f.path === path),path);
   npm(dir,'install','--no-save',join(dir,pkg.filename),join(dir,kit.filename));
   const components = join(dir,'components.tsx');
@@ -128,6 +128,16 @@ try {
   const kitFixture = join(dir,'kit.tsx');
   copyFileSync(join(root,'scripts/fixtures/kit.tsx'),kitFixture);
   execFileSync(process.execPath,['node_modules/@lowtolerance/taf-kit/example/check.mjs'],{cwd:dir,stdio:'inherit',timeout:15000});
+
+  // Compare checkout and installed code, including the exact output of every
+  // settled step. Only the synthetic fixture runs. No app directory discovery.
+  const verifyPost = (cwd,path,...args) => JSON.parse(execFileSync(process.execPath,[path,...args],
+    {cwd,encoding:'utf8',timeout:45000}));
+  const sourcePost = verifyPost(root,'packages/kit/example/verify-post.mjs');
+  const packedPost = verifyPost(dir,'node_modules/@lowtolerance/taf-kit/example/verify-post.mjs','--installed');
+  assert.equal(sourcePost.status,'passed');
+  assert.deepEqual(packedPost,{...sourcePost,source:'installed'});
+  console.log('Verified',packedPost.observations.length,'Post traces against both archives.',pkg.integrity,kit.integrity);
 
   // UI-only consumers need neither Node nor DOM declarations. Exercise both
   // automatic JSX runtimes against the installed package and its exports.

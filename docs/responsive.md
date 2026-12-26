@@ -10,6 +10,10 @@ Drag the divider or Tab to it and use Left and Right. Hold Shift for five cells.
 
 Choose **Sound** for an optional percussion cue on the meter's existing W9b timeline. The terminal command is `npm run workspace`. Use `npm run workspace -- --plain` for a keyboard transcript. The sample uses the optional kit for its divider. All the layout APIs below ship in core.
 
+## Fit actions and an optional rail
+
+Run `npm run post` or `npm run post:web` from the checkout. Use P to request a rail and F2 to expand activity even at 32×10. The optional kit's `ActionStrip` prioritizes complete buttons and opens a full command list through More. `RailPane` measures the primary and secondary minimums before it renders a divider. A collapsed rail has no mounted controls or background view. The host owns selection, any ongoing work and the preferred width. After `npm run kit:setup`, use `npm run check:post` to replay the same interactions on ANSI, modern and web profiles.
+
 ## Adapt one region
 
 ```jsx
