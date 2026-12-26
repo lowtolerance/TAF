@@ -14,7 +14,7 @@ function place(node, root, effect) {
   let clip = parent ? content(parent) : root;
   let left = x - clip.x + (parent?.displacement?.x ?? 0);
   let top = y - clip.y + (parent?.displacement?.y ?? 0);
-  if (parent && parent.type !== 'box') {
+  if (parent && parent.type !== 'box' && parent.type !== 'layer') {
     const dx = props.x ?? 0, dy = props.y ?? 0;
     clip = region(clip,{x:left-dx, y:top-dy, w,h});
     left = dx;

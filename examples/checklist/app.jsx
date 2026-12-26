@@ -38,7 +38,7 @@ export function checklist(ui) {
                 title="CHECKLIST   /   TAF 0.2" fg={14} titleStyle={{fg:11}}>
       <column padding={1} fg={7}>
         <row h={1}>
-          <tabs id="filter" items={tabs} selected={filter} focusStyle={active}
+          <tabs id="filter" accessibleLabel="Filter tasks" items={tabs} selected={filter} focusStyle={active}
                 onChange={({value}) => { filter = value; index = 0; }} />
           <text grow={1} align="end" fg={11}>{count} / {tasks.length} complete</text>
         </row>
@@ -46,13 +46,13 @@ export function checklist(ui) {
         <row grow={1} gap={1}>
           <box grow={1} kind="single" title="Tasks" fg={8}>
             {shown.length
-              ? <list id="tasks" items={shown.map(t => (t.done ? '[x] ' : '[ ] ') + t.title)}
+              ? <list id="tasks" accessibleLabel="Task list" items={shown.map(t => (t.done ? '[x] ' : '[ ] ') + t.title)}
                       selected={index} fg={15} focusStyle={active}
                       onChange={({value}) => { index = value; }} onActivate={toggle} />
               : <text align="center" fg={7}>No tasks here</text>}
           </box>
           <box w={15} kind="single" title="Actions" fg={8}>
-            <menu id="actions" fg={14} focusStyle={active} items={[
+            <menu id="actions" accessibleLabel="Task actions" fg={14} focusStyle={active} items={[
               {label:'Toggle', disabled:!selected, action:toggle},
               {label:'Delete', disabled:!selected, action:remove},
               {label:'New task', action:() => focus('draft')},

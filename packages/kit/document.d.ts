@@ -1,3 +1,4 @@
+import type { KitLocale } from './messages.js';
 import type { Frame, Style, ViewNode } from '@lowtolerance/taf';
 import type { Anchor, DocumentBlock } from '@lowtolerance/taf/ui/document';
 
@@ -24,6 +25,7 @@ export interface DocumentViewProps {
   disabled?: boolean;
   focused?: string;
   accessibleLabel?: string;
+  locale?: KitLocale;
   encoding?: 'utf8' | 'cp437';
   wrap?: 'grapheme' | 'word';
 }

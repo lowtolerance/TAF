@@ -1,3 +1,4 @@
+import { message } from './messages.js';
 function checkLabel(text) {
   if (typeof text !== 'string' || !text.trim() || text.length > 256)
     throw TypeError('Expected a nonempty label of at most 256 characters');
@@ -31,7 +32,7 @@ export function createMenuBar(groups, {shortcut = 'f10'} = {}) {
     return true;
   }
 
-  function render({id, accessibleLabel = 'Menu', ...layout}) {
+  function render({id, locale, accessibleLabel = message(locale,'kit.menu'), ...layout}) {
     function onHeading(event, index) {
       const {key} = event;
       if (event.defaultPrevented || key.ctrl || key.alt || !['down','left','right'].includes(key.name)) return;
@@ -57,7 +58,7 @@ export function createMenuBar(groups, {shortcut = 'f10'} = {}) {
         await commands.invoke(entry.id);
       },
     }));
-    items.push({label:'Back', action() { open = false; }});
+    items.push({label:message(locale,'kit.back'), action() { open = false; }});
     function onKeyCapture(event) {
       if (onKey(event)) return;
       const {key} = event;
@@ -70,7 +71,7 @@ export function createMenuBar(groups, {shortcut = 'f10'} = {}) {
     }
     return (
       <column {...layout} id={id} modal onKeyCapture={onKeyCapture}>
-        <status label={label+'   Left/Right change menu   Esc back'} />
+        <status label={label+'   '+message(locale,'kit.menuHint')} />
         <menu id={id+':commands:'+current} accessibleLabel={label}
           items={items} h={Math.min(8, items.length)} />
       </column>
@@ -109,7 +110,7 @@ export function createTreeView(roots) {
   const top = branch(roots);
   let selected = top[0];
 
-  function render({id, accessibleLabel = 'Tree', onSelect, onActivate, onError, ...layout}) {
+  function render({id, locale, accessibleLabel = message(locale,'kit.tree'), onSelect, onActivate, onError, ...layout}) {
     const rows = [];
     function visit(entries) {
       for (const row of entries) {
@@ -118,7 +119,7 @@ export function createTreeView(roots) {
       }
     }
     visit(top);
-    if (!rows.length) return <status {...layout} id={id} label={accessibleLabel+' (empty)'} />;
+    if (!rows.length) return <status {...layout} id={id} label={message(locale,'kit.emptyTree',{label:accessibleLabel})} />;
 
     async function select(row) {
       if (row === selected) return;
@@ -163,7 +164,8 @@ export function createTreeView(roots) {
     });
     return (
       <menu {...layout} id={id} selected={rows.indexOf(selected)} items={items}
-        accessibleLabel={accessibleLabel+', level '+(selected.depth+1)+', '+state}
+        accessibleLabel={message(locale,'kit.selection',{label:accessibleLabel,level:selected.depth+1,
+          state:message(locale,'kit.'+state)})}
         onChange={({value}) => select(rows[value])} onActivate={onActivateRow} onKey={onKey} />
     );
   }

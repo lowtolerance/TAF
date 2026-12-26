@@ -1,9 +1,12 @@
 // Browser automation is installed only in a temporary CI directory.
 // Start the same local gallery server as the CLI, with one disposable session per page.
 import assert from 'node:assert/strict';
+import {mkdirSync,mkdtempSync,readFileSync,rmSync,symlinkSync,writeFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
+import {tmpdir} from 'node:os';
 import {resolve} from 'node:path';
-import {examples, root} from '../src/dev/project.js';
+import {previewProject} from '../src/dev/index.js';
+import {examples, root, writeStarter} from '../src/dev/project.js';
 import {startServer} from '../src/dev/server.js';
 
 const load = createRequire(resolve(process.argv[2] || '.', 'package.json'));
@@ -11,8 +14,177 @@ const {chromium} = load('playwright-core');
 const browser = await chromium.launch(process.env.TAF_CHROMIUM
   ? {executablePath:process.env.TAF_CHROMIUM,headless:true}
   : {channel:'chrome',headless:true});
-let server, survey, deck, guide, workbench, catalog, harbor, workspace;
+
+async function debugSnapshot(page) {
+  const file = page.waitForEvent('download');
+  await page.locator('#debugSave').click();
+  const download = await file;
+  assert.match(download.suggestedFilename(),/^taf-diagnostics-\d+-\d+\.json$/);
+  return JSON.parse(readFileSync(await download.path(),'utf8'));
+}
+
+async function checkDiagnostics(page,screen) {
+  const freeze = page.locator('#debugFreeze');
+  const stamp = page.locator('#debugGeneration');
+  const start = await stamp.textContent();
+  assert.match(start,/Generation 1 · Frame 1$/);
+  await page.keyboard.press('Control+Shift+Comma');
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'debugFreeze');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Escape');
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'screen');
+  await page.keyboard.type('zzz');
+  await page.keyboard.press('Enter');
+  await screen('Verse');
+  assert.equal(await stamp.textContent(),start);
+  assert.match(await page.locator('#componentTree code').textContent(),/props\.roomy = true\nstate\[0\] = 1/);
+  const frozen = await debugSnapshot(page);
+  assert.equal(frozen.frames,1);
+  assert.equal(frozen.components[0].state[0],0);
+  await freeze.click();
+  assert.notEqual(await stamp.textContent(),start);
+  await page.locator('#debugFilter').selectOption('input route');
+  assert.equal(await page.locator('#debugEvents [data-kind=frame]').count(),0);
+  const activation = page.locator('#debugEvents li').filter({hasText:'activate button'});
+  await activation.getByRole('button',{name:'SetList'}).click();
+  assert.ok(await page.locator('#componentTree button[aria-pressed=true]:focus').isVisible());
+  assert.ok(await page.locator('#componentOutline').isVisible());
+  const live = await debugSnapshot(page);
+  assert.equal(live.schema,1);
+  assert.equal(live.components[0].state[0],1);
+  assert.ok(live.frame.changedCells>0 && live.frame.budgetMs>0);
+  assert.ok(live.events.some(e=>e.kind==='route' && e.name==='SetList' && e.phase==='activate'));
+  assert.ok(live.events.some(e=>e.input==='text'));
+  assert.doesNotMatch(JSON.stringify(live),/zzz|Intro|Verse|Next cue|"ch"|"reader"/);
+  await freeze.click();
+  await page.keyboard.press('Escape');
+}
+
+// Run each disposable project through the actual watcher and browser.
+// Link the checkout and its locked compiler without installing a second copy.
+async function checkHotPreview(template) {
+  const directory = mkdtempSync(resolve(tmpdir(),'taf-hot-'));
+  let preview, page;
+  try {
+    writeStarter(directory,'preview',template,'unused.tgz');
+    const modules = resolve(directory,'node_modules');
+    mkdirSync(resolve(modules,'@lowtolerance'),{recursive:true});
+    symlinkSync(root,resolve(modules,'@lowtolerance/taf'),'junction');
+    symlinkSync(resolve(root,'node_modules/typescript'),resolve(modules,'typescript'),'junction');
+    preview = await previewProject({directory,hot:true,reader:true,debug:template==='tsx',size:'40x14'});
+    page = await browser.newPage();
+    const errors = [];
+    page.on('pageerror',error=>errors.push(error.message));
+    page.setDefaultTimeout(30000);
+    const screen = text=>page.waitForFunction(value=>document.querySelector('#screen').textContent.includes(value),text);
+    const preserved = page.locator('#reloadStatus[data-state="preserved"]');
+    const diagnostics = page.locator('#reloadDiagnostics');
+    await page.goto(preview.url);
+    if (template==='jsx') {
+      const counter = resolve(directory,'src/Counter.jsx');
+      const source = readFileSync(counter,'utf8');
+      await screen('Increment');
+      assert.ok(await page.locator('#debugPanel').isHidden());
+      await page.keyboard.press('Enter');
+      await screen('Count  1');
+      await page.keyboard.press('Tab');
+      await page.waitForFunction(()=>document.querySelector('#reading').textContent.includes('> button Quit'));
+      writeFileSync(counter,source.replace('Count  ','Clicks  '));
+      await screen('Clicks  1');
+      await preserved.waitFor();
+      assert.match(await page.locator('#reading').textContent(),/> button Quit/);
+      assert.deepEqual(errors,[]);
+      console.log('Hot JSX counter retained its value and Quit focus through a component edit');
+      return;
+    }
+    const cues = resolve(directory,'src/cues.ts');
+    const source = readFileSync(cues,'utf8');
+    await screen('Intro');
+    await checkDiagnostics(page,screen);
+    writeFileSync(cues,source.replace('Verse','Bridge'));
+    await screen('Bridge');
+    await preserved.waitFor();
+    assert.match(await page.locator('#debugGeneration').textContent(),/Generation 2 · Frame 1$/);
+    assert.equal(await page.locator('#debugFreeze').getAttribute('aria-pressed'),'false');
+    assert.equal(await page.locator('#debugFilter').inputValue(),'');
+    assert.ok(await page.locator('#componentOutline').isHidden());
+    assert.equal(await page.locator('#debugEvents [data-kind=input]').count(),0);
+
+    writeFileSync(cues,'export const cues: readonly string[] = [5]\n');
+    await diagnostics.waitFor();
+    assert.match(await diagnostics.textContent(),/src\/cues\.ts:1:\d+\s+TS2322/);
+    assert.ok(await page.locator('#notice').isHidden());
+    await page.keyboard.press('Enter');
+    await screen('Chorus');
+    await page.keyboard.press('Control+Shift+Period');
+    await diagnostics.waitFor({state:'hidden'});
+    writeFileSync(cues,source.replace('Chorus','Refrain'));
+    await screen('Refrain');
+    await preserved.waitFor();
+    assert.equal(await diagnostics.textContent(),'');
+    for (let i=0;i<20;i++) await page.keyboard.press('Tab');
+    await page.keyboard.press('Enter');
+    await screen('Outro');
+    const recent = await debugSnapshot(page);
+    assert.equal(recent.events.length,64);
+    assert.ok(recent.dropped>0);
+    assert.deepEqual(await page.locator('#debugEvents small').allTextContents(),recent.events.map(e=>'#'+e.seq).reverse());
+    await page.setViewportSize({width:375,height:780});
+    await page.locator('#debugResources summary').click();
+    assert.match(await page.locator('#debugResources').innerText(),/Queue \/ peak/);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await page.locator('#restart').click();
+    await screen('Intro');
+    assert.match(await page.locator('#debugGeneration').textContent(),/Generation 1 · Frame 1$/);
+    assert.equal(await page.locator('#debugEvents [data-kind=input]').count(),0);
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Enter');
+    await page.locator('#headline').filter({hasText:'Session ended'}).waitFor();
+    assert.equal((await debugSnapshot(page)).closed,true);
+    assert.equal(await page.locator('#debugEvents button:enabled').count(),0);
+    console.log('Diagnostics passed keyboard review, owner geometry, JSON export, bounded routing, reload, restart and exit');
+    assert.deepEqual(errors,[]);
+    console.log('Hot preview preserved state through edits, compile failure, keyboard input and recovery');
+  } finally {
+    await page?.close();
+    await preview?.close();
+    rmSync(directory,{recursive:true,force:true,maxRetries:5});
+  }
+}
+
+// Use only the bundled samples and the same keys a terminal caller sends.
+// The live app starts at dawn independently of the simulated night capture.
+async function checkStudio(page,wait) {
+  async function key(name,label) {
+    await page.keyboard.press(name);
+    await wait(label);
+  }
+  await wait('TAF STUDIO');
+  await wait('Dawn   /');
+  await key('Enter','Night   /');
+  await key('c','ANSI16 / CP437');
+  await wait('Night   /');
+  await key('3','Panorama');
+  await key('4','input enter');
+  await key('5','Budget');
+  await key('l','Esc stops');
+  await wait('Dawn   /');
+  await key('Enter','Night   /');
+  await key('Escape','Components / live');
+  await wait('Panorama');
+  await key('1','light-table/app.jsx');
+  await key('Enter','Arrows and PgUp');
+  await key('Escape','FILES');
+  await key('6','Project tools');
+  await key('Enter','ansi  Tab, resize and cleanup passed');
+  await wait('web  Tab, resize and cleanup passed');
+  console.log('TAF Studio passed keyboard simulation, CP437 profile, inspection, live input, source browsing and sample tests');
+}
+
+let server, survey, deck, guide, workbench, catalog, harbor, workspace, studio;
 try {
+  await checkHotPreview('jsx');
+  await checkHotPreview('tsx');
   server = await startServer({apps:[examples.find(app=>app.name==='Checklist')],port:0,watch:false});
   const path = 'examples/surface/app.js';
   survey = await startServer({apps:[{name:'Survey',icon:'code',path,entry:resolve(root,path),exportName:'default'}],port:0,watch:false});
@@ -25,6 +197,8 @@ try {
   const catalogSource = 'examples/catalog/app.jsx';
   catalog = await startServer({apps:[{name:'Catalog',icon:'code',path:catalogSource,entry:resolve(root,catalogSource),exportName:'default'}],
     port:0,watch:false,inspect:true,reader:true});
+  studio = await startServer({apps:[examples.find(app=>app.name==='TAF Studio')],
+    port:0,watch:false,reader:true,size:'100x27'});
   const desk = 'packages/kit/example/workspace.jsx';
   workspace = await startServer({apps:[{name:'Liner Notes',icon:'code',path:desk,
     entry:resolve(root,desk),exportName:'default'}],port:0,watch:false,inspect:true,reader:true,size:'75x21'});
@@ -292,6 +466,8 @@ try {
       await press('[ L EN ]');
       await wait('APPLICATION CATALOG');
       assert.equal(await transcript.getAttribute('lang'),'en');
+      await page.goto(studio.url);
+      await checkStudio(page,wait);
       await page.goto(workspace.url);
       await wait('LINER NOTES');
       assert.equal(await page.locator('#size').inputValue(),'75x21');
@@ -367,4 +543,5 @@ try {
   await catalog?.close();
   await harbor?.close();
   await workspace?.close();
+  await studio?.close();
 }

@@ -1,3 +1,5 @@
+import { createSurface } from './composite.js';
+import { blendWriter } from './blend.js';
 import { surfaceSpan, preparedNarrow } from './surface.js';
 // Views paint the current back buffer. Only the application owns flush and input.
 import { DEFAULT, Screen } from '../term/screen.js';
@@ -9,17 +11,28 @@ import { inherit, createTheme, roleStyle } from './theme.js';
 
 // Replace old double-width cells as a unit, including when a later sibling
 // covers only the continuation. Never tear a pair crossing the caller's bounds.
-function writer(screen, bounds) {
-  return (x, y, glyph, fg, bg, at, width = 1) => {
+function writer(screen, bounds, tracker, dx=0, dy=0) {
+  return (x, y, glyph, fg, bg, at, width = 1, tint = false) => {
     const i = y * screen.cols + x;
     const left = x > 0 && screen.ch[i] === '';
     const right = x + width < screen.cols && screen.ch[i + width] === '';
-    if ((left && x === bounds.left) || (right && x + width === bounds.right)) return;
+    if ((left && x === bounds.left) || (right && x + width === bounds.right)) return false;
+    const caret = tracker?.caret;
+    if (caret && !tint && caret.y===y+dy && caret.x>=x+dx-Number(left) &&
+        caret.x<x+dx+width+Number(right)) tracker.caret = undefined;
     if (left) screen.set(x - 1, y, ' ', screen.fg[i-1], screen.bg[i-1], screen.at[i-1]);
     if (right) screen.set(x + width, y, ' ', screen.fg[i+width], screen.bg[i+width], screen.at[i+width]);
     screen.set(x, y, glyph, fg, bg, at);
     if (width === 2) screen.set(x+1, y, '', fg, bg, at);
   };
+}
+
+// A layer's clip is also a boundary for repairing destination pairs. Keep
+// absolute coordinates so descendants reuse the existing layout and motion.
+function layerWriter(target,area,dx,dy,tracker) {
+  const write = writer(target,{left:area.left-dx,right:area.right-dx},tracker,dx,dy);
+  if (!dx && !dy) return write;
+  return (x,y,g,f,b,a,w,tint)=>write(x-dx,y-dy,g,f,b,a,w,tint);
 }
 
 function line(put, area, y, {value,width:cells,runs}, {fg,bg,at}, align = 'start', offset = 0) {
@@ -109,15 +122,19 @@ function box(put, area, props, style, kind, theme) {
   }
 }
 
-function surface(screen, put, area, {frame,transparentSpaces}) {
+function surface(screen, put, area, props, dx=0, dy=0, fastPath=true) {
+  const {frame,transparentSpaces} = props;
   const {cols, rows, ch, fg, bg, at} = frame;
   if (ch === screen.ch || fg === screen.fg || bg === screen.bg || at === screen.at)
     throw new TypeError('Use a separate surface or a snapshot of the destination');
   const right = Math.min(area.right, area.x + cols);
   const bottom = Math.min(area.bottom, area.y + rows);
-  const write = transparentSpaces === true
-    ? (x,y,g,f,b,a,w) => { if (g !== ' ') put(x,y,g,f,b,a,w); } : put;
-  const fast = write === put && screen.set === Screen.prototype.set && preparedNarrow(frame);
+  if (right<=area.left || bottom<=area.top) return;
+  const composite = frame.coverage!==undefined || props.mask || props.palette ||
+    (props.opacity!==undefined && props.opacity!==1) || (props.blend && props.blend!=='normal');
+  const write = composite ? blendWriter(screen,put,area,props,dx,dy)
+    : transparentSpaces === true ? (x,y,g,f,b,a,w) => { if (g !== ' ') put(x,y,g,f,b,a,w); } : put;
+  const fast = fastPath && write === put && screen.set === Screen.prototype.set && preparedNarrow(frame);
   for (let y = area.top; y < bottom; y++) {
     const offset = y*screen.cols;
     // Preserve the normal wide-cell repair path at either clipped edge.
@@ -135,11 +152,31 @@ function surface(screen, put, area, {frame,transparentSpaces}) {
 
 // Both APIs use the same bounded writer, including widget backgrounds and
 // selection highlights. Paint never flushes or advances the front buffer.
-export function paint(screen, {root,nodes}, focused, theme = {}, marquee) {
-  const put = writer(screen, root);
+export function paint(screen, {root,nodes,paintNodes=nodes}, focused, theme = {}, marquee) {
+  const tracker = focused && (focused.type==='input' || focused.type==='editor') ? {} : undefined;
+  let put = writer(screen, root, tracker);
   const defaults = {fg:DEFAULT, bg:DEFAULT, at:0};
-  let cursor;
-  for (const node of nodes) {
+  let group, dx=0, dy=0, work=0;
+  for (let index=0; index<=paintNodes.length; index++) {
+    // An isolated group's children paint into only its visible area. Resolve
+    // inner groups first and apply each group's opacity exactly once.
+    while (group && index===group.end) {
+      const {parent,target,write,x,y,area,props,isolated,previousCaret} = group;
+      const frame = screen;
+      screen = target;
+      put = write;
+      group = parent;
+      dx = x;
+      dy = y;
+      if (isolated) {
+        const inner = tracker?.caret;
+        if (tracker) tracker.caret = previousCaret;
+        surface(screen,layerWriter(screen,area,dx,dy,tracker),area,{...props,frame},dx,dy,false);
+        if (inner) tracker.caret = inner;
+      }
+    }
+    if (index===paintNodes.length) break;
+    const node = paintNodes[index];
     const {type, props, area, parent} = node;
     if (type === 'formError') {
       const errors = node.form.errors;
@@ -155,8 +192,27 @@ export function paint(screen, {root,nodes}, focused, theme = {}, marquee) {
     if (node.type !== 'formError' && node.form?.errors.has(props.name))
       node.style = inherit(node.style, props.errorStyle ?? node.theme.error ?? {fg:9});
     style = node.style;
-    if (type === 'surface') {
-      surface(screen, put, area, props);
+    if (type==='layer' && node.visible && node.descendants) {
+      const {left,top,right,bottom} = area;
+      const cols = right-left, rows = bottom-top;
+      const isolated = !!props.palette || (props.opacity!==undefined && props.opacity!==1) ||
+        (props.blend!==undefined && props.blend!=='normal');
+      group = {parent:group,end:index+node.descendants+1,target:screen,write:put,x:dx,y:dy,
+        isolated,props,area:{...area,x:left,y:top,w:cols,h:rows}};
+      if (isolated) {
+        work += cols*rows;
+        if (work>262144) throw RangeError('Isolated layers exceed 262144 visible cells per paint');
+        if (tracker) {
+          group.previousCaret = tracker.caret;
+          tracker.caret = undefined;
+        }
+        screen = createSurface(cols,rows);
+        dx = left;
+        dy = top;
+      }
+      put = layerWriter(screen,area,dx,dy,tracker);
+    } else if (type === 'surface') {
+      surface(screen, put, area, props, dx, dy, !tracker?.caret);
       if (props.onPointer || props.onDrag) {
         // A frame can resize in place. Retain the dimensions actually painted,
         // which may be smaller than the surface's allocated layout slot.
@@ -194,10 +250,10 @@ export function paint(screen, {root,nodes}, focused, theme = {}, marquee) {
           [node.id, x, y, scrollKey]);
       };
       const caret = paintWidget(node, node === focused, write);
-      if (caret) cursor = caret;
+      if (caret && tracker) tracker.caret = caret;
     }
   }
-  return cursor;
+  return tracker?.caret;
 }
 
 /** Paint a stateless frame without taking ownership of input or the cursor. */

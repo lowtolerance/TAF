@@ -1,3 +1,4 @@
+import { checkComposite } from './blend.js';
 import { adapt, defaultBreakpoints, geometry } from './responsive.js';
 import { size, offset, tracks, breadth, clamp } from './flow.js';
 import { paragraphs, reflow } from './reflow.js';
@@ -28,6 +29,10 @@ export function surfaceFrame(props) {
       || !Array.isArray(ch) || ![ch,fg,bg,at].every(a =>
         (Array.isArray(a) || ArrayBuffer.isView(a)) && a.length === cols * rows))
     throw new TypeError('Invalid surface frame dimensions or arrays');
+  if (props.frame.coverage !== undefined && props.frame.coverage?.length!==cols*rows)
+    throw RangeError('Expected one coverage byte per source cell');
+  if (props.mask !== undefined && (!(props.mask instanceof Uint8Array) || props.mask.length!==cols*rows))
+    throw RangeError('Expected one mask byte per source cell');
   return props.frame;
 }
 
@@ -49,12 +54,16 @@ function measure(children, scope) {
     const type = child.type;
     const props = adapt(child.props,scope);
     const node = {type,props};
+    if (child.owner !== undefined) node.owner = child.owner;
     node.priority = size(props.priority ?? 0);
     node.shrink = size(props.shrink ?? 0);
     if (props.hidden !== undefined && typeof props.hidden !== 'boolean') throw TypeError('Expected boolean hidden');
-    if (scope.depth || props.responsive || props.wrap || type==='stack') node.inspectSize = scope.size;
+    if (props.zIndex!==undefined && !Number.isSafeInteger(props.zIndex)) throw RangeError('Expected an integer zIndex');
+    if (type==='layer' || type==='surface') checkComposite(props);
+    if (scope.depth || type==='layer' || props.responsive || props.wrap || type==='stack') node.inspectSize = scope.size;
     let w = 0, h = 0;
-    if (type==='box' || type==='row' || type==='column' || type==='form' || type==='stack' || type==='container') {
+    const overlay = type==='box' || type==='layer';
+    if (overlay || type==='row' || type==='column' || type==='form' || type==='stack' || type==='container') {
       const direction = props.direction ?? (type==='row' ? 'row' : 'column');
       if (!['row','column'].includes(direction)) throw TypeError('Invalid layout direction');
       if (props.wrap !== undefined && typeof props.wrap !== 'boolean') throw TypeError('Expected boolean flow wrap');
@@ -70,19 +79,23 @@ function measure(children, scope) {
         if (item.props.hidden) continue;
         count++;
         if (item.reflows) node.reflows = true;
-        const dx = type === 'box' ? item.props.x ?? 0 : 0;
-        const dy = type === 'box' ? item.props.y ?? 0 : 0;
+        const dx = overlay ? item.props.x ?? 0 : 0;
+        const dy = overlay ? item.props.y ?? 0 : 0;
         w = node.row ? w + item.w : Math.max(w, item.w + dx);
-        h = !node.row && type!=='box' ? h + item.h : Math.max(h, item.h + dy);
+        h = !node.row && !overlay ? h + item.h : Math.max(h, item.h + dy);
       }
       const gaps = Math.max(0,count-1) * gap;
       const edges = 2 * (padding + (type === 'box' ? 1 : 0));
       w += edges + (node.row ? gaps : 0);
-      h += edges + (!node.row && type!=='box' ? gaps : 0);
+      h += edges + (!node.row && !overlay ? gaps : 0);
       if (props.wrap && node.row) node.reflows = true;
       if (type === 'box' && typeof props.title === 'string')
         w = Math.max(w, strWidth(literal(props.title))+6);
     } else if (type === 'surface') {
+      if (props.pointerEvents!==undefined && !['auto','none'].includes(props.pointerEvents))
+        throw TypeError('Expected auto or none for pointerEvents');
+      if (props.pointerEvents==='none' && (props.focusable || props.onPointer || props.onDrag || props.onKey || props.onKeyCapture))
+        throw TypeError('Only passive surfaces may pass through pointer input');
       if (props.onDrag !== undefined && (typeof props.onDrag !== 'function' || !props.id))
         throw TypeError('Expected an onDrag handler and a stable surface id');
       ({cols:w, rows:h} = surfaceFrame(props));
@@ -129,7 +142,7 @@ function prepare(node,width) {
   } else {
     const inset = padding + (node.type==='box' ? 1 : 0);
     const inner = Math.max(0,width-inset*2);
-    if (node.type==='box') {
+    if (node.type==='box' || node.type==='layer') {
       for (const child of node.children) {
         if (child.props.hidden) continue;
         const p = child.props;
@@ -217,14 +230,22 @@ export function layout(screen, tree, bounds, timelines, components, encoding='ut
   const outer = {viewport, size:root.w===w && root.h===h ? viewport : geometry(root.w,root.h),
     definitions:defaultBreakpoints, encoding, depth:0};
   const nodes = [];
+  let reordered = false;
   function visit(children, area, parent, scope) {
     for (let i=0; i<children.length; i++) {
       const node = children[i];
       const {props,type} = node;
+      if (props.zIndex) reordered = true;
       node.parent = parent;
       node.path = parent ? parent.path+'.'+i : '@'+i;
       node.hidden = !!(parent?.hidden || props.hidden);
-      node.disabled = !!(node.hidden || parent?.disabled || props.disabled);
+      // A tint below the glyph threshold must not activate an unseen control.
+      // Preserve its allocation and any modal barrier while fading.
+      if (parent?.alpha!==undefined || ((type==='layer' || type==='surface') && props.opacity!==undefined)) {
+        node.alpha = Math.round((parent?.alpha ?? 255)*(props.opacity ?? 1));
+        node.tint = node.alpha<128;
+      }
+      node.disabled = !!(node.hidden || parent?.disabled || props.disabled || node.tint);
       if (node.hidden) node.area = region(area,{w:0,h:0});
       node.area ??= absolute(node,area);
       const a = node.area;
@@ -247,9 +268,11 @@ export function layout(screen, tree, bounds, timelines, components, encoding='ut
         node.reflows = node.row && props.wrap || node.children.some(child=>child.reflows);
         prepare(node,a.w);
       }
-      if (type!=='box') flow(node,inner);
+      if (type!=='box' && type!=='layer') flow(node,inner);
+      const start = nodes.length;
       visit(node.children,inner,node,local);
-      if (type==='box' && node.inspectSize) {
+      if (type==='layer') node.descendants = nodes.length-start;
+      if ((type==='box' || type==='layer') && node.inspectSize) {
         // Absolute children can wrap below their natural width. Only actual
         // allocations and the border count towards a panel's overflow.
         node.contentW = node.contentH = 2*inset;
@@ -261,6 +284,19 @@ export function layout(screen, tree, bounds, timelines, components, encoding='ut
       }
     }
   }
-  visit(measure(normalize(tree,timelines,components,outer),outer),root,undefined,outer);
-  return {root,nodes};
+  const children = measure(normalize(tree,timelines,components,outer),outer);
+  visit(children,root,undefined,outer);
+  if (!reordered) return {root,nodes};
+  // Leave source order, layout, stable paths and tab stops alone. Paint each
+  // sibling's entire subtree together, including equal-depth siblings.
+  const paintNodes = [];
+  function stack(items) {
+    const order = items.length<2 ? items : items.toSorted((a,b)=>(a.props.zIndex ?? 0)-(b.props.zIndex ?? 0));
+    for (const item of order) {
+      paintNodes.push(item);
+      if (item.children) stack(item.children);
+    }
+  }
+  stack(children);
+  return {root,nodes,paintNodes};
 }

@@ -1,6 +1,10 @@
 # TAF | consolidated release roadmap
 **Architecture audit and proposed release plan · 23 December 2026 · Revised for cross-app interaction and 1.2 integration**
 
+## 1.5 development
+
+See the [1.5 audit, decisions and release gates](roadmap-1.5.md) and the [developer workflow](sdk.md). The earlier W11 backlog below retains its original numbering.
+
 ## 1.4 development · JSX, local packages, SSH keys, audio, animation and responsive layouts
 
 The 1.4 branch combines the Office candidate at `3cbf466` and the complete JSX-first work from #30 at `a5ad607`. JSX is the primary authoring path for this milestone. Each new kit control ships JSX source, compiled JS, types, keyboard input and semantic output. Keep the same core usable without a compiler or a pointer. The default manifest target remains 1.3.0. Use the explicit 1.4.0 target for preview apps.

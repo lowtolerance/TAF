@@ -6,7 +6,7 @@ export function scopeFrame(nodes) {
   let modal;
   for (const node of nodes) {
     if (!node.hidden && node.props.modal === true) {
-      if (!node.props.id || !['box','form','row','column','stack','container'].includes(node.type))
+      if (!node.props.id || !['box','layer','form','row','column','stack','container'].includes(node.type))
         throw TypeError('Expected a modal container with a stable id');
       modal = node;
       node.scope = node;
@@ -19,13 +19,16 @@ export function parentInScope(node) {
   return node.scope === node ? undefined : node.parent;
 }
 
-export async function scroll(target, deltaRows, focused, stopped) {
+export async function scroll(target, deltaRows, focused, stopped, trace) {
   const result = scrollWidget(target, deltaRows, focused);
+  if (result === true) trace?.('widget',target);
   if (result) return result;
   for (let node = target; node; node = parentInScope(node)) {
     const handler = node.props.onScroll;
-    if (handler && await handler({target:target.id, currentTarget:node.id, deltaRows}) === true)
-      return true;
+    if (handler) {
+      trace?.('scroll',node);
+      if (await handler({target:target.id, currentTarget:node.id, deltaRows}) === true) return true;
+    }
     if (stopped) break;
   }
   return false;
@@ -62,6 +65,7 @@ function sameRegion(a, b, atRest = false) {
   if (!b || a.id !== b.id || a.type !== b.type || a.disabled !== b.disabled ||
       a.scope?.id !== b.scope?.id || a.parent?.id !== b.parent?.id || a.stop !== b.stop)
     return false;
+  if (a.props.pointerEvents !== b.props.pointerEvents) return false;
   if (a.pointerCols !== b.pointerCols || a.pointerRows !== b.pointerRows ||
       !!a.props.onDrag !== !!b.props.onDrag || !!a.props.onPointer !== !!b.props.onPointer) return false;
   // A reorder or viewport change may place a different command in the same cell.
@@ -89,7 +93,7 @@ function sameRegion(a, b, atRest = false) {
     x.x === y.x && x.y === y.y && x.w === y.w && x.h === y.h;
 }
 
-export function pointerRouter() {
+export function pointerRouter(trace) {
   let nodes = [], revision = 0, held, scope, screen, cols, rows, dragEnabled = false;
 
   function invalidate() {
@@ -104,26 +108,26 @@ export function pointerRouter() {
     scope = undefined;
   }
 
-  function mount(frame, surface, modal) {
+  function mount(painted, surface, modal) {
     if (screen !== surface || cols !== surface.cols || rows !== surface.rows || modal?.id !== scope?.id) {
       invalidate();
-    } else if (nodes.length !== frame.nodes.length || frame.nodes.some((node,i) => !sameRegion(node,nodes[i]))) {
+    } else if (nodes.length !== painted.length || painted.some((node,i) => !sameRegion(node,nodes[i]))) {
       // Still reject old reports. An unrelated animation may change the
       // revision between a valid press and a fresh release on a fixed button.
       revision++;
       if (held?.capture) {
         // A sibling may scroll on blur. The captured source must still have
         // the same bounds and own the press cell. Old revisions stay stale.
-        const next = frame.nodes.find(node => node.id === held.id);
+        const next = painted.find(node => node.id === held.id);
         if (!next || !sameRegion(next,hit(held.col,held.row))) held = undefined;
-      } else if (held && (nodes.length !== frame.nodes.length ||
-          frame.nodes.some((node,i) => !sameRegion(node,nodes[i]) &&
+      } else if (held && (nodes.length !== painted.length ||
+          painted.some((node,i) => !sameRegion(node,nodes[i]) &&
             (node.id === held.id || !sameRegion(node,nodes[i],true))))) held = undefined;
     }
     screen = surface;
     cols = screen.cols;
     rows = screen.rows;
-    nodes = frame.nodes;
+    nodes = painted;
     scope = modal;
     dragEnabled = nodes.some(n => n.pointerCols && n.props.onDrag && n.visible &&
       n.scope === scope && !n.disabled);
@@ -133,10 +137,13 @@ export function pointerRouter() {
   function hit(col, row) {
     for (let i = nodes.length-1; i >= 0; i--) {
       const node = nodes[i];
+      if (node.type==='surface' && node.props.pointerEvents==='none') continue;
       if (!contains(node.area,col,row)) {
         if (contains(node.transitionBounds,col,row)) return;
         continue;
       }
+      // Empty space between children of a borderless group is transparent.
+      if (node.type==='layer' && !node.disabled && !node.props.modal && !node.stop && !node.props.onScroll) continue;
       // Disabled regions and opaque overlays occlude controls painted earlier.
       return node.scope === scope && !node.disabled ? node : undefined;
     }
@@ -148,6 +155,7 @@ export function pointerRouter() {
   async function drag(press, event) {
     const source = hit(press.col,press.row);
     if (source?.id !== press.id || !source.props.onDrag) return false;
+    trace?.('pointer',source);
     const {col, row, shift, alt, ctrl} = event;
     const x = source.area.x, y = source.area.y;
     const move = event.action === 'move';
@@ -189,6 +197,7 @@ export function pointerRouter() {
       // Use the logical origin, even when an ancestor clips the first cells.
       const x = col - target.area.x, y = row - target.area.y;
       if (x >= target.pointerCols || y >= target.pointerRows) return false;
+      trace?.('pointer',target);
       if (action === 'press') {
         if (target.stop && (!focus(hitId) || stamp !== revision)) return false;
         held = {id:hitId, hitId, col, row, capture:!!target.props.onDrag};
@@ -197,7 +206,7 @@ export function pointerRouter() {
       if (action === 'release' && (press?.id !== hitId || press.col !== col || press.row !== row))
         return false;
       if (!target.props.onPointer)
-        return action === 'wheel' ? scroll(target,deltaRows,target === active,false) : true;
+        return action === 'wheel' ? scroll(target,deltaRows,target === active,false,trace) : true;
       // A custom surface handles the gesture directly. Synthesizing a key
       // here would run the application's keyboard shortcut a second time.
       const handled = await target.props.onPointer({
@@ -206,10 +215,12 @@ export function pointerRouter() {
         button:event.button, deltaRows, shift:event.shift, alt:event.alt, ctrl:event.ctrl,
       });
       if (handled !== false) return true;
-      return action === 'wheel' && stamp === revision && scroll(target,deltaRows,target === active,false);
+      return action === 'wheel' && stamp === revision && scroll(target,deltaRows,target === active,false,trace);
     }
-    if (action === 'wheel')
+    if (action === 'wheel') {
+      trace?.('pointer',target);
       return perform(target, {key:{name:deltaRows < 0 ? 'up' : 'down'}, deltaRows, wheel:true},stamp);
+    }
 
     while (target && !target.stop) {
       if (target.widget) return false;
@@ -218,6 +229,7 @@ export function pointerRouter() {
     if (!target) return false;
     const part = pointerPart(target, col, row);
     if (part === undefined) return false;
+    trace?.('pointer',target);
     if (action === 'press') {
       if (!focus(target.id) || stamp !== revision) return false;
       // Place the caret before a focus redraw can shift the visible text.
@@ -231,6 +243,7 @@ export function pointerRouter() {
   }
 
   return {mount, dispatch, invalidate, dispose, cancel() { held = undefined; },
+    get pressed() { return !!held; },
     get dragEnabled() { return dragEnabled; },
     get drag() { return held?.drag; },
     get revision() { return revision; }};

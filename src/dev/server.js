@@ -4,6 +4,7 @@ import { normalizePointer } from '../session/mouse.js';
 import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { readFileSync, watch as watchFiles } from 'node:fs';
+import { relative, sep } from 'node:path';
 import { networkInterfaces } from 'node:os';
 import { Worker } from 'node:worker_threads';
 import { maxCols, maxRows } from './web/responsive.js';
@@ -64,11 +65,17 @@ export function cleanInput(data, drag = false) {
   return null;
 }
 
-function observe(project, changed) {
+function observe(project, changed, hot) {
   let timer;
   const watcher = watchFiles(project,{recursive:true},(_,name) => {
     if (name && (/(^|[\\/])(node_modules|vendor|dist|\.[^\\/]+)([\\/]|$)/.test(name) ||
         !/\.(?:[cm]?[jt]sx?|json)$/i.test(name))) return;
+    if (hot) {
+      const local = name?.split(sep).join('/');
+      if (local && (local.endsWith('.trace.json') || !(local.startsWith('src/') ||
+          ['src','tsconfig.json','package.json'].includes(local)))) return;
+      return changed(); // Immediately invalidate stale builds. hotProject debounces compilation.
+    }
     clearTimeout(timer);
     timer = setTimeout(changed,125);
   });
@@ -79,29 +86,47 @@ function observe(project, changed) {
 // Browser requests can select a registered app by index, never a filename.
 // Every stream gets an independent worker and one revocable input capability.
 export async function startServer({apps, project, host='127.0.0.1', port=3000, watch=true, allowedHost,
-  inspect=false, reader=false, locale, audio, size}) {
+  debug=false, inspect=false, reader=false, locale, audio, size, hot=false}) {
   if (size !== undefined && (typeof size !== 'string' || !/^[1-9]\d{1,2}x[1-9]\d?$/.test(size) ||
       !validSize(...size.split('x').map(Number))))
     throw RangeError('Expected --size COLSxROWS between 20x8 and '+maxCols+'x'+maxRows);
   const modules = new Map(Object.entries(audio?.routes ?? {}));
   if (audio && host === '0.0.0.0') throw new Error('Keep --audio on the loopback interface.');
   if (!['127.0.0.1','localhost','0.0.0.0'].includes(host)) throw new Error('Invalid preview host');
+  if (typeof debug !== 'boolean') throw TypeError('Expected a boolean debug option');
+  if (debug && host === '0.0.0.0') throw new Error('Keep --debug on the loopback interface.');
+  if (debug) inspect = true;
   if (inspect && host === '0.0.0.0') throw new Error('Keep --inspect on the loopback interface.');
   if (reader && host === '0.0.0.0') throw new Error('Keep --reader on the loopback interface.');
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new RangeError('Invalid port');
-  const clients = new Map();
+  if (typeof hot !== 'boolean') throw TypeError('Expected a boolean hot option');
+  if (hot && (!watch || host==='0.0.0.0' || apps.length!==1 || apps[0].icon==='database' ||
+      apps[0].exportName!=='default' || !/^src\/app\.[jt]sx?$/.test(relative(project,apps[0].entry).split(sep).join('/'))))
+    throw Error('Use --hot on loopback with one watched default src/app entry and a project tsconfig.json.');
+  const clients = new Map(), retiring = new Set();
+  function retire(old) {
+    if (old.threadId === -1) return;
+    const done = new Promise(resolve=>{
+      const timer = setTimeout(()=>old.terminate().then(resolve,resolve),hot ? 750 : 100);
+      timer.unref();
+      old.once('exit',()=>{ clearTimeout(timer); resolve(); });
+      old.postMessage({type:'close'});
+    });
+    retiring.add(done);
+    done.then(()=>retiring.delete(done));
+  }
   const names = new Set(['localhost','127.0.0.1','[::1]']);
   if (host === '0.0.0.0') {
     if (allowedHost) names.add(allowedHost);
     for (const net of Object.values(networkInterfaces()).flat())
       if (net.family === 'IPv4') names.add(net.address);
   }
-  const info = JSON.stringify({version:manifest.version,watch,size,...audio && {audio:audio.module ? true : 'unavailable'},apps:apps.map(({name,path,icon}) => ({name,path,icon}))});
+  const info = JSON.stringify({version:manifest.version,watch,size,...debug && {debug},...hot && {hot},...audio && {audio:audio.module ? true : 'unavailable'},apps:apps.map(({name,path,icon}) => ({name,path,icon}))});
   let revision = 1;
 
   function connect(res, app, cols, rows, reduced) {
     const id = randomUUID();
-    let worker, pulse, uploading, pointerRevision, pointerDrag, generation = 0;
+    let worker, pulse, uploading, pointerRevision, pointerDrag, updating, generation = 0;
     const drains = new Map();
     let available = false, nonce = 0, enabled = false, serial = 0;
     const requests = new Map();
@@ -145,28 +170,33 @@ export async function startServer({apps, project, host='127.0.0.1', port=3000, w
       drains.clear();
       const old = worker;
       worker = undefined;
-      if (old) {
-        old.postMessage({type:'close'});
-        setTimeout(() => old.terminate(),100).unref();
-      }
+      if (old) retire(old);
     }
-    function start() {
+    function spawn(files,restore) {
+      return new Worker(new URL('./worker.js',import.meta.url),{
+        workerData:{app,cols,rows,debug,generation:generation+1,inspect,reader,reduced,locale,audio:audio?.module,hot,files,restore}, execArgv:[],
+      });
+    }
+    function start() { promote(spawn(),revision); }
+    function promote(current,revision,frame,soundReady) {
       stop();
-      uploading=false;
+      worker = current;
+      uploading = false;
       pointerRevision = undefined;
       send({type:'ready',id,revision,generation:++generation});
-      const current = worker = new Worker(new URL('./worker.js',import.meta.url),{
-        workerData:{app,cols,rows,inspect,reader,reduced,locale,audio:audio?.module}, execArgv:[],
-      });
       const fail = message => {
         if (worker !== current) return;
+        updating?.exited();
         send({type:'failure',message});
         stop();
       };
       current.on('error',error => fail(error.message));
       current.on('exit',code => fail('App worker exited ('+code+')'));
-      current.on('message',data => {
+      function receive(data) {
         if (worker !== current) return;
+        // Checkpoints are private to this worker pair. Never forward them
+        // over SSE, including delayed replies after a cancelled attempt.
+        if (data.type==='checkpoint') return updating?.checkpoint(data);
         if (app.icon==='database' && ['download','database'].includes(data.type)) {
           if (data.type==='database') uploading=false;
           send(data);
@@ -185,14 +215,19 @@ export async function startServer({apps, project, host='127.0.0.1', port=3000, w
           for (const message of data.messages) send({type:'audio',nonce:data.nonce,...message});
           return acknowledge(current,'audioDrain',8);
         }
+        if (!['frame','exit','failure'].includes(data.type)) return;
         send(data);
-        if (data.type !== 'frame') return stop();
+        if (data.type !== 'frame') { updating?.exited(); return stop(); }
         pointerRevision = data.cols === cols && data.rows === rows ? data.pointerRevision : undefined;
         pointerDrag = data.pointerDrag;
         acknowledge(current,'drain',16);
-      });
+      }
+      current.on('message',receive);
+      if (soundReady) receive({type:'soundAvailable'});
+      if (frame) receive(frame);
     }
     function disconnect() {
+      updating?.close();
       clearInterval(pulse);
       stop();
       clients.delete(id);
@@ -220,6 +255,7 @@ export async function startServer({apps, project, host='127.0.0.1', port=3000, w
           pointerRevision = undefined;
           ({cols,rows} = data);
         }
+        updating?.input();
         worker.postMessage(data);
         return true;
       },
@@ -229,7 +265,8 @@ export async function startServer({apps, project, host='127.0.0.1', port=3000, w
     });
     pulse = setInterval(() => res.write(': keepalive\n\n'),12000);
     res.once('close',disconnect);
-    start();
+    if (projectBuild) updating = projectBuild.attach({send,spawn,retire,promote,active:()=>worker});
+    else start();
   }
 
   async function serve(req,res) {
@@ -242,7 +279,7 @@ export async function startServer({apps, project, host='127.0.0.1', port=3000, w
     if (!authority || !names.has(authority.replace(/:[0-9]+$/,'')) ||
         (req.headers['sec-fetch-site'] === 'cross-site' && req.url !== '/')) return done(403);
     const origins = ['http://'+authority,'https://'+authority];
-    if (allowedHost) origins.push('https://'+allowedHost);
+    if (!debug && allowedHost) origins.push('https://'+allowedHost);
     if (req.headers.origin && !origins.includes(req.headers.origin))
       return done(403);
     const {pathname,searchParams:q} = new URL(req.url,'http://localhost');
@@ -315,22 +352,25 @@ export async function startServer({apps, project, host='127.0.0.1', port=3000, w
     if (res.headersSent) return res.destroy();
     res.writeHead(error instanceof SyntaxError ? 400 : 500).end();
   }));
-  const unwatch = watch ? observe(project,() => {
-    revision++;
-    for (const client of clients.values()) client.start();
-  }) : () => {};
+  const projectBuild = hot ? (await import('./hot.js')).hotProject(project) : undefined;
+  let unwatch;
   try {
+    if (watch) unwatch = observe(project,projectBuild?.change ?? (() => {
+      revision++;
+      for (const client of clients.values()) client.start();
+    }),hot);
     await new Promise((resolve,reject) => {
       server.once('error',reject);
       server.listen(port,host,resolve);
     });
-  } catch (error) { unwatch(); throw error; }
+  } catch (error) { unwatch?.(); await projectBuild?.close(); throw error; }
   return {
     url:'http://'+(host === '0.0.0.0' ? '127.0.0.1' : host)+':'+server.address().port,
-    close() {
-      unwatch();
+    async close() {
+      unwatch?.();
       for (const client of clients.values()) client.end();
-      return new Promise(resolve => { server.close(resolve); server.closeAllConnections(); });
+      const stopped = new Promise(resolve => { server.close(resolve); server.closeAllConnections(); });
+      await Promise.all([stopped,projectBuild?.close(),...retiring]);
     },
   };
 }

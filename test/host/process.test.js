@@ -189,3 +189,45 @@ test('two installed entry files support a real code change and pinned rollback',
     assert.deepEqual(await host.current.request(3),['screen',3,1]);
   } finally { await host.close(); }
 });
+
+const heapEntry = new URL('../../scripts/fixtures/heap-process.js',import.meta.url);
+const heapOptions = {
+  probe:()=>'heap',
+  validate:report=>Number.isSafeInteger(report.heap) && report.heap>0 && Array.isArray(report.flags),
+};
+
+test('worker old-space limit accepts only the documented integer range',async()=>{
+  for (const maxOldSpaceMiB of [null,0,31,32.5,4097,Infinity,NaN,'64','64 --inspect',{}])
+    assert.throws(()=>createProcessHost(heapEntry,{...heapOptions,maxOldSpaceMiB}),RangeError);
+  const largest = createProcessHost(heapEntry,{...heapOptions,maxOldSpaceMiB:4096});
+  await largest.close();
+});
+
+test('V8 old-space setting constrains the child and survives recovery after blocking work',async t=>{
+  const events = [];
+  const start = async maxOldSpaceMiB=>{
+    const host = createProcessHost(heapEntry,{...heapOptions,maxOldSpaceMiB,onEvent:e=>events.push(e)});
+    t.after(()=>host.close());
+    host.commit(await host.stage({}));
+    return host;
+  };
+  const larger = await start(256);
+  const high = await larger.current.request('heap');
+  assert.deepEqual(high.flags,['--max-old-space-size=256']);
+  await larger.close();
+
+  const host = await start(32);
+  const worker = host.current, pid = worker.pid;
+  const low = await worker.request('heap');
+  assert.deepEqual(low.flags,['--max-old-space-size=32']);
+  // V8 includes young-generation space in its heap limit, which varies
+  // between Node versions. Check that the actual reported limit responds.
+  assert.ok(low.heap<high.heap);
+  await assert.rejects(worker.request('block'),/Worker timeout/);
+  await until(()=>events.some(e=>e.type==='recovered'));
+  assert.notEqual(worker.pid,pid);
+  assert.deepEqual(await worker.request('heap'),low);
+  assert.equal(worker.load,0);
+  await host.close();
+  assert.equal(worker.ready,false);
+});

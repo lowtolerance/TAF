@@ -41,6 +41,7 @@ export class TerminalSession {
   #stats;
   #arrivals;
   #oldest;
+  #output;
 
   constructor(transport, {clock = globalThis, maxKeys = 1024, diagnostics = false, beforeClose,
     onSemantics, plain = false, createDecoder = createKeyDecoder,
@@ -91,6 +92,7 @@ export class TerminalSession {
       });
       output.mouse = this.#mouse;
     }
+    this.#output = output;
     presentation.set(this,output);
 
     if (transport.cells) {
@@ -127,6 +129,8 @@ export class TerminalSession {
     }
     this.#listen('resize', ({cols, rows}) => {
       if (!validSize(cols, rows)) return this.close();
+      this.#output.bitmap?.release(this);
+      if (this.closed) return;
       this.#mouse?.reset();
       this.screen.resize(cols, rows);
       this.#push({name:'resize'});
@@ -155,6 +159,7 @@ export class TerminalSession {
   get diagnostics() { return this.#stats && {...this.#stats, queueDepth:this.#queue.length}; }
 
   #deliver(key) {
+    if (key) this.#output.debug?.input(key.kind==='pointer' ? key.action : key.name);
     if (key) this.#plain?.input();
     if (this.#stats && key) {
       this.#oldest ??= this.#arrivals.get(key) ?? performance.now();
@@ -214,6 +219,7 @@ export class TerminalSession {
       if (move >= 0) this.#queue.splice(move,1);
     }
     if (this.#queue.length >= this.#maxKeys) {
+      this.#output.debug?.pressure('overflows');
       if (this.#stats) this.#stats.overflows++;
       return this.close();
     }
@@ -222,6 +228,7 @@ export class TerminalSession {
       this.#arrivals.set(key, performance.now());
     }
     this.#queue.push(key);
+    this.#output.debug?.queue(this.#queue.length);
   }
 
   // One active reader. Timeout, cancellation, data and close settle the same
@@ -269,6 +276,7 @@ export class TerminalSession {
       blocked:() => this.#blocked !== undefined, send:buf => this.#send(buf), close:err => this.close(err),
     });
     // Queue the reset ahead of all raw/binary output, including a blocked writer.
+    this.#output.bitmap?.release(this);
     this.#mouse?.pause();
     this.#plain?.clear();
     this.signal.throwIfAborted();
@@ -336,9 +344,15 @@ export class TerminalSession {
 
   flush() {
     if (this.closed || this.transferring) return;
+    // Clear an exclusive image before re-diffing text, including on drain.
+    if (this.#output.bitmap) {
+      this.#output.bitmap.release(this);
+      if (this.closed) return;
+    }
     // Do not advance the front buffer while blocked. Re-diff just the latest
     // state on drain instead of queuing an unbounded sequence of deltas.
     if (this.#blocked !== undefined) {
+      this.#output.debug?.pressure('deferredFlushes');
       if (this.#stats) this.#stats.deferredFlushes++;
       this.#dirty = true;
       return;
@@ -356,6 +370,7 @@ export class TerminalSession {
     this.#dirty = false;
     const t = this.#transport;
     const s = this.screen;
+    this.#output.debug?.frame(s);
     const revision = this.#mouse?.present();
     let output;
     if (this.#plain) {
@@ -375,13 +390,32 @@ export class TerminalSession {
     this.#send(output);
   }
 
+  // Host-only. An encoded frame is either accepted now or dropped entirely.
+  // A false transport write accepts these bytes and blocks subsequent frames.
+  get bitmapReady() {
+    const t = this.#transport;
+    return !this.closed && !this.transferring && !this.#plain && !t.cells &&
+      t.caps.encoding !== 'cp437' && t.caps.color !== 16 && this.#blocked === undefined;
+  }
+
+  tryBitmap(bytes) {
+    // Keep the 1 MiB payload allowance plus the original cursor/control envelope.
+    if (!(bytes instanceof Uint8Array) || !bytes.length || bytes.length > 1024*1024 + 128 ||
+        !this.bitmapReady) return false;
+    this.#send(bytes);
+    return !this.closed;
+  }
+
   #send(output) {
     try {
+      this.#output.debug?.write(output);
       if (this.#transport.write(output) === false && !this.closed) {
+        this.#output.debug?.pressure('blockedWrites');
         if (this.#stats) this.#stats.blockedWrites++;
         this.#blocked = this.#clock.setTimeout(() => this.close(), 5000);
       }
     } catch (error) {
+      this.#output.debug?.fault('write');
       // This may be a drain callback outside the app's call stack. Report the
       // failure through the same cancellation and read path as a line drop.
       this.#disconnect(error);
@@ -391,6 +425,8 @@ export class TerminalSession {
   #finish(cause) {
     if (this.closed) return;
     this.#closed = true;
+    if (this.#output.bitmap) this.#output.bitmap = undefined;
+    this.#output.debug?.shutdown();
     for (const [name,fn] of this.#listeners) this.#transport.off(name,fn);
     this.#listeners.length = 0;
     this.#decoder?.reset();
@@ -417,6 +453,8 @@ export class TerminalSession {
   close(cause) {
     if (this.closed) return;
     if (!this.#transport.closed && !this.transferring && this.#blocked === undefined) {
+      this.#output.bitmap?.release(this);
+      if (this.closed) return;
       this.#mouse?.pause();
       // stdio restores its own cursor when leaving the alternate screen.
       if (this.#cursorHidden && this.#transport.kind !== 'stdio') {

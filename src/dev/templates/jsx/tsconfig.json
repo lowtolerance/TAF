@@ -13,5 +13,5 @@
     "rootDir": "src",
     "outDir": "dist"
   },
-  "include": ["src/**/*.jsx", "src/**/*.js"]
+  "include": ["src/**/*.jsx", "src/**/*.js", "src/**/*.tsx", "src/**/*.ts"]
 }

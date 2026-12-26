@@ -33,6 +33,44 @@ test('preview validates the requested initial size and offers the five qualifica
     assert.ok(page.includes('<option value="'+size+'">'));
 });
 
+test('hot reload requires an explicit, watched loopback project',async () => {
+  const project = process.cwd();
+  const app = {entry:join(project,'src/app.tsx'),exportName:'default'};
+  for (const options of [{apps:[]},{apps:[app,app]},{host:'0.0.0.0'},{watch:false},
+    {apps:[{...app,exportName:'nested'}]},{apps:[{...app,entry:join(project,'dist/app.js')}]},
+    {apps:[{...app,icon:'database'}]}]) {
+    await assert.rejects(startServer({project,apps:[app],hot:true,port:0,...options}),/--hot/);
+  }
+});
+
+test('staged startup drains loading screens while waiting for the first input read',async t => {
+  const dir = mkdtempSync(join(tmpdir(),'taf-startup-'));
+  const entry = join(dir,'index.mjs');
+  writeFileSync(entry,`
+    export default async function app(ui) {
+      ui.screen.put(0,0,'Loading');
+      ui.flush();
+      await new Promise(resolve=>setTimeout(resolve,100));
+      ui.screen.put(0,0,'Welcome');
+      ui.flush();
+      await ui.key();
+    }
+  `);
+  const worker = new Worker(new URL('../../src/dev/worker.js',import.meta.url),{
+    workerData:{hot:true,app:{entry,exportName:'default'},cols:40,rows:14},execArgv:[],
+  });
+  t.after(async()=>{await worker.terminate(); rmSync(dir,{recursive:true,force:true});});
+  const frames = [];
+  const signal = AbortSignal.timeout(15000);
+  for (;;) {
+    const [msg] = await once(worker,'message',{signal});
+    if (msg.type==='prepared') break;
+    assert.equal(msg.type,'frame',msg.message);
+    frames.push(msg.ch.join('').trim());
+  }
+  assert.deepEqual(frames,['Loading','Welcome']);
+});
+
 test('preview accepts only bounded, normalized browser events', () => {
   const keys = [{name:'char',ch:'🌲'},{name:'backtab'},{name:'s',ctrl:true},{name:'f12'},
     {name:'char',ch:'j',alt:true},{name:'char',ch:'7',ctrl:true}];

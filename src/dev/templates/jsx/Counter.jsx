@@ -6,8 +6,8 @@ export function Counter({value, onIncrement, onQuit}) {
   return (
     <Column gap={1}>
       <Text align="center">Count  {value}</Text>
-      <Button autoFocus onActivate={onIncrement}>Increment</Button>
-      <Button onActivate={onQuit}>Quit</Button>
+      <Button id="increment" autoFocus onActivate={onIncrement}>Increment</Button>
+      <Button id="quit" onActivate={onQuit}>Quit</Button>
     </Column>
   )
 }

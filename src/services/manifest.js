@@ -1,9 +1,9 @@
+import {compatible,version} from './versions.js';
 import {parseUniqueJSON} from './json.js';
 
 // Descriptors are data. The operator separately binds trusted code by ID,
 // entry and exact version. No descriptor causes a module load.
 const simple = /^[a-z][a-z0-9-]{0,47}$/;
-const version = /^(0|[1-9]\d{0,6})(\.(0|[1-9]\d{0,6})){2}$/;
 const fields = new Set(['schema','id','label','version','taf','entry','requires','optional',
   'lifecycle','storageSchema','actions','events','panels','locales','accessibility','dependencies']);
 const valid = (s, pattern) => typeof s === 'string' && pattern.test(s);
@@ -11,16 +11,6 @@ const namespaced = s => typeof s === 'string' && s.length <= 128 &&
   s.includes('.') && s.split('.').every(part=>simple.test(part));
 const record = obj => obj !== null && typeof obj === 'object' && !Array.isArray(obj);
 const schema = n => Number.isSafeInteger(n) && n > 0;
-
-function compatible(range, host) {
-  if (!valid(host,version) || typeof range !== 'string') return false;
-  if (!range.startsWith('^')) return range === host;
-  const min = range.slice(1);
-  if (!valid(min,version)) return false;
-  const [major,minor,patch] = min.split('.').map(Number);
-  const [a,b,c] = host.split('.').map(Number);
-  return major === 1 && a === major && (b > minor || (b === minor && c >= patch));
-}
 
 export function parseManifest(json, {target='1.3.0'}={}) {
   if (typeof json !== 'string' || Buffer.byteLength(json)>8192) throw TypeError('Expected up to 8 KiB of JSON');

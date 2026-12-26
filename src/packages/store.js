@@ -1,5 +1,6 @@
 import {createCatalog,parseManifest} from '../services/manifest.js';
 import {readArchive} from './archive.js';
+import {conflictsOf,readRequest,reviewPlan} from './plan.js';
 import {check,PackageError,storage,verified} from './files.js';
 
 export {PackageError};
@@ -92,25 +93,28 @@ export function createPackageStore(directory,{target='1.3.0'}={}) {
     return item;
   }
   // Keep compressed bytes and expanded payloads out of the catalog cache.
-  function graph(all,candidate) {
+  function graph(all,candidate,reviewing=false) {
     const items = [];
     for (const r of all) {
       if (!r.grants) continue;
-      check(items.length<256,'Package catalog limit exceeded');
+      // A review can describe the proposed 257th app, never activate it.
+      check(items.length<(reviewing ? 257 : 256),'Package catalog limit exceeded');
       const {json,report} = r.sha256===candidate?.report.sha256 ? candidate : load(r);
-      check(!report.missing.length,'Missing required service grants');
+      if (!reviewing || report!==candidate?.report)
+        check(!report.missing.length,'Missing required service grants');
       items.push({json,report});
     }
     return items;
   }
-  function plan(action,source,{sha256,grants=[],dryRun=false}={}) {
+  function change(action,source,{sha256,grants=[],dryRun=false}={},review) {
     check(typeof dryRun==='boolean','Expected a boolean dryRun option');
     const preview = dryRun || action==='review';
     // Do not reopen the source after validation. Stage the same bytes we reviewed.
     const hash = action==='remove' ? undefined : expected(sha256);
     const bytes = action==='install' || action==='review' ? verified(source,hash) : undefined;
-    function apply() {
-      const all = records();
+    function apply(preflight=false) {
+      const base = disk.read();
+      const all = decode(base,target);
       let candidate;
       if (bytes) {
         candidate = unpack(bytes,hash,target,grants);
@@ -125,22 +129,68 @@ export function createPackageStore(directory,{target='1.3.0'}={}) {
       const prior = active(all,id);
       const report = prior ? Object.freeze({...candidate.report,previous:prior.sha256}) : candidate.report;
       if (action==='review') return report;
-      check(!report.missing.length,'Missing required service grants');
+      // Do not introduce a second record for the same bytes if an inactive
+      // index entry was corrupted. The next snapshot must remain readable.
+      const recorded = all.find(r=>r.sha256===report.sha256);
+      if (recorded) recordMatches(recorded,manifest);
       const pinned = all.find(r=>r.id===id && r.version===version);
-      check(!pinned || pinned.sha256===report.sha256,'Version is already pinned to different archive bytes');
+      const collision = pinned && pinned.sha256!==report.sha256;
+      if (!review) {
+        check(!report.missing.length,'Missing required service grants');
+        check(!collision,'Version is already pinned to different archive bytes');
+      }
+      // A guarded change compares verified bytes on both sides. Load the
+      // active release before retiring its grants, including same-hash edits.
+      // Removal does not remove host data. The latest retained version still
+      // sets the storage and downgrade baseline, with no reusable grants.
+      const baseline = review && (prior ?? all.findLast(r=>r.id===id));
+      const previous = baseline ? (action==='remove' ? candidate : load(baseline)) : undefined;
       if (prior) delete prior.grants;
       // Retired versions keep their byte pins, never a reusable authorization.
       if (action!=='remove') {
         if (pinned) all.splice(all.indexOf(pinned),1);
         all.push({id,version,sha256:hash,grants:report.grants});
       }
-      check(all.length<=4096,'Package release history limit exceeded');
-      dependencyGraph(graph(all,candidate),target);
+      const items = graph(all,candidate,!!review);
       const text = JSON.stringify({format:1,target,releases:all})+'\n';
-      disk.commit(text,bytes && {bytes,sha256:hash},preview);
-      return report;
+      const archive = bytes && {bytes,sha256:hash};
+      let result = report;
+      if (review) {
+        const blocked = [];
+        if (collision) blocked.push('VERSION_PINNED');
+        if (all.length>4096) blocked.push('HISTORY_LIMIT');
+        if (items.length>256) blocked.push('CATALOG_LIMIT');
+        const conflicts = conflictsOf(items);
+        if (!conflicts.length && items.length<=256) {
+          try { dependencyGraph(items,target); }
+          catch {
+            // Unique validated descriptors, exact pins and count were checked above.
+            blocked.push('CATALOG_CYCLE');
+          }
+        }
+        result = reviewPlan({action,target,root:disk.root,base,prior:previous,retired:!prior,
+          release:action==='remove' ? undefined : candidate,items,conflicts,policy:review.policy,blocked});
+        if (preview && !result.ready) return result;
+        if (!preview) {
+          check(result.reviewId===review.approval,'Package plan changed. Review again before applying');
+          check(result.ready,'Blocked package plan. Resolve all blockers and review again');
+        }
+      } else {
+        check(all.length<=4096,'Package release history limit exceeded');
+        dependencyGraph(items,target);
+      }
+      disk.commit(text,archive,preview || preflight);
+      return result;
     }
+    // A rejected first approval must not create even an empty store.
+    // A successful preflight is always repeated while holding the lock.
+    if (review && !preview && !disk.directoryExists()) apply(true);
     return preview ? apply() : disk.write(apply);
+  }
+  function planned(input,approval) {
+    const {action,file,id,sha256,grants,policy} = readRequest(input);
+    const dryRun = approval===undefined;
+    return change(action,file ?? id,{sha256,grants,dryRun},{approval,policy});
   }
   function snapshot() {
     const text = disk.read();
@@ -201,10 +251,12 @@ export function createPackageStore(directory,{target='1.3.0'}={}) {
   }
 
   return Object.freeze({
-    review:(file,options)=>local(()=>plan('review',file,options)),
-    install:(file,options)=>local(()=>plan('install',file,options)),
-    remove:(id,options)=>local(()=>plan('remove',id,options)),
-    rollback:(id,options)=>local(()=>plan('rollback',id,options)),
+    plan:request=>local(()=>planned(request)),
+    apply:(request,reviewId)=>local(()=>planned(request,expected(reviewId))),
+    review:(file,options)=>local(()=>change('review',file,options)),
+    install:(file,options)=>local(()=>change('install',file,options)),
+    remove:(id,options)=>local(()=>change('remove',id,options)),
+    rollback:(id,options)=>local(()=>change('rollback',id,options)),
     list:()=>local(()=>snapshot().items.map(item=>item.report)),
     history:id=>local(()=>records().filter(r=>r.id===id && !r.grants).reverse().map(r=>load(r).report)),
     readFile:(id,sha256,name)=>local(()=>{

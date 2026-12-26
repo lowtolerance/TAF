@@ -131,6 +131,21 @@ test('one running meter and optional voice survive reflow and modal resize, then
   assert.equal(events.length,2);
 });
 
+test('a mid-frame edit cannot silence the 4 fps meter for every subsequent loop', t=>{
+  const hits = [];
+  const {draw,tick,view} = desk(t,{audio:{play(id) {
+    hits.push(id);
+    return {active:true,stop(){}};
+  }}});
+  draw(75,21);
+  tick(175); // Input redraw shifts every 250 ms sample off the marker.
+  for (let i=0;i<20;i++) tick(250);
+  assert.deepEqual(hits,['hat','hat','hat']);
+  tick(2200); // 7375 ms is past the frame containing the 7000 ms marker.
+  assert.equal(hits.length,3);
+  assert.equal(view.motion.inspect()[0].audio.dropped,1);
+});
+
 test('plain CP437 host omits draft text and offers keyboard access to every record', async t=>{
   const caps = makeCaps('ansi');
   const wire = new MemoryTransport({caps,cols:40,rows:14});

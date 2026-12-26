@@ -191,6 +191,8 @@ export interface DragPointerReader {
 }
 
 export interface ViewHost {
+  /** Host preference available before starting a nested app or first render. */
+  readonly reducedMotion?:boolean;
   openPointer?(options:{drag:true}): DragPointerReader | undefined;
   openPointer?(): PointerReader | undefined;
   readonly inputPending?: boolean;
@@ -238,6 +240,14 @@ export interface DispatchOptions {
 }
 export function createDispatchBudget(options?: DispatchOptions): {begin(): void; spent(): boolean};
 export interface RunOptions<T> extends DispatchOptions {
+  /** Opt the root development preview into bounded JSON state transfer.
+   * Use a stable id (1–128 characters). Increment the positive version on schema changes.
+   * Do not opt in views handling secrets. Ignored outside the development host. */
+  previewState?: {id:string;version:number};
+  /** Synthetic development sessions only. Opt in by component name to up to
+   * eight own numeric/boolean props and eight zero-based state hook slots.
+   * Never select secrets. Disabled for the view once it mounts a password field. */
+  debugValues?: Readonly<Record<string,{props?:readonly string[];state?:readonly number[]}>>;
   onInspect?(snapshot:ComponentInspection):void;
   /** A bounded, read-only snapshot after each draw, without input or editor values. */
   onSemantics?(items:readonly import('./semantics.js').SemanticItem[]):void;

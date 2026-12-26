@@ -100,11 +100,20 @@ scrub.oninput = () => controlMotion('seek',Number(scrub.value));
 // It never changes the canvas, the exported PNG or the pointer coordinates.
 const regions = $('layoutPicker'), highlight = $('layoutHighlight'), outline = $('layoutOutline');
 let shownLayout;
+function outlineCells(element,{x,y,w,h}) {
+  const {cols,rows} = painted;
+  const left = Math.max(0,x), top = Math.max(0,y);
+  const width = Math.min(cols,x+w)-left, height = Math.min(rows,y+h)-top;
+  if (!(width > 0 && height > 0)) return;
+  Object.assign(element.style,{left:100*left/cols+'%',top:100*top/rows+'%',
+    width:100*width/cols+'%',height:100*height/rows+'%'});
+  element.hidden = false;
+}
 function showRegion() {
   const region = painted?.inspector?.layout?.[regions.selectedIndex];
   outline.hidden = true;
   if (!region) return;
-  const {x,y,w,h,active,overflowX,overflowY} = region;
+  const {active,overflowX,overflowY} = region;
   const axes = (overflowX ? 'X' : '') + (overflowY ? 'Y' : '');
   $('layoutOverflow').textContent = axes ? 'Overflow '+axes : '';
   $('layoutActive').replaceChildren(...active.map(name=>{
@@ -113,14 +122,8 @@ function showRegion() {
     return tag;
   }));
   if (!highlight.checked || !$('inspector').open || $('inspector').hidden) return;
-  const {cols,rows} = painted;
-  const left = Math.max(0,x), top = Math.max(0,y);
-  const width = Math.min(cols,x+w)-left, height = Math.min(rows,y+h)-top;
-  if (width <= 0 || height <= 0) return;
-  Object.assign(outline.style,{left:100*left/cols+'%',top:100*top/rows+'%',
-    width:100*width/cols+'%',height:100*height/rows+'%'});
   outline.classList.toggle('overflow',!!axes);
-  outline.hidden = false;
+  outlineCells(outline,region);
 }
 regions.onchange = highlight.onchange = $('inspector').ontoggle = showRegion;
 function inspectLayout(layout) {
@@ -155,12 +158,17 @@ function inspect(report) {
   shownTree = signature;
   tree.replaceChildren();
   if (!report) return;
-  for (const {depth,label,calls,location} of report.tree) {
+  for (const [index,{depth,label,calls,location}] of report.tree.entries()) {
     const row = document.createElement('li');
     row.style.paddingLeft = Math.min(60,depth*12)+'px';
-    const name = document.createElement('strong');
+    const name = document.createElement(config.debug === true ? 'button' : 'strong');
     name.textContent = label;
     row.append(name);
+    if (config.debug === true) {
+      name.setAttribute('aria-pressed','false');
+      name.title = 'Highlight '+label+' on the terminal';
+      name.onclick = () => selectComponent(selectedComponent === index ? undefined : index);
+    }
     if (location) {
       const source = document.createElement('small');
       source.textContent = location;
@@ -171,6 +179,7 @@ function inspect(report) {
       list.textContent = calls.join(' ');
       row.append(list);
     }
+    if (config.debug === true) row.append(document.createElement('code'));
     tree.append(row);
   }
   if (report.note) {
@@ -178,6 +187,183 @@ function inspect(report) {
     note.textContent = report.note;
     tree.append(note);
   }
+}
+
+// The JSX tree stays live, even when reviewing a frozen diagnostics snapshot.
+// Only link to an owner that still occupies the same slot in the current tree.
+const debugPanel = $('debugPanel'), freeze = $('debugFreeze'), filter = $('debugFilter'), events = $('debugEvents');
+let latestDebug, reviewedDebug, selectedComponent;
+function selectComponent(index) {
+  const tree = $('componentTree');
+  if (selectedComponent!==index)
+    tree.children[selectedComponent]?.querySelector('button')?.setAttribute('aria-pressed','false');
+  selectedComponent = index;
+  $('componentOutline').hidden = true;
+  const component = latestDebug?.components[index];
+  if (!component) return;
+  componentButton(index,component.name)?.setAttribute('aria-pressed','true');
+  if (!$('inspector').hidden && $('inspector').open) outlineCells($('componentOutline'),component);
+}
+$('inspector').addEventListener('toggle',()=>selectComponent(selectedComponent));
+function componentButton(index,name) {
+  const button = $('componentTree').children[index]?.querySelector('button');
+  return button && button.textContent===name ? button : undefined;
+}
+function inspectComponents(report) {
+  const selection = latestDebug?.components[selectedComponent];
+  latestDebug = report;
+  for (const {index,name,x,y,w,h,props,state} of report.components) {
+    const button = componentButton(index,name);
+    if (!button) continue;
+    const values = [];
+    if (w != null) values.push(w+'×'+h+' at '+x+','+y);
+    for (const [key,value] of Object.entries(props ?? {})) values.push('props.'+key+' = '+value);
+    for (const [slot,value] of Object.entries(state ?? {})) values.push('state['+slot+'] = '+value);
+    const detail = button.parentElement.querySelector('code'), text = values.join('\n');
+    if (detail.textContent!==text) detail.textContent = text;
+  }
+  if (selection) selectComponent(componentButton(selection.index,selection.name) ? selection.index : undefined);
+}
+
+function eventRow(event) {
+  const row = document.createElement('li'), seq = document.createElement('small');
+  row.dataset.kind = event.kind;
+  seq.textContent = '#'+event.seq;
+  row.title = event.atMs+' ms · Frame '+event.frame+' · Step '+event.step;
+  const detail = document.createElement('span');
+  const owner = event.kind==='route' && event.component>=0 && event.name;
+  const parts = [event.kind,event.phase==='input' ? undefined : event.phase,event.input,event.node];
+  if (event.name && !owner) parts.push(event.name);
+  if (event.depth!=null) parts.push('depth '+event.depth);
+  if (event.focus>=0) parts.push('focus\u00a0'+(event.focus+1));
+  if (event.prevented) parts.push('prevented');
+  if (event.stopped) parts.push('stopped');
+  if (event.durationMs!=null) parts.push(event.durationMs.toFixed(2)+' ms');
+  if (event.changedCells!=null) parts.push(event.changedCells+' cells');
+  if (event.value!=null) parts.push(String(event.value));
+  detail.textContent = parts.filter(Boolean).join(' ');
+  row.append(seq,detail);
+  if (owner) {
+    const link = document.createElement('button');
+    link.textContent = owner;
+    link.dataset.component = event.component;
+    link.title = 'Inspect '+owner;
+    link.onclick = () => {
+      const button = componentButton(event.component,owner);
+      if (!button) return;
+      $('inspector').open = true;
+      selectComponent(event.component);
+      button.focus();
+    };
+    row.append(link);
+  }
+  return row;
+}
+
+// Retain mounted links during rapid input. The server already bounds the trace,
+// so the panel needs no extra session history or frame buffers.
+const rowsBySequence = new Map();
+function showEvents() {
+  const report = reviewedDebug;
+  const kinds = filter.value.split(' ');
+  const entries = report.events.filter(e=>!filter.value || kinds.includes(e.kind));
+  const first = entries[0]?.seq ?? Infinity;
+  for (const [sequence,row] of rowsBySequence) {
+    if (sequence>=first) break;
+    row.remove();
+    rowsBySequence.delete(sequence);
+  }
+  for (const event of entries) {
+    if (rowsBySequence.has(event.seq)) continue;
+    const row = eventRow(event);
+    events.prepend(row);
+    rowsBySequence.set(event.seq,row);
+  }
+  $('debugCount').textContent = (entries.length || 'No')+' matching · '+report.events.length+' retained'+
+    (report.dropped ? ' · '+report.dropped+' dropped' : '');
+  refreshLinks();
+}
+function refreshLinks() {
+  for (const link of events.querySelectorAll('button'))
+    link.disabled = !componentButton(link.dataset.component,link.textContent);
+}
+function clearEvents() {
+  events.replaceChildren();
+  events.scrollTop = 0;
+  rowsBySequence.clear();
+}
+filter.onchange = () => {
+  clearEvents();
+  showEvents();
+};
+
+function showDebug(report) {
+  reviewedDebug = report;
+  debugPanel.hidden = false;
+  const {frame,transport:t,motion:m} = report;
+  $('debugGeneration').textContent = 'Generation '+report.generation+' · Frame '+report.frames+
+    (report.closed ? ' · Closed' : '');
+  $('debugRender').textContent = frame.durationMs.toFixed(2)+' / '+frame.budgetMs.toFixed(2)+' ms'+
+    (frame.overBudget ? ' · Over budget' : '');
+  $('debugCells').textContent = frame.changedCells+' changed cells';
+  $('debugBudget').classList.toggle('over',frame.overBudget);
+  $('debugLoad').style.width = Math.min(100,100*frame.durationMs/frame.budgetMs)+'%';
+  const metrics = [
+    ['Peak frame',frame.maxMs.toFixed(2)+' ms'],['Over budget',frame.misses],
+    ['Coalesced / yields',frame.coalesced+' / '+frame.yields],
+    ['Transport',t.bytes+' B · '+t.cells+' cells'],
+    ['Throughput',Math.round(t.bytesPerSecond)+' B/s · '+Math.round(t.cellsPerSecond)+' cells/s'],
+    ['Queue / peak',t.queueDepth+' / '+t.queueHighWater],
+    ['Blocked / deferred',t.blockedWrites+' / '+t.deferredFlushes],['Overflows',t.overflows],
+    ['Heap',(report.heapBytes/1048576).toFixed(1)+' MiB'],['Session depth',report.depth],
+    ['Focus',report.focus<0 ? 'None' : (report.focus+1)+' of '+report.focusCount],
+    ['Effects / subscriptions',report.effects+' / '+report.subscriptions],
+    ['Playing / timelines',m.playing+' / '+m.timelines],['Skipped frames',m.skippedFrames],
+    ['Voices started / dropped',m.voicesStarted+' / '+m.voicesDropped],
+  ];
+  const list = $('debugResources').querySelector('dl');
+  for (const [i,[label,value]] of metrics.entries()) {
+    if (!list.children[2*i]) {
+      const term = document.createElement('dt');
+      term.textContent = label;
+      list.append(term,document.createElement('dd'));
+    }
+    const detail = list.children[2*i+1];
+    if (detail.textContent!==String(value)) detail.textContent = value;
+  }
+  showEvents();
+}
+function setFrozen(paused) {
+  freeze.setAttribute('aria-pressed',String(paused));
+  freeze.textContent = paused ? 'Resume' : 'Freeze';
+  freeze.title = paused ? 'Resume live diagnostics' : 'Freeze diagnostics while the app and JSX inspector stay live';
+}
+freeze.onclick = () => {
+  const paused = freeze.getAttribute('aria-pressed')!=='true';
+  setFrozen(paused);
+  if (!paused) showDebug(latestDebug);
+};
+$('debugSave').onclick = () => {
+  const link = document.createElement('a');
+  link.download = 'taf-diagnostics-'+reviewedDebug.generation+'-'+reviewedDebug.frames+'.json';
+  link.href = URL.createObjectURL(new Blob([JSON.stringify(reviewedDebug,null,2)],{type:'application/json'}));
+  link.click();
+  setTimeout(()=>URL.revokeObjectURL(link.href),10000);
+};
+function resetDebug() {
+  if (config?.debug!==true) return;
+  selectComponent();
+  debugPanel.hidden = true;
+  latestDebug = reviewedDebug = undefined;
+  setFrozen(false);
+  filter.value = '';
+  clearEvents();
+}
+function receiveDebug(report) {
+  if (config.debug!==true || !report || report.generation!==session?.generation || latestDebug===report) return;
+  inspectComponents(report);
+  if (freeze.getAttribute('aria-pressed')!=='true') showDebug(report);
+  else refreshLinks();
 }
 
 // A font's line glyphs can leave gaps when its aspect ratio differs from
@@ -260,7 +446,10 @@ function paint() {
     ctx.globalAlpha=1;
   }
   painted = frame;
-  if (session) inspect(frame.inspector);
+  if (session) {
+    inspect(frame.inspector);
+    receiveDebug(frame.debug);
+  }
   canvas.classList.toggle('mouse', !!frame.pointerRevision);
   canvas.classList.toggle('drag', !!frame.pointerDrag);
   paintedDpr = dpr;
@@ -326,12 +515,64 @@ function state(mode,message) {
 }
 function show(title,detail,mode) {
   inspect();
+  resetDebug();
   readingView();
   $('notice').hidden=false;
   $('headline').textContent=title;
   $('detail').textContent=detail;
   $('retry').hidden=mode === 'waiting';
   state(mode,title);
+}
+
+// Reload diagnostics have a separate home from the blocking startup/error
+// overlay. The active app keeps its keyboard, reader, audio and pointer grants.
+const reload = $('reloadStatus'), diagnostics = $('reloadDiagnostics'), toggle = $('dismissReload');
+const reloadLabels = {
+  building:'Checking changes…', staging:'Preparing the updated app…',
+  deferred:'Waiting for the current interaction to finish…',
+  preserved:'Updated · State preserved', reset:'Updated · State reset',
+  failed:'Update failed',
+};
+function revealDetails(open) {
+  if (!open && diagnostics.contains(document.activeElement)) focusTerminal();
+  diagnostics.hidden = !open;
+  toggle.setAttribute('aria-expanded',String(open));
+  toggle.textContent = open ? 'Hide details' : 'Show details';
+}
+toggle.onclick = () => revealDetails(diagnostics.hidden);
+function reloadStatus(data) {
+  const failed = data?.state === 'failed';
+  if (!failed && reload.contains(document.activeElement)) focusTerminal();
+  reload.hidden = !data;
+  reload.dataset.state = data?.state ?? '';
+  toggle.hidden = !failed;
+  revealDetails(failed);
+  diagnostics.textContent = '';
+  let message = data ? reloadLabels[data.state] : '';
+  if (data?.state === 'reset' && session?.generation === 1) message = 'Preview ready';
+  if (['preserved','reset'].includes(data?.state) &&
+      Number.isSafeInteger(data.rebuilt) && Number.isSafeInteger(data.total)) {
+    const count = data.rebuilt === data.total ? data.rebuilt : data.rebuilt + ' of ' + data.total;
+    message += ' · Rebuilt ' + count + (data.total === 1 ? ' module' : ' modules');
+  }
+  if (failed) {
+    message += frame && session ? ' · Previous version still running' : ' · Fix the error and save again';
+    const lines = [data.message];
+    for (const item of (data.diagnostics ?? []).slice(0,12)) {
+      const location = [item.file,item.line,item.column].filter(Boolean).join(':');
+      lines.push([location,item.code,item.message].filter(Boolean).join('  '));
+    }
+    const text = lines.filter(Boolean).join('\n').replace(/[\p{Bidi_Control}\x00-\x08\x0b-\x1f\x7f-\x9f]/gu,'');
+    diagnostics.textContent = text.slice(0,8192) || 'Check the app entry and save again to retry.';
+    diagnostics.scrollTop = 0;
+  }
+  $('reloadMessage').textContent = message;
+  // With no worker yet, a failed first save cannot fall back to a frame.
+  // Leave the stream attached so the next edit can start the preview.
+  if (data && !session) {
+    if (failed) show('Preview could not start','See the diagnostics below. Save your changes to retry.','error');
+    else show(message,'','waiting');
+  }
 }
 
 const input = inputQueue(() => session, async (active,data) => {
@@ -416,6 +657,8 @@ function size() {
 
 function start() {
   connection?.close();
+  let reloadRevision = 0;
+  if (config.hot) reloadStatus();
   sound.reset();
   $('sound').hidden=database();
   resetMouse();
@@ -438,6 +681,7 @@ function start() {
   const source = connection = new EventSource('/events?'+query);
   source.onerror = () => {
     if (source !== connection) return;
+    if (config.hot) { reloadRevision = 0; reloadStatus(); }
     session = undefined;
     sound.reset();
     if (source.readyState === EventSource.CLOSED) show('Preview unavailable','Restart the app to reconnect.','error');
@@ -446,7 +690,13 @@ function start() {
   source.onmessage = e => {
     if (source !== connection) return;
     const data = JSON.parse(e.data);
-    if (data.type === 'ready') {
+    if (data.type === 'reload') {
+      if (!config.hot || !Object.hasOwn(reloadLabels,data.state) ||
+          !Number.isSafeInteger(data.revision) || data.revision < reloadRevision) return;
+      reloadRevision = data.revision;
+      reloadStatus(data);
+    } else if (data.type === 'ready') {
+      const swap = config.hot && session?.id === data.id && frame;
       resetMouse();
       frame = painted = undefined;
       playback = undefined;
@@ -456,13 +706,23 @@ function start() {
       $('sample').hidden=!sample;
       $('filename').textContent=sample ? 'groove.sqlite' : app.path;
       $('openDialog').close();
-      show('Starting app','', 'waiting');
-      canvas.focus({preventScroll:true});
+      if (swap) {
+        // Drop old motion control tokens without covering the last paint or
+        // stealing focus from a reader while the replacement frame arrives.
+        if (config.debug===true) inspect();
+        else inspectMotion();
+        resetDebug();
+        clearTimeout(announceTimer);
+      } else {
+        show('Starting app','', 'waiting');
+        focusTerminal();
+      }
     } else if (data.type === 'soundAvailable') {
       sound.reset(config.engine === true);
     } else if (data.type === 'audio') {
       sound.receive(data);
     } else if (data.type === 'frame') {
+      if (config.debug===true && data.debug && data.debug.generation!==session?.generation) return;
       if (data.cols !== dimensions.cols || data.rows !== dimensions.rows) {
         input({type:'resize',...dimensions});
         return;
@@ -489,14 +749,13 @@ function start() {
       link.href=URL.createObjectURL(new Blob([data.csv],{type:'text/csv;charset=utf-8'}));
       link.click();
       setTimeout(()=>URL.revokeObjectURL(link.href),10000);
-    } else if (data.type === 'failure') {
-      session = undefined;
+    } else if (data.type === 'failure' || data.type === 'exit') {
+      if (config.hot) reloadStatus();
       sound.reset();
-      show('App error',data.message,'error');
-    } else if (data.type === 'exit') {
+      if (data.type==='failure') show('App error',data.message,'error');
+      else show('Session ended','Restart to open a fresh session.','ended');
+      receiveDebug(data.debug);
       session = undefined;
-      sound.reset();
-      show('Session ended','Restart to open a fresh session.','ended');
     }
   };
 }
@@ -526,7 +785,7 @@ $('expand').onclick = () => {
 };
 // The fixed canvas covers the rest of the page while expanded. Restore
 // the normal layout for both Shift+Escape and Tab into the reading pane.
-$('reader').addEventListener('focusin',event => {
+for (const region of [$('reader'),$('previewTools')]) region.addEventListener('focusin',event => {
   if (!$('panel').classList.contains('expanded')) return;
   togglePreview();
   event.target.scrollIntoView({block:'nearest'});
@@ -597,6 +856,28 @@ const codes = {ArrowLeft:'left',ArrowRight:'right',ArrowDown:'down',ArrowUp:'up'
 document.addEventListener('keydown',event => {
   if ($('shortcuts').open || $('openDialog').open || event.isComposing || event.metaKey || event.altKey) return;
   const k = event.key, lower = k.toLowerCase();
+  if (!debugPanel.hidden && event.ctrlKey && event.shiftKey && (event.code==='Comma' || k==='<' || k===',')) {
+    event.preventDefault();
+    freeze.focus();
+    return;
+  }
+  if (k==='Escape' && !debugPanel.hidden && $('previewTools').contains(event.target)) {
+    event.preventDefault();
+    (session ? canvas : $('retry')).focus();
+    return;
+  }
+  if (!toggle.hidden && event.ctrlKey && event.shiftKey && (event.code==='Period' || k==='>' || k==='.')) {
+    event.preventDefault();
+    toggle.click();
+    if (!diagnostics.hidden) diagnostics.focus();
+    return;
+  }
+  if (k === 'Escape' && reload.contains(event.target)) {
+    event.preventDefault();
+    revealDetails(false);
+    focusTerminal();
+    return;
+  }
   if (k === 'Escape' && $('reader').contains(event.target)) {
     event.preventDefault();
     canvas.focus();
@@ -651,6 +932,16 @@ try {
   if (config.audio) config.engine = config.audio===true && await enableEngine();
   $('version').textContent = 'v'+config.version;
   $('watch').hidden = !config.watch;
+  if (config.debug===true) {
+    document.body.classList.add('debug');
+    for (const item of document.querySelectorAll('.debugKey')) item.hidden = false;
+  }
+  if (config.hot) {
+    document.body.classList.add('hot');
+    $('watchLabel').textContent = 'Hot reload';
+    $('reloadHelp').textContent = 'Each tab keeps its own compatible, opted-in state across saves. Failed updates leave the running app available. Restart clears this tab’s state.';
+    for (const item of document.querySelectorAll('.hotKey')) item.hidden = false;
+  }
   if (config.apps.length===1 && database()) {
     document.body.classList.add('standalone');
     document.title='TAF · SQLite Browser';
