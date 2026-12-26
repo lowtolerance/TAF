@@ -3,6 +3,21 @@
 const finite = (n,low,high) => typeof n === 'number' && n >= low && n <= high;
 const optional = (n,low,high) => n === undefined || finite(n,low,high);
 
+async function mixHere(context) {
+  const {createEngine} = await import('./engine.js'), engine = createEngine(context.sampleRate), n = 1024;
+  let next = 0;
+  const timer = setInterval(() => {
+    if (next < context.currentTime+.005) next = context.currentTime+.04;
+    while (next < context.currentTime+.1) {
+      const buffer = context.createBuffer(2,n,context.sampleRate), source = context.createBufferSource();
+      engine.mixer.render(buffer.getChannelData(0),buffer.getChannelData(1),n);
+      source.buffer = buffer; source.connect(context.destination); source.start(next);
+      next += n/context.sampleRate;
+    }
+  },15);
+  return {here:true, disconnect() { clearInterval(timer); }, port:{postMessage(m) { if (m.op !== 'close') engine.receive(m); }}};
+}
+
 export async function createPlayer({load, Context = globalThis.AudioContext, Node = globalThis.AudioWorkletNode, onlost = () => {}}) {
   // The constructor and resume() both belong to the caller's click.
   const context = new Context({latencyHint:'interactive'});
@@ -18,12 +33,15 @@ export async function createPlayer({load, Context = globalThis.AudioContext, Nod
     try { Promise.resolve(context.close()).catch(() => {}); } catch { /* Already closed. */ }
   }
   try {
-    if (!context.audioWorklet) throw new Error('Sound needs HTTPS or localhost');
-    await context.audioWorklet.addModule(new URL('./worklet.js',import.meta.url));
+    // A worklet has its own thread, but needs HTTPS or localhost. Elsewhere the
+    // page mixes for itself.
+    try {
+      await context.audioWorklet.addModule(new URL('./worklet.js',import.meta.url));
+      node = new Node(context,'taf-audio',{numberOfInputs:0,outputChannelCount:[2]});
+      node.connect(context.destination);
+    } catch { node = await mixHere(context); }
     await resumed;
     if (context.state !== 'running') throw new Error('Sound is blocked');
-    node = new Node(context,'taf-audio',{numberOfInputs:0,outputChannelCount:[2]});
-    node.connect(context.destination);
     context.onstatechange = () => { if (context.state !== 'running') { close(); onlost(); } };
     node.onprocessorerror = () => { close(); onlost(); };
   } catch (error) { close(); throw error; }
@@ -39,16 +57,22 @@ export async function createPlayer({load, Context = globalThis.AudioContext, Nod
     return sound.ready;
   }
   return {
-    close, context, node,
+    close, context, node, get worklet() { return !node.here; },
     get voices() { return voices.size; },
     receive(m) {
       if (closed || !m || typeof m !== 'object') return;
       if (m.op === 'ready') {
-        for (const info of m.sounds.slice(0,256)) sounds.set(info.id,{id:info.id,bytes:info.bytes,info});
-        for (const sound of sounds.values()) fetchSound(sound).catch(() => {});
+        for (const info of m.sounds.slice(0,1024)) sounds.set(info.id,{id:info.id,bytes:info.bytes,info});
+        // Effects must be ready at once. Music loads when it is wanted.
+        for (const sound of sounds.values()) if (sound.info.channel === 'effects') fetchSound(sound).catch(() => {});
         return;
       }
       const id = m.voice;
+      if (m.op === 'open' || m.op === 'push') {
+        if (m.op === 'open') { voices.set(id,{held:null}); node.port.postMessage({op:'open',voice:id,channel:m.channel,level:m.level,gain:m.gain}); }
+        else if (voices.has(id)) { const samples = Int16Array.from(m.samples); node.port.postMessage({op:'push',voice:id,samples,rate:m.rate},[samples.buffer]); }
+        return;
+      }
       if (!Number.isSafeInteger(id) || id < 1) return;
       if (m.op === 'start') {
         const sound = sounds.get(m.asset);
@@ -72,9 +96,10 @@ export async function createPlayer({load, Context = globalThis.AudioContext, Nod
         return;
       }
       const voice = voices.get(id);
-      if (!voice || !['stop','pause','resume','level'].includes(m.op) || m.op === 'level' && !finite(m.level,0,1)) return;
+      if (!voice || !['stop','pause','resume','level','adjust'].includes(m.op) || m.op === 'level' && !finite(m.level,0,1) ||
+          m.op === 'adjust' && !(finite(m.gain,0,4) && finite(m.pan,-1,1))) return;
       if (m.op === 'stop') voices.delete(id);
-      const message = {op:m.op,voice:id,level:m.level};
+      const message = {op:m.op,voice:id,level:m.level,gain:m.gain,pan:m.pan};
       if (voice.held) voice.held.push(message); else node.port.postMessage(message);
     },
   };

@@ -4,11 +4,19 @@ import { SynthVoice } from './synth.js';
 import { SampleVoice } from './sample.js';
 import { ModuleVoice } from './tracker/player.js';
 import { FmVoice } from './fm/player.js';
+import { StreamVoice } from './stream.js';
 
 export const channels = ['effects','music','ambience'];
 const BLOCK = 128, TAILS = 32;
 
 const kinds = {synth:SynthVoice, sample:SampleVoice, module:ModuleVoice, fm:FmVoice};
+
+const live = {fadeIn:0, fadeOut:.03, gain:1, pan:0, duck:1, room:0, echo:0};
+// Balance keeps a stereo source's image. Centre is unity on both sides.
+function sides({asset, gain, pan}) {
+  const p = Math.max(-1,Math.min(1,pan+asset.pan)), base = asset.gain*gain;
+  return [base*Math.cos(Math.max(0,p)*Math.PI/2),base*Math.cos(Math.max(0,-p)*Math.PI/2)];
+}
 
 export class Mixer {
   #left = new Float32Array(BLOCK);
@@ -31,9 +39,21 @@ export class Mixer {
     const source = new kinds[asset.kind](asset,this.rate,{speed});
     if (at > 0) source.skip(at);
     const fadeIn = at > 0 ? Math.max(asset.fadeIn,.03) : asset.fadeIn;
-    this.voices.set(id,{source, asset, channel, level, gain, pan, now:level, fade:fadeIn ? 0 : 1,
-      step:fadeIn ? 1/(fadeIn*this.rate) : 0, ending:false, paused:false});
+    this.#add(id,{source, asset, channel, level, gain, pan, fade:fadeIn ? 0 : 1, step:fadeIn ? 1/(fadeIn*this.rate) : 0});
     return true;
+  }
+  /** Live sound that arrives in pieces, such as an emulator's. Feed it with `push`. */
+  open(id, {channel = 'music', level = 1, gain = 1} = {}) {
+    if (this.voices.has(id)) return false;
+    if (this.voices.size >= TAILS) this.#reap();
+    this.#add(id,{source:new StreamVoice(this.rate), asset:live, channel, level, gain, pan:0, fade:1, step:0});
+    return true;
+  }
+  /** `samples` holds left and right by turns, as 16-bit integers. */
+  push(id, samples, rate) { this.voices.get(id)?.source.push?.(samples,rate); }
+  #add(id, voice) {
+    const [gl,gr] = sides(voice);
+    this.voices.set(id,{...voice, now:voice.level, gl, gr, ending:false, paused:false});
   }
   /** Fade over the asset's own time, or `seconds`. The voice then removes itself. */
   stop(id, seconds) {
@@ -55,6 +75,11 @@ export class Mixer {
   setLevel(id, level) {
     const voice = this.voices.get(id);
     if (voice) voice.level = level;
+  }
+  /** Move a sound while it plays. */
+  adjust(id, {gain, pan}) {
+    const voice = this.voices.get(id);
+    if (voice) { voice.gain = gain ?? voice.gain; voice.pan = pan ?? voice.pan; }
   }
   /** Forget everything at once, without a fade. */
   clear() {
@@ -85,22 +110,19 @@ export class Mixer {
       right.fill(0,0,n);
       const alive = v.source.render(left,right,n), {asset} = v, bus = this.#buses[v.channel];
       if (asset.duck < 1 && !v.ending && !v.paused) duck = Math.min(duck,asset.duck);
-      // Balance keeps a stereo source's image. Centre is unity on both sides.
-      const p = Math.max(-1,Math.min(1,v.pan+asset.pan)), base = asset.gain*v.gain;
-      const gl = base*Math.cos(Math.max(0,p)*Math.PI/2), gr = base*Math.cos(Math.max(0,-p)*Math.PI/2);
-      const slew = (v.level-v.now)/n;
+      const [toL,toR] = sides(v), slew = (v.level-v.now)/n, slewL = (toL-v.gl)/n, slewR = (toR-v.gr)/n;
       for (let i = 0; i < n; i++) {
-        v.now += slew;
+        v.now += slew; v.gl += slewL; v.gr += slewR;
         if (v.step) {
           v.fade += v.step;
           if (v.fade >= 1) { v.fade = 1; v.step = 0; }
           else if (v.fade <= 0) { v.fade = 0; v.step = 0; }
         }
         const g = v.now*v.fade*v.fade;
-        left[i] *= g*gl; right[i] *= g*gr;
+        left[i] *= g*v.gl; right[i] *= g*v.gr;
         bus.l[i] += left[i]; bus.r[i] += right[i];
       }
-      v.now = v.level;
+      v.now = v.level; v.gl = toL; v.gr = toR;
       if (asset.room || asset.echo) space.feed(left,right,n,asset.room,asset.echo);
       if (!alive || (v.ending && !v.fade)) this.voices.delete(id);
     }

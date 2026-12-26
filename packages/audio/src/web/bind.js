@@ -4,9 +4,9 @@ import { createPlayer } from './player.js';
 
 export function bindSound(button, input, focus, {load, open = createPlayer} = {}) {
   let player, opening = 0, nonce = 0, granted = false;
-  const supported = Boolean(globalThis.AudioContext && globalThis.AudioWorkletNode);
+  const supported = Boolean(globalThis.AudioContext);
   const display = (on,title) => { button.setAttribute('aria-pressed',String(on)); button.title = title; };
-  function mute(notify = true, title = supported ? 'Enable sound' : 'Sound needs HTTPS or localhost') {
+  function mute(notify = true, title = supported ? 'Enable sound' : 'Web Audio unavailable') {
     opening++;
     display(false,title);
     if (granted && notify) input({type:'audio',enabled:false,nonce:++nonce});

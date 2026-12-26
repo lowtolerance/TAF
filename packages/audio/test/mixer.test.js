@@ -20,7 +20,9 @@ test('banks refuse bad sounds and name the field', () => {
     [{synth:{},gain:9},/gain must be/],[{synth:{},channel:'voice'},/unknown channel/],[{synth:{},loop:'yes'},/loop/],[{sample:'x.wav'},/bytes/],[{sample:new Uint8Array(50)},/WAV/],[{module:new Uint8Array(50)},/Not a MOD/]])
     assert.throws(() => defineBank({hit:sound}),why);
   assert.throws(() => defineBank({'../x':{synth:{}}}),/Sound ID/);
-  assert.throws(() => defineBank({}),/1 to 256/);
+  assert.throws(() => defineBank({}),/1 to 1024/);
+  const skipped = [], some = defineBank({good:{synth:{}},bad:{sample:new Uint8Array(9)}},{onskip:id => skipped.push(id)});
+  assert.deepEqual([some.ids,skipped],[['good'],['bad']]);
 });
 
 test('WAV data survives 16, 24 and 8-bit forms and plays at its own pitch', () => {

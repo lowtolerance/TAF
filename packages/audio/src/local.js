@@ -8,9 +8,11 @@ export function createLocalAudio({bank, limit, allow, player, onerror = () => {}
   const session = createSession({bank,limit,allow,sink:{
     start:(voice,asset,options) => post({op:'start',voice,asset,options}),
     stop:voice => post({op:'stop',voice}), pause:voice => post({op:'pause',voice}), resume:voice => post({op:'resume',voice}),
-    level:(voice,level) => post({op:'level',voice,level}),
+    level:(voice,level) => post({op:'level',voice,level}), adjust:(voice,{gain,pan}) => post({op:'adjust',voice,change:{gain,pan}}),
+    open:(voice,options) => post({op:'open',voice,options}),
+    push(voice,samples,rate) { const copy = Int16Array.from(samples); post({op:'push',voice,samples:copy,rate},[copy.buffer]); },
   }});
-  function post(message) { try { worker?.postMessage(message); } catch { /* It has already gone. */ } }
+  function post(message, move) { try { worker?.postMessage(message,move); } catch { /* It has already gone. */ } }
   function lost(error) {
     if (closed) return;
     worker = undefined;
@@ -18,7 +20,7 @@ export function createLocalAudio({bank, limit, allow, player, onerror = () => {}
     onerror(error);
   }
   // The mixer has its own thread, so a busy app cannot make the music stutter.
-  const current = worker = new Worker(new URL('./local-worker.js',import.meta.url),{workerData:{assets:bank.assets,player},execArgv:[]});
+  const current = worker = new Worker(new URL('./local-worker.js',import.meta.url),{workerData:{assets:bank?.assets ?? new Map(),player},execArgv:[]});
   current.unref();
   current.on('message',m => { if (m.op === 'lost') lost(new Error(m.message)); });
   current.on('error',lost);

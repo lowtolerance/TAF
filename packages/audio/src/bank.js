@@ -8,12 +8,13 @@ import { moduleOf, modulePosition, moduleTimeline } from './tracker/player.js';
 
 const shared = {gain:[0,4,1], pan:[-1,1,0], fadeIn:[0,30,0], fadeOut:[0,30,.03], duck:[0,1,1], room:[0,1,0], echo:[0,1,0], priority:[-100,100,0]};
 const extra = {synth:['loop'], sample:['loop','raw'], module:['loop','separation'], fm:['loop','voices']};
-export const limits = Object.freeze({assets:256, bytes:32*1024*1024});
+export const limits = Object.freeze({assets:1024, bytes:32*1024*1024});
 
-export function defineBank(sounds) {
+/** With `onskip`, a sound that cannot be used is reported and left out, for files you did not make. */
+export function defineBank(sounds, {onskip} = {}) {
   const assets = new Map();
   let total = 0;
-  for (const [id,given] of Object.entries(sounds)) {
+  for (const [id,given] of Object.entries(sounds)) try {
     if (!/^[a-z][a-z0-9.-]{0,63}$/.test(id)) throw new TypeError('Sound ID '+JSON.stringify(id)+' must be lowercase letters, digits, dots and dashes');
     const kind = ['synth','sample','module','fm'].find(k => given?.[k] !== undefined);
     if (!kind) throw new TypeError(id+': give a synth, sample, module or fm');
@@ -54,7 +55,7 @@ export function defineBank(sounds) {
     } catch (error) { error.message = id+': '+error.message; throw error; }
     if (!(asset.seconds > 0)) throw new Error(id+': this sound is empty');
     assets.set(id,Object.freeze(asset));
-  }
+  } catch (error) { if (!onskip) throw error; onskip(id,error); }
   if (!assets.size || assets.size > limits.assets) throw new RangeError('A bank holds 1 to '+limits.assets+' sounds');
   if (total > limits.bytes) throw new RangeError('A bank holds up to '+limits.bytes/1048576+' MiB of files');
   return Object.freeze({

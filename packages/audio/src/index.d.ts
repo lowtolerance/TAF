@@ -42,20 +42,28 @@ export interface EngineCue extends Cue {
   readonly elapsed:number;
   /** Where a module is, for visuals that follow the music. Otherwise null. */
   readonly position:Position|null;
+  /** Move the sound while it plays. */
+  adjust(change:{gain?:number; pan?:number}):void;
 }
+/** Sound an app makes itself. `samples` holds left and right by turns. */
+export interface Stream { readonly active:boolean; push(samples:Int16Array,rate:number):void; stop():void }
 /** Everything TAF's Audio offers, so an app can use either. */
 export interface EngineAudio extends Audio {
   level(channel:Channel):number;
   play(id:string,options?:PlayOptions):EngineCue;
+  /** Plays on this machine or in a page. Silent for a remote caller, since no audio crosses the wire. */
+  stream(options?:{channel?:Channel; gain?:number}):Stream;
 }
 export const limits:Readonly<{assets:number; bytes:number}>;
-export function defineBank<Id extends string>(sounds:Record<Id,Sound>):Bank<Id>;
+export function defineBank<Id extends string>(sounds:Record<Id,Sound>,options?:{onskip?(id:Id,error:Error):void}):Bank<Id>;
 export function isBank(value:unknown):value is Bank;
 
-export interface HostOptions { bank:Bank; limit?:number; allow?:readonly Channel[] }
+export interface HostOptions { bank?:Bank; limit?:number; allow?:readonly Channel[] }
 export interface Sink {
   start(voice:number,asset:string,options:{channel:Channel; level:number; gain?:number; pan?:number; speed?:number; at?:number}):void;
   stop(voice:number):void; pause(voice:number):void; resume(voice:number):void; level(voice:number,level:number):void;
+  adjust?(voice:number,change:{gain?:number; pan?:number}):void;
+  open?(voice:number,options:{channel:Channel; level:number; gain:number}):void; push?(voice:number,samples:Int16Array,rate:number):void;
 }
 export function createSession(options:HostOptions & {sink:Sink; now?:() => number}):{
   readonly service:EngineAudio; grant(value:boolean):void; readonly granted:boolean; readonly disposed:boolean };
