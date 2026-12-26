@@ -1,4 +1,5 @@
 import { parentPort as port, workerData } from 'node:worker_threads';
+import { pathToFileURL } from 'node:url';
 import { EventEmitter } from 'node:events';
 import { runApp } from '../runtime/index.js';
 import { Disconnected, TerminalSession } from '../session/index.js';
@@ -48,10 +49,15 @@ const session = new TerminalSession(transport,{
   mouse:true, onSemantics:read ? snapshot => { items = snapshot; } : undefined,
 });
 const report = workerData.inspect === true ? inspectSession(session) : undefined;
-const audio = workerData.app.icon === 'database' ? null : previewAudio(data => port.postMessage(data));
+const send = data => port.postMessage(data);
+let audio = workerData.app.icon === 'database' || workerData.audio ? null : previewAudio(send);
 port.on('message', message => {
   if (message.type === 'close') { audio?.dispose(); session.close(); }
   if (message.type === 'audio') audio?.configure(message);
+  if (message.type === 'soundFile') {
+    const bytes = audio?.file?.(message.name);
+    send({type:'soundFile',request:message.request,bytes});
+  }
   if (message.type === 'audioDrain') audio?.drain();
   if (message.type === 'drain') transport.emit('drain');
   if (message.type === 'resize') transport.emit('resize',message);
@@ -62,11 +68,19 @@ port.on('message', message => {
 
 try {
   const app = await loadApp(workerData.app);
+  if (workerData.audio && workerData.app.icon !== 'database') {
+    try {
+      const engine = await import(workerData.audio);
+      const namespace = await import(pathToFileURL(workerData.app.entry).href);
+      audio = engine.previewAudio(send,namespace);
+    } catch { /* A missing engine or invalid bank cannot block the app. */ }
+    if (audio) send({type:'soundAvailable'});
+  }
   const services=workerData.app.icon==='database' ? {
     database:workerData.app.database, title:workerData.app.title,
     download:(filename,csv)=>port.postMessage({type:'download',filename,csv}),
     opened:(title,error)=>port.postMessage({type:'database',title,error}),
-  } : {audio:audio.service};
+  } : audio ? {audio:audio.service} : {};
   if (workerData.locale) services.locale = workerData.locale;
   await runApp(session,app,services);
   port.postMessage({type:'exit'});

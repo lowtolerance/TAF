@@ -20,7 +20,7 @@ try {
   const files = new Set(pkg.files.map(entry => entry.path));
   for (const name of ['LICENSE','CHANGELOG.md','docs/release.md','docs/live.md','src/runtime/live.js','src/runtime/process.js','src/runtime/process.d.ts','docs/foundations.md','docs/panels.md','src/jsx-runtime.d.ts','src/jsx-dev-runtime.d.ts','src/index.d.ts',
       'src/packages/store.js','src/packages/store.d.ts','src/packages/files.js','src/packages/archive.js',
-      'docs/semantics.md','docs/localization.md','docs/translation-tools.md','src/dev/locales.js',
+      'docs/audio.md','src/dev/audio.js','src/ui/audio.js','src/ui/audio.d.ts','docs/semantics.md','docs/localization.md','docs/translation-tools.md','src/dev/locales.js',
       'src/session/plain.js','src/ui/locale.js','src/ui/locale.d.ts','src/ui/semantics.js','src/ui/semantics.d.ts',
       'src/services/locale-packs.js','src/services/locale-packs.d.ts','src/services/json.js',
       ...['catalog','reader','workbench'].flatMap(app=>['en','es'].map(tag=>'examples/'+app+'/locales/'+tag+'.json')),
@@ -40,7 +40,7 @@ try {
       'src/dev/web/index.html','src/dev/web/client.js','src/dev/web/style.css','src/dev/web/mark.svg'])
     assert.ok(files.has(name), name);
   for (const path of files)
-    assert.match(path, /^(src\/|examples\/|docs\/(views|localization|semantics|translation-tools|packages|package-cli|catalog|ssh|components|focus|workbench|widgets|data-entry|development|sqlite|release|live|foundations|panels)\.md$|LICENSE$|CHANGELOG\.md$|README\.md$|package\.json$)/);
+    assert.match(path, /^(src\/|examples\/|docs\/(views|audio|localization|semantics|translation-tools|packages|package-cli|catalog|ssh|components|focus|workbench|widgets|data-entry|development|sqlite|release|live|foundations|panels)\.md$|LICENSE$|CHANGELOG\.md$|README\.md$|package\.json$)/);
 
   writeFileSync(join(dir,'package.json'), '{"private":true,"type":"module"}');
   npm(dir, 'install', '--no-save', join(dir,pkg.filename));
@@ -253,6 +253,46 @@ try {
   run(join(installed,'examples','run.js'), '--check');
   run(join(installed,'examples','run.js'), '--jsx', '--check');
   console.log(`Verified ${files.size} files in ${pkg.filename} with an offline install.`);
+  // An app can declare its assets without importing the engine. Run that
+  // app before installation, with the engine installed and after removal.
+  const audioDir = join(root,'packages','audio');
+  for (const name of ['app.js','probe.js'])
+    copyFileSync(join(audioDir,'examples','soundcheck',name),join(dir,name));
+  writeFileSync(join(dir,'silent.mjs'), `
+    import assert from 'node:assert/strict';
+    import app, {sounds} from './app.js';
+    import {writeFileSync} from 'node:fs';
+    import {TerminalSession} from '@lowtolerance/taf/session';
+    import {MemoryTransport} from '@lowtolerance/taf/transport/memory';
+    import {makeCaps} from '@lowtolerance/taf/term/caps';
+    import {runApp} from '@lowtolerance/taf/runtime';
+    assert.throws(()=>import.meta.resolve('@lowtolerance/taf-audio'),{code:'ERR_MODULE_NOT_FOUND'});
+    writeFileSync('pulse.mod',sounds.probe.module);
+    const wire = new MemoryTransport({cols:40,rows:14,caps:makeCaps('ansi')});
+    const session = new TerminalSession(wire,{plain:true});
+    try {
+      const done = runApp(session,app,{plain:true});
+      wire.send(Buffer.from('ptq'));
+      await done;
+      assert.match(Buffer.concat(wire.take()).toString('latin1'),/playing .*Silent/);
+    } finally { session.close(); }
+  `);
+  run('silent.mjs');
+  const [audio] = JSON.parse(npm(audioDir,'pack','--json','--pack-destination',dir));
+  for (const path of ['LICENSE','bin/taf-audio.js','src/index.js','src/index.d.ts','src/preview.js',
+      'src/tracker/load.js','src/tracker/project.js','src/tracker/player.js','src/web/worklet.js','src/web/player.js',
+      'examples/soundcheck/app.jsx','examples/soundcheck/app.js','examples/soundcheck/probe.js'])
+    assert.ok(audio.files.some(file=>file.path===path),path);
+  npm(dir,'install','--no-save',join(dir,pkg.filename),join(dir,audio.filename));
+  const audioTest = join(dir,'audio.ts');
+  copyFileSync(join(root,'scripts/fixtures/audio.ts'),audioTest);
+  const engine = ts.createProgram([audioTest],program.getCompilerOptions()).emit();
+  assert.equal(ts.formatDiagnostics(engine.diagnostics,host),'');
+  run('audio.js');
+  run('node_modules/@lowtolerance/taf-audio/bin/taf-audio.js','info','pulse.mod');
+  rmSync(join(dir,'node_modules','@lowtolerance','taf-audio'),{recursive:true});
+  run('silent.mjs');
+  console.log('Verified optional engine, tracker playback, CLI and silent operation before install and after removal.');
 } finally {
   rmSync(dir, { recursive:true, force:true });
 }

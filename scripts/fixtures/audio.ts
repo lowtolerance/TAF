@@ -1,0 +1,31 @@
+// Run after installing the separate engine into an offline app.
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {defineBank,createRemoteAudio,renderWav,type TrackInfo} from '@lowtolerance/taf-audio';
+import {createPageAudio} from '@lowtolerance/taf-audio/web/page';
+import type {Audio} from '@lowtolerance/taf/audio';
+
+const bank = defineBank({probe:{module:readFileSync('pulse.mod'),loop:true}});
+const info:TrackInfo|null = bank.trackInfo('probe');
+assert.equal(info?.format,'MOD');
+assert.equal(info?.channels,4);
+assert.equal(bank.position('probe',.5)?.row,4);
+assert.equal(Buffer.from(renderWav(bank,'probe',{seconds:.25})).toString('ascii',0,4),'RIFF');
+const page = createPageAudio({bank});
+assert.equal(page.running,false);
+page.close();
+let now = 0;
+const batches:object[][] = [];
+const host = createRemoteAudio({bank,now:()=>now,send:batch=>batches.push(batch.messages)});
+const audio:Audio = host.service;
+const cue = host.service.play('probe');
+assert.equal(cue.active,false);
+now = .5;
+host.configure({enabled:true,nonce:1});
+await Promise.resolve();
+assert.equal(cue.active,true);
+assert.equal(cue.position?.row,4);
+assert.equal(batches.length,1);
+assert.equal(audio.supports('music'),true);
+host.dispose();
+assert.equal(cue.active,false);

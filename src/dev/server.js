@@ -71,7 +71,9 @@ function observe(project, changed) {
 // Browser requests can select a registered app by index, never a filename.
 // Every stream gets an independent worker and one revocable input capability.
 export async function startServer({apps, project, host='127.0.0.1', port=3000, watch=true, allowedHost,
-  inspect=false, reader=false, locale}) {
+  inspect=false, reader=false, locale, audio}) {
+  const modules = new Map(Object.entries(audio?.routes ?? {}));
+  if (audio && host === '0.0.0.0') throw new Error('Keep --audio on the loopback interface.');
   if (!['127.0.0.1','localhost','0.0.0.0'].includes(host)) throw new Error('Invalid preview host');
   if (inspect && host === '0.0.0.0') throw new Error('Keep --inspect on the loopback interface.');
   if (reader && host === '0.0.0.0') throw new Error('Keep --reader on the loopback interface.');
@@ -83,13 +85,31 @@ export async function startServer({apps, project, host='127.0.0.1', port=3000, w
     for (const net of Object.values(networkInterfaces()).flat())
       if (net.family === 'IPv4') names.add(net.address);
   }
-  const info = JSON.stringify({version:manifest.version,watch,apps:apps.map(({name,path,icon}) => ({name,path,icon}))});
+  const info = JSON.stringify({version:manifest.version,watch,...audio && {audio:audio.module ? true : 'unavailable'},apps:apps.map(({name,path,icon}) => ({name,path,icon}))});
   let revision = 1;
 
   function connect(res, app, cols, rows) {
     const id = randomUUID();
     let worker, pulse, uploading, pointerRevision, pointerDrag, generation = 0;
     const drains = new Map();
+    let available = false, nonce = 0, enabled = false, serial = 0;
+    const requests = new Map();
+    function cancelFiles() {
+      for (const finish of requests.values()) finish();
+    }
+    function sound(name,epoch,grant) {
+      if (!worker || !available || !enabled || epoch !== generation || grant !== nonce ||
+          requests.size >= 8 || !/^[a-z][a-z0-9.-]{0,63}$/.test(name ?? '')) return;
+      // Ask the worker for one declared file. No byte arrays travel over
+      // the input or frame stream or survive a changed grant.
+      return new Promise(resolve => {
+        const request = ++serial;
+        const finish = bytes => { clearTimeout(timer); requests.delete(request); resolve(bytes); };
+        const timer = setTimeout(finish,5000);
+        requests.set(request,finish);
+        worker.postMessage({type:'soundFile',name,request});
+      });
+    }
     res.writeHead(200,{'Content-Type':'text/event-stream','X-Accel-Buffering':'no'});
     const send = message => res.write('data: '+JSON.stringify(message)+'\n\n');
     // Acknowledge the two bounded worker streams independently. Unhook
@@ -107,6 +127,9 @@ export async function startServer({apps, project, host='127.0.0.1', port=3000, w
       else schedule();
     }
     function stop() {
+      cancelFiles();
+      available = enabled = false;
+      nonce = 0;
       for (const cancel of drains.values()) cancel();
       drains.clear();
       const old = worker;
@@ -122,7 +145,7 @@ export async function startServer({apps, project, host='127.0.0.1', port=3000, w
       pointerRevision = undefined;
       send({type:'ready',id,revision,generation:++generation});
       const current = worker = new Worker(new URL('./worker.js',import.meta.url),{
-        workerData:{app,cols,rows,inspect,reader,locale}, execArgv:[],
+        workerData:{app,cols,rows,inspect,reader,locale,audio:audio?.module}, execArgv:[],
       });
       const fail = message => {
         if (worker !== current) return;
@@ -138,7 +161,16 @@ export async function startServer({apps, project, host='127.0.0.1', port=3000, w
           send(data);
           return;
         }
+        if (data.type === 'soundAvailable') {
+          available = true;
+          return send(data);
+        }
+        if (data.type === 'soundFile') return requests.get(data.request)?.(data.bytes);
         if (data.type === 'audioBatch') {
+          if (audio && data.nonce === nonce && data.messages.some(m=>m.op==='revoked')) {
+            enabled = false;
+            cancelFiles();
+          }
           for (const message of data.messages) send({type:'audio',nonce:data.nonce,...message});
           return acknowledge(current,'audioDrain',8);
         }
@@ -155,11 +187,17 @@ export async function startServer({apps, project, host='127.0.0.1', port=3000, w
       clients.delete(id);
     }
     clients.set(id,{
-      start,
+      start, sound,
       canOpen:epoch => app.icon==='database' && worker && !uploading && epoch===generation,
       input(data, epoch) {
         if (!worker || epoch !== generation) return false;
         if (data.type==='audio' && app.icon==='database') return false;
+        if (audio && data.type==='audio') {
+          if (!available || data.nonce <= nonce) return false;
+          cancelFiles();
+          enabled = data.enabled;
+          nonce = data.nonce;
+        }
         if (data.type==='database') uploading=true;
         if (data.type==='export' && app.icon!=='database') return false;
         if (data.type==='pointer' && (app.icon!=='database' || data.x>=cols || data.y>=rows)) return false;
@@ -200,6 +238,17 @@ export async function startServer({apps, project, host='127.0.0.1', port=3000, w
       const [type,file] = assets.get(pathname);
       res.setHeader('Content-Type',type+'; charset=utf-8');
       return done(200,readFileSync(new URL('./web/'+file,import.meta.url)));
+    }
+    if (req.method === 'GET' && modules.has(pathname)) {
+      res.setHeader('Content-Type','text/javascript; charset=utf-8');
+      return done(200,readFileSync(new URL(modules.get(pathname))));
+    }
+    if (audio && req.method === 'GET' && pathname === '/sound') {
+      const bytes = await clients.get(req.headers['x-taf-id'])?.sound(q.get('name'),
+        Number(req.headers['x-taf-generation']),Number(req.headers['x-taf-nonce']));
+      if (!bytes) return done(404);
+      res.setHeader('Content-Type','application/octet-stream');
+      return done(200,bytes);
     }
     if (req.method === 'GET' && pathname === '/config') {
       res.setHeader('Content-Type','application/json');

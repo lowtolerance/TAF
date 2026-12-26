@@ -71,3 +71,27 @@ translated.draw(screen,<LocaleProvider value={locale}><Open /></LocaleProvider>)
 if (!transcript.includes('Abrir correo') || !transcript.includes('Leer mensaje'))
   throw Error('Packed locale or semantic output missing');
 translated.dispose();
+
+// A core-only install runs the same controls on a silent host.
+import { AudioProvider, AudioCue, AudioControls, TrackerPosition,
+  useAudio, useCue, type AudioState } from '@lowtolerance/taf';
+import { createAudio } from '@lowtolerance/taf/audio';
+
+function Player() {
+  const [state,setState] = useState<AudioState>('stopped');
+  const audio = useAudio();
+  const cue = useCue('track',{channel:'music',state});
+  return <column>
+    <AudioCue asset="click" channel="effects" state={state} />
+    <AudioControls id="deck" state={state} onChange={setState} />
+    <TrackerPosition position={cue?.position} fallback={audio.supported ? 'Ready' : 'Silent'} />
+  </column>;
+}
+const player = createView();
+const deck = <AudioProvider value={createAudio()}><Player /></AudioProvider>;
+player.draw(screen,deck);
+await player.dispatch({name:'enter'});
+screen.clear();
+player.draw(screen,deck);
+if (!/Pause.*Silent/.test(screen.ch.join(''))) throw Error('Packed silent transport failed');
+player.dispose();

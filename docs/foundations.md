@@ -40,9 +40,9 @@ const audio = ui.services.audio
 if (audio?.supports('effects')) audio.play('kick')
 ```
 
-The preview accepts only `kick`, `snare`, `hat` and `clap` on the effects channel. The browser synthesizes short samples locally with up to eight active voices. Voice lifetimes are approximate. A handle reports host acceptance and cannot confirm audible output. Preview messages contain cue identifiers and levels. Terminal streams carry no audio data.
+The default percussion preview accepts only `kick`, `snare`, `hat` and `clap` on the effects channel. The browser synthesizes short samples locally with up to eight active voices. Voice lifetimes are approximate. A handle reports host acceptance and cannot confirm audible output. Preview messages contain cue identifiers and levels. Terminal streams carry no audio data.
 
-The toolbar mute, hiding the tab, a restart or a lost connection closes the audio context. Re-enable sound to play new hits. A missing or blocked backend leaves the visual controls usable. Apps can mute or stop their own output. Only the caller can grant preview playback. Native playback and tracker files remain outside this preview.
+The toolbar mute, hiding the tab, a restart or a lost connection closes the audio context. Re-enable sound to play new hits. A missing or blocked backend leaves the visual controls usable. Apps can mute or stop their own output. Only the caller can grant preview playback. TAF 1.4 adds a separate [optional engine and JSX controls](audio.md) for tracker files and explicitly local playback.
 
 ## Application descriptors
 

@@ -4,6 +4,7 @@ import { basename, relative, resolve } from 'node:path';
 import { parseManifest } from '../services/manifest.js';
 import { readFileSync, existsSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { examples, manifest, root, scaffold } from './project.js';
+import { browserAudio, localAudio } from './audio.js';
 import { loadApp } from './load.js';
 import { formatInspection, inspectSession } from './inspect.js';
 import { startServer } from './server.js';
@@ -17,13 +18,14 @@ const usage = `TAF ${manifest.version}
   taf packages --help
   taf locale check BASE.json TARGET.json --locale es
   taf locale pseudo BASE.json
-  taf start [src/app.js] [--export name] [--mouse sgr|legacy|none] [--inspect] [--locale TAG] [--plain]
-  taf dev [src/app.js] [--export name] [--port 3000] [--host 127.0.0.1] [--no-watch] [--inspect] [--reader] [--locale TAG]
+  taf start [src/app.js] [--export name] [--mouse sgr|legacy|none] [--inspect] [--locale TAG] [--plain] [--audio]
+  taf dev [src/app.js] [--export name] [--port 3000] [--host 127.0.0.1] [--no-watch] [--inspect] [--reader] [--locale TAG] [--audio]
   taf dev --examples [--inspect] [--reader] [--locale TAG]
   taf sqlite [database.sqlite] [--csv new-file.csv]
   taf sqlite [database.sqlite] --web [--port 3000]
 
-An entry exports a TAF application function as default. Only run trusted projects.`;
+An entry exports a TAF application function as default. Only run trusted projects.
+--audio enables app sounds via @lowtolerance/taf-audio. With start, this uses local speakers.`;
 
 async function main() {
   if (process.argv[2] === 'locale') {
@@ -38,13 +40,15 @@ async function main() {
     help:{type:'boolean',short:'h'},version:{type:'boolean',short:'v'},
     target:{type:'string'},examples:{type:'boolean'},template:{type:'string'},export:{type:'string'},
     web:{type:'boolean'},mouse:{type:'string'},csv:{type:'string'},
-    reader:{type:'boolean'},plain:{type:'boolean'},locale:{type:'string',multiple:true},
+    audio:{type:'boolean'},reader:{type:'boolean'},plain:{type:'boolean'},locale:{type:'string',multiple:true},
     port:{type:'string'},host:{type:'string'},'no-watch':{type:'boolean'},inspect:{type:'boolean'},
   }});
   if (flags.version) return console.log(manifest.version);
   if (flags.help || !command) return console.log(usage);
   if (flags.target !== undefined && command !== 'check') throw Error(usage);
   if (flags.inspect && !['dev','start'].includes(command)) throw new Error(usage);
+  if (flags.audio && (!['start','dev'].includes(command) || flags.examples || flags.plain))
+    throw Error('Use --audio with a single app in dev or start. Plain sessions stay silent.');
   if (flags.reader && command !== 'dev') throw Error(usage);
   if (flags.plain && (command !== 'start' || (flags.mouse && flags.mouse !== 'none'))) throw Error(usage);
   let locale;
@@ -109,19 +113,21 @@ async function main() {
   if (!sqlite && !flags.examples && !existsSync(entry)) throw new Error('Missing app entry: '+entry);
   if (command === 'start' || sqlite && !flags.web) {
     const fn = await loadApp(app);
-    const terminal = stdioTransport({alternateScreen:!flags.plain});
+    const speakers = flags.audio ? await localAudio(entry) : undefined;
     const services = sqlite ? {database:app.database,title:app.title} : {};
+    if (speakers) services.audio = speakers.service;
     if (locale) services.locale = locale;
     if (flags.plain) services.plain = true;
     if (flags.csv) services.download=(_,csv)=>writeFileSync(flags.csv,csv,{flag:'wx',mode:0o600});
-    let report;
+    let report, terminal;
     try {
+      terminal = stdioTransport({alternateScreen:!flags.plain});
       const session = new TerminalSession(terminal,{mouse:flags.mouse,plain:flags.plain});
       if (flags.inspect) report = inspectSession(session);
       await runApp(session,fn,services);
     }
     catch (error) { if (!(error instanceof Disconnected)) throw error; }
-    finally { terminal.close(); }
+    finally { terminal?.close(); await speakers?.close(); }
     if (report) {
       const last = report();
       console.error(last ? 'TAF · '+last.summary+'\n'+formatInspection(last) : 'TAF · No view inspected');
@@ -130,6 +136,7 @@ async function main() {
   }
   const watch=!sqlite && !flags['no-watch'];
   const server = await startServer({
+    audio:flags.audio ? await browserAudio(entry) : undefined,
     apps:flags.examples ? gallery : [app],
     host:flags.host, port:Number(flags.port ?? 3000), watch, inspect:flags.inspect,
     project:flags.examples ? root : process.cwd(), reader:flags.reader, locale,

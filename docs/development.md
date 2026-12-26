@@ -6,6 +6,10 @@ Use Node.js 22.5 or newer and npm. Run `npm run dev` in a TAF checkout to explor
 
 Run `npm run catalog:web -- --locale es` or start a local project with `npx --no-install taf dev src/app.jsx --reader`. Press Shift+Esc to move from the canvas to the text pane and Esc to return. Check the focus, selected row and announcements against your [JSX labels](semantics.md). Use `taf start src/app.jsx --plain` for terminal text and Ctrl+L to repeat the page. See [localization](localization.md) and [translation checks](translation-tools.md) for language packs and narrow layouts.
 
+### Try tracker playback
+
+Run `npm run soundcheck:web` and press **P** before enabling **Sound**. The position advances in silence. Listen for the test pulse when you opt in. Use **M** to mute, **T** to trigger an effect and **S** to stop. See [optional audio and JSX](audio.md) for the terminal, tracker formats and host API.
+
 ### Try the mouse
 
 Choose Checklist in the browser preview. Click a tab, use the wheel over the task list, then click a task and choose Toggle. Click New task to focus the editor. The same actions work from the keyboard. The basic and JSX counter starters and the reader menu also opt in.

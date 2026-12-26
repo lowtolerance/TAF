@@ -239,7 +239,26 @@ const input = inputQueue(() => session, async (active,data) => {
     body:JSON.stringify({...active,...data})});
   if (!response.ok && (response.status !== 409 || data.type === 'audio')) throw new Error('Input failed');
 }, () => { sound.mute(); state('error','Input interrupted'); });
-const sound = bindSound($('sound'),input,() => canvas.focus({preventScroll:true}));
+const focusTerminal = () => canvas.focus({preventScroll:true});
+let sound = bindSound($('sound'),input,focusTerminal), playback;
+async function enableEngine() {
+  try {
+    const engine = await import('/audio/web/bind.js');
+    sound = engine.bindSound($('sound'),message => {
+      playback = message.enabled && session ? {...session,nonce:message.nonce} : undefined;
+      input(message);
+    },focusTerminal,{load:async name => {
+      const grant = playback;
+      if (!grant || session?.id !== grant.id || session.generation !== grant.generation) throw Error('Sound expired');
+      const response = await fetch('/sound?'+new URLSearchParams({name}),{headers:{
+        'x-taf-id':grant.id,'x-taf-generation':grant.generation,'x-taf-nonce':grant.nonce,
+      }});
+      if (!response.ok || playback !== grant) throw Error('Sound unavailable');
+      return response.arrayBuffer();
+    }});
+    return true;
+  } catch { return false; }
+}
 document.addEventListener('visibilitychange', () => { if (document.hidden) sound.mute(); });
 window.addEventListener('pagehide', () => sound.mute());
 const resetMouse = bindMouse(canvas, () => {
@@ -328,7 +347,8 @@ function start() {
     if (data.type === 'ready') {
       resetMouse();
       frame = painted = undefined;
-      sound.reset(!database());
+      playback = undefined;
+      sound.reset(!database() && !config.audio);
       session = {id:data.id,generation:data.generation};
       const sample=database() && app.path==='examples/sqlite/app.js';
       $('sample').hidden=!sample;
@@ -336,6 +356,8 @@ function start() {
       $('openDialog').close();
       show('Starting app','', 'waiting');
       canvas.focus({preventScroll:true});
+    } else if (data.type === 'soundAvailable') {
+      sound.reset(config.engine === true);
     } else if (data.type === 'audio') {
       sound.receive(data);
     } else if (data.type === 'frame') {
@@ -377,7 +399,7 @@ function start() {
   };
 }
 function resize() {
-  if (!config) return;
+  if (!dimensions) return;
   const next = size();
   if (next.cols !== dimensions.cols || next.rows !== dimensions.rows) {
     resetMouse();
@@ -517,6 +539,7 @@ $('mobile').oninput = e => {
 
 try {
   config = await (await fetch('/config')).json();
+  if (config.audio) config.engine = config.audio===true && await enableEngine();
   $('version').textContent = 'v'+config.version;
   $('watch').hidden = !config.watch;
   if (config.apps.length===1 && database()) {

@@ -25,6 +25,8 @@ export interface Audio {
 }
 export interface AudioOptions {
   granted?:boolean; consent?:boolean; effects?:boolean; music?:boolean; ambience?:boolean;
-  adapter?:AudioAdapter; assets?:readonly string[]; limit?:number; signal?:AbortSignal;
+  adapter?:AudioAdapter; assets?:readonly string[]; limit?:number;
+  /** JSX consumers may compile without either Node or DOM ambient declarations. */
+  signal?:typeof globalThis extends {AbortSignal: {prototype:infer S}} ? S : never;
 }
 export function createAudio(options?:AudioOptions):Audio;

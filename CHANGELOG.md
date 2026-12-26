@@ -1,5 +1,11 @@
 # TAF changelog
 
+## 1.4.0-dev.6 (unreleased)
+
+- Add [JSX audio components and hooks](docs/audio.md). Commit cues with a view, keep them through keyed reorders and stop them on replacement or disposal. Keep visual and keyboard controls usable without a player.
+- Integrate the separate TAF audio engine from #44, #46 and #47. Play TAF-Tracker projects, MOD, S3M and XM with tracker position, bounded bank loading and offline WAV rendering.
+- Run `npm run soundcheck:web` for opt-in browser playback or `npm run soundcheck` for a silent terminal. Only an explicit local request can start the CLI's speaker adapter. SSH and Telnet gain no audio protocol.
+
 ## 1.4.0-dev.5 (unreleased)
 
 - Switch between English and Spanish in the catalog with **L**. The built-in Workbench and Reader follow the caller's language. [Localized JSX](docs/localization.md) exposes `LocaleProvider`, `useLocale` and `LocalizedText`.
