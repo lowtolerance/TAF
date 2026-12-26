@@ -1,3 +1,4 @@
+import {exerciseHot} from './check-hot.mjs';
 // Outside the repository, using the exact TAF archive created by the CLI.
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
@@ -166,6 +167,8 @@ try {
   assert.equal(existsSync(join(tmp,'store')),false);
   store.install(file,{sha256:bundle.sha256});
   assert.equal(Buffer.from(store.readFile('example.set-list',bundle.sha256,'dist/cues.js')).toString(),good);
+  await exerciseHot(previewProject,directory);
+  assert.equal(readFileSync(output,'utf8'),good);
   console.log('Installed SDK passed preview, ANSI and cell replay, compile failure, repair, test and verified local packaging.',bundle);
 } finally {
   rmSync(tmp,{force:true,recursive:true,maxRetries:5});

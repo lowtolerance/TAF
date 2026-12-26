@@ -32,16 +32,16 @@ export function validateProject({directory = process.cwd(), file = 'taf.json', t
 }
 
 export async function previewProject({directory = process.cwd(), entry, exportName = 'default',
-  size, port = 0, watch = true, inspect = false, reader = false, locale} = {}) {
+  size, port = 0, watch = true, hot = false, inspect = false, reader = false, locale} = {}) {
   const project = resolve(directory);
   const file = sourceEntry(project,entry);
   const peer = projectPeer(file,'dev');
   if (peer) {
     const local = await import(peer);
-    return local.previewProject({directory:project,entry:file,exportName,size,port,watch,inspect,reader,locale});
+    return local.previewProject({directory:project,entry:file,exportName,size,port,watch,hot,inspect,reader,locale});
   }
   const app = {entry:file,exportName,name:basename(project),path:relative(project,file),icon:'code'};
-  return startServer({apps:[app],project,host:'127.0.0.1',size,port,watch,inspect,reader,locale});
+  return startServer({apps:[app],project,host:'127.0.0.1',size,port,watch,hot,inspect,reader,locale});
 }
 
 export function packageProject({directory = process.cwd(), target = '1.3.0', assets = []} = {}) {

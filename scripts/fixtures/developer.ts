@@ -8,7 +8,7 @@ import {runView,createElement as h,Button,type ViewHost} from '@lowtolerance/taf
 export async function rehearsal(folder:string) {
   const directory = scaffold(folder,'tsx');
   const manifest = validateProject({directory,target:'1.4.0'});
-  const preview = await previewProject({directory,inspect:true,size:'40x14'});
+  const preview = await previewProject({directory,hot:true,inspect:true,size:'40x14'});
   try {
     const steps:CaptureStep[] = [{resize:[80,25]},{key:'enter'}];
     const app = (ui:ViewHost) => runView<number>(ui,({exit}) =>

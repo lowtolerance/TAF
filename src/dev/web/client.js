@@ -334,6 +334,57 @@ function show(title,detail,mode) {
   state(mode,title);
 }
 
+// Reload diagnostics have a separate home from the blocking startup/error
+// overlay. The active app keeps its keyboard, reader, audio and pointer grants.
+const reload = $('reloadStatus'), diagnostics = $('reloadDiagnostics'), toggle = $('dismissReload');
+const reloadLabels = {
+  building:'Checking changes…', staging:'Preparing the updated app…',
+  deferred:'Waiting for the current interaction to finish…',
+  preserved:'Updated · State preserved', reset:'Updated · State reset',
+  failed:'Update failed',
+};
+function revealDetails(open) {
+  if (!open && diagnostics.contains(document.activeElement)) focusTerminal();
+  diagnostics.hidden = !open;
+  toggle.setAttribute('aria-expanded',String(open));
+  toggle.textContent = open ? 'Hide details' : 'Show details';
+}
+toggle.onclick = () => revealDetails(diagnostics.hidden);
+function reloadStatus(data) {
+  const failed = data?.state === 'failed';
+  if (!failed && reload.contains(document.activeElement)) focusTerminal();
+  reload.hidden = !data;
+  reload.dataset.state = data?.state ?? '';
+  toggle.hidden = !failed;
+  revealDetails(failed);
+  diagnostics.textContent = '';
+  let message = data ? reloadLabels[data.state] : '';
+  if (data?.state === 'reset' && session?.generation === 1) message = 'Preview ready';
+  if (['preserved','reset'].includes(data?.state) &&
+      Number.isSafeInteger(data.rebuilt) && Number.isSafeInteger(data.total)) {
+    const count = data.rebuilt === data.total ? data.rebuilt : data.rebuilt + ' of ' + data.total;
+    message += ' · Rebuilt ' + count + (data.total === 1 ? ' module' : ' modules');
+  }
+  if (failed) {
+    message += frame && session ? ' · Previous version still running' : ' · Fix the error and save again';
+    const lines = [data.message];
+    for (const item of (data.diagnostics ?? []).slice(0,12)) {
+      const location = [item.file,item.line,item.column].filter(Boolean).join(':');
+      lines.push([location,item.code,item.message].filter(Boolean).join('  '));
+    }
+    const text = lines.filter(Boolean).join('\n').replace(/[\p{Bidi_Control}\x00-\x08\x0b-\x1f\x7f-\x9f]/gu,'');
+    diagnostics.textContent = text.slice(0,8192) || 'Check the app entry and save again to retry.';
+    diagnostics.scrollTop = 0;
+  }
+  $('reloadMessage').textContent = message;
+  // With no worker yet, a failed first save cannot fall back to a frame.
+  // Leave the stream attached so the next edit can start the preview.
+  if (data && !session) {
+    if (failed) show('Preview could not start','See the diagnostics below. Save your changes to retry.','error');
+    else show(message,'','waiting');
+  }
+}
+
 const input = inputQueue(() => session, async (active,data) => {
   const response = await fetch('/input',{method:'POST',headers:{'Content-Type':'application/json'},
     body:JSON.stringify({...active,...data})});
@@ -416,6 +467,8 @@ function size() {
 
 function start() {
   connection?.close();
+  let reloadRevision = 0;
+  if (config.hot) reloadStatus();
   sound.reset();
   $('sound').hidden=database();
   resetMouse();
@@ -438,6 +491,7 @@ function start() {
   const source = connection = new EventSource('/events?'+query);
   source.onerror = () => {
     if (source !== connection) return;
+    if (config.hot) { reloadRevision = 0; reloadStatus(); }
     session = undefined;
     sound.reset();
     if (source.readyState === EventSource.CLOSED) show('Preview unavailable','Restart the app to reconnect.','error');
@@ -446,7 +500,13 @@ function start() {
   source.onmessage = e => {
     if (source !== connection) return;
     const data = JSON.parse(e.data);
-    if (data.type === 'ready') {
+    if (data.type === 'reload') {
+      if (!config.hot || !Object.hasOwn(reloadLabels,data.state) ||
+          !Number.isSafeInteger(data.revision) || data.revision < reloadRevision) return;
+      reloadRevision = data.revision;
+      reloadStatus(data);
+    } else if (data.type === 'ready') {
+      const swap = config.hot && session?.id === data.id && frame;
       resetMouse();
       frame = painted = undefined;
       playback = undefined;
@@ -456,8 +516,15 @@ function start() {
       $('sample').hidden=!sample;
       $('filename').textContent=sample ? 'groove.sqlite' : app.path;
       $('openDialog').close();
-      show('Starting app','', 'waiting');
-      canvas.focus({preventScroll:true});
+      if (swap) {
+        // Drop old motion control tokens without covering the last paint or
+        // stealing focus from a reader while the replacement frame arrives.
+        inspectMotion();
+        clearTimeout(announceTimer);
+      } else {
+        show('Starting app','', 'waiting');
+        focusTerminal();
+      }
     } else if (data.type === 'soundAvailable') {
       sound.reset(config.engine === true);
     } else if (data.type === 'audio') {
@@ -490,10 +557,12 @@ function start() {
       link.click();
       setTimeout(()=>URL.revokeObjectURL(link.href),10000);
     } else if (data.type === 'failure') {
+      if (config.hot) reloadStatus();
       session = undefined;
       sound.reset();
       show('App error',data.message,'error');
     } else if (data.type === 'exit') {
+      if (config.hot) reloadStatus();
       session = undefined;
       sound.reset();
       show('Session ended','Restart to open a fresh session.','ended');
@@ -597,6 +666,18 @@ const codes = {ArrowLeft:'left',ArrowRight:'right',ArrowDown:'down',ArrowUp:'up'
 document.addEventListener('keydown',event => {
   if ($('shortcuts').open || $('openDialog').open || event.isComposing || event.metaKey || event.altKey) return;
   const k = event.key, lower = k.toLowerCase();
+  if (!toggle.hidden && event.ctrlKey && event.shiftKey && (event.code==='Period' || k==='>' || k==='.')) {
+    event.preventDefault();
+    toggle.click();
+    if (!diagnostics.hidden) diagnostics.focus();
+    return;
+  }
+  if (k === 'Escape' && reload.contains(event.target)) {
+    event.preventDefault();
+    revealDetails(false);
+    focusTerminal();
+    return;
+  }
   if (k === 'Escape' && $('reader').contains(event.target)) {
     event.preventDefault();
     canvas.focus();
@@ -651,6 +732,12 @@ try {
   if (config.audio) config.engine = config.audio===true && await enableEngine();
   $('version').textContent = 'v'+config.version;
   $('watch').hidden = !config.watch;
+  if (config.hot) {
+    document.body.classList.add('hot');
+    $('watchLabel').textContent = 'Hot reload';
+    $('reloadHelp').textContent = 'Each tab keeps its own compatible, opted-in state across saves. Failed updates leave the running app available. Restart clears this tab’s state.';
+    for (const item of document.querySelectorAll('.hotKey')) item.hidden = false;
+  }
   if (config.apps.length===1 && database()) {
     document.body.classList.add('standalone');
     document.title='TAF · SQLite Browser';

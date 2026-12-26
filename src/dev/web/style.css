@@ -53,6 +53,25 @@ canvas { display:block; width:100%; height:100%; outline:0; cursor:text; touch-a
 #headline { font-size:22px; letter-spacing:-.4px }
 pre { color:#d2d0e7; font:14px/1.6 var(--mono); white-space:pre-wrap; overflow-wrap:anywhere; max-height:60%; overflow:auto }
 #retry { margin-top:12px; background:#7957f4; font-weight:600; font-size:14px; padding:11px 18px }
+#reloadStatus { display:flow-root; color:#d9dbef; border-top:1px solid #36374c; background:#1b1d2e; font-size:13px; line-height:1.4 }
+#reloadStatus > div { display:flex; align-items:center; gap:10px; padding:5px 14px 5px 20px; min-height:40px }
+#reloadStatus i { background:#b7a5ff }
+#reloadStatus[data-state=preserved] i { background:#4bdfa4 }
+#reloadStatus[data-state=failed] { color:#ffe2bb; background:#312329; border-color:#654044 }
+#reloadStatus[data-state=failed] i { background:#ffaf68 }
+#dismissReload { margin-left:auto; flex-shrink:0; padding:5px 8px; background:#ffffff12; font-weight:600; font-size:12px }
+#dismissReload:hover { background:#ffffff20 }
+#reloadDiagnostics { font:12px/1.6 var(--mono); color:#ffedde; margin:0 12px 10px; padding:7px 12px;
+  max-height:min(9rem,24dvh); background:#1e1921; border-radius:6px; tab-size:2 }
+#reloadDiagnostics:focus-visible { outline:2px solid #ffaf68 }
+/* Reserve space for diagnostics without resizing an auto-fit terminal on saves. */
+@media(min-width:801px) {
+  .hot main { margin-top:16px }
+  .hot nav { margin-bottom:12px }
+}
+#panel.expanded:has(#reloadStatus:not([hidden])) { display:flex; flex-direction:column }
+.expanded:has(#reloadStatus:not([hidden])) #stage { flex:1; min-height:0 }
+.expanded .bar, .expanded #reloadStatus { flex-shrink:0 }
 footer, #controls { display:flex; align-items:center; flex-wrap:wrap }
 footer { gap:12px; justify-content:space-between; padding:18px 1px 30px }
 #controls { gap:6px 19px }

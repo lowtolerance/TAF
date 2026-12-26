@@ -207,7 +207,9 @@ Every browser tab has an independent TAF session and worker. The browser renders
 
 ## Live reload and safety
 
-Saving JavaScript, JSX, TypeScript, TSX or JSON under the working directory restarts all connected app workers. This reloads imported modules and clears in-memory data. The server ignores hidden paths, `node_modules`, `vendor` and `dist`. Launch from the project root so your edited files are watched. After a syntax error, fix the file and save again. The same page will resume. Use `npm run dev -- --no-watch` for manual restarts.
+By default, saving JavaScript, JSX, TypeScript, TSX or JSON under the working directory restarts all connected app workers. This reloads imported modules and clears in-memory data. The server ignores hidden paths, `node_modules`, `vendor` and `dist`. Launch from the project root so your edited files are watched. After a syntax error, fix the file and save again. The same page will resume. Use `npm run dev -- --no-watch` for manual restarts.
+
+In a generated JSX or TSX project, use `npm run dev:hot` for [state-preserving preview](sdk.md#state-preserving-preview). Each tab can keep its own compatible state, drafts and focus across saves. Use trusted synthetic inputs because a staged worker can execute setup and effects even when an update fails.
 
 The server runs trusted Node.js code with access to your files and environment. Workers isolate in-memory sessions. Your code can still share files and external services. Keep development data disposable. Browser input selects a registered app and sends key and resize events. The preview accepts up to eight sessions, each between 20×8 and 240×80 cells.
 

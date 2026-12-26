@@ -24,7 +24,9 @@ function slot(kind, build) {
   const cursor = current;
   current = computing;
   try {
-    const hook = build(previous);
+    // A restored signature checks every slot, but only state has a
+    // previous cell. Recreate refs, memo values and effects in this worker.
+    const hook = build(previous?.fresh ? undefined : previous);
     hook.kind = kind;
     instance.hooks.push(hook);
     return hook;
@@ -128,7 +130,9 @@ export function descend(cursor, type, key, index) {
   const child = {type};
   node.children.set(position,child);
   const old = prior?.children?.get(position);
-  return {node:child, prior:old?.type === type ? old : undefined, scope, depth, instances, geometry:cursor.geometry};
+  // The preview host can match a type across modules on the first draw.
+  const match = old?.type === type || old?.matches?.(type);
+  return {node:child, prior:match ? old : undefined, scope, depth, instances, geometry:cursor.geometry};
 }
 
 export function renderComponent(type, props, source, cursor) {
@@ -167,8 +171,8 @@ function finish(errors) {
 
 // Commit only after a successful layout and paint. No speculative subscriptions.
 // Deactivate all retired dispatchers before any cleanup can publish an update.
-export function componentRuntime(wake) {
-  let root, instances = [], pending = false;
+export function componentRuntime(wake, restore) {
+  let root = restore?.(stateCell), instances = [], pending = false;
   function update() {
     if (pending) return;
     pending = true;
@@ -218,6 +222,7 @@ export function componentRuntime(wake) {
     finish(errors);
   }
   return {
+    get tree() { return root; },
     get pending() { return pending; },
     begin() {
       pending = false;

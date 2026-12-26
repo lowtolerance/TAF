@@ -18,6 +18,8 @@ export function packageProject(options?:ProjectOptions & {target?:Target; assets
 };
 export function previewProject(options?:ProjectOptions & {
   entry?:string; exportName?:string; size?:string; port?:number; watch?:boolean;
+  /** Stage incremental builds on loopback and resume explicitly versioned views. */
+  hot?:boolean;
   inspect?:boolean; reader?:boolean; locale?:string;
 }):Promise<{url:string; close():Promise<void>}>;
 export function apiIndex():{

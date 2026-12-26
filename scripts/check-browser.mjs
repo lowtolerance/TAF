@@ -1,9 +1,12 @@
 // Browser automation is installed only in a temporary CI directory.
 // Start the same local gallery server as the CLI, with one disposable session per page.
 import assert from 'node:assert/strict';
+import {mkdirSync,mkdtempSync,readFileSync,rmSync,symlinkSync,writeFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
+import {tmpdir} from 'node:os';
 import {resolve} from 'node:path';
-import {examples, root} from '../src/dev/project.js';
+import {previewProject} from '../src/dev/index.js';
+import {examples, root, writeStarter} from '../src/dev/project.js';
 import {startServer} from '../src/dev/server.js';
 
 const load = createRequire(resolve(process.argv[2] || '.', 'package.json'));
@@ -11,8 +14,77 @@ const {chromium} = load('playwright-core');
 const browser = await chromium.launch(process.env.TAF_CHROMIUM
   ? {executablePath:process.env.TAF_CHROMIUM,headless:true}
   : {channel:'chrome',headless:true});
+
+// Run each disposable project through the actual watcher and browser.
+// Link the checkout and its locked compiler without installing a second copy.
+async function checkHotPreview(template) {
+  const directory = mkdtempSync(resolve(tmpdir(),'taf-hot-'));
+  let preview, page;
+  try {
+    writeStarter(directory,'preview',template,'unused.tgz');
+    const modules = resolve(directory,'node_modules');
+    mkdirSync(resolve(modules,'@lowtolerance'),{recursive:true});
+    symlinkSync(root,resolve(modules,'@lowtolerance/taf'),'junction');
+    symlinkSync(resolve(root,'node_modules/typescript'),resolve(modules,'typescript'),'junction');
+    preview = await previewProject({directory,hot:true,reader:true,size:'40x14'});
+    page = await browser.newPage();
+    const errors = [];
+    page.on('pageerror',error=>errors.push(error.message));
+    page.setDefaultTimeout(30000);
+    const screen = text=>page.waitForFunction(value=>document.querySelector('#screen').textContent.includes(value),text);
+    const preserved = page.locator('#reloadStatus[data-state="preserved"]');
+    const diagnostics = page.locator('#reloadDiagnostics');
+    await page.goto(preview.url);
+    if (template==='jsx') {
+      const counter = resolve(directory,'src/Counter.jsx');
+      const source = readFileSync(counter,'utf8');
+      await screen('Increment');
+      await page.keyboard.press('Enter');
+      await screen('Count  1');
+      await page.keyboard.press('Tab');
+      await page.waitForFunction(()=>document.querySelector('#reading').textContent.includes('> button Quit'));
+      writeFileSync(counter,source.replace('Count  ','Clicks  '));
+      await screen('Clicks  1');
+      await preserved.waitFor();
+      assert.match(await page.locator('#reading').textContent(),/> button Quit/);
+      assert.deepEqual(errors,[]);
+      console.log('Hot JSX counter retained its value and Quit focus through a component edit');
+      return;
+    }
+    const cues = resolve(directory,'src/cues.ts');
+    const source = readFileSync(cues,'utf8');
+    await screen('Intro');
+    await page.keyboard.press('Enter');
+    await screen('Verse');
+    writeFileSync(cues,source.replace('Verse','Bridge'));
+    await screen('Bridge');
+    await preserved.waitFor();
+
+    writeFileSync(cues,'export const cues: readonly string[] = [5]\n');
+    await diagnostics.waitFor();
+    assert.match(await diagnostics.textContent(),/src\/cues\.ts:1:\d+\s+TS2322/);
+    assert.ok(await page.locator('#notice').isHidden());
+    await page.keyboard.press('Enter');
+    await screen('Chorus');
+    await page.keyboard.press('Control+Shift+Period');
+    await diagnostics.waitFor({state:'hidden'});
+    writeFileSync(cues,source.replace('Chorus','Refrain'));
+    await screen('Refrain');
+    await preserved.waitFor();
+    assert.equal(await diagnostics.textContent(),'');
+    assert.deepEqual(errors,[]);
+    console.log('Hot preview preserved state through edits, compile failure, keyboard input and recovery');
+  } finally {
+    await page?.close();
+    await preview?.close();
+    rmSync(directory,{recursive:true,force:true,maxRetries:5});
+  }
+}
+
 let server, survey, deck, guide, workbench, catalog, harbor, workspace;
 try {
+  await checkHotPreview('jsx');
+  await checkHotPreview('tsx');
   server = await startServer({apps:[examples.find(app=>app.name==='Checklist')],port:0,watch:false});
   const path = 'examples/surface/app.js';
   survey = await startServer({apps:[{name:'Survey',icon:'code',path,entry:resolve(root,path),exportName:'default'}],port:0,watch:false});

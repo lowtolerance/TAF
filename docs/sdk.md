@@ -31,6 +31,44 @@ The captures should both show **2 / 4  Verse**. At 40×14 the Next cue button co
 
 For JavaScript, use `npm run create -- ../counter --template jsx` from the checkout. The generated [JSX counter](../src/dev/templates/jsx/app.jsx) uses the same commands and test harness. Expect **Count  1** after Enter. The [TSX starter](../src/dev/templates/tsx/app.tsx) separates typed data, presentation and application lifetime. Both use a project-local compiler pinned in the lockfile. The first scaffold may need npm access for TypeScript. The framework archive stays in vendor. With a populated npm cache you can reinstall with `npm ci --offline --ignore-scripts`. The basic, Horizon and Reader templates retain their existing offline workflows.
 
+## State-preserving preview
+
+In a generated TSX or JSX project, stop the ordinary preview and run
+
+```sh
+npm run dev:hot -- --size 40x14 --inspect --reader
+```
+
+Open two tabs. In the first, press Enter and then Tab. Leave the other at Intro. Change Verse to Bridge in `src/cues.ts` and save. The first tab should show **2 / 4  Bridge** with Quit focused. The second stays at Intro with Next cue focused. Try a number in the string array. The diagnostic below the canvas includes the file, line, column and TypeScript code. Ctrl+Shift+. toggles details. Advance the second tab while the error is visible, then fix the file. Both tabs should now show Bridge with their own focus. Restore Verse before running the starter tests.
+
+The direct command is `taf dev --hot`. For a programmatic host, pass `{hot:true}` to `previewProject`. The server watches one default `src/app` entry on loopback with the generated NodeNext project layout, including relative modules under `src/`. Run `npm start` alongside it to check the same source in a terminal. Restart that terminal manually after edits. Use ordinary `npm run dev` for full restarts, custom layouts and galleries. Restart the server after changing dependencies, assets or the entry filename.
+
+### Choose which state survives
+
+The starters opt in at the outermost `runView` call. An existing app can pass the following option alongside its theme and input settings.
+
+```ts
+return runView(ui, render, {
+  pointer: true,
+  previewState: { id: 'set-list', version: 1 }
+})
+```
+
+- Give each root view a stable id. Increment the positive integer version when the meaning or shape of saved data changes. A different id or version, omitted option or manual Restart starts fresh. The option has no effect outside hot preview.
+- Keep compatible `useState` and `useReducer` slots in the same order. Matching follows the JSX path, component name and keys. Use stable keys in lists. A renamed component or changed path can start fresh. An incompatible hook signature on a matched component rejects the update. A matching signature cannot detect a change in meaning.
+- Give controls stable ids or name fields within an identified form. Matching controls can restore focus, input and editor drafts, cursor and scrolling, checkbox state, selections and table sorting. New controlled props win. Undo history, refs, memo caches, effects, in-flight operations, animation time, granted audio and module globals start fresh. A preserved status means at least one item matched.
+- Transfer uses a private, per-tab JSON snapshot in memory, capped at 64 KiB, 4,096 nodes and depth 32 including framework metadata. Keep data small and plain. Functions, undefined, cycles and class instances reject the transfer. A mounted password field disables saving that view for its lifetime. Avoid sensitive data in every view. Frames, the reader and application errors can still display app text.
+
+### What happens on a save
+
+The watcher coalesces edits. A project-local TypeScript worker checks the project and emits changed or affected modules in memory. The module count reports emit work. Each tab prepares a new worker using a complete generation of local modules, including deferred relative imports. Installed packages still resolve through Node. Preview builds never write to `dist/` or replace the build used by packaging.
+
+The active app handles input during compilation. The server waits for a completed frame and an input read in the replacement, then checks the old state again before switching. Newer edits supersede older work. Input or resize during preparation cancels that attempt and retries. Nested view interactions, held pointer gestures and transitions can delay the switch. The server stops trying after 30 seconds per edit. Finish the interaction and save again.
+
+A compile, import, first-render or restore failure leaves a running tab in place. A new tab can fall back to the most recent working build. With no working build, fix the error and save to retry. A crash after the switch is an ordinary runtime failure. Restart clears one caller's draft. After a successful switch the server rejects stale input, closes the old session and gives its worker up to 750 ms to exit before termination.
+
+**Use trusted code and synthetic data.** The old and candidate workers can overlap briefly. Initialization and effects can run more than once, even for a discarded change. Use disposable services and idempotent setup with cleanup. The preview cannot undo external writes. Keep it away from production services and secrets. This workflow does not install an application update or provide process isolation.
+
 ## Inspect, break and repair
 
 Run `npm run --silent api -- --json`. Search api.modules for the package specifier and read its package-relative declaration for signatures. The index lists explicit typed exports, intrinsic JSX aliases with prop type names, profiles and examples. Helpers without declarations and full property schemas are outside this first index. The compiler checks for drift in CI.
@@ -40,7 +78,7 @@ In Set List, temporarily change the first string in the typed array in `src/cues
 | Project-local command | Behavior |
 | --- | --- |
 | `taf run [entry]` or `taf start [entry]` | Run an exported application on stdio. Use `--profile ansi` for CP437/16 colors, `modern` for UTF-8/truecolor or omit for local defaults. Try `--plain` for described views. |
-| `taf dev [entry]` | One browser worker per caller. Existing size, watcher, inspection, reader, audio and locale options apply. Use the project's installed CLI so the app and host share a framework instance. |
+| `taf dev [entry]` | One active browser worker per caller. Add `--hot` for [checked replacement](#state-preserving-preview). Existing size, watcher, inspection, reader, audio and locale options apply. Use the project's installed CLI so the app and host share a framework instance. |
 | `taf capture [entry]` | Source or compiled entry. Choose web cells (default), modern or ansi. Replay ordered, repeatable `--key`, `--text`, `--click COL,ROW`, web `--tap COL,ROW`, `--resize COLSxROWS` and `--advance MS`. Use `--plain` with byte profiles. Add `--inspect` for the same bounded JSX report as the browser. |
 | `taf build` | One emitting NodeNext ESM project. Export a default app function from src/app, set rootDir to src and outDir to dist. Keep one source extension per stem. Exclude declarations, maps, incremental output and project references. |
 | `taf test` | Build first, then run src/check.mjs and files ending in .test.js, .test.mjs or .test.cjs under test with Node. Bounded to 60 seconds and 1 MiB per output stream. |

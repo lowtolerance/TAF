@@ -78,7 +78,7 @@ npm test
 npm run dev
 ```
 
-The generated test builds `dist/app.js` and checks Enter and click input in memory. Press Enter in the preview to increment the counter. Edit `src/app.jsx` and save. Each change restarts the app and clears its in-memory state. Run `npm start` in a terminal to try the same entry there.
+The generated test builds `dist/app.js` and checks Enter and click input in memory. Press Enter in the preview to increment the counter. Edit `src/app.jsx` and save. Each change restarts the app by default. Try `npm run dev:hot` for [state-preserving preview](docs/sdk.md#state-preserving-preview). If an edit fails, you can keep using the working counter. Run `npm start` in a terminal to try the same entry there.
 
 For a keyboard-driven starter with an offline test, try the [reader](docs/development.md#build-from-the-reader-starter) with `--template reader`. Omit the template flag for the offline JavaScript counter or use `--template horizon` for a drawing loop. Read [the development guide](docs/development.md) for the CLI, live reload, shortcuts and package checks. The server executes local code with your permissions. Only run trusted projects.
 

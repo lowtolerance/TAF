@@ -231,6 +231,7 @@ export function pointerRouter() {
   }
 
   return {mount, dispatch, invalidate, dispose, cancel() { held = undefined; },
+    get pressed() { return !!held; },
     get dragEnabled() { return dragEnabled; },
     get drag() { return held?.drag; },
     get revision() { return revision; }};

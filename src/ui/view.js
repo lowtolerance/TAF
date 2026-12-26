@@ -60,15 +60,19 @@ export function createView(options = {}) {
 }
 
 function buildView({initialFocus, onKey, onResize, onInvalidate, onInspect, onSemantics, theme, pointer = false,
-  now = () => performance.now(), motion:settings}, clock, wake, output) {
+  now = () => performance.now(), motion:settings}, clock, wake, output, handoff) {
   const motion = viewMotion(settings, clock ?? {time:now,remaining:()=>0}, wake, output);
   const palette = createTheme(theme);
-  const components = componentRuntime(wake ?? onInvalidate);
+  const components = componentRuntime(wake ?? onInvalidate, handoff?.resume?.tree);
   let drawing = false, disposed = false;
   let mounted = new Map(), order = [], active, root;
   let changing = false, dispatching = false;
   let preferred = initialFocus, preferredGroup, modal, hiddenFocus;
   const router = pointer === true ? pointerRouter() : undefined;
+  if (handoff) {
+    handoff.busy = () => router?.pressed || motion.transitioning;
+    handoff.capture = () => handoff.save?.(components.tree, mounted, mounted.get(hiddenFocus) ?? active);
+  }
   let savedFocus = new Map();
   let marquees, deadline = Infinity;
   const pause = 1000, interval = 150;
@@ -169,7 +173,10 @@ function buildView({initialFocus, onKey, onResize, onInvalidate, onInspect, onSe
         // page to keep the scroll anchor while still validating new data.
         if (node.hidden && previous)
           node.hiddenHeight = previous.hiddenHeight ?? Math.max(1,previous.area.bottom-previous.area.top);
-        initWidget(node, previous?.state);
+        // A controlled password may live in an unrelated state cell even
+        // after the field disappears. Disable the whole view for its lifetime.
+        if (handoff && props.password) handoff.save = undefined;
+        if (!handoff?.resume?.widget(node,form)) initWidget(node, previous?.state);
       }
       bindForm(node, old);
       bindGroup(node, old);
@@ -205,7 +212,9 @@ function buildView({initialFocus, onKey, onResize, onInvalidate, onInspect, onSe
       : frame.nodes.find(node => !node.parent && node.visible && !node.disabled);
     const restored = hiddenFocus && destination(hiddenFocus);
     if (restored) hiddenFocus = undefined;
-    change(restored ?? destination(preferred) ?? groupEntry(mounted.get(preferredGroup)) ??
+    const resumed = handoff?.resume?.focus(mounted);
+    if (handoff) handoff.resume = undefined;
+    change(resumed ?? restored ?? destination(preferred) ?? groupEntry(mounted.get(preferredGroup)) ??
       order.find(node => node.props.autoFocus === true) ?? order[0],true);
     motion.sample(frame,declarations,mounted,active);
     let time, current;
@@ -399,6 +408,11 @@ export async function runView(ui, render, options = {}) {
   // A test host may drive view time and scheduled paints with the session
   // clock. Keep the CPU dispatch budget on real time in that case.
   const output = presentation.get(ui);
+  // Only the worker's root view owns the bridge. A dialog (including a
+  // second runView on the same host) cannot consume or replace its state.
+  const preview = output?.preview;
+  const owner = preview && !preview.canSave;
+  const handoff = owner && preview.root === ui ? preview.begin(options.previewState) : undefined;
   const timers = output?.viewClock ?? globalThis;
   const now = options.now ?? (output?.viewClock && (() => timers.now()));
   const animation = createAnimationClock({quietMs: options.quietMs ?? 0, now});
@@ -415,7 +429,7 @@ export async function runView(ui, render, options = {}) {
     theme:options.theme,
     onKey:event => options.onKey?.(event, context),
     onResize:() => options.onResize?.(context),
-  },animation,invalidate,output);
+  },animation,invalidate,output,handoff);
   const context = {
     motion:view.motion,
     get drag() { return view.drag; },
@@ -440,6 +454,14 @@ export async function runView(ui, render, options = {}) {
   let read, ready = false, delayedWake, pointer, lastWidth, lastHeight, lastRevision;
   const input = cancel => pointer ? pointer.read(tickMs,cancel) : ui.key(tickMs,cancel);
   const settled = () => { ready = true; invalidate(); };
+  if (owner) {
+    // Require the input wait between completed frames. A nested child can
+    // itself have a pending read while the root is still dispatching.
+    const canSave = () => !!handoff && !!wake && !!read && !ready && !done && !dirty &&
+      !components.pending && !handoff.busy() && !ui.signal?.aborted && !ui.inputPending;
+    preview.canSave = canSave;
+    preview.save = () => canSave() ? handoff.capture() : undefined;
+  }
   activeMotion.set(ui,motion);
   try {
     if (options.pointer === true) {
@@ -539,6 +561,7 @@ export async function runView(ui, render, options = {}) {
     return result;
   } finally {
     wake = undefined;
+    if (owner) preview.canSave = preview.save = undefined;
     // An external exit or a failing redraw may leave a key read in flight.
     if (animationTimer !== undefined) timers.clearTimeout(animationTimer);
     if (output && output.afterDrain === delayedWake) output.afterDrain = undefined;

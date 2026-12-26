@@ -238,6 +238,10 @@ export interface DispatchOptions {
 }
 export function createDispatchBudget(options?: DispatchOptions): {begin(): void; spent(): boolean};
 export interface RunOptions<T> extends DispatchOptions {
+  /** Opt the root development preview into bounded JSON state transfer.
+   * Use a stable id (1–128 characters). Increment the positive version on schema changes.
+   * Do not opt in views handling secrets. Ignored outside the development host. */
+  previewState?: {id:string;version:number};
   onInspect?(snapshot:ComponentInspection):void;
   /** A bounded, read-only snapshot after each draw, without input or editor values. */
   onSemantics?(items:readonly import('./semantics.js').SemanticItem[]):void;

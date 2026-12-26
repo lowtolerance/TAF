@@ -26,7 +26,7 @@ const usage = `TAF ${manifest.version}
   taf locale check BASE.json TARGET.json --locale es
   taf locale pseudo BASE.json
   taf start|run [entry] [--profile ansi|modern] [--export name] [--mouse sgr|legacy|none] [--inspect] [--locale TAG] [--plain] [--audio]
-  taf dev [entry] [--export name] [--size COLSxROWS] [--port 3000] [--host 127.0.0.1] [--no-watch] [--inspect] [--reader] [--locale TAG] [--audio]
+  taf dev [entry] [--export name] [--size COLSxROWS] [--port 3000] [--host 127.0.0.1] [--hot|--no-watch] [--inspect] [--reader] [--locale TAG] [--audio]
   taf dev --examples [--size COLSxROWS] [--inspect] [--reader] [--locale TAG]
   taf sqlite [database.sqlite] [--csv new-file.csv]
   taf sqlite [database.sqlite] --web [--port 3000]
@@ -51,7 +51,7 @@ async function main() {
   const {positionals:[verb,arg,...rest],values:flags} = parseArgs({allowPositionals:true,options:{
     help:{type:'boolean',short:'h'},version:{type:'boolean',short:'v'},
     profile:{type:'string'},examples:{type:'boolean'},template:{type:'string'},export:{type:'string'},
-    web:{type:'boolean'},mouse:{type:'string'},csv:{type:'string'},
+    hot:{type:'boolean'},web:{type:'boolean'},mouse:{type:'string'},csv:{type:'string'},
     audio:{type:'boolean'},reader:{type:'boolean'},plain:{type:'boolean'},locale:{type:'string',multiple:true},
     size:{type:'string'},port:{type:'string'},host:{type:'string'},'no-watch':{type:'boolean'},inspect:{type:'boolean'},
   }});
@@ -59,6 +59,8 @@ async function main() {
   if (flags.version) return console.log(manifest.version);
   if (flags.help || !command) return console.log(usage);
   if (flags.profile !== undefined && (command!=='start' || !['ansi','modern'].includes(flags.profile))) throw Error(usage);
+  if (flags.hot && (command!=='dev' || flags.examples || flags['no-watch'] || flags.host==='0.0.0.0'))
+    throw Error('Use --hot on loopback with a watched single project. See taf dev --help.');
   if (flags.size !== undefined && command !== 'dev') throw Error(usage);
   if (flags.inspect && !['dev','start'].includes(command)) throw new Error(usage);
   if (flags.audio && (!['start','dev'].includes(command) || flags.examples || flags.plain))
@@ -133,12 +135,12 @@ async function main() {
   const server = await startServer({
     audio:flags.audio ? await browserAudio(entry) : undefined,
     apps:flags.examples ? gallery : [app],
-    host:flags.host, port:Number(flags.port ?? 3000), watch, inspect:flags.inspect, size:flags.size,
+    hot:flags.hot, host:flags.host, port:Number(flags.port ?? 3000), watch, inspect:flags.inspect, size:flags.size,
     project:flags.examples ? root : process.cwd(), reader:flags.reader, locale,
     allowedHost:process.env.CODEX_PREVIEW_HOST,
   });
   console.log('TAF '+manifest.version+'   '+server.url);
-  console.log(watch ? 'Watching source files. Each save restarts the app.' : 'Live reload is off.');
+  console.log(flags.hot ? 'Staging checked edits. Compatible views keep their state.' : watch ? 'Watching source files. Each save restarts the app.' : 'Live reload is off.');
   if (flags.host === '0.0.0.0') console.warn('Listening on all interfaces. Use a trusted network only.');
   for (const event of ['SIGTERM','SIGINT']) process.once(event,() => server.close());
 }

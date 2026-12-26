@@ -15,7 +15,7 @@ const portable = name => name.split(sep).join('/');
 
 // Use the project's locked TypeScript. TypeScript must never choose where to
 // write on disk. Capture this invocation's emit, including on a dirty checkout.
-export function compile(directory) {
+export function compile(directory, preview) {
   const config = join(directory,'tsconfig.json');
   if (!existsSync(config))
     throw new ProjectError('TAF_CONFIG','Missing tsconfig.json. Start with taf create my-app --template jsx or tsx.');
@@ -44,7 +44,19 @@ export function compile(directory) {
   if (options.module !== ts.ModuleKind.NodeNext || !options.outDir || resolve(options.outDir) !== join(directory,'dist') || options.noEmit ||
       parsed.projectReferences?.length || options.emitDeclarationOnly || options.incremental || options.composite || options.outFile)
     throw new ProjectError('TAF_CONFIG','Use module "NodeNext", outDir "dist" and a single emitting project without incremental or composite output.');
-  const program = ts.createProgram(parsed.fileNames,options);
+  // The live preview owns a single previous successful builder. Give every
+  // revision a fresh filesystem host so edits, renames and deletions are
+  // visible. Keep the normal build and package path completely uncached.
+  let builder;
+  if (preview) {
+    if (!options.rootDir || resolve(options.rootDir) !== join(directory,'src'))
+      throw new ProjectError('TAF_CONFIG','Use rootDir "src" for the live preview.');
+    options.jsx = ts.JsxEmit.ReactJSXDev;
+    options.jsxImportSource ??= '@lowtolerance/taf';
+    builder = ts.createEmitAndSemanticDiagnosticsBuilderProgram(
+      parsed.fileNames,options,ts.createIncrementalCompilerHost(options),preview.builder);
+  }
+  const program = builder ? builder.getProgram() : ts.createProgram(parsed.fileNames,options);
   const sources = program.getSourceFiles().filter(s=>!s.isDeclarationFile && !program.isSourceFileFromExternalLibrary(s));
   if (sources.some(s=>s.impliedNodeFormat !== ts.ModuleKind.ESNext))
     throw new ProjectError('TAF_CONFIG','Use ESM sources. Set "type" to "module" in package.json and check nested package scopes.');
@@ -59,14 +71,20 @@ export function compile(directory) {
       throw new ProjectError('TAF_SOURCE','Ambiguous sources for '+portable(local)+'. Keep just one extension and move compiled output to dist/.');
   }
   const files = new Map();
-  const result = program.emit(undefined,(filename,source)=>{
+  if (builder) {
+    check(builder.getOptionsDiagnostics());
+    check(builder.getGlobalDiagnostics());
+    check(builder.getSyntacticDiagnostics());
+    check(builder.getSemanticDiagnostics());
+  }
+  const result = (builder ?? program).emit(undefined,(filename,source)=>{
     const path = portable(relative(directory,filename));
     if (!/^dist\/(?:[\w-]+\/)*[\w.-]+\.js$/.test(path) || files.has(path))
       throw new ProjectError('TAF_OUTPUT','Emit only JavaScript under dist/. Disable maps and declarations and check output names.');
     files.set(path,source);
   });
   check(result.diagnostics);
-  if (result.emitSkipped || !files.has('dist/app.js'))
+  if (result.emitSkipped || (!builder && !files.has('dist/app.js')))
     throw new ProjectError('TAF_ENTRY','Expected dist/app.js. Include src/app.jsx or src/app.tsx and set rootDir to src.');
   const app = sources.find(s=>/^src\/app\.[jt]sx?$/.test(portable(relative(directory,s.fileName))));
   const checker = program.getTypeChecker();
@@ -74,6 +92,21 @@ export function compile(directory) {
   const entry = symbol && checker.getExportsOfModule(symbol).find(s=>s.name==='default');
   if (!entry || !checker.getTypeOfSymbolAtLocation(entry,app).getCallSignatures().length)
     throw new ProjectError('TAF_ENTRY','Export an application function as default from src/app.');
+  if (builder) {
+    // Rebuild the file set from this revision, never from the previous
+    // keys. In particular a deleted module must not survive a clean edit.
+    const rebuilt = files.size;
+    const current = new Map();
+    for (const source of sources) {
+      const path = portable(relative(directory,source.fileName));
+      const output = path.replace(/^src\//,'dist/').replace(/\.[jt]sx?$/,'.js');
+      const code = files.get(output) ?? preview.current?.get(path);
+      if (code === undefined) throw new ProjectError('TAF_OUTPUT','Missing preview output for '+path);
+      current.set(path,code);
+    }
+    Object.assign(preview,{builder,current,rebuilt});
+    return current;
+  }
   return files;
 }
 

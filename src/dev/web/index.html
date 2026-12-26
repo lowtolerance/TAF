@@ -12,7 +12,7 @@
     <div class="brand"><img src="/mark.svg" width="34" height="34" alt="">TAF</div>
     <span class="product">Dev Preview</span>
     <span id="version"></span>
-    <span class="live" id="watch"><i></i>Live reload</span>
+    <span class="live" id="watch"><i></i><span id="watchLabel">Live reload</span></span>
     <div id="dbActions" hidden>
       <button id="openDb" aria-label="Open database"><span data-icon="folder"></span><span>Open database</span></button>
       <button id="export" title="Export current page or result to CSV" aria-label="Export CSV"><span data-icon="download"></span><span>Export CSV</span></button>
@@ -57,6 +57,15 @@
         </section>
         <textarea id="mobile" tabindex="-1" aria-label="Terminal text input" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
       </div>
+      <section id="reloadStatus" aria-label="Hot reload" hidden>
+        <div>
+          <i aria-hidden="true"></i>
+          <span id="reloadMessage" role="status" aria-atomic="true"></span>
+          <button id="dismissReload" aria-controls="reloadDiagnostics" aria-expanded="false"
+                  aria-keyshortcuts="Control+Shift+." title="Toggle diagnostics (Ctrl + Shift + .)" hidden>Details</button>
+        </div>
+        <pre id="reloadDiagnostics" role="region" aria-label="Reload diagnostics" tabindex="0" hidden></pre>
+      </section>
     </section>
     <footer>
       <div id="controls" aria-label="App controls"></div>
@@ -112,11 +121,12 @@
       <dt>Send keys to the app</dt><dd>Click the terminal</dd>
       <dt>Leave terminal input</dt><dd><kbd>Shift</kbd> <kbd>Esc</kbd></dd>
       <dt>Restart app</dt><dd><kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>R</kbd></dd>
+      <dt class="hotKey" hidden>Toggle reload details</dt><dd class="hotKey" hidden><kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>.</kbd></dd>
       <dt>Expand or restore</dt><dd><kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>F</kbd></dd>
       <dt>Next control</dt><dd><kbd>Tab</kbd></dd>
       <dt>Previous control</dt><dd><kbd>Shift</kbd> <kbd>Tab</kbd></dd>
     </dl>
-    <p>Saving source changes starts a fresh session. Unsaved app data is cleared. Each browser tab has its own session.</p>
+    <p id="reloadHelp">Saving source changes starts a fresh session. Unsaved app data is cleared. Each browser tab has its own session.</p>
   </dialog>
   <script type="module" src="/client.js"></script>
 </body>

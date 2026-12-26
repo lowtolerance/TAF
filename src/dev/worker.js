@@ -11,7 +11,7 @@ import { sessionReader } from '../session/plain.js';
 
 // Read the last committed tree only when the corresponding frame can be
 // delivered. Intermediate draws must not consume or queue announcements.
-let items;
+let items, prepared, preparing;
 const read = workerData.reader === true && sessionReader();
 
 // A snapshot is already detached from the app. Encode changes of ink once
@@ -40,6 +40,7 @@ const transport = Object.assign(new EventEmitter(), {
       items = undefined;
     }
     port.postMessage(snapshot);
+    if (preview && !prepared && !preparing) preparing = setTimeout(prepare,0);
     // Do not enqueue snapshots while the server is writing a previous one.
     // TerminalSession will coalesce any intervening animation ticks.
     return false;
@@ -50,10 +51,36 @@ const session = new TerminalSession(transport,{
   mouse:true, onSemantics:read ? snapshot => { items = snapshot; } : undefined,
 });
 if (workerData.reduced) presentation.get(session).reduced = true;
+// A candidate must produce a real frame and return control to its input
+// reader. Failed imports, initial renders and immediate exits stay invisible.
+const preview = workerData.hot ? (await import('./preview-state.js')).createPreviewState(workerData.restore) : undefined;
+if (preview) presentation.get(session).preview = preview;
+function prepare() {
+  if (session.closed) return;
+  if (!session.reading || session.queue.length) {
+    // The server buffers only the newest staged frame. A loading screen
+    // must not trip the normal five-second blocked-client deadline.
+    transport.emit('drain');
+    preparing = setTimeout(prepare,16);
+    return;
+  }
+  prepared = true;
+  port.postMessage({type:'prepared',status:preview.status});
+}
 const report = workerData.inspect === true ? inspectSession(session) : undefined;
 const send = data => port.postMessage(data);
 let audio = workerData.app.icon === 'database' || workerData.audio ? null : previewAudio(send);
 port.on('message', message => {
+  if (message.type === 'checkpoint' && preview) {
+    const reply = {type:'checkpoint',token:message.token};
+    try {
+      if (!session.reading || session.queue.length || (preview.canSave && !preview.canSave()))
+        return send({...reply,busy:true});
+      return send({...reply,state:preview.save?.()});
+    } catch {
+      return send({...reply,error:'Cannot transfer this state. Use bounded JSON values or restart this tab.'});
+    }
+  }
   if (message.type === 'close') { audio?.dispose(); session.close(); }
   if (message.type === 'motion') report?.control(message);
   if (message.type === 'audio') audio?.configure(message);
@@ -70,7 +97,8 @@ port.on('message', message => {
 });
 
 try {
-  const app = await loadApp(workerData.app);
+  const app = await loadApp(workerData.app,workerData.files);
+  workerData.files = workerData.restore = undefined;
   if (workerData.audio && workerData.app.icon !== 'database') {
     try {
       const engine = await import(workerData.audio);
@@ -85,12 +113,16 @@ try {
     opened:(title,error)=>port.postMessage({type:'database',title,error}),
   } : audio ? {audio:audio.service} : {};
   if (workerData.locale) services.locale = workerData.locale;
-  await runApp(session,app,services);
+  await runApp(session,preview ? ui=>{
+    preview.root = ui;
+    return app(ui);
+  } : app,services);
   port.postMessage({type:'exit'});
 } catch (error) {
   if (!(error instanceof Disconnected) || !session.closed)
-    port.postMessage({type:'failure',message:String(error?.stack ?? error).slice(0,4000)});
+    port.postMessage({type:'failure',message:String((preview ? error?.message : error?.stack) ?? error).slice(0,4000)});
 } finally {
+  clearTimeout(preparing);
   audio?.dispose();
   session.close();
   port.close();

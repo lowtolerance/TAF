@@ -6,7 +6,7 @@ TAF is an ESM terminal application framework. This branch develops 1.5 against a
 
 1. In a verified checkout run `npm ci --ignore-scripts` and `npm run create -- ../set-list --template tsx`. Use `--template jsx` for a JavaScript counter with strict JSX checks.
 2. Work in the generated folder. Use the installed public exports. Discover them with `npm run --silent api -- --json`. Read the referenced declarations for types. Keep UI imports separate from Node-only developer APIs.
-3. Run `npm run dev -- --inspect --reader` on loopback. Use `npm start` for the keyboard path. Stop the preview after testing. A save restarts workers.
+3. Run `npm run dev -- --inspect --reader` on loopback. Use `npm start` for the keyboard path. Stop the preview after testing. A save restarts workers by default. Try [checked hot reload](docs/sdk.md#state-preserving-preview) with `npm run dev:hot -- --inspect --reader` on synthetic JSX or TSX fixtures. Version the root previewState, use stable ids and keys, and verify cold startup independently.
 4. Replay a short trace with `npm run --silent capture -- --profile ansi --size 40x14 --key enter --inspect --json`. Repeat with `--profile web`. Check capture.text, frame attributes, semantics and queue diagnostics. Use decoded wireBase64 for CP437 claims. Never copy real caller data into fixtures.
 5. Use `npm run --silent build -- --json` for compiler diagnostics. Fix the source at the reported file, line and column. Rerun the same interaction and `npm test`, then `npm run validate` and `npm run package`. Check the local archive, digest and grants. Do not publish or activate it.
 

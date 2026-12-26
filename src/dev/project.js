@@ -72,7 +72,7 @@ export function writeStarter(dir,name,template,filename) {
     copyFileSync(join(root,'src/dev/templates/jsx/tsconfig.json'),join(dir,'tsconfig.json'));
     project.devDependencies = {typescript:manifest.devDependencies.typescript};
     Object.assign(project.scripts,{
-      build:'taf build', test:'taf test', capture:'taf capture', api:'taf api',
+      'dev:hot':'taf dev '+entry+' --hot', build:'taf build', test:'taf test', capture:'taf capture', api:'taf api',
       validate:'taf validate --target 1.4.0', package:'taf package --target 1.4.0',
     });
   } else if (template === 'reader') {
@@ -98,6 +98,7 @@ export function writeStarter(dir,name,template,filename) {
       'Record a synthetic regression check with `npm run capture -- --key enter --record cue.trace.json`. Run `npm run capture -- --replay cue.trace.json` after editing. Use a new filename for each recording. Review inputs and frame text before sharing.',
       'Press Enter or click the first button. Press Tab and Enter to quit.',
       template === 'jsx' ? 'Edit `src/Counter.jsx` for the UI. CounterApp owns local state.' : 'Edit `src/cues.ts` for the cue list and update `src/check.mjs` to match.',
+      'Run `npm run dev:hot -- --inspect` to check each edit before switching. Keep the same previewState ID and version for compatible changes. Use Restart to clear drafts. Use only synthetic data and trusted development services.',
       'Run `npm run dev -- --inspect` to see the component tree, hook names and keyboard focus.',
       'Run `npm test` to compile the app and check keyboard and mouse activation in memory.',
       'Use `npm run build` to compile JSX, then `npx --no-install taf start dist/app.js` to try the compiled entry without a JSX loader.',
@@ -126,8 +127,8 @@ export const examples = [
 }));
 
 export function sourceEntry(directory, entry) {
-  const path = entry ?? ['src/app.js','src/app.jsx','src/app.tsx'].find(p=>existsSync(resolve(directory,p)));
+  const path = entry ?? ['src/app.js','src/app.jsx','src/app.tsx','src/app.ts'].find(p=>existsSync(resolve(directory,p)));
   if (!path || !statSync(resolve(directory,path),{throwIfNoEntry:false})?.isFile())
-    throw new ProjectError('TAF_ENTRY','Missing app entry. Supply an app file or create src/app.js, src/app.jsx or src/app.tsx.');
+    throw new ProjectError('TAF_ENTRY','Missing app entry. Supply an app file or create src/app.js, src/app.jsx, src/app.tsx or src/app.ts.');
   return resolve(directory,path);
 }
