@@ -4,7 +4,7 @@ import { Screen } from '@lowtolerance/taf/term/screen';
 import { createCommands } from '@lowtolerance/taf/ui/commands';
 import { renderPlain } from '@lowtolerance/taf/ui/semantics';
 import { createReader, DocumentView, MenuBar, createMenuBar, TreeView, createTreeView,
-  SplitPane } from '@lowtolerance/taf-kit';
+  ActionStrip, RailPane, SplitPane } from '@lowtolerance/taf-kit';
 
 const screen = new Screen(40,12);
 const commands = createCommands([{id:'page.home',label:'Home',run() { width = 12; }}]);
@@ -42,6 +42,19 @@ for (const name of ['f9','enter']) {
   draw();
 }
 if (Number(width) !== 12 || view.focused !== 'width') throw Error('Menu action or focus failed');
+
+const compact = createView({initialFocus:'actions'});
+compact.draw(screen,
+  <Column>
+    <ActionStrip id="actions" commands={commands} keep={['page.home']} onMore={() => {}} />
+    <RailPane id="resize" w={40} h={11} size={12} open minMain={20} minRail={10}
+      onResize={n => { width = n; }}>
+      {({w,paired}) => <Text>{paired ? 'Main '+w : 'Only'}</Text>}
+      {({w}) => <Text>Rail {w}</Text>}
+    </RailPane>
+  </Column>);
+if (compact.focused !== 'actions/page.home' || !screen.ch.join('').includes('Rail 12'))
+  throw Error('Packed strip or rail failed to mount');
 
 export function checkTypes() {
   const trace = (e:SurfaceDragEvent) => e.previousCol + e.previousRow;

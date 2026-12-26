@@ -1,6 +1,16 @@
 # TAF Kit
 
-Build a terminal interface with JSX. The four components share TAF's focus order, keyboard dispatch, semantic descriptions and pointer routing. Keep a separate set of controllers for each caller. Core has no dependency on the kit.
+Build a terminal interface with JSX. The components share TAF's focus order, keyboard dispatch, semantic descriptions and pointer routing. Keep a separate set of controllers for each caller. Core has no dependency on the kit.
+
+## Try Post
+
+Run `npm ci --ignore-scripts` then `npm run post` in the framework checkout. For the browser preview use `npm run post:web`. [Post](example/post.jsx) uses synthetic letters and three updates. Nothing is sent, stored or fetched.
+
+- At 40×13 or 80×25, press Down to read the second letter. F2 opens activity. Move through the updates, then press Escape to return to the same letter.
+- Press P to pin the activity rail. The compact hint remains until the body has space for 80 columns of mail, one divider and 35 columns of activity. At 116 columns the rail appears. At 120 or more, Tab to the divider and use Left, Right, Shift+Left, Shift+Right, Home or End. A drag applies on release.
+- Shrink and expand again. The rail keeps its preferred width and selected update. Tab and arrow keys reach every visible button. More or F10 opens the command menu, including hidden actions. Escape returns or exits the visit.
+
+[Actions and rails](actions.md) describes sizing, focus, permissions and the reproducible compatibility fixture.
 
 ## Try the field guide
 
