@@ -1,0 +1,36 @@
+name: W12 compositor qualification
+on:
+  push:
+    branches: [qualification/w12-40e1cd9]
+permissions:
+  contents: read
+jobs:
+  sustained:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        node: [24, 26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: 40e1cd9bcbef2c91da94202074a54b9cf0518d0b
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: node --test test/ui/blend.test.js test/ui/composite.test.js
+      - run: node scripts/soak-w12.mjs ../rehearse --rehearse
+      - run: node -e "const d=require('../rehearse/workload.json'); console.log(JSON.stringify([d.keys,d.overflows,d.inputToFlushMs,d.retainedHeap.at(-1),d.w10]))"
+      - run: node scripts/bench-mixed.js --seed=42 --cycles=10
+      - run: node scripts/qualify-w10.mjs --out ../controls
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: w12-${{ matrix.os }}-${{ matrix.node }}
+          path: |
+            ../controls
+            ../rehearse
