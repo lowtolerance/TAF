@@ -19,8 +19,8 @@ class Node {
   connect() {}
   disconnect() {}
 }
-function environment(t) {
-  const replace = {AudioContext:Context,AudioWorkletNode:Node,document:new EventTarget()};
+function environment(t,extra = {}) {
+  const replace = {AudioContext:Context,AudioWorkletNode:Node,document:new EventTarget(),...extra};
   for (const [key,value] of Object.entries(replace)) {
     const old = Object.getOwnPropertyDescriptor(globalThis,key);
     Object.defineProperty(globalThis,key,{value,configurable:true});
@@ -193,4 +193,43 @@ test('in-page tick delay reflects the browser audio context',async t=>{
   assert.equal(await page.start(),true);
   assert.equal(page.service.latencyMs,30);
   page.close();
+});
+
+test('a phone that ignores the first gesture starts on a later one, and Silent mode is held off',async t=>{
+  let gesture = false;
+  class Phone extends Context {
+    state = 'suspended';
+    resume() {
+      if (!gesture) return new Promise(()=>{}); // Safari never settles this one.
+      this.state = 'running';
+      return Promise.resolve();
+    }
+  }
+  const loops = [];
+  class Media {
+    paused = true;
+    constructor() { loops.push(this); }
+    async play() { if (!gesture) throw Error('NotAllowedError'); this.paused = false; }
+    pause() { this.paused = true; }
+  }
+  environment(t,{AudioContext:Phone,Audio:Media});
+  const page = createPageAudio({bank:defineBank({hit:{synth:{}}})});
+  const landed = page.start();
+  await turn();
+  assert.equal(page.running,false);
+  gesture = true;
+  const lifted = page.start();
+  assert.equal(await landed,true);
+  assert.equal(await lifted,true);
+  assert.equal(page.running,true);
+  assert.equal(loops.length,1);
+  assert.equal(loops[0].paused,false);
+  page.close();
+  assert.equal(loops[0].paused,true);
+});
+test('closing settles a page still waiting for its gesture',async t=>{
+  environment(t,{AudioContext:class extends Context { state = 'suspended'; resume() { return new Promise(()=>{}); } }});
+  const page = createPageAudio(), waiting = page.start();
+  page.close();
+  assert.equal(await waiting,false);
 });

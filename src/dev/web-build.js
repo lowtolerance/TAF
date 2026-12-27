@@ -45,7 +45,9 @@ function nodeModules(directory,stubbed) {
 let building = 0;
 async function finished(esbuild) { if (--building===0) await esbuild.stop(); }
 
-export async function buildPage({directory = process.cwd()} = {}) {
+export async function buildPage({directory = process.cwd(),minCols} = {}) {
+  if (minCols !== undefined && !(Number.isInteger(minCols) && minCols >= 20 && minCols <= 240))
+    throw new ProjectError('TAF_OPTIONS','Minimum columns must be a whole number from 20 to 240.');
   directory = resolve(directory);
   const manifest = existsSync(join(directory,'taf.json')) ? validateProject({directory,target:'1.4.0'}) : undefined;
   const esbuild = bundler(directory);
@@ -61,7 +63,7 @@ export async function buildPage({directory = process.cwd()} = {}) {
     ...(sound ? ["import {createPageAudio} from '@lowtolerance/taf-audio/web/page';","import {defineBank,isBank} from '@lowtolerance/taf-audio/bank';",
       'const {sounds} = app;','const worklet = URL.createObjectURL(new Blob([__TAF_WORKLET__],{type:"text/javascript"}));',
       'const createAudio = () => createPageAudio({worklet,bank:sounds && (isBank(sounds) ? sounds : defineBank(sounds))});'] : []),
-    'start(app.default,{root:document.body,id:'+JSON.stringify(manifest?.id ?? 'app')+(sound ? ',createAudio' : '')+'});',
+    'start(app.default,{root:document.body,id:'+JSON.stringify(manifest?.id ?? 'app')+(minCols ? ',minCols:'+minCols : '')+(sound ? ',createAudio' : '')+'});',
   ].join('\n');
   const stubbed = new Set();
   const shared = {absWorkingDir:directory,bundle:true,write:false,format:'iife',platform:'browser',target:'es2022',charset:'utf8',
