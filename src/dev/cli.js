@@ -4,7 +4,7 @@ import { parseArgs } from 'node:util';
 import { basename, relative, resolve, sep } from 'node:path';
 import { projectCLI } from './peer.js';
 import { makeCaps } from '../term/caps.js';
-import { existsSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { examples, manifest, root, scaffold, sourceEntry } from './project.js';
 import { browserAudio, localAudio } from './audio.js';
 import { loadApp } from './load.js';
@@ -35,7 +35,7 @@ const usage = `TAF ${manifest.version}
   taf registry --help
   taf locale check BASE.json TARGET.json --locale es
   taf locale pseudo BASE.json
-  taf start|run [entry] [--profile ansi|modern] [--export name] [--detect] [--mouse sgr|legacy|none] [--inspect] [--debug] [--locale TAG] [--plain] [--audio | --syncterm-audio] [--syncterm-cache] [--client-report]
+  taf start|run [entry] [--profile ansi|modern] [--export name] [--detect] [--mouse sgr|legacy|none] [--inspect] [--debug] [--locale TAG] [--plain] [--audio | --syncterm-audio] [--syncterm-cache] [--syncterm-font FILE] [--client-report]
   taf dev [entry] [--export name] [--size COLSxROWS] [--port 3000] [--host 127.0.0.1] [--hot|--no-watch] [--inspect] [--debug] [--reader] [--locale TAG] [--audio]
   taf dev --examples [--size COLSxROWS] [--inspect] [--debug] [--reader] [--locale TAG]
   taf sqlite [database.sqlite] [--csv new-file.csv] [--detect] [--client-report]
@@ -70,7 +70,7 @@ async function main() {
     help:{type:'boolean',short:'h'},version:{type:'boolean',short:'v'},
     profile:{type:'string'},examples:{type:'boolean'},template:{type:'string'},export:{type:'string'},
     'trust-project':{type:'boolean'},write:{type:'boolean'},hot:{type:'boolean'},web:{type:'boolean'},mouse:{type:'string'},csv:{type:'string'},
-    'client-report':{type:'boolean'},'syncterm-cache':{type:'boolean'},'syncterm-audio':{type:'boolean'},detect:{type:'boolean'},audio:{type:'boolean'},reader:{type:'boolean'},plain:{type:'boolean'},locale:{type:'string',multiple:true},
+    'syncterm-font':{type:'string'},'client-report':{type:'boolean'},'syncterm-cache':{type:'boolean'},'syncterm-audio':{type:'boolean'},detect:{type:'boolean'},audio:{type:'boolean'},reader:{type:'boolean'},plain:{type:'boolean'},locale:{type:'string',multiple:true},
     size:{type:'string'},port:{type:'string'},host:{type:'string'},'no-watch':{type:'boolean'},inspect:{type:'boolean'},debug:{type:'boolean'},
   }});
   const studio = verb==='studio';
@@ -92,9 +92,12 @@ async function main() {
     throw Error('Use --hot on loopback with a watched single project. See taf dev --help.');
   if (flags.size !== undefined && command !== 'dev') throw Error(usage);
   if ((flags.inspect || flags.debug) && !['dev','start'].includes(command)) throw new Error(usage);
+  const fontFile=flags['syncterm-font'];
+  if (fontFile !== undefined && (command!=='start' || studio || flags.plain || !fontFile || flags.examples))
+    throw Error('Use --syncterm-font FILE with terminal start in ANSI mode.');
   const nativeAudio=flags['syncterm-audio'];
-  if (flags['syncterm-cache'] && (!flags.detect || !nativeAudio))
-    throw Error('Use --syncterm-cache with --detect and --syncterm-audio.');
+  if (flags['syncterm-cache'] && (!flags.detect || !(nativeAudio || fontFile)))
+    throw Error('Use --syncterm-cache with --detect and --syncterm-audio or --syncterm-font.');
   if (nativeAudio && (command!=='start' || flags.audio || flags.plain || flags.examples))
     throw Error('Use --syncterm-audio alone with terminal Studio or start in ANSI mode.');
   if (flags.audio && (!['start','dev'].includes(command) || flags.examples || flags.plain))
@@ -155,12 +158,16 @@ async function main() {
     if (locale) services.locale = locale;
     if (flags.plain) services.plain = true;
     if (flags.csv) services.download=(_,csv)=>writeFileSync(flags.csv,csv,{flag:'wx',mode:0o600});
-    let native, report, terminal, session, debug, tools;
+    let native, font, report, terminal, session, debug, tools;
     const reporter = flags['client-report'] && await import('../term/client.js');
     if (flags.debug) tools = await import('./debug.js');
     try {
       terminal = stdioTransport({alternateScreen:!flags.plain,caps:flags.profile && makeCaps(flags.profile)});
       session = await openLocalSession(terminal,{detect:flags.detect,diagnostics:!!reporter,mouse:flags.mouse,plain:flags.plain});
+      if (fontFile) {
+        const {createSyncTermFont}=await import('../transport/syncterm-font.js');
+        font=await createSyncTermFont(session,{granted:true,fonts:readFileSync(fontFile),cache:flags['syncterm-cache']===true});
+      }
       if (nativeAudio) {
         const {createSyncTermAudio}=await import('../transport/syncterm-audio.js');
         const media = flags.detect && await import('../term/media.js');
@@ -199,6 +206,7 @@ async function main() {
     finally {
       const snapshot = reporter && session && reporter.clientDiagnostics(session,native ?? speakers?.service);
       native?.dispose();
+      font?.dispose();
       terminal?.close();
       await speakers?.close();
       if (snapshot) console.error(JSON.stringify(snapshot));

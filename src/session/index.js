@@ -1,5 +1,6 @@
 import { linkBudget } from './link.js';
-import { audioPort } from './audio-port.js';
+import { controlPort } from './control-port.js';
+import { controlStrings } from '../term/apc.js';
 import { keyPhases } from './key-phases.js';
 import { character } from './character.js';
 import { bitmapOutput } from './bitmap.js';
@@ -49,11 +50,13 @@ export class TerminalSession {
   #arrivals;
   #oldest;
   #output;
-  #audio;
+  #strings;
+  #protocols = new Set();
 
-  [audioPort](filter) {
-    if (this.#plain || this.#transport.cells || this.closed || this.transferring || this.#audio) return;
-    this.#audio = filter;
+  [controlPort](protocol) {
+    if (!this.#strings || this.closed || this.transferring) return;
+    if ([...this.#protocols].some(p=>p.kind===protocol.kind)) return;
+    this.#protocols.add(protocol);
     const write = bytes => {
       if (this.closed || this.transferring || this.#blocked !== undefined) return false;
       this.control(bytes);
@@ -63,7 +66,8 @@ export class TerminalSession {
     return {
       write,
       get blocked() { return session.#blocked !== undefined || session.transferring; },
-      detach:()=>{ if (this.#audio === filter) this.#audio = undefined; },
+      get budget() { return session.#link.bitmapBytes; },
+      detach:()=>this.#protocols.delete(protocol),
     };
   }
 
@@ -207,10 +211,23 @@ export class TerminalSession {
         else if (event.kind === 'pointer') this.#mouse.receive(event);
       }, () => ({cols:this.cols, rows:this.rows, revision:this.#mouse?.revision ?? 0}),
       {...options,pixels,pointer:mouse || 'none',drag:mouse === 'sgr'}) : createDecoder(key => this.#push(key), options);
+      if (!plain && createDecoder===createKeyDecoder) this.#strings=controlStrings({
+        clock,
+        consume:seq=>{
+          for (const protocol of this.#protocols) if (protocol.consume(seq)) return true;
+          return false;
+        },
+        output:(data,expired)=>{
+          if (this.closed) return;
+          this.#decoder.write(data);
+          if (expired) this.#decoder.expireEscape();
+        },
+        waiting:()=>[...this.#protocols].some(p=>p.waiting),
+      });
       this.#listen('data', data => {
         if ((typeof data !== 'string' && !(data instanceof Uint8Array)) || data.length > 65536) return this.close();
         if (this.#mode) return this.#mode.input(data);
-        if (this.#audio) this.#audio.input(data, chunk => this.#decoder.write(chunk));
+        if (this.#strings) this.#strings.input(data);
         else this.#decoder.write(data);
         if (this.closed) this.#decoder.reset(); // overflow in the middle of a paste
       });
@@ -376,7 +393,7 @@ export class TerminalSession {
       raw, backspace, observe, encoding:t.caps.encoding, signal:this.signal,
       blocked:() => this.#blocked !== undefined, send:buf => this.#send(buf), close:err => this.close(err),
     });
-    this.#audio?.suspend();
+    for (const protocol of this.#protocols) protocol.suspend?.();
     // Queue the reset ahead of all raw/binary output, including a blocked writer.
     this.#output.bitmap?.release(this);
     this.#output.keyPhases?.open();
@@ -387,6 +404,7 @@ export class TerminalSession {
     this.#mode = mode;
     // A completed raw handoff hides the cursor again, even without a redraw.
     if (raw) this.#cursorHidden = true;
+    this.#strings?.reset();
     this.#decoder.reset();
     const resize = this.#queue.some(k => k.name === 'resize');
     this.#queue.length = 0;
@@ -400,6 +418,7 @@ export class TerminalSession {
     this.#mode = undefined;
     this.#decoder.reset();
     this.screen.invalidate();
+    if (!this.closed) for (const protocol of this.#protocols) protocol.resume?.();
   }
 
   async #transfer(raw,run,backspace,observe) {
@@ -576,6 +595,7 @@ export class TerminalSession {
     this.#output.debug?.shutdown();
     for (const [name,fn] of this.#listeners) this.#transport.off(name,fn);
     this.#listeners.length = 0;
+    this.#strings?.reset();
     this.#decoder?.reset();
     this.#plain?.clear();
     if (this.#blocked !== undefined) this.#clock.clearTimeout(this.#blocked);

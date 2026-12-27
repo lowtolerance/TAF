@@ -632,6 +632,7 @@ function controls(app) {
   if (!config.hot) $('reloadHelp').textContent = layout==='studio'
     ? 'In Preview, I sends keys to the app and F8 returns to Studio. In Live, press F8 for tools, then P to pause or resume, period to step, or Q to stop. Esc goes to the app while it has the keyboard.'
     : reloadHint;
+  $("glyphOpen").hidden=layout!=="studio";
   const bindings=shortcuts[layout].slice();
   if (database() && matchMedia('(pointer: coarse)').matches)
     bindings.push(['↑','up'],['↓','down'],['←','left'],['→','right'],['Enter','enter'],['Tab','tab']);
@@ -874,7 +875,7 @@ const codes = {ArrowLeft:'left',ArrowRight:'right',ArrowDown:'down',ArrowUp:'up'
   Escape:'escape',Tab:'tab',Backspace:'backspace',Delete:'delete',Insert:'insert',Home:'home',
   End:'end',PageDown:'pagedown',PageUp:'pageup'};
 document.addEventListener('keydown',event => {
-  if ($('shortcuts').open || $('openDialog').open || event.isComposing || event.metaKey || event.altKey) return;
+  if ($('glyph').open || $('shortcuts').open || $('openDialog').open || event.isComposing || event.metaKey || event.altKey) return;
   const k = event.key, lower = k.toLowerCase();
   if (!debugPanel.hidden && event.ctrlKey && event.shiftKey && (event.code==='Comma' || k==='<' || k===',')) {
     event.preventDefault();
