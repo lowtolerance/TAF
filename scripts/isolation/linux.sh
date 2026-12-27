@@ -27,4 +27,4 @@ exec sudo -n /usr/bin/systemd-run --wait --collect --quiet "$transport" --servic
   -p "BindReadOnlyPaths=$root:/run/taf-sdk $runtime:/run/taf-node $cache:/run/taf-cache" \
   --setenv=PATH=/run/taf-node/bin:/usr/bin:/bin --setenv=HOME=/tmp \
   --setenv=npm_execpath=/run/taf-node/lib/node_modules/npm/bin/npm-cli.js \
-  /run/taf-node/bin/node scripts/isolation/entry.mjs "$@"
+  /usr/bin/env /run/taf-node/bin/node scripts/isolation/entry.mjs "$@"
