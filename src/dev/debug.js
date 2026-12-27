@@ -143,7 +143,11 @@ export function debugSession(session,{generation=1,capacity=64,budgetMs=1000/60}
       }
       pending = true;
     },
-    render({durationMs,coalesced,yieldDue}) {
+    render({durationMs,coalesced,yieldDue,simulation}) {
+      if (simulation) {
+        const {tick,dropped,pending,rejected,paused}=simulation;
+        frame.simulation={tick,dropped,pending,rejected,paused};
+      } else if (frame.simulation) delete frame.simulation;
       renderMs = durationMs;
       if (coalesced) frame.coalesced++;
       if (yieldDue) frame.yields++;

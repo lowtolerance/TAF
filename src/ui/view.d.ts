@@ -219,6 +219,11 @@ export interface ConfirmOptions {
   resize?:string;
 }
 export interface ViewContext<T> {
+  readonly simulation?: {
+    readonly tick:number; readonly alpha:number; readonly dropped:number;
+    readonly rejected:number; readonly pending:number; readonly paused:boolean;
+    enqueue(action:string):boolean; pause():void; resume():void;
+  };
   readonly encoding:'utf8'|'cp437';
   /** Last move of the current gesture. Cleared automatically on release or cancellation. */
   readonly drag?: SurfaceDragEvent;
@@ -267,6 +272,11 @@ export interface RunOptions<T> extends DispatchOptions {
   now?: () => number;
   /** Redraw after this many milliseconds of idle input. Omit to wait indefinitely. */
   tickMs?: number;
+  /** Fixed updates on the session clock. Mutually exclusive with tickMs. */
+  simulation?: {
+    tickRate?:number; maxFPS?:number; maxSteps?:number; maxActions?:number;
+    update(dtMs:number,tick:number,actions:readonly string[],context:ViewContext<T> & MotionScope):void;
+  };
   onKey?(event: KeyEvent, context: ViewContext<T> & MotionScope): void | Promise<void>;
   onResize?(context: ViewContext<T> & MotionScope): void | Promise<void>;
 }

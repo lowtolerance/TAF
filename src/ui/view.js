@@ -1,3 +1,4 @@
+import { viewLoop } from '../game/view-loop.js';
 import { inspectGeometry } from './responsive.js';
 import { componentRuntime } from './components.js';
 import { presentation, activeMotion } from '../session/presentation.js';
@@ -433,6 +434,7 @@ export function createDispatchBudget({maxKeysPerTurn = 16, maxTurnMs = 8, now = 
 /** Drive a complete screen on an existing runApp view. */
 export async function runView(ui, render, options = {}) {
   const {tickMs} = options;
+  if (options.simulation && tickMs!==undefined) throw TypeError('Choose simulation or tickMs');
   if (tickMs !== undefined && (!Number.isInteger(tickMs) || tickMs < 1 || tickMs > 0x7fffffff))
     throw new RangeError('tickMs must be an integer between 1 and 2147483647');
   const budget = createDispatchBudget(options);
@@ -468,7 +470,9 @@ export async function runView(ui, render, options = {}) {
     },
     onResize:() => options.onResize?.(context),
   },animation,invalidate,output,handoff,debug);
+  let loop, failure;
   const context = {
+    get simulation() { return loop?.controls; },
     motion:view.motion,
     get drag() { return view.drag; },
     encoding:output?.encoding ?? 'utf8',
@@ -480,6 +484,7 @@ export async function runView(ui, render, options = {}) {
     invalidate,
     confirm:(message, settings) => confirm(ui, message, {theme:options.theme, ...settings}),
     exit(value) {
+      loop?.close();
       if (!done) result = value;
       done = true;
       invalidate();
@@ -500,8 +505,29 @@ export async function runView(ui, render, options = {}) {
     preview.canSave = canSave;
     preview.save = () => canSave() ? handoff.capture() : undefined;
   }
-  activeMotion.set(ui,motion);
+  let resumeLoop=false;
+  const lifecycle=options.simulation ? {
+    suspend() {
+      resumeLoop=!loop.controls.paused;
+      loop.controls.pause();
+      motion.suspend();
+    },
+    resume() {
+      motion.resume();
+      if (resumeLoop) loop.controls.resume();
+    },
+  } : motion;
+  activeMotion.set(ui,lifecycle);
+  const stopLoop = () => loop?.close();
   try {
+    if (options.simulation) {
+      loop=viewLoop(options.simulation,timers,now ?? (()=>performance.now()),
+        ()=>{ if (!output?.blocked()) invalidate(); },
+        error=>{ failure={error};done=true;invalidate(); },context);
+      ui.signal?.addEventListener('abort',stopLoop,{once:true});
+      if (ui.signal?.aborted) stopLoop();
+      else loop.start();
+    }
     if (options.pointer === true) {
       pointer = ui.openPointer?.();
       if (pointer) output?.mouse?.bind(view);
@@ -531,7 +557,7 @@ export async function runView(ui, render, options = {}) {
           lastRevision = view.revision;
         }
       }
-      output?.debug?.render({durationMs:performance.now()-started,coalesced,yieldDue});
+      output?.debug?.render({durationMs:performance.now()-started,coalesced,yieldDue,simulation:loop?.controls});
       if (!coalesced) {
         if (pointer) pointer.flush(view.revision, {drag:view.dragEnabled});
         else ui.flush();
@@ -597,14 +623,17 @@ export async function runView(ui, render, options = {}) {
         yieldDue = budget.spent();
       }
     }
+    if (failure) throw failure.error;
     return result;
   } finally {
+    stopLoop();
+    if (loop) ui.signal?.removeEventListener('abort',stopLoop);
     wake = undefined;
     if (owner) preview.canSave = preview.save = undefined;
     // An external exit or a failing redraw may leave a key read in flight.
     if (animationTimer !== undefined) timers.clearTimeout(animationTimer);
     if (output && output.afterDrain === delayedWake) output.afterDrain = undefined;
-    if (activeMotion.get(ui) === motion) activeMotion.delete(ui);
+    if (activeMotion.get(ui) === lifecycle) activeMotion.delete(ui);
     lifetime.abort();
     try { pointer?.close(); }
     finally { view.dispose(); }

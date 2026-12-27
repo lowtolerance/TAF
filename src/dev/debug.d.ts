@@ -15,7 +15,7 @@ export interface DebugReport {
   schema:1; generation:number; step:number; frames:number; dropped:number; closed:boolean;
   elapsedMs:number; heapBytes:number; depth:number; focus:number; focusCount:number;
   effects:number; subscriptions:number; components:DebugComponent[]; events:DebugEvent[];
-  frame:{durationMs:number; budgetMs:number; overBudget:boolean; changedCells:number;
+  frame:{simulation?:{tick:number;dropped:number;pending:number;rejected:number;paused:boolean};durationMs:number; budgetMs:number; overBudget:boolean; changedCells:number;
     cols:number; rows:number; maxMs:number; misses:number; coalesced:number; yields:number};
   transport:{bytes:number; cells:number; bytesPerSecond:number; cellsPerSecond:number;
     queueDepth:number; queueHighWater:number; blockedWrites:number;

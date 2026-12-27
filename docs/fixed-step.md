@@ -1,22 +1,73 @@
-# Fixed-step timing experiment for 1.6
+# Fixed-step views in TAF 1.6 M1
 
-This internal clock has no package export yet. Create one per simulation. Call
-advance(performance.now()) from the host scheduler independently of drawing.
-The first call establishes the time origin and requests a frame. Subsequent
-calls run update(stepMs, tick) synchronously for each due step, starting at
-tick 1. Treat an update exception as fatal to the simulation.
+Pass simulation to runView. Keep rendering side-effect free. The view owns one
+simulation timer and reuses the session clock, input reader and invalidation path.
+The internal accumulator remains private. Existing tickMs views are unchanged.
+Choose one scheduling option per view.
 
-Keep the last two states for interpolation using alpha. When render is true,
-request at most one redraw of the latest state. A busy writer can skip this
-request without delaying the next advance. maxFPS sets a target cadence,
-not a minimum interval between two jittery wakeups.
+```js
+import {createElement as h,runView} from '@lowtolerance/taf';
 
-Defaults are 60 ticks per second, 30 frames per second and eight updates per
-advance. After longer stalls, dropped reports discarded whole steps. The tick
-counter counts executed updates only. Hosts that require lockstep must handle
-a drop explicitly. Call pause and resume between advances. The first wake
-after resume resets elapsed time while keeping partial step progress.
+export default function counter(ui) {
+  let x=0;
+  return runView(ui,()=>h('text',{},String(x)),{
+    simulation:{
+      tickRate:60,maxFPS:30,
+      update(dtMs,tick,actions) {
+        for (const action of actions) x+=action==='left' ? -1 : 1;
+      }
+    },
+    onKey({key},ctx) {
+      if (key.name==='escape') return ctx.exit();
+      if (key.name==='left' || key.name==='right') {
+        if (!ctx.simulation.enqueue(key.name)) ctx.exit('input busy');
+      }
+    }
+  });
+}
+```
 
-Next, connect wakeups to the view lifecycle, route the existing input reader
-to tick boundaries, and test a blocked output writer and disconnect cleanup
-before exposing a public API.
+## W9 budgets and ownership
+
+| Option | Default | Maximum |
+| --- | ---: | ---: |
+| tickRate | 60 | 240 |
+| maxFPS | 30 | 120 |
+| maxSteps per wake | 8 | 32 |
+| maxActions queued | 64 | 256 |
+
+All four settings are positive integers. These are cooperative limits for trusted
+synchronous code. They cannot preempt a slow callback or enforce OS CPU or memory
+isolation. Each wake runs bounded catch-up and requests at most one simulation
+paint. Input, resize and independent UI invalidations can still draw. Blocked
+displays skip simulation redraws while ticks continue. Controllers expose the
+executed tick, interpolation alpha, cumulative dropped whole steps, pending and
+rejected action counts, and paused flag. Lockstep applications must handle
+drops explicitly. Timer errors reject the view. Child handoff suspends the
+parent. Explicit pause preserves queued actions and fractional progress.
+Resume discards elapsed suspended time. Exit, error and abort release work.
+Keep update synchronous and pause/resume between updates. Use the fourth
+update argument for the view context, including exit.
+
+## W2 input and W6 Studio
+
+Map ordinary key or pointer commands to names containing 1–64 ASCII letters,
+digits, dots, underscores or hyphens. The next executed tick drains queued
+actions in FIFO order as a frozen array. Actions submitted during an update
+wait for the next tick. A full queue rejects the newest action and increments
+rejected. Paused and retired controllers return false. Check the return value.
+No key release is inferred from byte clients. Keep a keyboard alternative.
+Studio's playback clock and test captures drive the same deadlines. The stats
+panel shows simulation counters and omits action values. Native timers and
+transport deadlines remain independent. A framework step can reach another
+timer before the next simulation tick. Pulse Lab uses 20 Hz and 20 FPS.
+
+## Reproduce
+
+Run npm ci --ignore-scripts and npm run audio:setup, then run
+`node --test test/view-loop.test.js test/fixed-step.test.js test/reference/studio-interactive.test.js test/dev/playback-clock.test.js`.
+Use `node scripts/check-m1-soundings.mjs PATH` with a trusted checkout of
+lowtolerance/Soundings at 7880585f19b65f1186fab2500a36e345702a4148.
+The harness builds and runs the suite once with legacy timing and once with
+a temporary 20 Hz simulation adapter. Both use this checkout's SDK. The
+source checkout and its dependency pins stay untouched.

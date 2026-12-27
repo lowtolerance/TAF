@@ -55,6 +55,11 @@ function* stats({debug,inspector,diagnostics,profile,lifecycle}) {
   yield `${profile}  ${frame.cols}x${frame.rows}  /  ${frames} ${frames===1?'frame':'frames'}`;
   yield `Draw ${frame.durationMs} ms  /  max ${frame.maxMs} ms`;
   yield `Budget ${frame.budgetMs} ms  /  ${frame.misses} over`;
+  if (frame.simulation) {
+    const {tick,dropped,pending,rejected,paused}=frame.simulation;
+    yield 'Tick '+tick+'  /  '+dropped+' dropped'+(paused?'  paused':'');
+    yield 'Actions '+pending+' queued  /  '+rejected+' rejected';
+  }
   yield 'Changed cells in last frame  '+frame.changedCells;
   yield `${frame.coalesced} coalesced  /  ${frame.yields} yields`;
   if (diagnostics?.inputSamples)
