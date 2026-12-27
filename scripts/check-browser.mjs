@@ -251,8 +251,38 @@ async function checkStudioProject(page,wait,position,touch) {
   }
 }
 
+async function checkActions() {
+  const path='scripts/fixtures/actions.js';
+  const server=await startServer({apps:[{name:'Actions',icon:'code',path,entry:resolve(root,path),exportName:'default'}],
+    port:0,watch:false});
+  const page=await browser.newPage();
+  try {
+    const screen=value=>page.waitForFunction(v=>document.querySelector('#screen').textContent.includes(v),value);
+    await page.goto(server.url);
+    await screen('- - ready 0');
+    await page.keyboard.down('ArrowLeft');
+    await screen('left - press left 1');
+    await page.keyboard.down('ArrowLeft'); // auto-repeat
+    await page.keyboard.down('Space');
+    await screen('left fire press fire 2');
+    await page.keyboard.up('ArrowLeft');
+    await screen('- fire release left 2');
+    await page.locator('#restart').focus();
+    await screen('- - release left 2'); // focus loss clears held actions
+    await page.keyboard.up('Space');
+    await page.locator('#screen').focus();
+    await page.keyboard.press('a');
+    await screen('- - release left 3');
+    console.log('Chrome passed simultaneous actions, repeat suppression, release and blur cleanup');
+  } finally {
+    await page.close();
+    await server.close();
+  }
+}
+
 let server, survey, deck, guide, workbench, catalog, harbor, workspace, studio;
 try {
+  await checkActions();
   await checkHotPreview('jsx');
   await checkHotPreview('tsx');
   server = await startServer({apps:[examples.find(app=>app.name==='Checklist')],port:0,watch:false});

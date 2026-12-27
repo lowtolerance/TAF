@@ -167,7 +167,8 @@ export function debugSession(session,{generation=1,capacity=64,budgetMs=1000/60}
       renderMs = 0;
       frame.changedCells = changes(screen,previous);
       previous = screen.snapshot();
-      record('frame',{changedCells:frame.changedCells,durationMs:frame.durationMs,focus});
+      record('frame',{changedCells:frame.changedCells,durationMs:frame.durationMs,focus,
+        ...(frame.simulation && {tick:frame.simulation.tick})});
     },
     write(packet) {
       if (packet?.ch) transport.cells += packet.cols*packet.rows;
@@ -241,6 +242,7 @@ export function formatDebug(report) {
   if (report.dropped) lines.push(report.dropped+' earlier events discarded');
   for (const e of report.events) {
     const detail = [e.kind,e.phase,e.input,e.node,e.name,e.value,e.prevented && 'prevented',e.stopped && 'stopped',
+      e.tick!==undefined && 'tick '+e.tick,
       e.kind==='frame' && e.changedCells+' cells'].filter(v=>v!==undefined && v!==false);
     lines.push('#'+e.seq+' s'+e.step+' f'+e.frame+'  '+detail.join(' '));
   }

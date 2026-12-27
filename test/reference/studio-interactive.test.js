@@ -2,8 +2,10 @@ import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
 import test from 'node:test';
 import {assertAccessible,assertCleanCapture,captureApp,recordApp,replayApp} from '@lowtolerance/taf/testing';
+import {formatDebug} from '@lowtolerance/taf/dev';
 import pulse from '../../examples/pulse-lab/src/app.js';
 import {projectStudio} from '../../examples/studio/app.js';
+import {inspectionLines} from '../../examples/studio/inspect.js';
 import {captureDrag} from '../../examples/studio/preview.js';
 
 const directory=fileURLToPath(new URL('../../examples/pulse-lab',import.meta.url));
@@ -34,6 +36,25 @@ for (const profile of ['web','ansi','modern']) {
     assertCleanCapture(await replayApp(pulse,trace));
     assert.ok(trace.checkpoints[1].snapshot.semantics.some(item=>item.label==='Target 15,3'));
   });
+  test('Pulse Lab '+profile+' keeps simulation ticks in the debugger and typed text out',async()=>{
+    // Replay fixtures intentionally contain the inputs. Only detached diagnostics
+    // should be shared, and only after checking their metadata.
+    const secret='key-742';
+    const {capture,trace}=await recordApp(pulse,{profile,debug:true,mouse:false,
+      steps:steps(['left','space',{advance:200},{text:secret},'b'])});
+    const replay=await replayApp(pulse,trace,{debug:true});
+    const frames=r=>r.debug.events.filter(e=>e.kind==='frame').map(e=>[e.step,e.tick]);
+    assert.deepEqual(frames(replay),frames(capture));
+    for (const result of [capture,replay]) {
+      assertCleanCapture(result);
+      assert.match(result.text,/Target 7,3/);
+      assert.equal(result.debug.frame.simulation.tick,4);
+      assert.ok(result.debug.events.some(e=>e.input==='text'));
+      assert.equal(JSON.stringify(result.debug).includes(secret),false);
+      assert.match(formatDebug(result.debug),/tick 4/);
+      assert.match(inspectionLines(result,'trace',36,true).join(' '),/tick 4/);
+    }
+  });
 }
 
 test('Preview reserves no application shortcut while sending keys and has a byte-only escape hatch',async()=>{
@@ -56,7 +77,7 @@ test('Live tools leave the same worker active across pause, slow motion, resize 
   assert.match(first.text,/Budget .*ms/);
   assert.match(first.text,/Tick \d+ +\/ +\d+ dropped/);
   assert.match(first.text,/Actions 0 queued/);
-  const second=await see('ansi',['l','ctrl-g','p',',','.','s','3',{resize:[80,25]},'f8'],{mouse:false});
+  const second=await see('ansi',['l','ctrl-g','p',',','.','p','s','3',{resize:[80,25]},'f8'],{mouse:false});
   assert.match(second.text,/LIVE +0.5x/);
   assert.match(second.text,/LIVE \/ tree/);
   const small=await see('ansi',['l','f8','p','f8'],{cols:40,rows:12,mouse:false});

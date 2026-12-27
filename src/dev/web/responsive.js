@@ -41,6 +41,38 @@ export function inputQueue(current, send, failed) {
   };
 }
 
+// Pair a physical key-up with the original logical key even if Shift or
+// keyboard layout changed. Never translate a lost focus into guessed releases.
+export function actionKeys(visible,send) {
+  const held=new Map();
+  const emit=key=>send({type:'keys',keys:[key]});
+  function cancel() {
+    const actionRevision=visible()?.actionRevision;
+    if (held.size && actionRevision) emit({name:'cancel',phase:'cancel',actionRevision});
+    held.clear();
+  }
+  return {
+    reset:()=>held.clear(),
+    cancel,
+    down(event,key) {
+      const actionRevision=visible()?.actionRevision;
+      if (!actionRevision || !event.code || key.ctrl || key.alt || key.shift ||
+          ['tab','backtab','escape'].includes(key.name)) return emit(key);
+      if (!held.has(event.code) && held.size>=128) cancel();
+      const current=held.get(event.code);
+      if (current && current.actionRevision===actionRevision) return emit(current);
+      const press={...key,phase:'press',actionRevision};
+      held.set(event.code,press);
+      emit(press);
+    },
+    up(event) {
+      const press=held.get(event.code);
+      held.delete(event.code);
+      if (press && press.actionRevision===visible()?.actionRevision) emit({...press,phase:'release'});
+    },
+  };
+}
+
 // Use the grid actually visible on the canvas. A newer snapshot may be
 // waiting for requestAnimationFrame, or the server may have restarted.
 export function bindMouse(canvas, visible, send) {

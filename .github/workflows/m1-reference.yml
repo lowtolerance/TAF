@@ -23,11 +23,25 @@ jobs:
           ref: 7880585f19b65f1186fab2500a36e345702a4148
           path: .reference-soundings
           persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          repository: lowtolerance/TAF-Retro
+          ref: 694e328e3d938c157be699e21c1ceaafaabe2cc1
+          path: .reference-retro
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /package.json
+            /cores/chip8.wasm
+            /src/engine.js
+            /test/data/cartridges.js
+          persist-credentials: false
       - uses: actions/setup-node@v6
         with:
           node-version: ${{ matrix.node }}
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npm run audio:setup
-      - run: node --test test/view-loop.test.js test/fixed-step.test.js test/reference/studio-interactive.test.js test/dev/playback-clock.test.js
+      - run: node --test test/action-map.test.js test/view-loop.test.js test/fixed-step.test.js test/reference/studio-interactive.test.js test/dev/playback-clock.test.js
       - run: node scripts/check-m1-pulse.mjs
       - run: node scripts/check-m1-soundings.mjs .reference-soundings
+      - run: node scripts/check-m1-retro.mjs .reference-retro
+      - run: node --expose-gc scripts/bench-studio.mjs --diagnose

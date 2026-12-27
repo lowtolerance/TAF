@@ -299,7 +299,8 @@ async function execute(app, {
   try {
     await settle();
     for (let i = 0; ; i++) {
-      const step = driver ? driver({frame,semantics,exited:!!outcome},i) : steps[i];
+      // Keep timing outside the logical view used for deterministic snapshots.
+      const step = driver ? driver({frame,semantics,exited:!!outcome},i,session.diagnostics) : steps[i];
       if (driver ? step === undefined : i >= steps.length) break;
       recorder?.step(i+1);
       if (i >= 1024) throw RangeError('Expected at most 1024 capture steps');

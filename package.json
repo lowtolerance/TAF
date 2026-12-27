@@ -16,6 +16,8 @@
     "src",
     "examples",
     "docs/views.md",
+    "docs/fixed-step.md",
+    "docs/input-1.6.md",
     "docs/packages.md",
     "docs/package-cli.md",
     "docs/registry.md",

@@ -43,6 +43,7 @@ function* trace({debug},width,latest) {
     const detail = [e.kind,e.phase,e.input,e.node,e.name,e.value,
       e.focus!==undefined && (e.focus<0?'no focus':'focus '+(e.focus+1)),
       e.prevented && 'prevented',e.stopped && 'stopped',
+      e.tick!==undefined && 'tick '+e.tick,
       e.changedCells!==undefined && e.changedCells+' cells',
       e.durationMs!==undefined && e.durationMs+' ms'];
     const time = timed ? '  +'+e.atMs+' ms' : '';

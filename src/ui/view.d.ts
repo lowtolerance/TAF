@@ -219,6 +219,8 @@ export interface ConfirmOptions {
   resize?:string;
 }
 export interface ViewContext<T> {
+  /** Per-view held state. Byte clients deliver discrete actions only. */
+  readonly actions?: {held(name:string):boolean; clear():void};
   readonly simulation?: {
     readonly tick:number; readonly alpha:number; readonly dropped:number;
     readonly rejected:number; readonly pending:number; readonly paused:boolean;
@@ -277,6 +279,9 @@ export interface RunOptions<T> extends DispatchOptions {
     tickRate?:number; maxFPS?:number; maxSteps?:number; maxActions?:number;
     update(dtMs:number,tick:number,actions:readonly string[],context:ViewContext<T> & MotionScope):void;
   };
+  /** Map action names to unmodified keyboard aliases. Pair with onAction. */
+  actions?: Readonly<Record<string, readonly string[]>>;
+  onAction?(event:{name:string; phase:'tap'|'press'|'release'}, context:ViewContext<T> & MotionScope):void | Promise<void>;
   onKey?(event: KeyEvent, context: ViewContext<T> & MotionScope): void | Promise<void>;
   onResize?(context: ViewContext<T> & MotionScope): void | Promise<void>;
 }

@@ -1,3 +1,4 @@
+import { actionMap, report } from './actions.js';
 import { viewLoop } from '../game/view-loop.js';
 import { inspectGeometry } from './responsive.js';
 import { componentRuntime } from './components.js';
@@ -67,7 +68,7 @@ export function createView(options = {}) {
 }
 
 function buildView({initialFocus, onKey, onResize, onInvalidate, onInspect, onSemantics, theme, pointer = false,
-  now = () => performance.now(), motion:settings}, clock, wake, output, handoff, debug) {
+  now = () => performance.now(), motion:settings, resetActions}, clock, wake, output, handoff, debug) {
   const motion = viewMotion(settings, clock ?? {time:now,remaining:()=>0}, wake, output);
   const palette = createTheme(theme);
   const components = componentRuntime(wake ?? onInvalidate, handoff?.resume?.tree, output?.debug);
@@ -103,6 +104,7 @@ function buildView({initialFocus, onKey, onResize, onInvalidate, onInspect, onSe
     }
     if (previous?.id === next?.id && previous?.type === next?.type) return;
     router?.cancel();
+    resetActions?.();
     changing = true;
     try {
       if (trace && !drawing && previous) trace('blur',previous,{focus:order.indexOf(previous)});
@@ -207,6 +209,7 @@ function buildView({initialFocus, onKey, onResize, onInvalidate, onInspect, onSe
     if (modal || scope) {
       savedFocus = new Map(savedFocus);
       if (modal?.id !== scope?.id) {
+        resetActions?.();
         if (active) savedFocus.set(modal?.id, {id:active.id, group:preferredGroup});
         const saved = savedFocus.get(scope?.id);
         preferred = saved?.id ?? initialFocus;
@@ -442,6 +445,8 @@ export async function runView(ui, render, options = {}) {
   // A test host may drive view time and scheduled paints with the session
   // clock. Keep the CPU dispatch budget on real time in that case.
   const output = presentation.get(ui);
+  const actions = actionMap(options);
+  const phases = output?.keyPhases;
   const debug = output?.debug?.createView(options);
   // Only the worker's root view owns the bridge. A dialog (including a
   // second runView on the same host) cannot consume or replace its state.
@@ -462,17 +467,22 @@ export async function runView(ui, render, options = {}) {
     now,
     initialFocus:options.initialFocus,
     theme:options.theme,
-    onKey:!debug ? event => options.onKey?.(event, context) : event => {
-      const handler = options.onKey;
-      if (handler == null) return;
-      debug.route('root');
-      return Reflect.apply(handler,options,[event,context]);
+    resetActions:actions?.controls.clear,
+    onKey(event) {
+      const action=actions?.dispatch(event.key);
+      if (action===true) return; // duplicate press or another alias already held
+      if (action || options.onKey) debug?.route('root');
+      return action ? options.onAction(action,context) : options.onKey?.(event,context);
     },
-    onResize:() => options.onResize?.(context),
+    onResize() {
+      actions?.controls.clear();
+      return options.onResize?.(context);
+    },
   },animation,invalidate,output,handoff,debug);
   let loop, failure;
   const context = {
     get simulation() { return loop?.controls; },
+    actions:actions?.controls,
     motion:view.motion,
     get drag() { return view.drag; },
     encoding:output?.encoding ?? 'utf8',
@@ -514,18 +524,22 @@ export async function runView(ui, render, options = {}) {
   function clearPaint() {
     if (output?.afterDrain===invalidate) output.afterDrain=undefined;
   }
-  const lifecycle=options.simulation ? {
+  const lifecycle=options.simulation || actions ? {
     suspend() {
-      loop.suspend();
+      actions?.controls.clear();
+      phases?.open();
+      loop?.suspend();
       clearPaint();
       motion.suspend();
     },
     resume() {
       motion.resume();
-      loop.resume();
+      phases?.open(actions?.controls);
+      loop?.resume();
     },
   } : motion;
   activeMotion.set(ui,lifecycle);
+  phases?.open(actions?.controls);
   const stopLoop = () => { loop?.close(); clearPaint(); };
   try {
     if (options.simulation) {
@@ -629,8 +643,18 @@ export async function runView(ui, render, options = {}) {
         if (key.name !== 'resize') animation.input();
         if (!batching) budget.begin();
         batching = true;
+        const edge=key[report];
         if (mouse) await view.dispatchPointer(key);
-        else await view.dispatch(key);
+        else if (!edge) await view.dispatch(key);
+        else if (actions && edge.revision===phases?.revision) {
+          if (edge.phase==='press') await view.dispatch(key);
+          else if (edge.phase==='cancel') actions.controls.clear();
+          else {
+            // A release must never activate a widget or synthesize a second key.
+            const action=actions.dispatch(key);
+            if (action && action!==true) await options.onAction(action,context);
+          }
+        }
         yieldDue = budget.spent();
       }
     }
@@ -638,6 +662,8 @@ export async function runView(ui, render, options = {}) {
     return result;
   } finally {
     stopLoop();
+    actions?.controls.clear();
+    phases?.open();
     if (loop) ui.signal?.removeEventListener('abort',stopLoop);
     wake = undefined;
     if (owner) preview.canSave = preview.save = undefined;

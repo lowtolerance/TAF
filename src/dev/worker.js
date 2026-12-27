@@ -17,13 +17,14 @@ const read = workerData.reader === true && sessionReader();
 
 // A snapshot is already detached from the app. Encode changes of ink once
 // per run, leaving one entry per cell (including empty wide continuations).
-function encode({cols,rows,ch,fg,bg,at,cursor,pointerRevision,pointerDrag}) {
+function encode({cols,rows,ch,fg,bg,at,cursor,pointerRevision,pointerDrag,actionRevision}) {
   const styles = [];
   for (let i = 0; i < ch.length; i++) {
     if (!i || fg[i] !== fg[i-1] || bg[i] !== bg[i-1] || at[i] !== at[i-1])
       styles.push([i,fg[i],bg[i],at[i]]);
   }
   const snapshot = {type:'frame',cols,rows,ch,styles,cursor};
+  if (actionRevision) snapshot.actionRevision = actionRevision;
   if (pointerRevision !== undefined) snapshot.pointerRevision = pointerRevision;
   if (pointerDrag) snapshot.pointerDrag = true;
   return snapshot;
@@ -51,7 +52,7 @@ const transport = Object.assign(new EventEmitter(), {
   close() { transport.emit('close'); },
 });
 const session = new TerminalSession(transport,{
-  mouse:true, onSemantics:read || embedded ? snapshot => { items = snapshot; } : undefined,
+  keyPhases:!embedded, mouse:true, onSemantics:read || embedded ? snapshot => { items = snapshot; } : undefined,
 });
 const clock = embedded && workerData.clock === true ?
   (await import('./playback-clock.js')).playbackClock() : undefined;

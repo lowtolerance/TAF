@@ -35,6 +35,16 @@ function cleanKey(key) {
   return null;
 }
 
+function cleanReport(key) {
+  if (key?.phase===undefined) return cleanKey(key);
+  const {phase,actionRevision}=key;
+  if (!Number.isSafeInteger(actionRevision) || actionRevision<1) return null;
+  if (phase==='cancel' && key.name==='cancel') return {name:'cancel',phase,actionRevision};
+  if (phase!=='press' && phase!=='release') return null;
+  const event=cleanKey(key);
+  return event && {...event,phase,actionRevision};
+}
+
 export function cleanInput(data, drag = false) {
   if (data?.type === 'motion' && Number.isSafeInteger(data.token) && data.token > 0) {
     const {type,token,action,ms} = data;
@@ -59,7 +69,7 @@ export function cleanInput(data, drag = false) {
   if (data?.type === 'resize' && validSize(data.cols,data.rows))
     return {type:'resize',cols:data.cols,rows:data.rows};
   if (data?.type === 'keys' && Array.isArray(data.keys) && data.keys.length > 0 && data.keys.length <= 128) {
-    const keys = data.keys.map(cleanKey);
+    const keys = data.keys.map(cleanReport);
     if (keys.every(Boolean)) return {type:'keys',keys};
   }
   return null;

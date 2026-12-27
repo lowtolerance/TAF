@@ -6,6 +6,8 @@ export interface DebugEvent {
   phase?:string; input?:string; node?:string; component?:number; focus?:number;
   prevented?:boolean; stopped?:boolean; name?:string; durationMs?:number;
   changedCells?:number; depth?:number; value?:number;
+  /** Last completed simulation tick when this frame was drawn. */
+  tick?:number;
 }
 export interface DebugComponent {
   index:number; name:string; x?:number; y?:number; w?:number; h?:number;

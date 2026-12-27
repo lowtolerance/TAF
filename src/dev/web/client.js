@@ -1,4 +1,4 @@
-import { inputQueue, frameScheduler, changedRows, bindMouse, blockRects, maxCols, maxRows } from './responsive.js';
+import { inputQueue, frameScheduler, changedRows, bindMouse, actionKeys, blockRects, maxCols, maxRows } from './responsive.js';
 import { bindSound } from './percussion.js';
 const $ = id => document.getElementById(id);
 const icons = {
@@ -608,10 +608,17 @@ async function enableEngine() {
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) sound.mute(); });
 window.addEventListener('pagehide', () => sound.mute());
-const resetMouse = bindMouse(canvas, () => {
+const visibleFrame = () => {
   if (session && painted?.cols === dimensions.cols && painted.rows === dimensions.rows)
     return painted;
-}, input);
+};
+const resetMouse = bindMouse(canvas, visibleFrame, input);
+const physical = actionKeys(visibleFrame,input);
+document.addEventListener('keyup',physical.up);
+window.addEventListener('blur',physical.cancel);
+canvas.addEventListener('blur',physical.cancel);
+$('mobile').addEventListener('blur',physical.cancel);
+document.addEventListener('visibilitychange',()=>{ if (document.hidden) physical.cancel(); });
 function key(name) {
   if (name.startsWith('ctrl-')) return {name:name.slice(5),ctrl:true};
   return [...name].length === 1 ? {name:'char',ch:name} : {name};
@@ -672,6 +679,7 @@ function start() {
   sound.reset();
   $('sound').hidden=database();
   resetMouse();
+  physical.reset();
   session = frame = painted = undefined;
   const app = config.apps[current];
   document.body.classList.toggle('database',database());
@@ -708,6 +716,7 @@ function start() {
     } else if (data.type === 'ready') {
       const swap = config.hot && session?.id === data.id && frame;
       resetMouse();
+      physical.reset();
       frame = painted = undefined;
       playback = undefined;
       sound.reset(!database() && !config.audio);
@@ -774,6 +783,7 @@ function resize() {
   const next = size();
   if (next.cols !== dimensions.cols || next.rows !== dimensions.rows) {
     resetMouse();
+    physical.reset();
     dimensions = next;
     input({type:'resize',...next});
   }
@@ -919,7 +929,7 @@ document.addEventListener('keydown',event => {
     const eventKey = key(name);
     if (eventKey.name==='char' && event.ctrlKey) eventKey.ctrl = true;
     if (event.shiftKey && /^(up|down|left|right|home|end)$/.test(name)) eventKey.shift = true;
-    input({type:'keys',keys:[eventKey]});
+    physical.down(event,eventKey);
   }
 });
 $('mobile').oninput = e => {

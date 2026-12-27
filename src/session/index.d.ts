@@ -9,6 +9,8 @@ export interface CellFrame extends ScreenSnapshot {
   cursor: Screen['cursor'];
   /** Echo this token with pointer input for this frame. Absent for keyboard-only views. */
   pointerRevision?: number;
+  /** Echo this token with physical keyboard reports for this action view. */
+  actionRevision?: number;
   /** Accept primary move and cancel reports only while this flag is present. */
   pointerDrag?: true;
 }
@@ -40,6 +42,8 @@ export interface SessionOptions {
   plain?: boolean;
   /** true enables cell events on virtual hosts or SGR on byte hosts. Default follows explicit caps. */
   mouse?: boolean | 'none' | 'sgr' | 'legacy';
+  /** Opt in only on cell hosts reporting key-up and focus cancellation. */
+  keyPhases?: boolean;
   clock?: Clock;
   maxKeys?: number;
   diagnostics?: boolean;

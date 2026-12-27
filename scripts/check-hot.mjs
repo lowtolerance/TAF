@@ -156,6 +156,22 @@ export function exerciseHot(previewProject,directory) {
     assert.deepEqual(a.frame.cursor,before.cursor);
     await a.input({type:'keys',keys:[{name:'char',ch:'!'}]});
     await a.text('Las!t');
+    // Preserve only opt-in preview state. A new worker starts its own clock.
+    const timed = draft.replace('Draft',"Clock {elapsed>0?'running':'waiting'}").replace('return runView','let elapsed=0; return runView')
+      .replace('previewState:', 'simulation:{tickRate:10,update(dt){elapsed+=dt}},previewState:');
+    writeFileSync(app,timed);
+    await both('preserved');
+    for (const tab of [a,b]) await tab.text('Clock running');
+    assert.match(a.frame.ch.join(''),/Las!t/);
+    assert.doesNotMatch(b.frame.ch.join(''),/Las!t/);
+    const old = a.generation;
+    writeFileSync(app,timed.replace('Clock ','Next '));
+    await both('preserved');
+    await a.key('delete',old);
+    for (const tab of [a,b]) await tab.text('Next running');
+    assert.match(a.frame.ch.join(''),/Las!t/);
+    assert.doesNotMatch(b.frame.ch.join(''),/Las!t/);
+    console.log('Installed fixed-step preview preserved separate drafts and rejected stale input.');
     console.log('Installed W2 passed two callers, focus, resize, stale input, compile and startup failures, recovery, concurrent input, reset, editor draft, scroll and cursor.',
       'First edit to both tabs '+elapsed+' ms ('+update.rebuilt+'/'+update.total+' files emitted).');
   });

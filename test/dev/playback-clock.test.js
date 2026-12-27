@@ -173,21 +173,34 @@ test('paused Pulse Lab shows the last step when its Studio host drains',async t=
     entry:'src/app.js',cols:160,rows:50,clock:true,debug:true,
     async onFrame({frame,debug}) {
       const text=frame.ch.join('');
-      if (/Ping 0ms/.test(text) && start===undefined) {
+      if (/Idle/.test(text) && /Target 8,3/.test(text)) frames.emit('ready');
+      const age=/Ping (\d+)ms/.exec(text);
+      if (!age) return;
+      if (start===undefined) {
         start=debug.frame.simulation.tick;
-        frames.emit('held');
+        frames.emit('held',Number(age[1]));
         await hold.promise;
-      } else if (/Ping 300ms/.test(text)) frames.emit('latest',debug.frame.simulation.tick);
+      } else frames.emit('latest',debug.frame.simulation.tick,Number(age[1]));
     },
   });
   t.after(()=>{hold.resolve();return live.close();});
+  // A busy host can deliver the initial pause after a timer is already due.
+  // Advance through that deadline and observe an input sent while paused
+  // before measuring the ping against three exact hundred-millisecond steps.
+  const ready=once(frames,'ready',{signal});
+  assert.equal(live.advance(50),true);
+  assert.equal(live.key({name:'char',ch:'b'}),true);
+  await ready;
   const held=once(frames,'held',{signal});
-  assert.equal(live.speed(0),true);
   assert.equal(live.key({name:'char',ch:' '}),true);
-  await held;
+  assert.deepEqual(await held,[0]);
   const latest=once(frames,'latest',{signal});
   // All three commands reach the worker before the acknowledgement of Ping 0ms.
   for (let i=0;i<3;i++) assert.equal(live.advance(100),true);
   hold.resolve();
-  assert.deepEqual(await latest,[start+6]);
+  assert.deepEqual(await latest,[start+6,300]);
+  const resumed=once(frames,'latest',{signal});
+  assert.equal(live.speed(1),true);
+  const [tick,age]=await resumed;
+  assert.ok(tick>start+6 && age>300);
 });
