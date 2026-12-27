@@ -11,6 +11,7 @@ export interface PageElement {
 export interface PageAudio {
   readonly service: object;
   readonly running: boolean;
+  /** Called on every gesture, so it must be safe to repeat. */
   start(): unknown;
   close?(): void;
 }

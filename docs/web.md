@@ -15,7 +15,7 @@ The live preview (`taf dev`) runs the app in a Node worker and sends frames to t
 
 | Feature | Behavior |
 | --- | --- |
-| Screen | Fills the window at up to 240×80 cells. Small screens shrink the cells to keep 40 columns |
+| Screen | Fills the window at up to 240×80 cells. Small screens shrink the cells to keep 40 columns, or the number given to `--min-cols` |
 | Keyboard | All TAF keys, with key release for fixed-step apps. Ctrl+C, V, R, T, W and N, Alt and Command stay with the browser |
 | Pointer | Clicks, drags and wheel steps for apps that set `pointer:true` |
 | Touch | [Custom thumb keys and two simultaneous contacts](touch.md), with Type for text |
@@ -25,7 +25,7 @@ The live preview (`taf dev`) runs the app in a Node worker and sends frames to t
 | Paste | Text of up to 8,192 characters, delivered as a TAF paste event |
 | Reading | A text description of the view and polite announcements for screen readers |
 | Reduced motion | Follows the browser setting |
-| Sound | Included when `@lowtolerance/taf-audio` is installed. Starts at the first key, tap or click. Uses the app's exported `sounds`, and supports `stream()` |
+| Sound | Included when `@lowtolerance/taf-audio` is installed. Starts at the first key, tap or click, with a second request on finger release for phones. Device Silent mode remains in effect by default. Uses the app's exported `sounds`, and supports `stream()` |
 
 The app receives these in `ui.services`.
 
@@ -43,7 +43,7 @@ Export `const midi = true` or `const share = true` to request `ui.services.midi`
 - Read assets as modules. `readFileSync(new URL(…))` works in a terminal but not here.
 - The app shares one thread with painting. Work that blocks for longer than a frame will be seen.
 - Top-level `await` is unsupported in the exported page.
-- Sound uses an audio worklet from a blob. Where the page's address or policy forbids that, including a page opened straight from disk, it mixes on the main thread.
+- Sound uses an audio worklet from a blob. Where the page's address or policy forbids that, including a page opened straight from disk, the main thread mixes in blocks of up to 256 frames. The fallback buffers 60 ms ahead and schedules relative to that lead. Stalls can still interrupt playback.
 - The generated page uses one inline script. A strict content security policy needs to allow it.
 
 ## Put an app in your own page
