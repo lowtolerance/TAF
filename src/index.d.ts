@@ -5,6 +5,7 @@ export { createRegions, draw } from './ui/draw.js';
 export type { OffscreenSurface } from './ui/composite.js';
 export { createSurface } from './ui/composite.js';
 export * from './ui/brushes.js';
+export * from './ui/tilemap.js';
 export const Layer: 'layer';
 export const Text: 'text', Surface: 'surface';
 export const Stack: 'stack', Container: 'container';

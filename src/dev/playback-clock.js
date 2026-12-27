@@ -2,7 +2,7 @@
 // and arm one wall timer for the next deadline, never a periodic "tick" relay.
 // Network timeouts, diagnostics and application-owned timers stay on real time.
 export function playbackClock(host = {now:()=>performance.now(),setTimeout,clearTimeout}) {
-  const timers = new Map();
+  const timers = new Map(), pauses = new Set();
   let base = 0, wall = host.now(), rate = 1, alarm, closed = false;
   const now = () => base + (host.now()-wall)*rate;
   function next() {
@@ -30,12 +30,15 @@ export function playbackClock(host = {now:()=>performance.now(),setTimeout,clear
     const time = host.now();
     base += (time-wall)*rate;
     wall = time;
+    const pausing = rate !== 0 && value === 0;
     rate = value;
+    if (pausing) for (const reset of pauses) reset();
     schedule();
   }
   return {
     now,
     get stepping() { return rate===0; },
+    onPause(reset) { pauses.add(reset); return () => pauses.delete(reset); },
     setTimeout(fn,ms) {
       if (closed) return;
       const id = Symbol();
@@ -55,6 +58,8 @@ export function playbackClock(host = {now:()=>performance.now(),setTimeout,clear
     },
     close() {
       closed = true;
+      for (const reset of pauses) reset();
+      pauses.clear();
       timers.clear();
       schedule();
     },

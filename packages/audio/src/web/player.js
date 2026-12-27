@@ -126,6 +126,7 @@ export async function createPlayer({load, Context = globalThis.AudioContext, Nod
   return {
     close, context, node, get worklet() { return !node.here; },
     get voices() { return voices.size; },
+    get blocked() { return pending >= 8; },
     receive(m) {
       if (closed || !m || typeof m !== 'object') return;
       if (m.op === 'ready') {
@@ -157,6 +158,12 @@ export async function createPlayer({load, Context = globalThis.AudioContext, Nod
         }
         const sound = sounds.get(m.asset);
         if (!sound) return;
+        // A tick cue is useful now. Prime a cold asset for the next hit
+        // without keeping this one alive until a download completes.
+        if (m.transient === true && !sound.loaded) {
+          if (!sound.loading) { queue.add(sound); pump(); }
+          return;
+        }
         const message = {op:'start',voice:id,asset:m.asset,channel:m.channel,level:m.level,gain:m.gain,pan:m.pan,speed:m.speed,at:m.at};
         const voice = {sound};
         voices.set(id,voice);

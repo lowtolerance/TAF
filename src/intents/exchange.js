@@ -5,7 +5,7 @@ import {copy,fields} from '../security/resources.js';
 
 const principal = s=>typeof s==='string' && /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$/.test(s);
 const app = s=>typeof s==='string' && s.length<=128 && /^[a-z][a-z0-9-]{0,47}(?:\.[a-z][a-z0-9-]{0,47})+$/.test(s);
-const scopeKeys = ['tenant','user','source','target','signal'];
+const scopeKeys = ['tenant','user','source','target','signal','action','version'];
 const unavailable = ()=>Error('Document unavailable');
 
 export function validMediaType(value) {
@@ -21,6 +21,9 @@ function validRevision(value) {
 
 function identity(input) {
   const scope = fields(input,scopeKeys);
+  if (('action' in scope || 'version' in scope) &&
+      (typeof scope.action!=='string' || !/^[a-z][a-z0-9-]{0,47}$/.test(scope.action) ||
+       !Number.isInteger(scope.version) || scope.version<1 || scope.version>65535)) throw unavailable();
   if (!principal(scope.tenant) || !principal(scope.user) || !app(scope.source) || !app(scope.target) ||
       isProxy(scope.signal) || !(scope.signal instanceof AbortSignal) || scope.signal.aborted) throw unavailable();
   return Object.freeze({...scope});

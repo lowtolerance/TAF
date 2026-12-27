@@ -66,6 +66,7 @@ export function previewAudio(send) {
   }
   const service = Object.freeze({
     get supported() { return audio.supported; },
+    get blocked() { return pending; },
     get muted() { return audio.muted; },
     supports:channel => audio.supports(channel),
     play:(...args) => audio.play(...args),

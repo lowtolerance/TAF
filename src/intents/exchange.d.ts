@@ -8,6 +8,9 @@ export interface ExchangeScope {
   readonly user:string;
   readonly source:string;
   readonly target:string;
+  /** The host binds both fields to the exact registered exchange. */
+  readonly action?:string;
+  readonly version?:number;
   /** Lifetime of the source application invocation. */
   readonly signal:AbortSignal;
 }

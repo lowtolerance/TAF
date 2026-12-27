@@ -18,7 +18,7 @@ const npm = (cwd, ...args) => execFileSync(process.execPath, [
 try {
   const [pkg] = JSON.parse(npm(root, 'pack', '--json', '--pack-destination', dir));
   const files = new Set(pkg.files.map(entry => entry.path));
-  for (const name of ['docs/fixed-step.md','docs/input-1.6.md','src/game/view-loop.js','src/ui/actions.js','LICENSE','CHANGELOG.md','docs/release.md','docs/live.md','src/runtime/live.js','src/runtime/process.js','src/runtime/process.d.ts','docs/foundations.md','docs/panels.md','src/jsx-runtime.d.ts','src/jsx-dev-runtime.d.ts','src/index.d.ts',
+  for (const name of ['docs/fixed-step.md','docs/input-1.6.md','docs/sprites.md','docs/tick-audio.md','docs/exchanges.md','src/ui/tilemap.js','src/ui/tilemap.d.ts','src/game/tick-audio.js','src/game/view-loop.js','src/ui/actions.js','LICENSE','CHANGELOG.md','docs/release.md','docs/live.md','src/runtime/live.js','src/runtime/process.js','src/runtime/process.d.ts','docs/foundations.md','docs/panels.md','src/jsx-runtime.d.ts','src/jsx-dev-runtime.d.ts','src/index.d.ts',
       'docs/studio.md','examples/studio/app.js','examples/studio/app.jsx','examples/studio/project.js',
       'examples/studio/preview.js','examples/studio/inspect.js','src/dev/embedded.js','src/dev/embedded.d.ts',
       'src/dev/sources.js','src/dev/sources.d.ts',
@@ -57,7 +57,7 @@ try {
       'src/dev/web/index.html','src/dev/web/client.js','src/dev/web/style.css','src/dev/web/mark.svg'])
     assert.ok(files.has(name), name);
   for (const path of files)
-    assert.match(path, /^(src\/|examples\/|docs\/(fixed-step|input-1\.6|sdk|agents|studio|graphics|bitmap|intents|security|registry|roadmap-1\.5|views|responsive|animation|audio|localization|semantics|translation-tools|packages|package-cli|catalog|ssh|components|focus|workbench|widgets|data-entry|development|sqlite|release|live|foundations|panels)\.md$|LICENSE$|CHANGELOG\.md$|README\.md$|package\.json$)/);
+    assert.match(path, /^(src\/|examples\/|docs\/(sprites|tick-audio|exchanges|fixed-step|input-1\.6|sdk|agents|studio|graphics|bitmap|intents|security|registry|roadmap-1\.5|views|responsive|animation|audio|localization|semantics|translation-tools|packages|package-cli|catalog|ssh|components|focus|workbench|widgets|data-entry|development|sqlite|release|live|foundations|panels)\.md$|LICENSE$|CHANGELOG\.md$|README\.md$|package\.json$)/);
 
   writeFileSync(join(dir,'package.json'), '{"private":true,"type":"module"}');
   npm(dir, 'install', '--no-save', join(dir,pkg.filename));
@@ -96,7 +96,7 @@ try {
 
   // Resolve TAF exclusively from the packed install. Borrow the compiler
   // and ambient Node and provider declarations from the checkout.
-  const fixtures = ['fixed-step.ts','graphics.ts','developer.ts','security.ts','intents.ts','packages.ts','providers.ts','foundations.ts','combined.ts','motion-pointer.ts'].map(name => {
+  const fixtures = ['media.ts','fixed-step.ts','graphics.ts','developer.ts','security.ts','intents.ts','packages.ts','providers.ts','foundations.ts','combined.ts','motion-pointer.ts'].map(name => {
     const file = join(dir,name);
     copyFileSync(join(root,'scripts/fixtures',name), file);
     return file;
@@ -122,7 +122,7 @@ try {
   const host = ts.createCompilerHost(program.getCompilerOptions());
   assert.equal(ts.formatDiagnostics(emitted.diagnostics,host), '');
   assert.equal(emitted.emitSkipped, false);
-  for (const script of ['consumer-1.1.js','consumer-1.2.js','foundations.js','motion-pointer.js','graphics.js','fixed-step.js'])
+  for (const script of ['consumer-1.1.js','consumer-1.2.js','foundations.js','motion-pointer.js','graphics.js','fixed-step.js','media.js'])
     execFileSync(process.execPath,[script],{cwd:dir,stdio:'inherit',timeout:10000});
   console.log('Verified unmodified TAF 1.1 and 1.2 consumers and the 1.3 byte and cell application.');
 

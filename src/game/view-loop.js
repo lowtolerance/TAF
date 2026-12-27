@@ -1,8 +1,9 @@
 import {createFixedStep} from './fixed-step.js';
+import {tickAudio} from './tick-audio.js';
 
 // One simulation per runView. The host supplies the same virtual deadlines
 // used by Studio and capture. Transport timeouts remain on their own clock.
-export function viewLoop(options, {timers, now, paint, fail, context, fps}) {
+export function viewLoop(options, {timers, now, paint, fail, context, fps, plain, blocked}) {
   const {tickRate=60,maxFPS=30,maxSteps=8,maxActions=64,update}=options;
   for (const [name,value,limit] of [['tickRate',tickRate,240],['maxFPS',maxFPS,120],
     ['maxSteps',maxSteps,32],['maxActions',maxActions,256]]) {
@@ -13,6 +14,8 @@ export function viewLoop(options, {timers, now, paint, fail, context, fps}) {
   let timer, closed=false, paused=false, queue=[], tick=0, alpha=0, dropped=0, rejected=0;
   let busy=false, suspended=false;
   const inactive=()=>closed || paused || suspended;
+  const sound=tickAudio(options,{tickRate,timers,plain,blocked,now,
+    currentTick:()=>busy && !inactive() ? tick : 0});
   const empty=Object.freeze([]);
   const clock=createFixedStep({tickRate,maxFPS,maxSteps,update(dt,n) {
     if (closed) return;
@@ -40,6 +43,7 @@ export function viewLoop(options, {timers, now, paint, fail, context, fps}) {
       busy=false;
       alpha=frame.alpha;
       dropped+=frame.dropped;
+      sound?.flush(frame,time);
       // An explicit Studio step is an inspection request, even at low FPS.
       if (!closed && (frame.render || (timers.stepping && frame.steps))) paint();
       schedule(time);
@@ -60,7 +64,9 @@ export function viewLoop(options, {timers, now, paint, fail, context, fps}) {
     timer=undefined;
   }
   function close() {
+    if (closed) return;
     closed=true;
+    sound?.close();
     cancel();
     queue=[];
   }
@@ -75,6 +81,7 @@ export function viewLoop(options, {timers, now, paint, fail, context, fps}) {
     if (held===inactive()) return;
     if (inactive()) {
       clock.pause();
+      sound?.reset();
       cancel();
     } else {
       clock.resume();
@@ -82,6 +89,7 @@ export function viewLoop(options, {timers, now, paint, fail, context, fps}) {
     }
   }
   const controls=Object.freeze({
+    audio:sound?.controls,
     get tick(){return tick;},get alpha(){return alpha;},get dropped(){return dropped;},
     get rejected(){return rejected;},get pending(){return queue.length;},get paused(){return paused || suspended;},
     enqueue(action) {

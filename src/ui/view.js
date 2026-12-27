@@ -547,6 +547,7 @@ export async function runView(ui, render, options = {}) {
       loop=viewLoop(options.simulation,{
         timers,now:now ?? (()=>performance.now()),context,
         paint:simulationPaint,fps:output?.fps,
+        plain:output?.plain,blocked:output?.blocked,
         fail(error) { failure={error};done=true;invalidate(); },
       });
       ui.signal?.addEventListener('abort',stopLoop,{once:true});

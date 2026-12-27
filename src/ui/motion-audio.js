@@ -1,6 +1,6 @@
 // Marker delivery is bounded by the view. A binding only owns the voices
 // it started, even when several views use the same host audio grant.
-export function cueBinding(cues, audio) {
+export function cueBinding(cues, audio, {limit=16,transient=false}={}) {
   if (cues === undefined) return;
   if (!Array.isArray(cues) || cues.length > 256) throw RangeError('Invalid timeline audio cues');
   const bank = new Map(), voices = new Set();
@@ -33,17 +33,24 @@ export function cueBinding(cues, audio) {
     deliver({name,atMs,positionMs}, epoch, blocked) {
       const cue = bank.get(name);
       if (!cue) return;
-      const lag = positionMs-atMs;
-      if (audio && epoch === generation && !blocked && lag >= 0 && lag <= cue.maxLateMs) {
+      if (audio && epoch === generation && !blocked) {
         try {
-          for (const voice of voices) if (!voice.active) voices.delete(voice);
-          if (voices.size < 16) {
-            const voice = audio.play(cue.asset,{channel:cue.channel});
-            if (voice?.active) {
-              voices.add(voice);
-              started++;
-              maxLagMs = Math.max(maxLagMs,lag);
-              return;
+          const latency = transient ? audio.latencyMs ?? 0 : 0;
+          const lag = positionMs-atMs+latency;
+          const ready = !transient || (audio.supported !== false && !audio.muted && !audio.blocked);
+          if (ready && Number.isFinite(latency) && latency >= 0 && lag >= 0 && lag <= cue.maxLateMs) {
+            for (const voice of voices) if (!voice.active) voices.delete(voice);
+            if (voices.size < limit) {
+              const options = {channel:cue.channel};
+              if (transient) options.transient = true;
+              const voice = audio.play(cue.asset,options);
+              if (voice?.active && epoch === generation) {
+                voices.add(voice);
+                started++;
+                maxLagMs = Math.max(maxLagMs,lag);
+                return;
+              }
+              if (transient) voice?.stop();
             }
           }
         } catch { /* Keep the animation independent of optional services. */ }

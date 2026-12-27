@@ -8,6 +8,7 @@ export function createRemoteAudio({bank, send, limit, allow, now = () => perform
   const live = new Map(), sent = new Map();
   let clear = false;
   const sink = {
+    get blocked() { return pending; },
     start(id, asset, options) { live.set(id,{asset,options,level:options.level,paused:false,born:now()}); schedule(); },
     stop(id, immediate) {
       live.delete(id);

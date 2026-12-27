@@ -225,6 +225,14 @@ export interface ViewContext<T> {
     readonly tick:number; readonly alpha:number; readonly dropped:number;
     readonly rejected:number; readonly pending:number; readonly paused:boolean;
     enqueue(action:string):boolean; pause():void; resume():void;
+    /** Present when simulation.cues is supplied. Only cue during update. */
+    readonly audio?: {
+      readonly muted:boolean;
+      cue(name:string):boolean;
+      mute(value?:boolean):void;
+      reset():void;
+      stats():{started:number;dropped:number;maxLagMs:number};
+    };
   };
   readonly encoding:'utf8'|'cp437';
   /** Last move of the current gesture. Cleared automatically on release or cancellation. */
@@ -277,6 +285,11 @@ export interface RunOptions<T> extends DispatchOptions {
   /** Fixed updates on the session clock. Mutually exclusive with tickMs. */
   simulation?: {
     tickRate?:number; maxFPS?:number; maxSteps?:number; maxActions?:number;
+    /** Optional host service and fixed tick-to-asset mappings. */
+    audio?:import('../services/audio.js').Audio;
+    cues?:import('./node.js').TimelinePlaybackOptions['cues'];
+    /** Active voices and pending cues per view. Default 4, range 1–16. */
+    maxVoices?:number;
     update(dtMs:number,tick:number,actions:readonly string[],context:ViewContext<T> & MotionScope):void;
   };
   /** Map action names to unmodified keyboard aliases. Pair with onAction. */

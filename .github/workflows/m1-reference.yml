@@ -1,4 +1,4 @@
-name: M1 reference applications
+name: M1 and M2 reference applications
 on:
   pull_request:
     branches: ['base/taf-1.6-w12']
@@ -33,7 +33,17 @@ jobs:
             /package.json
             /cores/chip8.wasm
             /src/engine.js
+            /src/pixels.js
+            /src/bitmap.js
             /test/data/cartridges.js
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          repository: lowtolerance/TAF-DOOM
+          ref: 5cecbe5d8035ea96e9460ba51a05759a18d2651b
+          path: .reference-doom
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /src/pixels.js
           persist-credentials: false
       - uses: actions/checkout@v6
         with:
@@ -45,6 +55,12 @@ jobs:
           node-version: ${{ matrix.node }}
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npm run audio:setup
+      - run: npm run kit:setup
+      - run: node --test test/intents/exchanges.test.js test/tilemap.test.js test/bitmap.test.js test/tick-audio.test.js packages/audio/test/tick.test.js test/kit/actions.test.js
+      - run: node scripts/check-m2-media.mjs .reference-retro .reference-doom
+      - run: npm run check:post
+      - run: npm run check:post-package
+      - run: npm run check:post-sessions
       - run: node --test test/reference/studio-replay.test.js test/dev/studio-pointer.test.js test/action-map.test.js test/view-loop.test.js test/fixed-step.test.js test/reference/studio-interactive.test.js test/dev/playback-clock.test.js
       - run: node scripts/check-m1-pulse.mjs
       - run: node scripts/check-m1-soundings.mjs .reference-soundings

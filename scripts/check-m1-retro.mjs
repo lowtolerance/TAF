@@ -6,6 +6,7 @@ import {readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {createElement as h,runView} from '@lowtolerance/taf';
+import {createAudio} from '@lowtolerance/taf/audio';
 import {assertCleanCapture,captureApp} from '@lowtolerance/taf/testing';
 
 const path=file=>resolve(process.argv[2],file);
@@ -29,6 +30,11 @@ for (const profile of ['ansi','modern','web']) {
   for (const ms of [25,100,200]) {
     const core=create(), pixels=[];
     const wait=time=>Array.from({length:time/ms},()=>({advance:ms}));
+    // An opted-in host issues one transient cue on the button edge. The
+    // slowest batch is intentionally late. Neither case may change a frame.
+    const events=[];
+    const audio=createAudio({granted:true,consent:profile==='web',effects:true,assets:['button'],
+      adapter:{latencyMs:10,start(_token,id){events.push(id);},stop(){events.push('stop');}}});
     let remaining=0;
     const r=await captureApp(ui=>runView(ui,()=>h('text',{},String(pixels.at(-1)??0)),{
       actions:{button:['space','z']},
@@ -36,16 +42,22 @@ for (const profile of ['ansi','modern','web']) {
         assert.equal(phase,'tap');
         assert.ok(ctx.simulation.enqueue(name));
       },
-      simulation:{tickRate:60,maxFPS:15,maxSteps:12,update(dt,n,actions,ctx) {
-        if (actions.includes('button')) remaining=12;
+      simulation:{tickRate:60,maxFPS:15,maxSteps:12,audio:ui.services.audio,
+        cues:[{name:'press',asset:'button',maxLateMs:120}],update(dt,n,actions,ctx) {
+        if (actions.includes('button')) {
+          remaining=12;
+          ctx.simulation.audio.cue('press');
+        }
         pixels.push(run(core,remaining>0));
         if (remaining) remaining--;
         if (n===240) ctx.exit();
       }},
-    }),{profile,mouse:false,steps:[...wait(3400),{key:ms===100?'z':'space'},...wait(600)]});
+    }),{profile,services:{audio},mouse:false,steps:[...wait(3400),{key:ms===100?'z':'space'},...wait(600)]});
     assertCleanCapture(r);
     assert.equal(r.exited,true);
     assert.equal(core.frames,240);
+    assert.deepEqual(events,profile==='web' && ms<200 ? ['button','stop'] : []);
+    audio.dispose();
     assert.deepEqual(pixels,reference,profile+' '+ms+' ms');
   }
 }

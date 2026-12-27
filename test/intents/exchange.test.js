@@ -45,8 +45,8 @@ test('issue exposes metadata only, one handoff yields fresh read-only copies',()
   assert.equal(listeners(caller),0);
 });
 
-test('tickets bind host, tenant, user, app pair, lifetime and accepted media type',()=>{
-  const caller = scope(), exchange = createExchange({read:note});
+test('tickets bind host, tenant, user, app pair, action version, lifetime and accepted media type',()=>{
+  const caller = {...scope(),action:'paste-clipboard',version:2}, exchange = createExchange({read:note});
   const ticket = exchange.issue(caller,'memo');
   const foreign = createExchange({read:note});
   let touched = false;
@@ -56,7 +56,7 @@ test('tickets bind host, tenant, user, app pair, lifetime and accepted media typ
     unavailable(()=>exchange.redeem(fake,caller,[mime],guard));
   unavailable(()=>foreign.redeem(ticket,caller,[mime],guard));
   for (const changes of [{tenant:'other'},{user:'other'},{source:'office.write'},{target:'office.write'},
-    {signal:new AbortController().signal}])
+    {signal:new AbortController().signal},{version:1},{action:'view-document'},{action:undefined},{version:undefined}])
     unavailable(()=>exchange.redeem(ticket,{...caller,...changes},[mime],guard));
   for (const accepts of [[],['*/*'],['text/plain'],[mime,'*'],[mime,,],mime])
     unavailable(()=>exchange.redeem(ticket,caller,accepts,guard));

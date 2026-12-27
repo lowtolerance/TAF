@@ -40,6 +40,8 @@ export function createAudio({granted=false, consent=false, effects=false, music=
   const service = Object.freeze({
     get supported() { return supported && !closed; },
     supports,
+    get latencyMs() { return adapter?.latencyMs ?? 0; },
+    get blocked() { return adapter?.blocked === true; },
     get muted() { return muted; },
     mute(value=true) {
       muted = Boolean(value);

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {join} from 'node:path';
 import {test} from 'node:test';
 import ts from 'typescript';
-import {openItem,viewDocument} from '@lowtolerance/taf/intents';
+import {openItem,pasteClipboard,viewDocument} from '@lowtolerance/taf/intents';
 import {parseManifest} from '@lowtolerance/taf/manifest';
 import {makeCaps,PROFILES} from '@lowtolerance/taf/term/caps';
 import {root} from '../../src/dev/project.js';
@@ -27,7 +27,7 @@ test('schema discovery returns detached JSON without live encoders, validators o
   const next = schemas();
   assert.deepEqual(next.capabilities.examples,Object.values(PROFILES));
   assert.equal(next.capabilities.examples[0].color,'truecolor');
-  assert.deepEqual(next.manifest.examples[0].actions,['open','view-document']);
+  assert.deepEqual(next.manifest.examples[0].actions,['open','view-document','paste-clipboard']);
   assert.deepEqual(next.intents['x-taf-standard'].openItem.output.enum,['opened','cancelled']);
 });
 
@@ -115,7 +115,8 @@ test('raw manifest patterns and collection limits agree with the canonical parse
 
 test('standard intent metadata matches the public contracts and signed manifest example',()=>{
   const {manifest,intents:s} = schemas(), example = manifest.examples[0];
-  const standards = {openItem:openItem(example.id),viewDocument:viewDocument(example.id,['text/plain'])};
+  const standards = {openItem:openItem(example.id),viewDocument:viewDocument(example.id,['text/plain']),
+    pasteClipboard:pasteClipboard(example.id,['text/plain'])};
   const grant = s['x-taf-grants'];
   assert.deepEqual(example.requires,grant.target);
   assert.deepEqual(grant.source,['intents']);

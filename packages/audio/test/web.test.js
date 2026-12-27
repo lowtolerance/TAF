@@ -169,3 +169,28 @@ test('in-page audio releases the device on hide and needs a new gesture', async 
   assert.equal(page.running,false);
   assert.equal(await page.start(),false);
 });
+
+test('a slow download primes the next tick and never replays an old hit',async()=>{
+  let resolve;
+  const player=await createPlayer({Context,Node,load:()=>new Promise(done=>{resolve=done;})});
+  player.receive(ready);
+  player.receive({...start,transient:true});
+  assert.equal(player.voices,0);
+  resolve(new Uint8Array(8));
+  await turn();
+  assert.deepEqual(player.node.messages.map(m=>m.op),['asset']);
+  player.receive({...start,voice:2,transient:true});
+  assert.deepEqual(player.node.messages.map(m=>m.op),['asset','start']);
+  player.close();
+});
+
+test('in-page tick delay reflects the browser audio context',async t=>{
+  environment(t);
+  Context.prototype.baseLatency=.01;
+  Context.prototype.outputLatency=.02;
+  t.after(()=>{delete Context.prototype.baseLatency;delete Context.prototype.outputLatency;});
+  const page=createPageAudio();
+  assert.equal(await page.start(),true);
+  assert.equal(page.service.latencyMs,30);
+  page.close();
+});

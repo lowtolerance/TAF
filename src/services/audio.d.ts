@@ -7,6 +7,9 @@ export interface Cue {
   stop():void;
 }
 export interface AudioAdapter {
+  /** Estimated output delay in milliseconds. Tick cues also honor backpressure. */
+  readonly latencyMs?:number;
+  readonly blocked?:boolean;
   start(token:symbol,id:string,ended:()=>void,options:Readonly<{channel:Channel;level:number}>):void;
   pause?(token:symbol):void;
   resume?(token:symbol):void;
@@ -14,12 +17,14 @@ export interface AudioAdapter {
   stop(token:symbol):void;
 }
 export interface Audio {
+  readonly latencyMs?:number;
+  readonly blocked?:boolean;
   readonly muted:boolean;
   readonly supported:boolean;
   mute(value?:boolean):void;
   supports(channel:Channel):boolean;
   setLevel(channel:Channel,level:number):boolean;
-  play(id:string,options?:{channel?:Channel}):Cue;
+  play(id:string,options?:{channel?:Channel;transient?:boolean}):Cue;
   stopAll():void;
   dispose():void;
 }

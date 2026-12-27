@@ -1,7 +1,7 @@
 // Data contracts only. Discovery uses framework metadata and never loads a project.
 import {PROFILES} from '../term/caps.js';
 import {version} from '../services/versions.js';
-import {openItem,viewDocument} from '../intents/contracts.js';
+import {openItem,pasteClipboard,viewDocument} from '../intents/contracts.js';
 
 const object = (properties,required=Object.keys(properties))=>
   ({type:'object',properties,required,additionalProperties:false});
@@ -82,6 +82,7 @@ function intents(example,standards) {
     'x-taf-standard':{
       openItem:standard(standards.openItem,text(/^[a-z0-9][a-z0-9_-]{0,63}$/.source)),
       viewDocument:standard(standards.viewDocument,{type:'null'}),
+      pasteClipboard:standard(standards.pasteClipboard,{type:'null'}),
     },
     'x-taf-grants':{
       source:['intents'],target:['intents'],targetManifestField:'actions',signedBindings:true,
@@ -93,7 +94,8 @@ function intents(example,standards) {
 
 export function schemas() {
   const id = 'example.reader';
-  const standards = {openItem:openItem(id),viewDocument:viewDocument(id,['text/plain'])};
+  const standards = {openItem:openItem(id),viewDocument:viewDocument(id,['text/plain']),
+    pasteClipboard:pasteClipboard(id,['text/plain'])};
   const example = {schema:1,id,label:'Reader',entry:'reader',version:'1.0.0',taf:'^1.3.0',
     requires:['intents'],actions:Object.values(standards).map(c=>c.action)};
   return {manifest:manifest(example),capabilities:capabilities(),intents:intents(example,standards)};

@@ -42,6 +42,8 @@ export interface IntentDecision {
 export interface IntentRoute {
   readonly name:string;
   readonly path:string;
+  /** Optional exact public HTTPS alias for a static route. No parameters or query. */
+  readonly publicURL?:string;
   readonly intent:IntentContract;
   readonly input:(destination:Destination)=>Json;
 }
@@ -66,6 +68,10 @@ export interface IntentPort {
   readonly incoming:IntentAddress|null;
   discover():readonly IntentDescriptor[];
   invoke<I extends Json,O extends Json>(contract:IntentContract<I,O>,input:NoInfer<I>,ticket?:DocumentTicket):Promise<O>;
+  /** Await one signed document child, recheck the handoff and release the ticket. */
+  present<O extends Json>(contract:IntentContract<null,O>,ref:string):Promise<O>;
+  /** Resolve only an exact host alias through authorized navigation. No network IO. */
+  openURL(url:string):Promise<boolean>;
   share(contract:IntentContract,ref:string):DocumentTicket;
   receive<I extends Json>(contract:IntentContract<I>):IntentRequest<I>;
 }
@@ -76,4 +82,6 @@ export type IntentStatus = 'opened'|'cancelled';
 /** Open one lowercase item slug. */
 export function openItem(app:string):IntentContract<string,IntentStatus>;
 /** Open a read-only document or asset. A matching live ticket is mandatory. */
-export function viewDocument(app:string,accepts:readonly string[]):IntentContract<null,IntentStatus>;
+export function viewDocument(app:string,accepts:readonly string[],version?:number):IntentContract<null,IntentStatus>;
+/** Offer a caller-selected host clipboard revision. Never reads the system clipboard. */
+export function pasteClipboard(app:string,accepts:readonly string[],version?:number):IntentContract<null,IntentStatus>;
