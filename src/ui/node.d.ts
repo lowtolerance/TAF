@@ -1,5 +1,6 @@
+import type { Channel } from '../services/audio.js';
 import type { Breakpoints, SizeQuery, ContainerSize } from './responsive.js';
-import type { TimelineSpec } from './timeline.js';
+import type { TimelineSpec, TimelineCue } from './timeline.js';
 import type { Theme } from './theme.js';
 import type { Activate, Change, FocusEvent, Handler, KeyEvent, KeyInput, WidgetEvent } from './view.js';
 
@@ -100,7 +101,7 @@ export interface LayoutProps extends ContainerProps {
   justify?: 'start' | 'center' | 'end';
   children?: Tree;
 }
-export type ContainerContent = (size:ContainerSize)=>Tree;
+export type ContainerContent = (size:ContainerSize,encoding:'utf8'|'cp437')=>Tree;
 export interface GeometryProps extends Omit<LayoutProps,'children'> {
   breakpoints?:Breakpoints;
   children?:Tree | ContainerContent;
@@ -350,7 +351,7 @@ export type NormalizedNode = {
 }[keyof JSX.IntrinsicElements];
 
 export interface TimelinePlaybackOptions {
-  onCue?(cue: import('./timeline.js').TimelineCue): void;
+  onCue?(cue: TimelineCue): void;
   onMarker?(name: string): void;
   /** Optional service supplied by the host. Each cue is a one-shot, never a clock. */
   audio?: import('../services/audio.js').Audio;
@@ -358,7 +359,7 @@ export interface TimelinePlaybackOptions {
   cues?: readonly {
     name:string;
     asset:string;
-    channel?:import('../services/audio.js').Channel;
+    channel?:Channel;
     /** Tolerated delay in timeline milliseconds. Default 120, range 0–1000. */
     maxLateMs?:number;
   }[];

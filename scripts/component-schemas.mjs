@@ -37,7 +37,7 @@ function propertySchema(symbol,checker,source) {
   return result;
 }
 
-export function componentSchemas() {
+export function componentSchemas(includeComposites=false) {
   const file = fileURLToPath(new URL('../src/index.d.ts',import.meta.url));
   // Match the UI-only consumer. exactOptionalPropertyTypes keeps optionality
   // separate from the value type, including children?: never on leaf widgets.
@@ -58,7 +58,7 @@ export function componentSchemas() {
     if (aliases.has(type.value)) throw Error('Duplicate component alias for '+type.value);
     aliases.set(type.value,symbol.name);
   }
-  return Object.fromEntries(tags.map(tag=>{
+  const records = Object.fromEntries(tags.map(tag=>{
     const intrinsic = tag.name, name = aliases.get(intrinsic);
     if (!name) throw Error('Missing component alias for '+intrinsic);
     const source = tag.valueDeclaration.getSourceFile();
@@ -67,4 +67,15 @@ export function componentSchemas() {
       .map(prop=>[prop.name,propertySchema(prop,checker,source)]));
     return [intrinsic,{name,intrinsic,props:tag.valueDeclaration.type.getText(),properties}];
   }));
+  // Function components have JSX props but no lowercase intrinsic alias.
+  if (includeComposites) for (const name of ['ScrollView','RichText','CommandBar','Dialog','TreeView','SplitPane','DataGrid','AppShell','Chart','Sparkline','Meter','Waveform','MessageFeed','PresenceList','NotificationCenter','SpectatorView','GameViewport','GameHUD','DialogueBox','Cutscene']) {
+    const props = name+'Props';
+    const symbol = exports.find(s=>s.name===props);
+    const source = symbol.declarations[0].getSourceFile();
+    const type = checker.getDeclaredTypeOfSymbol(symbol);
+    const properties = Object.fromEntries(type.getProperties().toSorted(byName)
+      .map(prop=>[prop.name,propertySchema(prop,checker,source)]));
+    records[name]={name,intrinsic:null,props,properties};
+  }
+  return records;
 }

@@ -2,7 +2,7 @@ export interface ApiIndex {
   schema:1;
   version:string;
   modules:{specifier:string;declaration:string;values:string[];types:string[]}[];
-  components:{name:string;intrinsic:string;props:string}[];
+  components:{name:string;intrinsic:string|null;props:string}[];
   profiles:typeof import('../term/caps.js').PROFILES;
   examples:string[];
   discovery:{selectors:string[];schemas:string[];diagnostics:string[];examples:string[]};
@@ -10,7 +10,7 @@ export interface ApiIndex {
 export type ApiQuery = {module:string;symbol?:string}|{component:string}|{schema:string}|{diagnostic:string}|{example:string};
 export interface ComponentSpec {
   name:string;
-  intrinsic:string;
+  intrinsic:string|null;
   props:string;
   properties:Record<string,{
     type:string;required:boolean;values?:(string|number|boolean|null)[];

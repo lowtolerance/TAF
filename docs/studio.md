@@ -159,3 +159,21 @@ C changes colors, H toggles a text overlay and Q returns to Studio.
 The simulator and web gallery use cells. Run `npm run studio -- --detect`
 to allow negotiated Kitty or Sixel output in the fullscreen demo. Default
 terminal sessions keep text. A visible overlay restores the shared Screen.
+
+### Harbor Dispatch
+
+Press G four times from Light Table to explore the [declarative component sample](declarative.md). Send H to open Help, Escape to return, L to follow and A to append.
+
+### Harbor Office
+
+Press G five times from Light Table for [Harbor Office](declarative.md#harbor-office), a filterable vessel grid with a lazy port tree, resizable split and compact single-pane layout.
+
+### Charts and meters
+
+Press G six times from Light Table to see the [visualization components](declarative.md#c4-charts-and-meters). Send Space to change chart type.
+
+### Messages and presence
+
+Press G seven times from Light Table. In the [social components sample](declarative.md#c5-messages-and-presence), send 3 and Enter to watch a local score. F expands it, P restores PiP, X revokes the stream.
+
+Press G eight times from Light Table for [Game and cutscene](declarative.md#c6-games-and-cutscenes). Enter launches, arrows steer toward the star, R replays and Q exits.

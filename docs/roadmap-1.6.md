@@ -208,3 +208,23 @@ suppression. Its session ownership and encoder edits overlap W10.4.
 The offline page build (#68) has its own browser activation boundary.
 Keep the isolated Studio host (#69) independent and qualify worker
 descriptors against its limits before enabling that workflow there.
+
+## C1 and C2 declarative components
+
+[Audit, contracts and Studio sample](declarative.md) cover ScrollView, RichText, CommandBar and Dialog on the separate 1.6 feature branch.
+
+## C3 declarative workspaces
+
+[TreeView, SplitPane, DataGrid and AppShell](declarative.md#c3-workspaces) share Kit navigation and core Table behavior. Studio includes Harbor Office for ANSI and web preview.
+
+## C4 declarative visualization
+
+[Chart, Sparkline, Meter and Waveform](declarative.md#c4-charts-and-meters) share the Office renderer, Progress and subcell drawing. Test both ANSI wire output and web captures in Studio.
+
+## C5 messages and presence
+
+[MessageFeed, PresenceList, NotificationCenter and SpectatorView](declarative.md#c5-messages-and-presence) reuse scroll, menu and interop APIs. The host owns grants, revocation and broadcast timing.
+
+## C6 games and cutscenes
+
+[GameViewport, GameHUD, DialogueBox and Cutscene](declarative.md#c6-games-and-cutscenes) reuse tilemaps, Meter, RichText and timeline playback. Studio includes a keyboard-playable docking example.

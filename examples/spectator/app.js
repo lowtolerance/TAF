@@ -1,6 +1,6 @@
 // Two apps, one local host. Only literal public scoreboard lines reach Mail.
 // The spectator cannot send race input or inspect the publisher's state.
-import {createElement as h,runView,themes} from '@lowtolerance/taf';
+import {createElement as h,runView,themes,SpectatorView} from '@lowtolerance/taf';
 import {createHub} from '@lowtolerance/taf/interop';
 
 const topic = 'arena.spectate.v1';
@@ -46,10 +46,9 @@ export default async function spectator(ui) {
     if (w<40 || ctx.rows<16) return text('Resize to 40x16 or Esc',0);
     const frame = view?.read();
     if (view && !frame) dismiss();
-    if (frame?.mode==='full') return h('box',{center:true,w,h:12,title:'Circuit / Full view',kind:'double'},
-      ...frame.lines.map((line,i)=>text(line,i*2+1,i===1?14:15)),text('P Picture in picture   Esc Back',9,11));
-    const pip = frame && h('box',{x:w-31,y:5,w:29,h:5,title:'Race / PiP',fillInside:true},
-      ...frame.lines.slice(0,3).map((line,i)=>text(line,i,i===1?14:7)));
+    if (frame?.mode==='full') return h(SpectatorView,{view,center:true,w,h:12,
+      title:'Circuit / Full view',kind:'double',footer:'P Picture in picture   Esc Back'});
+    const pip = frame && h(SpectatorView,{view,x:w-31,y:5,w:29,h:5,title:'Race / PiP'});
     return h('box',{center:true,w,h:16,title:'Local mail',kind:'double'},
       text('To Lee   /   Weekend plans',0,11),
       text(editing?'Reply   [editing]':'Reply   [held]',2),

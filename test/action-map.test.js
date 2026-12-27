@@ -45,7 +45,17 @@ test('bindings are bounded and require an explicit cell grant for key phases',as
     {name:'left',phase:'cancel',actionRevision:1}]) assert.equal(cleanInput({type:'keys',keys:[key]}),null);
 });
 
-test('held aliases, repeats, blur, focus, resize, child handoff and exit share one reader',async()=>{
+// A dispatch budget can yield between any two queued reports. Wait for
+// the reader to request its next event without relying on wall-clock timing.
+async function drained(session) {
+  for (let i=0;i<64;i++) {
+    await turn();
+    if (session.reading && !session.queue.length) return;
+  }
+  assert.fail('Input did not drain');
+}
+
+for (const maxKeysPerTurn of [1,16]) test('held aliases, repeats, blur, focus, resize, child handoff and exit share one reader (budget '+maxKeysPerTurn+')',async()=>{
   const wire=new MemoryTransport({cells:true}), session=new TerminalSession(wire,{keyPhases:true});
   let ctx, releases=0;
   const log=[];
@@ -53,7 +63,7 @@ test('held aliases, repeats, blur, focus, resize, child handoff and exit share o
     ctx=c;
     return h('column',{},h('text',{focusable:true,id:'one'},'one'),h('text',{focusable:true,id:'two'},'two'));
   },{
-    actions,
+    actions,maxKeysPerTurn,
     onAction({name,phase}) { log.push(name+' '+phase); },
     onKey({key},ctx) {
       if (key.name==='enter') return ui.push(async child=>{
@@ -65,37 +75,37 @@ test('held aliases, repeats, blur, focus, resize, child handoff and exit share o
       if (key.name==='escape') ctx.exit();
     },
   }));
-  await turn();
+  await drained(session);
   let token=wire.take().at(-1).actionRevision;
   const send=(name,phase='press',ch)=>wire.send({name,phase,ch,actionRevision:token});
   assert.ok(token);
   send('left'); send('left'); send('char','press','a'); send('char','press',' ');
   send('left','release');
-  await turn();
+  await drained(session);
   assert.ok(ctx.actions.held('left') && ctx.actions.held('fire'));
   send('char','release','a'); send('char','release','a'); send('cancel','cancel');
-  await turn();
+  await drained(session);
   assert.deepEqual(log,['left press','fire press','left release']);
   assert.equal(ctx.actions.held('fire'),false);
   send('left'); wire.send({name:'tab'});
-  await turn();
+  await drained(session);
   assert.equal(ctx.actions.held('left'),false);
   send('left');
-  await turn();
+  await drained(session);
   assert.equal(ctx.actions.held('left'),true);
   wire.resize(60,15);
-  await turn();
+  await drained(session);
   assert.equal(ctx.actions.held('left'),false);
   send('left');
-  await turn();
+  await drained(session);
   assert.equal(ctx.actions.held('left'),false);
   token=wire.take().at(-1).actionRevision;
   send('left'); wire.send({name:'enter'}); send('left','release');
-  await turn();
+  await drained(session);
   assert.equal(ctx.actions.held('left'),false);
   assert.equal(wire.take().at(-1).actionRevision,undefined);
   wire.send({name:'escape'});
-  await turn();
+  await drained(session);
   assert.equal(releases,1);
   const resumed=wire.take().at(-1).actionRevision;
   assert.ok(resumed>token);

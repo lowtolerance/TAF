@@ -21,21 +21,4 @@ export function createMenuBar(groups: readonly MenuGroup[], options?: {shortcut?
 export type MenuBarProps = Position & {bar: MenuBarController};
 export function MenuBar(props: MenuBarProps): ViewNode;
 
-export interface TreeNode {
-  readonly id: string;
-  readonly label: string;
-  /** Loaded once, on first expansion. Rejections can be retried. */
-  children?(): readonly TreeNode[] | Promise<readonly TreeNode[]>;
-}
-type TreeOptions = Position & Pick<ListProps, 'h' | 'grow' | 'focusStyle' | 'selectedStyle' | 'overflow' | 'disabled'> & {
-  onSelect?: Handler<TreeNode>;
-  onActivate?: Handler<TreeNode>;
-  onError?(error: unknown, node: TreeNode): void | Promise<void>;
-};
-export interface TreeViewController {
-  readonly selected: TreeNode | undefined;
-  render(props: TreeOptions): ViewNode;
-}
-export function createTreeView(roots: readonly TreeNode[]): TreeViewController;
-export type TreeViewProps = TreeOptions & {tree: TreeViewController};
-export function TreeView(props: TreeViewProps): ViewNode;
+export {createTreeView, TreeView, type TreeNode, type TreeViewController, type TreeViewProps} from '@lowtolerance/taf';
