@@ -253,6 +253,6 @@ Select `plain`, `ansi` (default) or `modern`. The launcher stops on setup errors
 | Cleanup | Entire control group on exit, one-hour service limit | Kill members when supervisor handle closes |
 | Ambient access | Read-only checkout, masked homes, private tmp and network, Unix sockets allowed | Account filesystem and network permissions still apply |
 
-The check reads back kernel policy, fills the process budget with short-lived children, runs the synthetic Studio lifecycle and two 200-caller queue rounds, then verifies that a stray child disappeared. The gallery shares the capped service during this stress check. Compare separately with the paired benchmark outside the cap. Do not size a production host from these timings.
+The check reads back kernel policy, fills the process budget with short-lived children, runs the synthetic Studio lifecycle and two 200-caller queue rounds, then verifies that a stray child disappeared. The gallery shares the capped service during this stress check. When two compilers run under the cap, each replay group releases one viewer per turn to leave more time for input. Compare separately with the paired benchmark outside the cap. Do not size a production host from these timings.
 
 **Trusted projects only.** A resource cap cannot protect secrets from same-account code. Linux still exposes readable system paths and local sockets. Windows keeps the account's access rights. Use a disposable host. Keep arbitrary caller execution disabled pending independent confinement and broker review.

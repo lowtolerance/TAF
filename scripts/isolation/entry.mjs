@@ -30,7 +30,7 @@ if (!windows) {
 const dir=mkdtempSync(join(tmpdir(),'taf-session-'));
 try {
   const cache=windows?process.env.TAF_STUDIO_CACHE:'/run/taf-cache';
-  Object.assign(process.env,{HOME:dir,USERPROFILE:dir,TMP:dir,TEMP:dir,TMPDIR:dir,
+  Object.assign(process.env,{TAF_STUDIO_CPU_LIMITED:'1',HOME:dir,USERPROFILE:dir,TMP:dir,TEMP:dir,TMPDIR:dir,
     npm_config_cache:join(dir,'cache'),npm_config_offline:'true'});
   cpSync(join(cache,'_cacache'),join(dir,'cache','_cacache'),{recursive:true});
   if (mode==='check') {

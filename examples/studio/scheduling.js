@@ -2,6 +2,8 @@
 // only active compiler processes in this isolate. Never share a caller,
 // directory, input, grant, report or worker handle with the gallery.
 let compilers=0;
+// Scheduling hint only. The launcher enforces quotas independently.
+const parallelBatch=process.env.TAF_STUDIO_CPU_LIMITED==='1' ? 1 : 2;
 
 export function trackCompiler(child) {
   compilers++;
@@ -9,7 +11,7 @@ export function trackCompiler(child) {
 }
 
 // Keep both compiler slots available. Under parallel compilation, split each
-// four-view redraw burst in half so pending input gets another turn.
+// four-view redraw burst into smaller groups so pending input gets another turn.
 export function replayBatch() {
-  return compilers>1 ? 2 : 4;
+  return compilers>1 ? parallelBatch : 4;
 }
