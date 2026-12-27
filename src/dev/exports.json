@@ -218,6 +218,11 @@
     "renderArt":{"category":"value","kind":"function","spans":[[641,754,24]]},
     "renderArtText":{"category":"value","kind":"function","spans":[[755,839,25]]}
   }},
+  "@lowtolerance/taf/term/apc":{"declaration":"src/term/apc.d.ts","exports":{
+    "apc":{"category":"value","kind":"function","spans":[[0,138,2]]},
+    "controlStrings":{"category":"value","kind":"function","spans":[[234,587,6]]},
+    "syncterm":{"category":"value","kind":"function","spans":[[139,233,4]]}
+  }},
   "@lowtolerance/taf/term/bitmap":{"declaration":"src/term/bitmap.d.ts","exports":{
     "BitmapCapabilities":{"category":"type","kind":"interface","spans":[[217,491,8]]},
     "BitmapFrame":{"category":"type","kind":"interface","spans":[[493,665,17]]},
@@ -258,6 +263,10 @@
     "PointerEvent":{"category":"type","kind":"typealias","spans":[[405,568,19]]},
     "PointerMoveEvent":{"category":"type","kind":"typealias","spans":[[569,655,23]]},
     "createEventDecoder":{"category":"value","kind":"function","spans":[[1174,1320,38],[1321,1590,41]]}
+  }},
+  "@lowtolerance/taf/term/font":{"declaration":"src/term/font.d.ts","exports":{
+    "fontHeight":{"category":"value","kind":"function","spans":[[0,143,2]]},
+    "patchFont":{"category":"value","kind":"function","spans":[[144,414,5]]}
   }},
   "@lowtolerance/taf/term/input":{"declaration":"src/term/input.d.ts","exports":{
     "KeyInput":{"category":"type","kind":"interface","spans":[[256,508,7,"src/ui/view.d.ts"]]},
@@ -372,6 +381,10 @@
   }},
   "@lowtolerance/taf/transport/syncterm-audio":{"declaration":"src/transport/syncterm-audio.d.ts","exports":{
     "createSyncTermAudio":{"category":"value","kind":"function","spans":[[108,492,6]]}
+  }},
+  "@lowtolerance/taf/transport/syncterm-font":{"declaration":"src/transport/syncterm-font.d.ts","exports":{
+    "SyncTermFont":{"category":"type","kind":"interface","spans":[[59,326,3]]},
+    "createSyncTermFont":{"category":"value","kind":"function","spans":[[327,831,11]]}
   }},
   "@lowtolerance/taf/transport/telnet":{"declaration":"src/transport/telnet.d.ts","exports":{
     "TelnetParser":{"category":"value","kind":"class","spans":[[142,353,5]]},

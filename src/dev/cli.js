@@ -4,7 +4,7 @@ import { parseArgs } from 'node:util';
 import { basename, relative, resolve, sep } from 'node:path';
 import { projectCLI } from './peer.js';
 import { makeCaps } from '../term/caps.js';
-import { existsSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { examples, manifest, root, scaffold, sourceEntry } from './project.js';
 import { browserAudio, localAudio } from './audio.js';
 import { loadApp } from './load.js';
@@ -34,7 +34,7 @@ const usage = `TAF ${manifest.version}
   taf registry --help
   taf locale check BASE.json TARGET.json --locale es
   taf locale pseudo BASE.json
-  taf start|run [entry] [--profile ansi|modern] [--export name] [--mouse sgr|legacy|none] [--inspect] [--debug] [--locale TAG] [--plain] [--audio | --syncterm-audio]
+  taf start|run [entry] [--profile ansi|modern] [--export name] [--mouse sgr|legacy|none] [--inspect] [--debug] [--locale TAG] [--plain] [--audio | --syncterm-audio] [--syncterm-font FILE]
   taf dev [entry] [--export name] [--size COLSxROWS] [--port 3000] [--host 127.0.0.1] [--hot|--no-watch] [--inspect] [--debug] [--reader] [--locale TAG] [--audio]
   taf dev --examples [--size COLSxROWS] [--inspect] [--debug] [--reader] [--locale TAG]
   taf sqlite [database.sqlite] [--csv new-file.csv]
@@ -69,7 +69,7 @@ async function main() {
     help:{type:'boolean',short:'h'},version:{type:'boolean',short:'v'},
     profile:{type:'string'},examples:{type:'boolean'},template:{type:'string'},export:{type:'string'},
     'trust-project':{type:'boolean'},write:{type:'boolean'},hot:{type:'boolean'},web:{type:'boolean'},mouse:{type:'string'},csv:{type:'string'},
-    'syncterm-audio':{type:'boolean'},audio:{type:'boolean'},reader:{type:'boolean'},plain:{type:'boolean'},locale:{type:'string',multiple:true},
+    'syncterm-audio':{type:'boolean'},'syncterm-font':{type:'string'},audio:{type:'boolean'},reader:{type:'boolean'},plain:{type:'boolean'},locale:{type:'string',multiple:true},
     size:{type:'string'},port:{type:'string'},host:{type:'string'},'no-watch':{type:'boolean'},inspect:{type:'boolean'},debug:{type:'boolean'},
   }});
   const studio = verb==='studio';
@@ -90,6 +90,9 @@ async function main() {
   const nativeAudio=flags['syncterm-audio'];
   if (nativeAudio && (command!=='start' || flags.audio || flags.plain || flags.examples))
     throw Error('Use --syncterm-audio alone with terminal Studio or start in ANSI mode.');
+  const fontFile=flags['syncterm-font'];
+  if (fontFile !== undefined && (command!=='start' || studio || flags.plain || !fontFile))
+    throw Error('Use --syncterm-font FILE with terminal start in ANSI mode.');
   if (flags.audio && (!['start','dev'].includes(command) || flags.examples || flags.plain))
     throw Error('Use --audio with a single app in dev or start. Plain sessions stay silent.');
   if (flags.reader && command !== 'dev') throw Error(usage);
@@ -148,11 +151,15 @@ async function main() {
     if (locale) services.locale = locale;
     if (flags.plain) services.plain = true;
     if (flags.csv) services.download=(_,csv)=>writeFileSync(flags.csv,csv,{flag:'wx',mode:0o600});
-    let native, report, terminal, session, debug, tools;
+    let native, font, report, terminal, session, debug, tools;
     if (flags.debug) tools = await import('./debug.js');
     try {
       terminal = stdioTransport({alternateScreen:!flags.plain,caps:flags.profile && makeCaps(flags.profile)});
       session = new TerminalSession(terminal,{mouse:flags.mouse,plain:flags.plain});
+      if (fontFile) {
+        const {createSyncTermFont}=await import('../transport/syncterm-font.js');
+        font=await createSyncTermFont(session,{granted:true,fonts:readFileSync(fontFile)});
+      }
       if (nativeAudio) {
         const {createSyncTermAudio}=await import('../transport/syncterm-audio.js');
         const sounds=studio ? {'studio.test':{synth:{wave:'sine',freq:660,hold:.12},gain:.5}}
@@ -182,6 +189,7 @@ async function main() {
     catch (error) { if (!(error instanceof Disconnected)) throw error; }
     finally {
       native?.dispose();
+      font?.dispose();
       terminal?.close();
       await speakers?.close();
       if (debug) {
