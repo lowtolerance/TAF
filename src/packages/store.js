@@ -1,3 +1,4 @@
+import {supportedTarget} from '../services/versions.js';
 import {createCatalog,parseManifest} from '../services/manifest.js';
 import {readArchive} from './archive.js';
 import {conflictsOf,readRequest,reviewPlan} from './plan.js';
@@ -83,7 +84,7 @@ function local(work) {
 }
 
 export function createPackageStore(directory,{target='1.3.0'}={}) {
-  check(target==='1.3.0' || target==='1.4.0', 'Unsupported package compatibility target');
+  check(supportedTarget(target), 'Unsupported package compatibility target');
   const disk = storage(directory);
   const records = () => decode(disk.read(),target);
   const active = (all,id) => all.find(r=>r.id===id && r.grants);

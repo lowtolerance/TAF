@@ -17,13 +17,13 @@ const usage = `TAF ${manifest.version}
   taf studio [directory [--trust-project] [--write]] [--profile ansi|modern] [--mouse sgr|legacy|none] [--plain]
   taf studio --web [--port 3000] [--size COLSxROWS]   (bundled samples only)
   taf create <new-directory> [--template basic|jsx|tsx|horizon|reader]
-  taf check|validate [taf.json] [--target 1.3.0|1.4.0] [--json]
+  taf check|validate [taf.json] [--target 1.3.0|1.4.0|1.5.0] [--json]
   taf api [--all | --module SPECIFIER [--symbol NAME] | --component NAME |
            --schema NAME | --diagnostic CODE | --example NAME] [--json]
   taf build|test [--json]
-  taf qualify [--target 1.3.0|1.4.0] [--size COLSxROWS] [--key KEY ...]
+  taf qualify [--target 1.3.0|1.4.0|1.5.0] [--size COLSxROWS] [--key KEY ...]
               [--replay FILE] [--asset assets/file ...] [--json]
-  taf package [--target 1.3.0|1.4.0] [--asset assets/file ...] [--json]
+  taf package [--target 1.3.0|1.4.0|1.5.0] [--asset assets/file ...] [--json]
   taf capture [entry] [--profile ansi|modern|web] [--size COLSxROWS] [--plain] [--inspect] [--debug] [--json]
       Ordered input: --key enter --click COL,ROW --tap COL,ROW --resize COLSxROWS --text TEXT --advance MS
       Record synthetic inputs and frames: [--seed N] [--reduced-motion] [--record NEW.json]

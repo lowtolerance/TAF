@@ -126,10 +126,12 @@ try {
   assert.match(terminal.stderr,/TAF debug.*generation 1/);
   assert.doesNotMatch(terminal.stdout,/TAF debug/);
   const target = ['--target','1.4.0'];
+  const candidate = ['--target','1.5.0'];
   const original = readFileSync(join(directory,'src/cues.ts'),'utf8');
   const input = join(directory,'src/cues.ts');
   assert.equal(cli(false,'validate').error.code,'TAF_MANIFEST');
   assert.equal(cli(true,'validate',...target).manifest.id,'example.set-list');
+  assert.equal(cli(true,'validate',...candidate).manifest.id,'example.set-list');
   assert.equal(cli(true,'test').tests.passed,true);
   const {capture:ansi} = cli(true,'capture','dist/app.js','--profile','ansi','--key','enter','--resize','40x14');
   assert.match(ansi.text,/2 \/ 4  Verse/);
@@ -221,6 +223,10 @@ try {
   assert.equal(readFileSync(join(directory,fileName),'utf8'),baseline);
   const {bundle} = cli(true,'package',...target);
   assert.deepEqual(qualification.bundle,bundle);
+  // The same compatible app must qualify on both host profiles with unchanged bytes.
+  const rc = cli(true,'qualify',...candidate,'--size','40x14','--key','enter','--replay',fileName);
+  assert.deepEqual(rc.qualification.bundle,bundle);
+  assert.deepEqual(rc.qualification.captures,qualification.captures);
   console.log('Installed W9 verified API discovery, TS2322 repair, ANSI and web captures, 3 replay checkpoints and identical bundle SHA-256',bundle.sha256);
   assert.deepEqual(cli(true,'package',...target).bundle,bundle);
   assert.equal(bundle.files,4);
@@ -321,6 +327,26 @@ try {
   console.log('Installed W6 verified two sources, one upgrade, independent approval, revocation and rollback.');
   await exerciseHot(previewProject,directory);
   assert.equal(readFileSync(output,'utf8'),good);
+  // A separate app revision requires a 1.5-only public import. Test the
+  // installed CLI, Studio and package store, with no changes to the 1.4 store.
+  writeFileSync(descriptor,JSON.stringify({...JSON.parse(originalManifest),taf:'^1.5.0',version:'0.3.0'}));
+  const appFile = join(directory,'src/app.tsx');
+  writeFileSync(appFile, "import {canonicalPath} from '@lowtolerance/taf/ui/routes'\n"+
+    "if (canonicalPath('/Set/List')!=='/set/list') throw Error('route')\n"+readFileSync(appFile,'utf8'));
+  assert.equal(cli(false,'validate',...target).error.code,'TAF_MANIFEST');
+  assert.equal(cli(false,'validate','--target','1.5.0-rc.1').error.code,'TAF_TARGET');
+  const revision = cli(true,'qualify',...candidate,'--size','40x14','--key','enter').qualification;
+  assert.equal(revision.target,'1.5.0');
+  assert.match(await visit('v'),/Target TAF 1\.5\.0/);
+  assert.ok((await visit('k','tab','enter')).includes(revision.bundle.sha256));
+  const archive = revision.bundle;
+  const store15 = join(tmp,'store15');
+  const review = cli(true,'packages','plan','install',archive.file,'--sha256',archive.sha256,
+    '--store',store15,...candidate);
+  assert.equal(review.plan.ready,true);
+  assert.equal(existsSync(store15),false);
+  assert.equal(store.list()[0].sha256,bundle.sha256);
+  console.log('Installed 1.5 route app verified through Studio and CLI',archive.sha256);
   console.log('Installed SDK passed preview, ANSI and cell replay, compile failure, repair, test and verified local packaging.',bundle);
 } finally {
   rmSync(tmp,{force:true,recursive:true,maxRetries:5});

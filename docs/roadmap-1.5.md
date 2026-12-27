@@ -4,11 +4,11 @@ Phase 0 decision record, 26 December 2026. The first milestone is one interactiv
 
 ## W12 · Feature freeze for 1.5.0-rc.1
 
-Major features are frozen on #51. Limit work to fixes, compatibility, verification and documentation. Hold promotion and keep development versions pending review.
+Major features are frozen on #51. Limit work to fixes, compatibility, verification and documentation. The consolidated 1.5.0-rc.1 branch supersedes the earlier intake instructions for qualification. Keep the earlier heads available as controls. Hold stable promotion.
 
-Studio 027d659 takes the localized kit, clients, workloads and archive rehearsal from 7d6d54f relative to 538f7eb. Keep 1.5 SDK, peer ranges and lockfiles. Pin the changed guide at 0.2.1. Earlier W10 reports cover 1.4 only. This supersedes the intake plan below.
+Studio 027d659 takes the localized kit, clients, workloads and archive rehearsal from 7d6d54f relative to 538f7eb. The RC aligns the SDK, peer ranges and lockfiles and advances the guide from 0.2.1 to 0.2.2. Earlier W10 reports cover 1.4 only. This supersedes the intake plan below.
 
-Run npm run verify for the installed SDK, Bird Count, client, interruption, rollback and offline archive checks on every matrix target. Pending dedicated runs, compare npm run qualify:w10 -- --seconds=180 --out=results on clean checkouts with separate output directories. Rehearse guide upgrades and rollback through 0.1.0, 0.1.1, 0.2.0 and 0.2.1 with retained bindings. All release gates below remain mandatory, including downstream acceptance and the 12-hour soak. Repeat on the exact candidate before sign-off.
+Run npm run verify for the installed SDK, Bird Count, client, interruption, rollback and offline archive checks on every matrix target. Pending dedicated runs, compare npm run qualify:w10 -- --seconds=180 --out=results on clean checkouts with separate output directories. Rehearse guide upgrades and rollback through 0.1.0, 0.1.1, 0.2.0, 0.2.1 and 0.2.2 with retained bindings. All release gates below remain mandatory, including downstream acceptance and the 12-hour soak. Repeat on the exact candidate before sign-off.
 
 ## Branch and PR audit
 

@@ -1,6 +1,11 @@
 # TAF changelog
 
-## 1.5.0-dev.1 (unreleased)
+## 1.5.0-rc.1 (unreleased)
+
+- Combine the 1.3 and 1.4 candidates with 1.5. Keep the stable branch and previous application targets unchanged. See [migration and rollback](docs/release.md).
+- Carry forward localized Kit hints, both JSX transforms, portable client checks and interrupted package rollback. Pair core and Kit 1.5.0-rc.1 with guide 0.2.2 and optional Audio 0.3.0-rc.1.
+- Validate, qualify and review packages with explicit `--target 1.5.0`. Recognize 1.5-only projects in Studio while retaining existing targets.
+- Include signed application review, per-caller admission, routes, read-only document handoffs, composited layers, opt-in bitmaps and TAF Studio. Preserve the blank-cell blend and translated line-break corrections.
 
 - Try [Set List and the developer SDK](docs/sdk.md) with JSX/TSX scaffolding, strict builds, terminal profiles, structured errors, replayable input, frame capture and verified local bundles.
 - Discover explicitly typed public APIs with `taf api --json`. Use the opt-in `/dev` and `/testing` exports from Node. Keep earlier runtime and package target defaults.

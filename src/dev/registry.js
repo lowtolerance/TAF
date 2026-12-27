@@ -2,7 +2,7 @@ import {parseArgs} from 'node:util';
 import {PackageError} from '../packages/store.js';
 import {openPermissionAudit} from '../security/audit.js';
 import {createRegistry,writeSnapshot} from '../registry/index.js';
-import {version as versionPattern} from '../services/versions.js';
+import {supportedTarget,version as versionPattern} from '../services/versions.js';
 import {describePlan,readPolicy} from './packages.js';
 
 const usage = [
@@ -19,7 +19,7 @@ const usage = [
   'Use --trust FILE to verify each pinned source against its <snapshot>.sig.json sidecar.',
   'For signed plans, changes and resolution with a store, supply --store DIR --actor ID --audit FILE.',
   'Signed reviews append a permission decision. Use audit FILE to check the recorded chain.',
-  'Use --target 1.3.0 (default) or 1.4.0 and --store DIR to compare installed versions.',
+  'Use --target 1.3.0 (default), 1.4.0 or 1.5.0 and --store DIR to compare installed versions.',
   '--updates requires a store. Resolve only suggests an order. Review each change separately.',
   'Verify publishers independently. A digest alone cannot authenticate a publisher.',
 ].join('\n');
@@ -63,7 +63,7 @@ function options(action,args) {
   }
 
   requireOption(sources.length && new Set(sources).size===sources.length,'Supply each --source FILE once.');
-  requireOption(['1.3.0','1.4.0'].includes(target),'Choose --target 1.3.0 or --target 1.4.0.');
+  requireOption(supportedTarget(target),'Choose --target 1.3.0, 1.4.0 or 1.5.0.');
   requireOption(store || !(v.updates || action==='plan' || action==='apply'),'Supply --store DIR.');
   const pins = Object.create(null);
   for (const pin of v.pin ?? []) {

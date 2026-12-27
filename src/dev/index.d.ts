@@ -5,7 +5,7 @@ import type { AppCapture, CaptureOptions } from '../testing/index.js';
 import type { DebugReport } from './debug.js';
 
 export type ProjectOptions = {directory?:string};
-export type Target = '1.3.0' | '1.4.0';
+export type Target = '1.3.0' | '1.4.0' | '1.5.0';
 export interface BuildReport {entry:string; files:string[]}
 export interface Diagnostic {code:string; message:string; file?:string; line?:number; column?:number}
 export class ProjectError extends Error {

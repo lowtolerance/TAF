@@ -36,7 +36,7 @@ function install({file, sha256}) {
 function installGuide() {
   const {manifest} = store.install(kit.file, {sha256:kit.sha256});
   assert.equal(manifest.id, 'example.kit-guide');
-  assert.equal(manifest.version, '0.2.1');
+  assert.equal(manifest.version, '0.2.2');
 }
 
 async function visit({dir, sha256, version}, cells, user, expected) {

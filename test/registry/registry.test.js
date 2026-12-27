@@ -171,7 +171,7 @@ test('reject unsafe or ambiguous configuration, protect operator data from mutat
   Object.defineProperty(traps,'0',{get(){touched=true;},enumerable:true});
   for (const options of [invalid,{sources:traps},{sources:[]},{sources:Array(9).fill(a.file)},
     {sources:[a.file,a.file]},{sources:['https://host/repo']},{sources:['//host/file']},
-    {...config(a),target:'1.5.0'},{...config(a),revoke:[zero]},{...config(a),revoked:[zero,zero]},
+    {...config(a),target:'1.6.0'},{...config(a),revoke:[zero]},{...config(a),revoked:[zero,zero]},
     {...config(a),pins:{[source]:'no'}},{...config(a),pins:new Proxy({},{})}])
     assert.throws(()=>createRegistry(options),PackageError);
   assert.throws(()=>createRegistry({...config(a),pins:{'lab.unknown':zero}}).discover(),/matching/);

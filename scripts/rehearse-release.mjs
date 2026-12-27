@@ -85,7 +85,7 @@ try {
   const source = dest ? extractHead() : root;
   const core = release(source, '', '@lowtolerance/taf', version);
   const kit = release(source, 'packages/kit', '@lowtolerance/taf-kit', version);
-  const audio = release(source, 'packages/audio', '@lowtolerance/taf-audio', '0.3.0-dev.1');
+  const audio = release(source, 'packages/audio', '@lowtolerance/taf-audio', '0.3.0-rc.1');
   const files = readdirSync(dist).sort();
   assert.equal(files.length, dest ? 4 : 3);
   const sums = files.map(name => digest(join(dist, name)) + '  ' + name + '\n').join('');

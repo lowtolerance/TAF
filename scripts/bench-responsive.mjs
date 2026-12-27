@@ -6,13 +6,17 @@ import {setImmediate as turn} from 'node:timers/promises';
 import {parseArgs} from 'node:util';
 import {AudioCue, AudioProvider, Timeline, createElement as h, runView,
   useContainerSize, useEffect, useState} from '@lowtolerance/taf';
+import {createNavigation} from '@lowtolerance/taf/ui/routes';
 import {createAudio} from '@lowtolerance/taf/audio';
 import {runApp} from '@lowtolerance/taf/runtime';
 import {Disconnected, TerminalSession} from '@lowtolerance/taf/session';
 import {makeCaps} from '@lowtolerance/taf/term/caps';
 import {Screen} from '@lowtolerance/taf/term/screen';
 import {MemoryTransport} from '@lowtolerance/taf/transport/memory';
-import {defineBank, Mixer} from '../packages/audio/src/index.js';
+// The offline fixture does not install the audio package's optional host
+// adapter. Load only the same bank and mixer used by the public entry.
+import {defineBank} from '../packages/audio/src/bank.js';
+import {Mixer} from '../packages/audio/src/mixer.js';
 
 const {quick,soak=false,seconds,rounds:count,w10=false,silent=false,still=false} = parseArgs({options:{
   soak:{type:'boolean'},quick:{type:'boolean'}, w10:{type:'boolean'}, still:{type:'boolean'}, silent:{type:'boolean'},
@@ -44,6 +48,7 @@ const stats = hist => ({n:hist.count,p50:ms(hist.percentile(50)),p95:ms(hist.per
 let clicks = 0, drags = 0, cancelledDrags = 0, keys = 0, resizes = 0, modals = 0, pcmBlocks = 0;
 const mib = bytes => Math.round(bytes/1048576);
 
+const routes={visits:0,denied:0};
 let world, parity, interrupted=0, cuesStarted=0, cuesDropped=0, grantedDrops=0, hits=0;
 function caller(i) {
   const scene = w10 && combined.scene(i,world);
@@ -58,6 +63,22 @@ function caller(i) {
   // a block at each sample so CI never needs a sound device or wall-clock PCM.
   const mixer = cells && !reduced && !silent ? new Mixer(bank.assets) : undefined;
   const effects = mixer && w10 && new Mixer(bank.assets);
+  // Check authorization at every visit. Alternate destinations so the
+  // bounded history wraps many times while this same caller is connected.
+  const navigation = soak && createNavigation({signal:session.signal,limit:8,
+    authorize:to=>to.params.id.startsWith(i+'-'),
+    dispatch:to=>{
+      assert.ok(to.params.id.startsWith(i+'-'));
+      routes.visits++;
+    }});
+  if (soak) navigation.register({name:'draft',path:'/draft/:id'});
+  async function visit(round) {
+    const path=navigation.href('draft',{id:i+'-'+round});
+    assert.equal(await navigation.open(path),true);
+    assert.equal(await navigation.open('/draft/'+((i+1)%200)+'-'+round),false);
+    assert.equal(navigation.current.path,path);
+    routes.denied++;
+  }
   let starts = 0, stops = 0;
   const audio = mixer && createAudio({granted:true,consent:true,effects:true,assets:bank.ids,adapter:{
     start(token,id,ended) {
@@ -279,6 +300,7 @@ function caller(i) {
       await done;
       session.close();
     }
+    if (soak) assert.equal(navigation.current,null);
     assert.equal(subscribes,1);
     assert.equal(unsubscribes,1);
     assert.equal(post,undefined);
@@ -295,7 +317,7 @@ function caller(i) {
     assert.equal(session.diagnostics.overflows,0);
     if (slow) assert.ok(session.diagnostics.deferredFlushes>0);
   }
-  return {session,done,slow,ready,drain,check,begin,resize,finish,verify,close};
+  return {session,done,slow,ready,drain,check,begin,resize,finish,verify,close,visit};
 }
 
 const callers = [], rss = () => mib(process.memoryUsage().rss);
@@ -331,7 +353,7 @@ try {
     globalThis.gc();
     memory.push({rounds,heapMiB:mib(process.memoryUsage().heapUsed)});
     if (soak) console.error(JSON.stringify({at:new Date().toISOString(),...memory.at(-1),
-      rssMiB:rss(),edits:edits.count,keys,resizes,rollbacks:world.stats().rollbacks,
+      rssMiB:rss(),edits:edits.count,keys,resizes,routes,rollbacks:world.stats().rollbacks,
       p95Ms:flush.count ? stats(flush).p95 : null,
       overflows:callers.reduce((n,c)=>n+c.session.diagnostics.overflows,0)}));
   }
@@ -343,6 +365,7 @@ try {
     // Twenty live editors at a time, with the other callers still animating.
     for (let i=0;i<200;i+=20) {
       const batch = callers.slice(i,i+20);
+      if (soak) await Promise.all(batch.map(c=>c.visit(rounds)));
       for (const c of batch) c.begin(rounds);
       await settle(batch,true);
       for (const c of batch) c.resize(rounds);
@@ -375,7 +398,7 @@ try {
   console.log(JSON.stringify({node:process.version,platform:process.platform,sizes,sessions:callers.length,
     profiles:{cp437:100,utf8:50,cell:50,plain:25,reduced:still?0:25,slow:25,audio:silent?0:25},
     ...(w10 && {w10:{still,silent,parity,interrupted,cuesStarted,cuesDropped,grantedDrops,...world.stats()}}),
-    ...(soak && {soakSeconds:duration}),rounds,elapsedMs:Math.round(performance.now()-started),activeMs:Math.round(elapsed),
+    ...(soak && {soakSeconds:duration,routes}),rounds,elapsedMs:Math.round(performance.now()-started),activeMs:Math.round(elapsed),
     cpuMs:Math.round((usage.user+usage.system)/1000),rssMiB:{initial,peakSample:peak,end:rss()},
     retainedHeap:memory,keys,resizes,modals,clicks,drags,cancelledDrags,pcmBlocks,
     queueHighWater:Math.max(...metrics.map(s=>s.queueHighWater)),overflows:total('overflows'),

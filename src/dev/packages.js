@@ -1,3 +1,4 @@
+import {supportedTarget} from '../services/versions.js';
 import { parseArgs } from 'node:util';
 import { regular } from '../packages/files.js';
 import { createPackageStore, PackageError } from '../packages/store.js';
@@ -16,7 +17,7 @@ const usage = [
   '  taf packages history ID',
   '  taf packages rollback ID --sha256 HEX [--grant SERVICE ...] [--dry-run]',
   '  taf packages remove ID [--dry-run]',
-  'Use --target 1.3.0 (default) or --target 1.4.0 (preview) consistently for each store.',
+  'Use --target 1.3.0 (default), 1.4.0 or 1.5.0 consistently for each store.',
   'Repeat --grant for each approved service. Review and dry runs leave the store untouched.',
   'SHA-256 verifies archive bytes. Confirm the publisher separately.',
 ].join('\n');
@@ -56,7 +57,7 @@ function options(args) {
   if (['history','rollback','remove'].includes(action) &&
       (subject.length>128 || !/^[a-z][a-z0-9-]{0,47}(?:\.[a-z][a-z0-9-]{0,47})+$/.test(subject)))
     throw Error('Supply a dotted package ID such as example.reader.');
-  if (!['1.3.0','1.4.0'].includes(target)) throw Error('Choose --target 1.3.0 or --target 1.4.0.');
+  if (!supportedTarget(target)) throw Error('Choose --target 1.3.0, 1.4.0 or 1.5.0.');
   if (verified && !/^[\da-f]{64}$/i.test(sha256 ?? ''))
     throw Error('Supply the trusted 64-digit hexadecimal digest with --sha256 HEX.');
   if (mode==='apply' && !/^[\da-f]{64}$/i.test(approve ?? ''))

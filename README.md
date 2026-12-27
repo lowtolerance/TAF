@@ -8,9 +8,9 @@ Build keyboard-driven terminal applications with optional mouse input in JavaScr
 
 **Try the Light Table demo** with `npm run light-table:web` or `npm run light-table` after setup. **N** changes the light and **M** switches between walking and a still frame. See [JSX layers, brushes and half-block graphics](docs/graphics.md) and [optional fullscreen Sixel and Kitty output](docs/bitmap.md). Traditional terminals keep the text path.
 
-**TAF 1.5 development** starts with [a complete local workflow](docs/sdk.md). Run `npm ci`, then `npm run create -- ../set-list --template tsx`. Inside the new folder, try `npm run dev -- --inspect --reader` or `npm run --silent capture -- --profile ansi --key enter`. Try [offline API discovery and qualification](docs/agents.md) with `npm run --silent api -- --component button --json` and `npm run --silent qualify -- --key enter --json` to test both profiles and package the result. [Review package contents and permission changes](docs/package-cli.md#plan-a-change-before-approving-it) before installing. Try `npm run dev:hot -- --debug` to [follow an input to its component and frame](docs/sdk.md#debug-a-session). Use [record and replay](docs/sdk.md#record-and-replay) to pinpoint visual, focus or input regressions. See [the 1.5 audit and release gates](docs/roadmap-1.5.md).
+**TAF 1.5.0-rc.1** starts with [a complete local workflow](docs/sdk.md). Run `npm ci`, then `npm run create -- ../set-list --template tsx`. Inside the new folder, try `npm run dev -- --inspect --reader` or `npm run --silent capture -- --profile ansi --key enter`. Try [offline API discovery and qualification](docs/agents.md) with `npm run --silent api -- --component button --json` and `npm run --silent qualify -- --key enter --json` to test both profiles and package the result. [Review package contents and permission changes](docs/package-cli.md#plan-a-change-before-approving-it) before installing. Try `npm run dev:hot -- --debug` to [follow an input to its component and frame](docs/sdk.md#debug-a-session). Use [record and replay](docs/sdk.md#record-and-replay) to pinpoint visual, focus or input regressions. See [the 1.5 audit and release gates](docs/roadmap-1.5.md).
 
-The 1.4 snapshot brings the JSX-first starter, components and tooling from Track B together with the 1.3.0 candidate and Office. The stable release remains 1.2.0. TAF ships as an ES module package with TypeScript declarations and zero runtime dependencies. The framework supports Node.js 22.5 and newer. Use Node.js 24.22 or newer for the full SQLite Browser.
+The [release candidate](docs/release.md) combines 1.3 foundations and Office, 1.4 responsive JSX, animation and audio, and 1.5 tooling, security, navigation and graphics. The stable release remains 1.2.0. TAF ships as an ES module package with TypeScript declarations and zero runtime dependencies. The framework supports Node.js 22.5 and newer. Use Node.js 24.22 or newer for the full SQLite Browser.
 
 **Resize a live workspace.** After `npm ci`, run `npm run workspace:web` to try [Liner Notes](packages/kit/example/workspace.jsx). Type a draft at 40×14, switch to 80×25 and drag the divider. At 132×43 you can browse other records while editing. [Responsive JSX](docs/responsive.md) covers container queries, breakpoints, wrapping and state. See the [200-caller results](docs/responsive-qualification.md) for the simulated workload and its limits.
 
@@ -42,14 +42,14 @@ The 1.4 snapshot brings the JSX-first starter, components and tooling from Track
 
 **See a full application.** [TAF-SCI](https://github.com/lowtolerance/TAF-SCI) plays 16-color SCI0 adventure games in the terminal or browser preview, with the picture drawn in block characters. It is a separate project with its own releases.
 
-## Try the development build
+## Try the release candidate
 
-This checkout includes [responsive input and regions](docs/widgets.md#responsive-input-and-bounded-dispatch), [live redraws](docs/widgets.md#redraw-when-data-changes) and [terminal fixes](CHANGELOG.md). Build the development package locally with `npm pack --ignore-scripts` from a verified checkout. This branch has no published release.
+This checkout includes [responsive input and regions](docs/widgets.md#responsive-input-and-bounded-dispatch), [live redraws](docs/widgets.md#redraw-when-data-changes) and [terminal fixes](CHANGELOG.md). Build the candidate package locally with `npm pack --ignore-scripts` from a verified checkout. This branch has no published release.
 
-In an existing project, install the package from your local copy of the development archive. Then start the sample music catalog in a terminal.
+In an existing project, install the package from your local copy of the candidate archive. Then start the sample music catalog in a terminal.
 
 ```sh
-npm install ./lowtolerance-taf-1.5.0-dev.1.tgz
+npm install --offline --ignore-scripts ./lowtolerance-taf-1.5.0-rc.1.tgz
 npx --no-install taf sqlite
 ```
 
