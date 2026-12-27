@@ -1,5 +1,7 @@
 // Local Node host. A Studio view receives only the operations selected at
 // startup. Never resolve a project import to browse its sources.
+import {setImmediate as turn} from 'node:timers/promises';
+import {previewFrame} from './preview.js';
 import {readFileSync} from 'node:fs';
 import {basename,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -14,6 +16,41 @@ const samples = [
   ['Workbench','workbench'],
   ['Night Harbor','harbor'],
 ];
+
+// Replay common demonstration commands once per concurrent group. Only
+// public, deterministic sample inputs can enter this table. Never retain a
+// completed replay or pass the first caller's signal to the shared capture.
+const pending=new Map();
+async function gallery(folder,capture,{profile,cols,rows,reducedMotion,steps},signal) {
+  signal?.throwIfAborted();
+  const options={profile,cols,rows,reducedMotion,steps,seed:42,debug:true};
+  const run=async options=>{
+    const report=await capture(options);
+    return {report,frame:previewFrame(report)};
+  };
+  const demo=steps.length<=32 && steps.every(step=>Object.keys(step).length===1 &&
+    (step.key==='enter' || step.key==='tab' || step.advance==='frame' ||
+      (Number.isInteger(step.advance) && step.advance>0 && step.advance<=1000)));
+  if (!demo) return run({...options,signal});
+  const key=JSON.stringify([folder,profile,cols,rows,reducedMotion,steps]);
+  let group=pending.get(key);
+  if (!group) {
+    if (pending.size>=32) return run({...options,signal});
+    group={count:0,work:run(structuredClone(options)).finally(()=>pending.delete(key))};
+    pending.set(key,group);
+  }
+  if (group.count>=256) return run({...options,signal});
+  // Yield between groups of waiting views. Releasing them all from one
+  // promise would put hundreds of outer Studio draws in one microtask turn.
+  if (group.count && group.count%8===0)
+    group.work=group.work.then(async value=>{await turn();return value;});
+  group.count++;
+  const value=await group.work;
+  signal?.throwIfAborted();
+  if (group.count===1) return value;
+  // prepareFrame returns a frozen frame. Keep the raw capture private.
+  return {frame:value.frame,report:structuredClone(value.report)};
+}
 
 // The browser gallery gets only bundled examples. No path, command, file
 // writer or project choice comes from URL parameters or terminal input.
@@ -30,6 +67,10 @@ export function referenceProject(index=0) {
     name,mode:'Samples',samples:samples.map(([label])=>label),index,
     files:[folder+'/app.jsx'], read:()=>({text:readFileSync(new URL(url.href+'x'),'utf8').replaceAll('\r\n','\n')}),
     capture,
+    // Workbench uses wall time. Only these deterministic samples opt in.
+    ...(['light-table','harbor'].includes(folder) && {
+      preview:(options,signal)=>gallery(folder,capture,options,signal),
+    }),
     live:options=>openPreviewSession({...options,entry}),
     async test() {
       const lines = [];

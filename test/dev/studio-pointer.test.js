@@ -10,7 +10,7 @@ import {assertCleanCapture,recordApp,replayApp} from '@lowtolerance/taf/testing'
 
 // A moving surface and a sibling whose changing label revises the hit map.
 // The original surface must retain capture without a synthetic second press.
-function pad(ui,replace=false) {
+function pad(ui,replace=false,maxKeysPerTurn) {
   const frame = ui.screen.snapshot();
   let log = '', moves = 0;
   return runView(ui,({drag})=>h('layer',null,
@@ -22,7 +22,7 @@ function pad(ui,replace=false) {
         log+=(e.action==='move'?'M':'E')+e.startCol+'>'+e.col+(e.shift?'s':'');
       }}),
     h('button',{x:33,y:2,w:12,id:'state'},moves%2?'Dragging':'Ready')
-  ),{pointer:true,onKey:({key},ctx)=>{ if (key.ch==='q') ctx.exit(); }});
+  ),{maxKeysPerTurn,pointer:true,onKey:({key},ctx)=>{ if (key.ch==='q') ctx.exit(); }});
 }
 
 const steps = [
@@ -59,13 +59,13 @@ test('reject malformed gestures, stationary drags and unavailable protocols befo
   await assert.rejects(replayApp(pad,trace),/requires mouse/);
 });
 
-async function start(t,replace=false) {
+async function start(t,replace=false,maxKeysPerTurn) {
   const directory=mkdtempSync(join(tmpdir(),'taf pad '));
   const entry=join(directory,'pad.mjs');
   const framework=import.meta.resolve('@lowtolerance/taf');
   writeFileSync(entry,`import {createElement as h,runView} from ${JSON.stringify(framework)};
     ${pad.toString()}
-    export default ui=>pad(ui,${replace});`);
+    export default ui=>pad(ui,${replace},${maxKeysPerTurn});`);
   const events = new EventEmitter();
   let frame, session;
   t.after(async()=>{
@@ -127,14 +127,29 @@ test('interruption cancels a live drag without a late release, click or stuck pr
   assert.equal(session.drag(gesture('end',4),current),false);
 });
 
-test('queued motion and release survive sibling redraws without activating a replacement surface',async t=>{
-  for (const replace of [false,true]) {
-    const {session,until,token}=await start(t,replace);
-    assert.equal(session.drag(gesture('move',4),token),true);
-    assert.equal(session.drag(gesture('end',8,4),token),true);
-    const fresh=await until(s=>s.startsWith(replace?'held M1>2s':'idle M1>2sE1>6s'));
-    assert.notEqual(fresh,token);
-    assert.equal(session.wheel(4,2,1,fresh),true);
-    await until(s=>s.startsWith(replace?'idle M1>2sW1':'idle M1>2sE1>6sW1'));
-  }
+// One key per turn forces a dispatch yield between the press and the
+// move. The release can already be queued when that move revises the map.
+for (const budget of [undefined,1]) {
+  test('queued motion and release survive sibling redraws without activating a replacement surface'+
+    (budget?' across a dispatch yield':''),async t=>{
+    for (const replace of [false,true]) {
+      const {session,until,token}=await start(t,replace,budget);
+      assert.equal(session.drag(gesture('move',4),token),true);
+      assert.equal(session.drag(gesture('end',8,4),token),true);
+      const fresh=await until(s=>s.startsWith(replace?'held M1>2s':'idle M1>2sE1>6s'));
+      assert.notEqual(fresh,token);
+      assert.equal(session.wheel(4,2,1,fresh),true);
+      await until(s=>s.startsWith(replace?'idle M1>2sW1':'idle M1>2sE1>6sW1'));
+    }
+  });
+}
+
+test('queued cancel clears a captured drag across a dispatch yield',async t=>{
+  const {session,until,token}=await start(t,false,1);
+  assert.equal(session.drag(gesture('move',4),token),true);
+  assert.equal(session.cancelDrag(),true);
+  const fresh=await until(s=>s.startsWith('idle M1>2s '));
+  assert.notEqual(fresh,token);
+  assert.equal(session.click(4,2,fresh),true);
+  await until(s=>s.startsWith('idle M1>2sC2 '));
 });

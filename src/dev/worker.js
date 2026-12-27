@@ -88,7 +88,7 @@ function finishDrag(event, capture) {
   const mouse = presentation.get(session).mouse;
   if (!capture || mouse.capturedDrag!==capture) return;
   if (!mouse.revision) deferred = {event,capture};
-  else transport.emit('pointer',{...event,revision:mouse.revision});
+  else mouse.continueDrag({...event,revision:mouse.revision},finishDrag);
 }
 port.on('message', message => {
   if (debug && ['keys','paste','mouse','pointer','resize','motion','audio','database','export'].includes(message.type))
@@ -132,6 +132,7 @@ port.on('message', message => {
     const {event} = message;
     const mouse = embedded && message.continuation && presentation.get(session).mouse;
     if (mouse && mouse.revision!==event.revision) finishDrag(event,mouse.capturedDrag);
+    else if (mouse) mouse.continueDrag(event,finishDrag);
     else transport.emit('pointer',event);
   }
   if (['paste','pointer','database','export'].includes(message.type)) session.post({...message,name:message.type});

@@ -35,13 +35,20 @@ jobs:
             /src/engine.js
             /test/data/cartridges.js
           persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          ref: 3d09f0ffe2abd425fd40b9142cf26212cf44b504
+          path: .reference-baseline
+          persist-credentials: false
       - uses: actions/setup-node@v6
         with:
           node-version: ${{ matrix.node }}
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npm run audio:setup
-      - run: node --test test/action-map.test.js test/view-loop.test.js test/fixed-step.test.js test/reference/studio-interactive.test.js test/dev/playback-clock.test.js
+      - run: node --test test/reference/studio-replay.test.js test/dev/studio-pointer.test.js test/action-map.test.js test/view-loop.test.js test/fixed-step.test.js test/reference/studio-interactive.test.js test/dev/playback-clock.test.js
       - run: node scripts/check-m1-pulse.mjs
       - run: node scripts/check-m1-soundings.mjs .reference-soundings
       - run: node scripts/check-m1-retro.mjs .reference-retro
-      - run: node --expose-gc scripts/bench-studio.mjs --diagnose
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: .reference-baseline
+      - run: node scripts/compare-m1-studio.mjs .reference-baseline

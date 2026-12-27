@@ -35,6 +35,11 @@ export function settings(state) {
 export async function simulate(state,change,signal) {
   const next = {...state,...change};
   if (next.steps.length>256) throw Error('256 steps reached. Press R to restart.');
+  if (next.project.preview) {
+    const preview=await next.project.preview(settings(next),signal);
+    Object.assign(state,change,preview);
+    return;
+  }
   const report = await next.project.capture({...settings(next),signal});
   const frame = previewFrame(report);
   Object.assign(state,change,{report,frame});
