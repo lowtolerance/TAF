@@ -36,3 +36,15 @@ export interface BitmapSurface {
 
 export function graphicsMode(caps?: BitmapCapabilities, request?: GraphicsRequest): GraphicsMode;
 export function bitmapSurface(caps?: BitmapCapabilities, request?: GraphicsRequest, id?: number): BitmapSurface;
+
+export interface AdaptiveDisplay {
+  /** Return the selected path. A blocked or invalid frame is skipped. */
+  present(frame: BitmapFrame, description?: string): 'kitty' | 'sixel' | 'blocks' | 'plain' | 'skipped';
+  release(): void;
+}
+/** Exclusive host renderer. Defaults to text and uses only this session's live grants. */
+export function adaptiveDisplay(session: TerminalSession, options?: {
+  request?: GraphicsRequest;
+  maxBitmapBytes?: number;
+  id?: number;
+}): AdaptiveDisplay;

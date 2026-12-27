@@ -1,3 +1,4 @@
+import { rgb } from './screen.js';
 import { deflateSync } from 'node:zlib';
 import { presentation } from '../session/presentation.js';
 
@@ -61,16 +62,21 @@ function sixel(rgb, w, h) {
   return out + st;
 }
 
-// Reserve a terminal row to avoid scrolling. Sixel is downsampled to the
-// physical cell bounds. Kitty scales the original RGB image at placement.
-function encode(mode, id, cw, ch, frame, cols, rows) {
+function validFrame(frame) {
+  if (!frame) return false;
+  const {pixels,width,height,pitch=width} = frame;
+  return positive(width) && positive(height) && width*height <= 524288 &&
+    pixels instanceof Uint16Array && Number.isSafeInteger(pitch) && pitch >= width &&
+    pixels.length >= (height-1)*pitch + width;
+}
+
+// Reserve a row. Adaptive Kitty and Sixel also fit the transmitted raster.
+function encode(mode, id, cw, ch, frame, cols, rows, adaptive = false) {
   if (mode === 'text' || !frame || !positive(cols) || !positive(rows) || rows < 2) return '';
   const {pixels,width,height,pitch=width} = frame;
-  if (!positive(width) || !positive(height) || width*height > 524288 ||
-      !(pixels instanceof Uint16Array) || !Number.isSafeInteger(pitch) || pitch < width ||
-      pixels.length < (height-1)*pitch + width) return '';
+  if (!validFrame(frame)) return '';
   const fit = Math.min(cols*cw/width, (rows-1)*ch/height);
-  const scale = mode === 'kitty' ? 1 : Math.min(1, fit);
+  const scale = mode === 'kitty' && !adaptive ? 1 : Math.min(1, fit);
   const w = Math.floor(width*scale), h = Math.floor(height*scale);
   if (!w || !h) return '';
   const c = mode === 'kitty' ? Math.max(1, Math.round(width*fit/cw)) : Math.ceil(w/cw);
@@ -93,10 +99,15 @@ function encode(mode, id, cw, ch, frame, cols, rows) {
 // One trusted host, one exclusive fullscreen image. The session stores only
 // the active owner's cleanup and dimensions, never the frame or encoded data.
 export function bitmapSurface(caps, request, id = 731) {
+  return surface(caps,request,id);
+}
+
+function surface(caps,request,id,budget) {
   const mode = graphicsMode(caps, request);
   if (!positive(id)) throw new RangeError('image id');
-  const cw = mode === 'sixel' ? caps.cellWidth : 8;
-  const ch = mode === 'sixel' ? caps.cellHeight : 16;
+  const measured = mode === 'sixel' || (budget && positive(caps.cellWidth) && positive(caps.cellHeight));
+  const cw = measured ? caps.cellWidth : 8;
+  const ch = measured ? caps.cellHeight : 16;
   const cleanup = mode === 'kitty' ? '\x1b_Ga=d,d=I,q=2,i=' + id + ';' + st : '\x1b[2J';
   let active = false;
 
@@ -119,8 +130,10 @@ export function bitmapSurface(caps, request, id = 731) {
     if (previous && (previous.release !== release || previous.width !== frame?.width ||
         previous.height !== frame?.height)) previous.release(session);
     if (!session.bitmapReady) return false;
-    const data = encode(mode,id,cw,ch,frame,session.cols,session.rows);
-    if (!data || !session.tryBitmap(Buffer.from(data,'ascii'))) {
+    let data = encode(mode,id,cw,ch,frame,session.cols,session.rows,!!budget);
+    // Remove old letterbox content once, only after a complete frame exists.
+    if (budget && data && !output.bitmap) data = '\x1b[2J' + data;
+    if (!data || (budget && data.length > budget) || !session.tryBitmap(Buffer.from(data,'ascii'))) {
       release(session);
       return false;
     }
@@ -142,4 +155,62 @@ export function bitmapSurface(caps, request, id = 731) {
       return bytes;
     },
   };
+}
+
+// Center two vertical samples per character. Screen owns palette projection,
+// CP437 encoding, wide-cell retirement, diffing and last-cell avoidance.
+function blocks(screen,frame,cw,ch) {
+  const {width,height,pitch=width,pixels} = frame;
+  const fit = Math.min(screen.cols*cw/width,screen.rows*ch/height);
+  const cols = Math.max(1,Math.round(width*fit/cw));
+  const rows = Math.max(1,Math.round(height*fit/ch));
+  const left = Math.floor((screen.cols-cols)/2), top = Math.floor((screen.rows-rows)/2);
+  function sample(x,y) {
+    const v = pixels[Math.floor(y*height/(rows*2))*pitch + Math.floor(x*width/cols)];
+    return rgb((v>>11)*255/31,((v>>5)&63)*255/63,(v&31)*255/31);
+  }
+  screen.clear();
+  screen.hideCursor();
+  for (let y=0;y<rows;y++) for (let x=0;x<cols;x++)
+    screen.set(left+x,top+y,'▀',sample(x,2*y),sample(x,2*y+1));
+}
+
+// Bind to the actual session. No caller-supplied profile can upgrade its grants.
+export function adaptiveDisplay(session,{request='text',maxBitmapBytes=maxBytes,id=731}={}) {
+  const output = presentation.get(session);
+  if (!output?.graphics || typeof session.tryBitmap !== 'function') throw TypeError('Expected a terminal session');
+  if (!['auto','kitty','sixel','text'].includes(request) || !positive(id) ||
+      !Number.isInteger(maxBitmapBytes) || maxBitmapBytes < 1 || maxBitmapBytes > maxBytes)
+    throw RangeError('Invalid adaptive display options');
+  let active, signature;
+  function release() {
+    active?.release(session);
+    active = signature = undefined;
+  }
+  function present(frame,description='Image') {
+    if (session.closed || session.transferring || output.blocked()) return 'skipped';
+    if (!validFrame(frame)) { release(); return 'skipped'; }
+    if (output.plain) {
+      output.onSemantics([{role:'status',label:String(description).slice(0,512)}]);
+      session.flush();
+      return 'plain';
+    }
+    const caps = output.graphics();
+    const measured = positive(caps.cellWidth) && positive(caps.cellHeight);
+    const cw = measured ? caps.cellWidth : 8, ch = measured ? caps.cellHeight : 16;
+    const mode = graphicsMode(caps,request);
+    const key = [mode,cw,ch].join('/');
+    if (signature !== key) {
+      release();
+      if (mode !== 'text') active = surface(caps,mode,id,maxBitmapBytes);
+      signature = key;
+    }
+    if (output.blocked() || session.closed) return 'skipped';
+    if (active?.present(session,frame)) return mode;
+    if (session.closed) return 'skipped';
+    blocks(session.screen,frame,cw,ch);
+    session.flush();
+    return 'blocks';
+  }
+  return {present,release};
 }

@@ -82,6 +82,10 @@ export class TerminalSession {
     const output = {
       encoding:transport.caps?.encoding==='cp437' ? 'cp437' : 'utf8',
       plain, cells:!!transport.cells, color:plain ? 0 : transport.caps?.color ?? 'truecolor',
+      graphics:() => {
+        const {kittyGraphics,sixel,cellWidth,cellHeight,encoding,color} = transport.caps ?? {};
+        return {kittyGraphics,sixel,cellWidth,cellHeight,encoding,color,plain,cells:!!transport.cells};
+      },
       resetReader:plain ? () => this.#plain.clear() : undefined,
       onSemantics:plain ? items => { this.#plain.capture(items); onSemantics?.(items); } : onSemantics,
       blocked:() => this.#blocked !== undefined,

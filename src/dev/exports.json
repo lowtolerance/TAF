@@ -219,11 +219,13 @@
     "renderArtText":{"category":"value","kind":"function","spans":[[755,839,25]]}
   }},
   "@lowtolerance/taf/term/bitmap":{"declaration":"src/term/bitmap.d.ts","exports":{
+    "AdaptiveDisplay":{"category":"type","kind":"interface","spans":[[1446,1680,40]]},
     "BitmapCapabilities":{"category":"type","kind":"interface","spans":[[217,491,8]]},
     "BitmapFrame":{"category":"type","kind":"interface","spans":[[493,665,17]]},
     "BitmapSurface":{"category":"type","kind":"interface","spans":[[667,1232,25]]},
     "GraphicsMode":{"category":"type","kind":"typealias","spans":[[108,162,4]]},
     "GraphicsRequest":{"category":"type","kind":"typealias","spans":[[163,215,5]]},
+    "adaptiveDisplay":{"category":"value","kind":"function","spans":[[1681,1933,46]]},
     "bitmapSurface":{"category":"value","kind":"function","spans":[[1332,1444,38]]},
     "graphicsMode":{"category":"value","kind":"function","spans":[[1234,1331,37]]}
   }},

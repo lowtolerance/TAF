@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {inflateSync} from 'node:zlib';
-import {bitmapSurface,graphicsMode} from '@lowtolerance/taf/term/bitmap';
+import {adaptiveDisplay,bitmapSurface,graphicsMode} from '@lowtolerance/taf/term/bitmap';
 import {makeCaps} from '@lowtolerance/taf/term/caps';
 import {TerminalSession} from '@lowtolerance/taf/session';
 import {MemoryTransport} from '@lowtolerance/taf/transport/memory';
@@ -206,4 +206,70 @@ test('retire the active image before raw handoff, never retry a failed transport
   assert.equal(session.closed,true);
   image.release(session);
   assert.equal(calls,1);
+});
+
+test('adaptive display reads live grants, scales Kitty to measured pixels and retires images',t=>{
+  const {wire,session,take} = pair(t,{cols:10,rows:5,caps:makeCaps('modern',{...caps,cellWidth:4,cellHeight:8})});
+  const display=adaptiveDisplay(session,{request:'auto'});
+  const scene=noise(80,64);
+  assert.equal(display.present(scene),'kitty');
+  assert.match(take(),/s=40,v=32,c=10,r=4/);
+  wire.resize(5,3);
+  assert.match(take(),/d=I/);
+  assert.equal(display.present(scene),'kitty');
+  assert.match(take(),/s=20,v=16/);
+  wire.caps.kittyGraphics=false;
+  assert.equal(display.present(scene),'sixel');
+  assert.match(take(),/d=I.*\x1bP/);
+  wire.caps.cellWidth=0;
+  assert.equal(display.present(scene),'blocks');
+  assert.match(take(),/^\x1b\[2J/);
+  display.release();
+});
+
+test('adaptive defaults and budget keep the shared screen and preserve pitched colors',t=>{
+  for (const opts of [{},{request:'auto',maxBitmapBytes:10}]) {
+    const {session,wire} = pair(t,{cols:4,rows:2,caps:makeCaps('modern',caps)});
+    const display=adaptiveDisplay(session,opts);
+    assert.equal(display.present(frame),'blocks');
+    const text=Buffer.concat(wire.take()).toString();
+    assert.doesNotMatch(text,/\x1b_G|\x1bP/);
+    assert.match(text,/▀/);
+    assert.equal(session.screen.get(1,0).fg,0x1ff0000);
+    assert.equal(session.screen.get(1,1).bg,0x10000ff);
+    assert.equal(display.present(frame),'blocks');
+    assert.equal(wire.take().length,0);
+  }
+});
+
+test('classic, cells and plain never upgrade even with hostile assertions',async t=>{
+  const classic=pair(t,{caps:makeCaps('ansi',caps)});
+  assert.equal(adaptiveDisplay(classic.session,{request:'auto'}).present(frame),'blocks');
+  const bytes=Buffer.concat(classic.wire.take());
+  assert.ok(bytes.includes(0xdf));
+  assert.doesNotMatch(bytes.toString('latin1'),/\x1b_G|\x1bP|[34]8;[25];/);
+  const cells=pair(t,{cells:true,caps:makeCaps('web',caps)});
+  assert.equal(adaptiveDisplay(cells.session,{request:'auto'}).present(frame),'blocks');
+  assert.ok(cells.wire.take()[0].ch.includes('▀'));
+  const plain=pair(t,{caps:makeCaps('modern',caps)},{plain:true});
+  assert.equal(adaptiveDisplay(plain.session,{request:'auto'}).present(frame,'Blue sky'),'plain');
+  assert.match(plain.take(),/^status Blue sky\r\n$/);
+  await runApp(classic.session,ui=>assert.throws(()=>adaptiveDisplay(ui),TypeError));
+});
+
+test('adaptive output drops blocked frames, rejects invalid frames and respects raw ownership',async t=>{
+  const {wire,session,take}=pair(t,{capacity:1,caps:makeCaps('modern',caps)});
+  const display=adaptiveDisplay(session,{request:'auto'});
+  assert.equal(display.present(frame),'kitty');
+  assert.equal(display.present(frame),'skipped');
+  assert.match(take(),/_G/);
+  assert.equal(display.present({...frame,pitch:0}),'skipped');
+  assert.match(take(),/d=I/);
+  const other=pair(t,{caps:makeCaps('modern',caps)});
+  const raw=other.session.openRaw(()=>{});
+  assert.equal(adaptiveDisplay(other.session,{request:'auto'}).present(frame),'skipped');
+  await raw.close();
+  assert.throws(()=>adaptiveDisplay(session,{maxBitmapBytes:0}),RangeError);
+  wire.close();
+  assert.equal(display.present(frame),'skipped');
 });

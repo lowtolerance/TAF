@@ -44,7 +44,10 @@ function resolve(caps, report, allow, preferences) {
   if (allow.mouse && f.sgrMouse && next.mouse !== 'none') next.mouse = 'sgr';
   const result = clientCaps(next,preferences);
   if (result.encoding !== 'cp437' && result.color !== 16 && client.family !== 'mux') {
-    if (allow.kittyGraphics && f.kittyGraphics) result.kittyGraphics = true;
+    if (allow.kittyGraphics && f.kittyGraphics) {
+      result.kittyGraphics = true;
+      if (f.cellWidth && f.cellHeight) Object.assign(result,{cellWidth:f.cellWidth,cellHeight:f.cellHeight});
+    }
     if (allow.sixel && f.sixel && f.cellWidth && f.cellHeight)
       Object.assign(result,{sixel:true,cellWidth:f.cellWidth,cellHeight:f.cellHeight});
   }
