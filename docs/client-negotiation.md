@@ -25,6 +25,8 @@ export function connectApp(app, policy) {
         choices: policy.textPreferences,
         allow: {
           mouse: policy.pointer === true,
+          keyboard: policy.keyboard === true,
+          pixelMouse: policy.pixelMouse === true,
           sixel: policy.sixel === true,
           kittyGraphics: policy.kitty === true,
         },
@@ -69,7 +71,7 @@ Read a fresh frozen snapshot after resize or changes to motion settings. It incl
 | Primary DA | Identify a CTerm signature or a VT family. Treat option 4 in classes 61–65 as Sixel evidence. | A VT100 option 4 has another meaning. A missing response leaves the text path intact. |
 | CTerm attributes | Record protocol revision, fonts, palette, bright backgrounds, Sixel, mouse, physical keys and gamepad. Extended palette can select 256 colors. | CP437 keeps the text renderer. A CTerm revision is independent of the application version. Mouse availability alone does not specify SGR. Native audio negotiation remains separate. |
 | XTVERSION, CSI 16 t, DECRQM | Record normalized identity, cell height and width, SGR mouse, bracketed paste and synchronized output. | A missing feature means unknown. A mode report does not enable a mode. Sixel needs positive dimensions at most 512 pixels per cell axis. |
-| Kitty keyboard query and optional Kitty graphics query | Record current keyboard flags including zero. Check a unique image ID and an exact OK for graphics. | Keyboard state never implies graphics support. Byte key-up reports still need an appropriate decoder. No keys are remapped by probing. |
+| Kitty keyboard query and optional Kitty graphics query | Record current keyboard flags including zero. Check a unique image ID and an exact OK for graphics. | Keyboard state never implies graphics support. See [advanced input](input-1.6.md#advanced-byte-input) for action ownership. No keys are remapped by probing. |
 
 The first round sends DA1. A recognized path can receive a second batch ending in DA1. The second reply acts as an ordering barrier. The total deadline defaults to 400 ms and accepts 1–2000 ms. Timeout leaves the original profile and validated choices in effect. Incomplete observations remain diagnostic only. A stuck writer or flood closes the transport. Budgets are 16 KiB total startup input, 4 KiB typeahead and 256 bytes per potential reply.
 

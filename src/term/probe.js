@@ -2,7 +2,7 @@ import { randomInt } from 'node:crypto';
 import { identity, versionIdentity } from './registry.js';
 
 const DA = '\x1b[c';
-const modern = '\x1b[>0q\x1b[16t\x1b[?u\x1b[?1006$p\x1b[?2004$p\x1b[?2026$p';
+const modern = '\x1b[>0q\x1b[16t\x1b[?u\x1b[?1004$p\x1b[?1006$p\x1b[?1016$p\x1b[?2004$p\x1b[?2026$p';
 const modes = {1006:'sgrMouse',2004:'bracketedPaste',2026:'synchronizedOutput'};
 
 // No cursor reports, DSR, visible characters, mode changes, clipboard or audio.
@@ -62,8 +62,11 @@ export function probe(initial, graphics, send, finish) {
         Object.assign(features,{cellWidth:width,cellHeight:height});
     } else if ((m = /^\x1b\[\?(\d{1,5})u$/.exec(seq))) {
       if (live) features.kittyKeyboardFlags = Number(m[1]);
-    } else if ((m = /^\x1b\[\?(1006|2004|2026);([0-4])\$y$/.exec(seq))) {
-      if (live) features[modes[m[1]]] = ['1','2','3'].includes(m[2]);
+    } else if ((m = /^\x1b\[\?(1004|1006|1016|2004|2026);([0-4])\$y$/.exec(seq))) {
+      if (live && (m[1]==='1004' || m[1]==='1016')) {
+        // Only claim modes we can enable and restore to the reported reset state.
+        features[m[1]==='1004'?'focusTracking':'pixelMouse'] = m[2]==='2';
+      } else if (live) features[modes[m[1]]] = ['1','2','3'].includes(m[2]);
     } else if (id && (m = /^\x1b_Gi=(\d{1,10});([ -~]{1,96})\x1b\\$/.exec(seq)) && m[1] === String(id)) {
       if (live) features.kittyGraphics = m[2] === 'OK';
     } else return false;

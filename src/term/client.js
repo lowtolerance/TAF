@@ -43,6 +43,13 @@ function resolve(caps, report, allow, preferences) {
   if (f.extendedPalette && next.color === 16) next.color = 256;
   if (allow.mouse && f.sgrMouse && next.mouse !== 'none') next.mouse = 'sgr';
   const result = clientCaps(next,preferences);
+  if (result.encoding === 'utf8' && client.family !== 'mux') {
+    if (allow.keyboard && f.focusTracking && f.kittyKeyboardFlags !== undefined)
+      result.kittyKeyboard = true;
+    if (allow.mouse && allow.pixelMouse && result.mouse==='sgr' && f.sgrMouse &&
+        f.pixelMouse && f.cellWidth && f.cellHeight)
+      Object.assign(result,{pixelMouse:true,cellWidth:f.cellWidth,cellHeight:f.cellHeight});
+  }
   if (result.encoding !== 'cp437' && result.color !== 16 && client.family !== 'mux') {
     if (allow.kittyGraphics && f.kittyGraphics) {
       result.kittyGraphics = true;
@@ -62,7 +69,7 @@ export async function detectClient(t, {timeoutMs = 400, allow = {}, choices:pref
   if (t.listenerCount?.('data') || inputHandoffs.has(t) || reports.has(t)) throw Error('Client input already in use');
   if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 2000) throw RangeError('Invalid negotiation timeout');
   if (typeof plain !== 'boolean' || Object.entries(allow).some(([k,v]) =>
-    !['mouse','sixel','kittyGraphics'].includes(k) || typeof v !== 'boolean')) throw TypeError('Invalid negotiation options');
+    !['mouse','sixel','kittyGraphics','keyboard','pixelMouse'].includes(k) || typeof v !== 'boolean')) throw TypeError('Invalid negotiation options');
   allow = {...allow};
   preferences = {...preferences};
   clientCaps(t.caps,preferences);

@@ -10,9 +10,10 @@ export function stdioTransport({input = process.stdin, output = process.stdout, 
   // string or generic ANSI profile does not grant mouse input.
   const localMouse = /^(xterm|screen|tmux|kitty|alacritty|wezterm)(-|$)/i.test(process.env.TERM ?? '')
     || !!process.env.WT_SESSION;
-  let mouseReset;
+  let mouseReset, keyboardReset;
   const t = Object.assign(new EventEmitter(), {
     kind:'stdio', binary:!input.isTTY, caps:caps ?? makeCaps('modern', {mouse:localMouse ? 'sgr' : 'none'}), closed:false,
+    setKeyboardReset(bytes) { keyboardReset = bytes; },
     setMouseReset(bytes) { mouseReset = bytes; },
     write(bytes) { return !t.closed && output.write(bytes); },
     close,
@@ -47,6 +48,7 @@ export function stdioTransport({input = process.stdin, output = process.stdout, 
       if (!wasFlowing) input.pause();
       if (input.isTTY && !wasRaw && !input.destroyed) input.setRawMode(false);
       if (output.isTTY && output.writable && alternateScreen) {
+        if (keyboardReset) output.write(keyboardReset);
         if (mouseReset) output.write(mouseReset);
         output.write('\x1b[0m\x1b[?25h\x1b[?1049l');
       }

@@ -151,7 +151,9 @@ async function main() {
     try {
       const detector = flags.detect && await import('../term/client.js');
       terminal = stdioTransport({alternateScreen:!flags.plain,caps:flags.profile && makeCaps(flags.profile)});
-      if (detector) await detector.detectClient(terminal);
+      if (detector) await detector.detectClient(terminal,{allow:{
+        keyboard:true,mouse:!flags.mouse,pixelMouse:!flags.mouse,
+      }});
       session = new TerminalSession(terminal,{mouse:flags.mouse,plain:flags.plain});
       if (tools) debug = tools.debugSession(session);
       if (flags.inspect || flags.debug) report = inspectSession(session);

@@ -244,20 +244,20 @@
     "sgr":{"category":"value","kind":"function","spans":[[1166,1248,27]]}
   }},
   "@lowtolerance/taf/term/client":{"declaration":"src/term/client.d.ts","exports":{
-    "ClientCaps":{"category":"type","kind":"typealias","spans":[[1752,1811,45]]},
-    "ClientChoices":{"category":"type","kind":"typealias","spans":[[1669,1751,44]]},
+    "ClientCaps":{"category":"type","kind":"typealias","spans":[[1821,1930,47]]},
+    "ClientChoices":{"category":"type","kind":"typealias","spans":[[1738,1820,46]]},
     "ClientDefinition":{"category":"type","kind":"interface","spans":[[250,454,6]]},
-    "ClientFeatures":{"category":"type","kind":"interface","spans":[[811,1507,20]]},
+    "ClientFeatures":{"category":"type","kind":"interface","spans":[[811,1576,20]]},
     "ClientIdentity":{"category":"type","kind":"interface","spans":[[455,654,12]]},
-    "ClientReport":{"category":"type","kind":"interface","spans":[[1508,1668,39]]},
-    "DetectionOptions":{"category":"type","kind":"interface","spans":[[1812,2066,46]]},
-    "ViewCapabilities":{"category":"type","kind":"interface","spans":[[2406,2724,57]]},
-    "capabilitiesFor":{"category":"value","kind":"function","spans":[[2725,2895,69]]},
-    "clientCaps":{"category":"value","kind":"function","spans":[[2067,2149,53]]},
+    "ClientReport":{"category":"type","kind":"interface","spans":[[1577,1737,41]]},
+    "DetectionOptions":{"category":"type","kind":"interface","spans":[[1931,2227,48]]},
+    "ViewCapabilities":{"category":"type","kind":"interface","spans":[[2567,2885,59]]},
+    "capabilitiesFor":{"category":"value","kind":"function","spans":[[2886,3056,71]]},
+    "clientCaps":{"category":"value","kind":"function","spans":[[2228,2310,55]]},
     "clients":{"category":"value","kind":"variable","spans":[[668,704,16]]},
-    "detectClient":{"category":"value","kind":"function","spans":[[2217,2405,56]]},
+    "detectClient":{"category":"value","kind":"function","spans":[[2378,2566,58]]},
     "identifyClient":{"category":"value","kind":"function","spans":[[706,809,17]]},
-    "inspectClient":{"category":"value","kind":"function","spans":[[2150,2216,54]]}
+    "inspectClient":{"category":"value","kind":"function","spans":[[2311,2377,56]]}
   }},
   "@lowtolerance/taf/term/cp437":{"declaration":"src/term/cp437.d.ts","exports":{
     "decodeCP437":{"category":"value","kind":"function","spans":[[94,148,3]]},

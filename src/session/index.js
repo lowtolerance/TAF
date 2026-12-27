@@ -69,6 +69,12 @@ export class TerminalSession {
       throw TypeError('Invalid session mouse protocol');
     if (mouse && !transport.cells && createDecoder !== createKeyDecoder)
       throw TypeError('Mouse reporting requires the built-in decoder');
+    const enhanced = !plain && !transport.cells && transport.caps.encoding==='utf8' && createDecoder===createKeyDecoder;
+    const kitty = enhanced && transport.caps.kittyKeyboard===true;
+    const dimension = n=>Number.isInteger(n) && n>0 && n<=512;
+    const pixels = enhanced && mouse==='sgr' && transport.caps.pixelMouse===true &&
+      dimension(transport.caps.cellWidth) && dimension(transport.caps.cellHeight)
+      ? {width:transport.caps.cellWidth,height:transport.caps.cellHeight} : undefined;
     this.#transport = transport;
     this.#clock = clock;
     this.#maxKeys = maxKeys;
@@ -95,7 +101,7 @@ export class TerminalSession {
     };
     if (mouse) {
       this.#mouse = mouseInput(this, {
-        protocol:mouse, transport,
+        protocol:mouse, pixels, transport,
         enqueue:event => this.#push(event),
         read:(ms, signal) => this.#read(ms, signal),
       });
@@ -128,11 +134,33 @@ export class TerminalSession {
       });
     } else {
       const options = {encoding:transport.caps.encoding, clock};
-      this.#decoder = mouse ? createEventDecoder(event => {
+      if (kitty) {
+        const off = Buffer.from('\x1b[<u\x1b[?1004l');
+        output.keyPhases = keyPhases(this.#queue,enabled=>{
+          transport.setKeyboardReset?.(enabled ? off : undefined);
+          this.control(enabled ? Buffer.from('\x1b[?1004h\x1b[>11u') : off);
+        });
+        options.keyboard = {
+          get revision() { return output.keyPhases.revision; },
+          receive:({key,phase},actionRevision)=>{
+            if (!actionRevision || actionRevision!==output.keyPhases.revision || phase==='repeat') return;
+            // Modifiers can change between press and release. Release the
+            // original binding even when Shift was pressed in the meantime.
+            if (phase==='release') {
+              if (key.ctrl && /^[a-z]$/.test(key.name)) key={name:'char',ch:key.name};
+              else if (key.name==='backtab') key={name:'tab'};
+              else key=key.name==='char' ? {name:'char',ch:key.ch} : {name:key.name};
+            }
+            const input = output.keyPhases.prepare(key,{phase,actionRevision});
+            if (input) this.#push(input);
+          },
+        };
+      }
+      this.#decoder = mouse || kitty ? createEventDecoder(event => {
         if (event.kind === 'key') this.#push(event.key);
         else if (event.kind === 'pointer') this.#mouse.receive(event);
-      }, () => ({cols:this.cols, rows:this.rows, revision:this.#mouse.revision}),
-      {...options,pointer:mouse,drag:mouse === 'sgr'}) : createDecoder(key => this.#push(key), options);
+      }, () => ({cols:this.cols, rows:this.rows, revision:this.#mouse?.revision ?? 0}),
+      {...options,pixels,pointer:mouse || 'none',drag:mouse === 'sgr'}) : createDecoder(key => this.#push(key), options);
       this.#listen('data', data => {
         if ((typeof data !== 'string' && !(data instanceof Uint8Array)) || data.length > 65536) return this.close();
         if (this.#mode) return this.#mode.input(data);
@@ -295,6 +323,7 @@ export class TerminalSession {
     });
     // Queue the reset ahead of all raw/binary output, including a blocked writer.
     this.#output.bitmap?.release(this);
+    this.#output.keyPhases?.open();
     this.#mouse?.pause();
     this.#plain?.clear();
     this.signal.throwIfAborted();
@@ -390,6 +419,7 @@ export class TerminalSession {
     const s = this.screen;
     this.#output.debug?.frame(s);
     const revision = this.#mouse?.present();
+    if (!t.cells) this.#output.keyPhases?.present();
     let output;
     if (this.#plain) {
       const text = this.#plain.flush();
@@ -475,6 +505,7 @@ export class TerminalSession {
     if (!this.#transport.closed && !this.transferring && this.#blocked === undefined) {
       this.#output.bitmap?.release(this);
       if (this.closed) return;
+      this.#output.keyPhases?.open();
       this.#mouse?.pause();
       // stdio restores its own cursor when leaving the alternate screen.
       if (this.#cursorHidden && this.#transport.kind !== 'stdio') {

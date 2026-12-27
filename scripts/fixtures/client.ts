@@ -4,7 +4,7 @@ import {TerminalSession, type ByteTransport} from '@lowtolerance/taf/session';
 import {runApp} from '@lowtolerance/taf/runtime';
 
 export async function caller(transport:ByteTransport) {
-  const caps = await detectClient(transport,{allow:{sixel:true},choices:{mouse:'none'}});
+  const caps = await detectClient(transport,{allow:{sixel:true,keyboard:true,mouse:true,pixelMouse:true},choices:{mouse:'none'}});
   const mode = graphicsMode(clientCaps(caps),'auto');
   const report = inspectClient(transport);
   const session = new TerminalSession(transport);

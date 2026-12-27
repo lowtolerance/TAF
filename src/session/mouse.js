@@ -23,16 +23,16 @@ const continuation = Symbol('embedded drag finish');
 const isReport = input => input[report] !== undefined;
 export const isPointerMove = input => input?.[report]?.action === 'move';
 
-function tracking(sgr, mode) {
+function tracking(sgr, mode, pixels) {
   return {
-    enable:Buffer.from((sgr ? '\x1b[?1006h' : '') + '\x1b[?' + mode + 'h'),
-    disable:Buffer.from('\x1b[?' + mode + 'l' + (sgr ? '\x1b[?1006l' : '')),
+    enable:Buffer.from((sgr ? '\x1b[?1006h' : '') + (pixels ? '\x1b[?1016h' : '') + '\x1b[?' + mode + 'h'),
+    disable:Buffer.from('\x1b[?' + mode + 'l' + (pixels ? '\x1b[?1016l' : '') + (sgr ? '\x1b[?1006l' : '')),
   };
 }
 
-export function mouseInput(session, {protocol, enqueue, read, transport}) {
+export function mouseInput(session, {protocol, pixels, enqueue, read, transport}) {
   const sgr = protocol === 'sgr';
-  const clicks = tracking(sgr,1000), motion = tracking(sgr,1002);
+  const clicks = tracking(sgr,1000,pixels), motion = tracking(sgr,1002,pixels);
   let localReset = clicks.disable;
   let serial = 0, revision = 0, layout, owner, mode;
 
@@ -107,7 +107,7 @@ export function mouseInput(session, {protocol, enqueue, read, transport}) {
           // Ctrl+C can close stdio with a mode switch still queued. Once the
           // session requests motion, either tracking mode could be active.
           if (transport.setMouseReset && mode === motion && localReset === clicks.disable)
-            localReset = Buffer.from('\x1b[?1002l\x1b[?1000l\x1b[?1006l');
+            localReset = Buffer.from('\x1b[?1002l\x1b[?1000l\x1b[?1006l' + (pixels ? '\x1b[?1016l' : ''));
           transport.setMouseReset?.(localReset);
           session.control(previous ? Buffer.concat([previous.disable,mode.enable]) : mode.enable);
         }

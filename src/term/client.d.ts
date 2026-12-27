@@ -23,6 +23,8 @@ export interface ClientFeatures {
   readonly cellHeight?: number;
   readonly kittyGraphics?: boolean;
   readonly kittyKeyboardFlags?: number;
+  readonly focusTracking?: boolean;
+  readonly pixelMouse?: boolean;
   readonly sgrMouse?: boolean;
   readonly bracketedPaste?: boolean;
   readonly synchronizedOutput?: boolean;
@@ -42,13 +44,13 @@ export interface ClientReport {
   readonly status: 'passive' | 'timeout' | 'complete';
 }
 export type ClientChoices = Partial<Pick<Profile,'color' | 'encoding' | 'mouse'>>;
-export type ClientCaps = Capabilities & BitmapCapabilities;
+export type ClientCaps = Capabilities & BitmapCapabilities & {kittyKeyboard?: boolean; pixelMouse?: boolean};
 export interface DetectionOptions {
   timeoutMs?: number;
   plain?: boolean;
   choices?: ClientChoices;
   /** Explicit host permissions. Kitty also permits sending the APC query. */
-  allow?: {mouse?: boolean; sixel?: boolean; kittyGraphics?: boolean};
+  allow?: {keyboard?: boolean; pixelMouse?: boolean; mouse?: boolean; sixel?: boolean; kittyGraphics?: boolean};
 }
 export function clientCaps(base: ClientCaps, choices?: ClientChoices): ClientCaps;
 export function inspectClient(transport: Transport): ClientReport;
