@@ -1,8 +1,8 @@
 import {createHash} from 'node:crypto';
 import {createAudio} from '../services/audio.js';
-import {audioPort} from '../session/audio-port.js';
+import {controlPort} from '../session/control-port.js';
+import {syncterm as apc} from '../term/apc.js';
 
-const apc = body => '\x1b_SyncTERM:'+body+'\x1b\\';
 const command = body => apc('A;'+body);
 const listing='\x1b_SyncTERM:C;L\n', st='\x1b\\';
 const replies = new Map([
@@ -11,54 +11,6 @@ const replies = new Map([
   ['\x1b[=7;100;0n','synth'], ['\x1b[=7;100;1n','synth'],
   ['\x1b[=7;101;1;2;0n','no-wav'], ['\x1b[=7;101;1;2;1n','wav'],
 ]);
-
-// Strip only complete replies, preserving byte encoding and adjacent input.
-// A lone Esc must still reach the keyboard decoder promptly.
-function reader(report) {
-  let pending='', timer, forward;
-  function flush() {
-    clearTimeout(timer);
-    const value=pending;
-    pending='';
-    if (value) forward(value);
-  }
-  return {
-    flush,
-    input(data,emit) {
-      const binary=typeof data!=='string';
-      const text=binary ? Buffer.from(data).toString('latin1') : data;
-      forward=s=>emit(binary ? Buffer.from(s,'latin1') : s);
-      clearTimeout(timer);
-      const input=pending+text;
-      pending='';
-      let start=0, output='';
-      for (;;) {
-        const i=input.indexOf('\x1b',start);
-        if (i<0) { output+=input.slice(start); break; }
-        output+=input.slice(start,i);
-        const prefix=input.slice(i,i+20);
-        if (prefix.startsWith(listing)) {
-          const end=input.indexOf(st,i+listing.length);
-          if (end<0 && input.length-i<=256) { pending=input.slice(i); break; }
-          if (end>=0) {
-            report('list',input.slice(i+listing.length,end));
-            start=end+st.length;
-            continue;
-          }
-        } else if (listing.startsWith(prefix)) { pending=prefix; break; }
-        let match;
-        for (const key of replies.keys()) {
-          if (prefix.startsWith(key)) { match=key; break; }
-          if (key.startsWith(prefix)) { pending=prefix; break; }
-        }
-        if (pending) { timer=setTimeout(flush,60); break; }
-        if (match) { report(replies.get(match)); start=i+match.length; }
-        else { output+='\x1b'; start=i+1; }
-      }
-      if (output) forward(output);
-    },
-  };
-}
 
 function patch(asset,wav) {
   const gain=asset?.gain ?? 1;
@@ -119,7 +71,7 @@ export async function createSyncTermAudio(session,{granted,consent,sounds={},tim
   const requests=new Set(['synth',...(samples?['wav']:[]),...(modules?['module']:[])]);
   const bank=new Map(), files=new Map(), voices=new Map(), free=[5,4,3,2];
   let remaining=0;
-  const filter=reader((kind,line)=>{
+  function report(kind,line) {
     if (kind==='idle') {
       const v=voices.get(current);
       if (v) {
@@ -148,15 +100,24 @@ export async function createSyncTermAudio(session,{granted,consent,sounds={},tim
     if (kind==='wav') wav=true;
     if (kind==='module') music=true;
     if (!requests.size) finish();
-  });
-  filter.suspend=()=>{ filter.flush(); service?.stopAll(); };
-  const port=session[audioPort](filter);
+  }
+  const protocol={
+    waiting:true,
+    consume(seq) {
+      if (!protocol.waiting) return false;
+      if (remaining && seq.startsWith(listing)) report('list',seq.slice(listing.length,-st.length));
+      else if (replies.has(seq)) report(replies.get(seq));
+      else return false;
+      return true;
+    },
+    suspend() { service?.stopAll(); },
+  };
+  const port=session[controlPort](protocol);
   if (!port) return silent();
   function cleanup() {
     disposed=true;
     finish?.();
     port.detach();
-    filter.flush();
     session.signal.removeEventListener('abort',cleanup);
   }
   session.signal.addEventListener('abort',cleanup,{once:true});
@@ -189,10 +150,9 @@ export async function createSyncTermAudio(session,{granted,consent,sounds={},tim
     await ask([...files.keys()].map(name=>apc('C;L;'+name)).join(''));
   }
   if (disposed || session.transferring || !bank.size) { cleanup(); return silent(); }
-  filter.flush();
   const hasMusic=[...bank.values()].some(p=>p.music);
   const effects=[...bank.values()].some(p=>!p.music);
-  if (!hasMusic && !remaining) filter.input=(data,emit)=>emit(data);
+  if (!hasMusic && !remaining) protocol.waiting=false;
   const volume=(c,level)=>command('Volume;C='+c+';V='+Math.round(level*25));
   function release(token) {
     const v=voices.get(token);

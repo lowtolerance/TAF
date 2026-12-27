@@ -1,4 +1,5 @@
-import { audioPort } from './audio-port.js';
+import { controlPort } from './control-port.js';
+import { controlStrings } from '../term/apc.js';
 import { keyPhases } from './key-phases.js';
 import { character } from './character.js';
 import { presentation } from './presentation.js';
@@ -44,17 +45,20 @@ export class TerminalSession {
   #arrivals;
   #oldest;
   #output;
-  #audio;
+  #strings;
+  #protocols = new Set();
 
-  [audioPort](filter) {
-    if (this.#plain || this.#transport.cells || this.closed || this.transferring || this.#audio) return;
-    this.#audio = filter;
+  // A protocol sees complete replies through consume(). While `waiting`, reply
+  // fragments are held briefly. suspend() and resume() bracket a raw transfer.
+  [controlPort](protocol) {
+    if (!this.#strings || this.closed || this.transferring) return;
+    this.#protocols.add(protocol);
     const write = bytes => {
       if (this.closed || this.transferring || this.#blocked !== undefined) return false;
       this.control(bytes);
       return !this.closed;
     };
-    return {write, detach:()=>{ if (this.#audio === filter) this.#audio = undefined; }};
+    return {write, detach:() => { this.#protocols.delete(protocol); }};
   }
 
   constructor(transport, {clock = globalThis, maxKeys = 1024, diagnostics = false, beforeClose,
@@ -140,10 +144,20 @@ export class TerminalSession {
         else if (event.kind === 'pointer') this.#mouse.receive(event);
       }, () => ({cols:this.cols, rows:this.rows, revision:this.#mouse.revision}),
       {...options,pointer:mouse,drag:mouse === 'sgr'}) : createDecoder(key => this.#push(key), options);
+      // A replacement decoder owns its framing. Plain readers have no protocols.
+      if (!plain && createDecoder === createKeyDecoder) this.#strings = controlStrings({
+        clock,
+        consume:seq => {
+          for (const protocol of this.#protocols) if (protocol.consume(seq)) return true;
+          return false;
+        },
+        output:chunk => { if (!this.closed) this.#decoder.write(chunk); },
+        waiting:() => [...this.#protocols].some(protocol => protocol.waiting),
+      });
       this.#listen('data', data => {
         if ((typeof data !== 'string' && !(data instanceof Uint8Array)) || data.length > 65536) return this.close();
         if (this.#mode) return this.#mode.input(data);
-        if (this.#audio) this.#audio.input(data, chunk => this.#decoder.write(chunk));
+        if (this.#strings) this.#strings.input(data);
         else this.#decoder.write(data);
         if (this.closed) this.#decoder.reset(); // overflow in the middle of a paste
       });
@@ -300,7 +314,7 @@ export class TerminalSession {
       raw, backspace, observe, encoding:t.caps.encoding, signal:this.signal,
       blocked:() => this.#blocked !== undefined, send:buf => this.#send(buf), close:err => this.close(err),
     });
-    this.#audio?.suspend();
+    for (const protocol of this.#protocols) protocol.suspend?.();
     // Queue the reset ahead of all raw/binary output, including a blocked writer.
     this.#output.bitmap?.release(this);
     this.#mouse?.pause();
@@ -309,6 +323,7 @@ export class TerminalSession {
     this.#mode = mode;
     // A completed raw handoff hides the cursor again, even without a redraw.
     if (raw) this.#cursorHidden = true;
+    this.#strings?.reset();
     this.#decoder.reset();
     const resize = this.#queue.some(k => k.name === 'resize');
     this.#queue.length = 0;
@@ -322,6 +337,7 @@ export class TerminalSession {
     this.#mode = undefined;
     this.#decoder.reset();
     this.screen.invalidate();
+    if (!this.closed) for (const protocol of this.#protocols) protocol.resume?.();
   }
 
   async #transfer(raw,run,backspace,observe) {
