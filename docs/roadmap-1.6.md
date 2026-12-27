@@ -1,0 +1,148 @@
+# TAF 1.6 — real-time applications and integrated development
+
+**Decision record: 26 December 2026. Development only.** No promotion, package publication, downstream pin changes, production access or deployment is authorized. 1.6 builds on 1.5's developer and graphics foundations, not a replacement runtime.
+
+## Audited source and branch policy
+
+Read-only GitHub audit: 61 branch names in the branch collection, 30 most recent open PRs, source tree, 1.5 roadmap, security/intents/Studio documentation, package exports, fixed-step prototype/tests, and the two 1.6 compare deltas. Evidence refers to exact pins, not to future release readiness.
+
+| Line | Audited commit | Decision |
+|---|---|---|
+| main | `784fff1aff632326fe371cade26f71d204c48385` | untouched |
+| #51 / integration/taf-1.5-dev | `9c899769368399a6adc4c5f0699ac29a335578b4` | frozen major features; hold promotion; fixes/qualification on its own line only |
+| #50 / feature/taf-1.4-w7 | `7d6d54f601d4d526b7ff8477520d5d38d5a67b5e` | existing 1.4 RC gate, not a substitute 1.6 base |
+| feature/taf-1.6-fixed-step | `7c7cfe3f62d63d54cafe12fd7b05e5407f2fbc01` | one commit ahead of #51, zero behind; three added files |
+| #55 / feature/taf-1.6-studio | `b59fa868410327d243b90f00a9c6f87d74f13b72` | one commit ahead of fixed-step, zero behind; 29 changed files; review independently |
+| base/taf-1.6-w12 | `9c899769368399a6adc4c5f0699ac29a335578b4` | immutable comparison snapshot; never merge into it |
+| integration/taf-1.6-dev | initially `b59fa868410327d243b90f00a9c6f87d74f13b72` | provisional stacked development snapshot plus this roadmap; not approval of either experimental slice |
+
+Compare [1.5 → fixed step](https://github.com/lowtolerance/TAF/compare/9c899769368399a6adc4c5f0699ac29a335578b4...7c7cfe3f62d63d54cafe12fd7b05e5407f2fbc01) and [fixed step → Studio](https://github.com/lowtolerance/TAF/compare/7c7cfe3f62d63d54cafe12fd7b05e5407f2fbc01...b59fa868410327d243b90f00a9c6f87d74f13b72). The new integration line preserves commit ancestry; do not replay those same patches or close/merge/retarget #55 as part of this audit. Review in place; revert or amend on the 1.6 integration line as needed. Future feature branches start from the reviewed 1.6 integration tip and PR back only into 1.6. Preserve 1.5 fix-only gate and exact legacy consumers. When 1.5 advances or stabilizes, record previous/new pins, inspect delta and conflicts, integrate forward selectively or through reviewed merge, rerun regressions; never feed 1.6 feature changes back into the freeze. Keep dev version policy pending review.
+
+### Dependency and duplicate-intake audit
+
+- #51 W12 records eight CI jobs at fd18aa4, extended shared-host runs with a 511.443 ms writable spike and variable throughput, and a pending dedicated 12-hour run. These are historical evidence, not evidence at every later pin. Do not claim 1.5 RC approval or 1.6 readiness.
+- #52 routing/Link at 38ef048 and #53 Sixel/Kitty at e9e646f are already adapted in 1.5 docs and source. Do not merge their entire branches again. Use existing fullscreen bitmap cleanup and fallback; mixed overlays/probing remain out of scope without explicit evidence.
+- #44/#46/#47 optional audio at 0e22be2 already incorporated into #50/1.5. Keep tracker, sample/synth/FM, browser consent, audio buses, optional package and silent clients. No second audio engine.
+- #54 at f234694 is a post-freeze kit draft with ActionStrip/RailPane and Post compatibility; evaluate delta against latest 1.6, not wholesale intake. #36 client profiling and #39 transport security stay independent pending review. Old examples #32 animation Studio and developer Studio are separate.
+- #43 reference program, #45 qualification harness (3bafbab), #49 frozen rehearsal and #38 long-range architecture are input, not implicitly merged dependencies. Port only needed harness contracts against exact candidate pins; do not rewrite reference apps to hide runtime gaps.
+- 1.5's signed catalog, package store, typed intents, local dev SDK, hot reload, compositor and Studio already exist. Use their public APIs. `docs/security.md` explicitly limits execution to trusted app code; workers/child processes are not a security boundary.
+- Fixed-step controller uses integer-scaled microseconds, 60 Hz default, 30 FPS, 8 catch-up steps, reports dropped steps and alpha, and has 4 focused tests. It does not own wakeups, input or drawing; no package export. W1 must integrate with the host/view lifecycle and tick input before API stabilization.
+- #55's `src/dev/playback-clock.js` controls framework time, not native timers/network deadlines. Its controller is independent of the fixed-step experiment. The existing live debugging UI handles direct keys, fine steps, Esc, docked stats and gestures. Browser projects are CLI-selected, trusted and loopback only; no source save/build/test/package there. Reported 8 CI jobs at b59fa86, Linux 1,024 main tests, 22 Soundings tests, ANSI & UTF-8 pseudo-terminals, Chromium and emulated touch; 200-session simulator maxima 452–565 ms in paired runs and 635 ms unpaired. No physical device, compiler-worker concurrency or dedicated qualification yet. Reuse this evidence as baseline only.
+
+## Milestone gates and dependency order
+
+| Milestone | Work | Exit |
+|---|---|---|
+| M1 Runtime foundation | W9 threat model & resource budgets first; W1/W2 in parallel contract design; W6 review existing slice, then integrate tick replay | Packed public runtime, keyboard fallback, Soundings/Pulse Lab debug parity, lifecycle/backpressure and deterministic tests |
+| M2 Media and interoperability | W3 & W4 after W1/W2 contracts; W5 after security/intent review | Retro/DOOM capability and audio tests, Office document/navigation and protected embedded host handoff |
+| M3 Trusted self-hosting | W7 after W5/W6 + W9 policy; W8 stretch after W1/W2/W5/W9 | Disposable Nightline-style developer workflow through reviewed submission, explicit operator trust, no arbitrary hosted execution. Optional room prototype has separate gate |
+| M4 Release candidate | W10 continuous; W9 workload and security gate across all work; freeze scope before RC | Exact-pin native Windows/Linux, accessibility/client and downstream evidence, repeatable 200-caller workloads, 12-hour dedicated soak, explicit stable approval |
+
+No dates promised; phase gates control progress. W1/W2/W6/W9 and W10 are essential; W3/W4/W5 targeted upgrades; W7 trusted-only workflow is required, arbitrary caller execution conditional; W8 is experimental/stretch, not a release blocker unless a stable interface ships. Full physics/scene engine, generalized distributed execution, arbitrary transforms/programmable effects, complete collaborative editor, native TAF terminal, 3D remain 2.0+ proposals. Real-time gameplay is first-class but does not require a full game engine.
+
+## W1–W10 workstream ledger
+
+### W1 — Real-time application runtime (#57)
+**Milestone:** M1 · Runtime foundation
+
+**Baseline:** In progress. Reuse `src/game/fixed-step.js` at 7c7cfe3 (internal, four tests; no public package export), `src/ui/view.js`, existing scheduler/input reader and `src/testing`.
+
+**Work:** Integrate owner-bound wakeups, monotonic injected time and tick-ordered input; separate update/render cadence, bounded catch-up and interpolation; expose typed public API and deterministic replay only after lifecycle proof.
+
+**Exit:** No blocked writer stalls simulation; pause/resume and disconnect release timers; deterministic seeded tick/state hashes across schedules; dropped-step policy explicit; packed JS/TS consumer; Soundings and Retro migration fixture.
+
+### W2 — Capability-aware advanced input (#59)
+**Milestone:** M1 · Runtime foundation
+
+**Baseline:** Extend `src/term/events.js`, `src/session/mouse.js`, `src/ui/pointer.js`, web client and single-reader dispatcher; #55 already forwards key and gesture playback.
+
+**Work:** Add normalized action map, press/release and simultaneous input only for capable transports, focus loss cleanup, bounded pointer capture, touch controls; gamepads opt-in after real reference demand.
+
+**Exit:** No invented key-up on byte terminals; discrete actions/timeouts and keyboard equivalents, Escape/host escape ownership, resize/cancel/stale gesture tests; ANSI/CP437 and web parity at action level.
+
+### W3 — Graphics and compositing expansion (#58)
+**Milestone:** M2 · Media and interoperability
+
+**Baseline:** Reuse 1.5 W10 `src/ui/composite.js`, `brushes.js`, `term/screen.js`, `term/bitmap.js`, Light Table and #53 intake already present. Blank-cell compositor fix is inherited from exact 1.5 pin.
+
+**Work:** Measure before extending; reusable bounded sprites/tilemaps, camera/viewport and dirty regions on the existing screen; capability-aware bitmap presentation, no second renderer.
+
+**Exit:** Goldens for opaque/transparent blanks, wide cells, z-order/hits, masks, clip, fallback; compare encoder CPU/bytes and slow-reader cleanup; Retro/DOOM original or authorized test data; physical Sixel/Kitty evidence.
+
+### W4 — Simulation-synchronized optional audio (#61)
+**Milestone:** M2 · Media and interoperability
+
+**Baseline:** Reuse `packages/audio`, `src/services/audio.js`, `src/ui/audio.js`, motion markers, #44/#46/#47 already folded into #50. Existing buses, fades, tracker/PCM/FM and consent are not new work.
+
+**Work:** Bridge tick timestamps to existing audio cues and adapter latency; pause/replay/seek semantics, bounded voice budget and per-app controls; spatial pan only where justified.
+
+**Exit:** Silent and plain clients unaffected; no stale cues or cross-caller voices; adapter loss, mute/revoke, reconnect, audio backpressure and timing tests. Soundcheck/Retro fixture; physical playback separately.
+
+### W5 — Application interoperability (#60)
+**Milestone:** M2 · Media and interoperability
+
+**Baseline:** Reuse `src/intents`, signed security host, route registry/Link (#52 already adapted in 1.5), revisioned exchange tickets, existing interop hub and `ui.push`.
+
+**Work:** Versioned clipboard/document exchanges, deeper authorized navigation and embedded surfaces, bounded background work, optional host URL mapping. Intake #54 action rail separately if compat passes.
+
+**Exit:** Denied/stale/revoked ticket, ACL change, focus return, scope and cross-tenant isolation; no arbitrary file paths, URLs carrying private data or second input reader; Office/Nightline integration in disposable fixture.
+
+### W6 — Studio real-time debugging (#56)
+**Milestone:** M1 · Runtime foundation
+
+**Baseline:** In progress. #55 at b59fa86 adds live controls, direct keys, fine stepping, docked stats/tree/trace, gestures and CLI-selected trusted browser projects; reported 8 CI jobs and Soundings reference run.
+
+**Work:** Review and intake #55 without duplicating or merging it into 1.5. Connect Studio playback clock to W1 tick scheduling, unify trace/capture, bounded opt-in state inspection and profiling, state-preserving preview via 1.5 hot reload.
+
+**Exit:** Pulse Lab and Soundings demonstrate step, pause/resume, inspect during live play, Esc forwarding, drag and keyboard-only controls; no native-timer or network-deadline freeze claims; capture redaction, packed SDK parity, 200-session mixed workload.
+
+### W7 — Self-hosted application development (#64)
+**Milestone:** M3 · Trusted self-hosting
+
+**Baseline:** Reuse Studio/editor, dev scaffold/build/test/qualify, package store, signed registry, `src/dev/embedded.js`, `src/security` and `src/runtime/process.js`. Local CLI workflow already exists; browser preview is read-only for source/build/test/package.
+
+**Work:** First deliver explicit operator-trusted, caller-scoped projects in isolated test host: scaffold, edit, assets, build/test/preview, deterministic bundle, submit for review. Broker protected signing and operator approval; cached/pinned dependencies only. No arbitrary caller execution until W9 hostile-code boundary independently verified on both OSes.
+
+**Exit:** Demonstrate end-to-end two test callers, zero cross-account data, bounded build queue, cancellation, save conflict/recovery, exact tested archive digest, independent review/rollback. No auto-publish or activation; production untouched.
+
+### W8 — Multiplayer and shared sessions (stretch) (#62)
+**Milestone:** M3 · Trusted self-hosting
+
+**Baseline:** Reuse `src/services/interop.js`, live views, scoped events and DCC authoritative model / 120-second spectator policy; do not reimplement application combat.
+
+**Work:** Bounded authoritative room/session contracts, ordered inputs and snapshots, reconnect with authenticated resume; opt-in shared-session reference only. Collaboration and latency compensation stretch; no broad replicated state API until evidence.
+
+**Exit:** Deterministic two-client simulation, duplicate/stale input and disconnect handling, private/public separation and DCC delay unchanged, revocation, slow spectator cleanup; not a 1.6 release blocker unless exposed as stable.
+
+### W9 — Isolation, scheduling and performance (#65)
+**Milestone:** M1–M4 · Cross-cutting release gate
+
+**Baseline:** Reuse signed publisher policy, scoped grants, admission limits, host broker, process supervisor, existing mixed workload/rollback tooling. Workers and subprocesses alone are not hostile-code isolation.
+
+**Work:** Begin threat model and resource budgeting before W1/W7; fair per-caller scheduling, hard OS-enforced quotas, private workspaces, restricted network/filesystem/process privileges, secret broker and fail-closed teardown. Trusted-only feature can ship; untrusted execution stays disabled until verified.
+
+**Exit:** Adversarial cross-tenant, symlink/path, fork/CPU/memory/output, stale revocation, cancelled builds and crash tests, native Windows/Linux; matched 200-caller diagnostics, no lost input or unbounded growth.
+
+### W10 — Ecosystem and release qualification (#63)
+**Milestone:** M4 · Release candidate
+
+**Baseline:** Reuse npm run verify, installed SDK checks, W12 soak scripts, #43/#45 reference program (different pins), existing 1.4/1.5 clients and rollback workloads.
+
+**Work:** Qualification from day one, final freeze after accepted scope. Reconcile final approved 1.5 changes by reviewed forward intake; no backports of 1.6 features. Windows/Linux Node 24/26 plus existing supported 22 variants, offline archive, downstream exact pins, physical clients, security/license/SBOM.
+
+**Exit:** Three matched 200-caller extended runs per OS with mixed apps, slow writes, reconnect, blocked workers, upgrade/rollback; p95/p99/max and >500ms diagnostics, throughput, memory/handle slope; investigate >10% regression; dedicated 12-hour RC soak, explicit approval before promotion.
+
+
+## Reference applications and qualification
+
+Pin each app SHA and SDK/archive digest. Soundings (PR #55 tested `94c94787b3a162a901d844a93764a4b0efcc6480`) and Pulse Lab for W1/W2/W6; TAF-Retro and TAF-DOOM for W2/W3/W4; Soundcheck for optional audio; Light Table for shared compositor; Office for W5; Nightline test instance for W7, TAF-DOS for resource containment, DCC for W8 and spectator delay. Use synthetic or authorized fixtures only; no proprietary game assets in core. A downstream integration PR requires separate review; do not edit downstream apps here. Use existing legacy SDK consumers, strict JS/TS/JSX, public declarations, generated API check, offline package checks, same renderer and single reader. Test 40x14/80x25/wide, ANSI16/CP437 byte stream, UTF-8, web cells, plain semantic/reduced motion, mouse/touch when supported. Key release/gamepad are capability-negotiated; no claim of physical client verification from simulators.
+
+W10: retain npm run verify, check:sdk, check:w10, qualify:w10 and dedicated soak tooling (verify exact command against checkout); three comparable extended 200-caller runs on native Windows and Linux Node 24/26, supported 22 CI variants, matched 1.5 baseline; sample wall vs scheduled latency, p95/p99/max, spikes >500 ms, throughput, CPU, RSS/heap slope, queues and handle cleanup. Separate held links from writable samples. Investigate sustained >10% regressions and spikes; zero input loss, leaks, privilege crossing and unbounded backlog; no universal wall-clock thresholds from shared runners. Test app exit, abrupt hangup, slow readers, compile failure, cancellation, rollback, network/provider faults. Dedicated 12-hour RC soak, physical terminals/speakers/touch/assistive tech, downstream migrations and license/SBOM/security review are required before promotion. Record passed/failed/blocked/unrun at exact SHAs. This audit did not run any new tests or change runtime code.
+
+## Flagship acceptance
+
+On a disposable test Nightline host, a developer with an explicitly scoped trusted project launches Studio, scaffolds a new original TAF app, edits code and permitted assets, builds/tests in a bounded job, steps and inspects live app state, captures reproducible ANSI and web results, packages the same verified bytes, obtains a protected signature and submits the package for independent sysop review. A second test caller installs/launches only under a separately approved trusted host binding. No automatic publication, activation or access to live keys. A shared session demonstration is optional W8. Traditional terminals support the same meaningful keyboard workflow; enhanced graphics/audio remain optional. If no verified hostile-code isolation exists, do not run arbitrary developer projects on shared hosts: use operator-reviewed projects in a segregated test/development environment instead.
+
+## Tracking and change control
+
+The W1–W10 issues above are the workstream trackers. Milestone grouping M1–M4 is maintained here and in a GitHub umbrella issue. Native GitHub milestone objects require a signed-in milestone-management surface; track work in issues until available. Do not mark a workstream complete based only on prior PR descriptions. Each PR must cite issue, dependencies, exact base/head pins, compatible public API and client fallback, regression evidence and risk; documentation and tests are part of the same change. No release, version bump, tag, production access, main merge or 1.5 modification from this roadmap.
