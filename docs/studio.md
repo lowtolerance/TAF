@@ -274,3 +274,19 @@ The command starts a fresh sandbox for each synthetic module. Before import it c
 For a disposable lab check, pipe one UTF-8 JavaScript module to `node scripts/isolation/check-cell.mjs --stdin`. The limit is 128 KiB. Export a default TAF application that accepts Enter. No checkout paths, dependency installs, live input, developer credentials, signing keys or approval endpoints are provided. Output stays inside the sandbox. A module can exit early and choose its own status. Never promote a module based on this result.
 
 This narrow check is separate from the trusted editor and host. Windows uses a new Hyper-V guest for each fixture. The Windows guest has private writable storage. Linux exposes runtime libraries and private kernel interfaces. The checks do not certify arbitrary native code, disk exhaustion resistance, every network route, or isolation of the full compiler, live preview and review workflow. Keep untrusted callers out of those paths until an independent review covers them.
+
+### Hosted workflow qualification
+
+Use the same disposable OS runners as the single-module checks, with the locked SDK dependencies installed. Run these in order from the repository root.
+
+```sh
+npm ci --ignore-scripts --no-audit --no-fund
+node scripts/isolation/check-cell.mjs --hosted
+node scripts/isolation/check-operator.mjs
+```
+
+The first test runs one bundled author in a fresh guest. It saves through the ANSI editor, breaks and repairs TSX, tests the compiler descendant against an external marker and listener, checks web and live previews, then qualifies and submits the fixture against an expected digest. The author has no signing keys or review store. The compiler needs nested processes, so this fixed fixture uses a separate process budget. The single-module input path retains its stricter policy. No caller-selected module or project can select the hosted mode.
+
+The operator independently reconstructs the reviewed source recipe in a new directory. The two processes share a pinned test digest. The operator accepts no files, reports, identities, decisions or paths from the guest. It verifies the bytes, stages only its own build, tests invalid submissions, checks signed registry proof and approval, and launches the independent binding in both profiles before withdrawing access. All decisions and keys are disposable. The guest exit status only indicates test completion.
+
+This validates a known-source workflow. It does not admit arbitrary caller applications to the trusted editor. Keep dynamic project transfer, production keys and real promotion outside this rehearsal.

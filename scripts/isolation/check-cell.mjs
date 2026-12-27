@@ -17,6 +17,8 @@ async function exercise(source,expected) {
   if (!Buffer.isBuffer(source) || !source.length || source.length>128*1024)
     throw Error('Expected a single 1–131072 byte module');
   source=Buffer.from(source);
+  const hosted=expected==='hosted';
+  const digest='0183f968e85fede0bbbfbbe101bc75530b62071b2883659a78dfd528025e6e9e';
   const work=mkdtempSync(join(windows?tmpdir():'/tmp','taf-cell-'));
   const stage=join(work,'sdk'), sentinel=join(work,'other-project.txt');
   let connections=0;
@@ -26,21 +28,25 @@ async function exercise(source,expected) {
     await once(server,'listening');
     mkdirSync(stage);
     writeFileSync(sentinel,'private');
-    writeFileSync(join(stage,'control.json'),JSON.stringify({sentinel,port:server.address().port,fixture:expected!=='module'}));
-    for (const file of ['src','package.json']) {
+    writeFileSync(join(stage,'control.json'),JSON.stringify({sentinel,expected:hosted?digest:undefined,port:server.address().port,fixture:expected!=='module'}));
+    const files=['src','package.json'];
+    if (hosted) files.push('examples/studio','node_modules/typescript');
+    for (const file of files) {
       cpSync(join(root,file),join(stage,file),{recursive:true,filter(path) {
         const item=lstatSync(path);
         if (!item.isFile() && !item.isDirectory()) throw Error('Invalid SDK entry');
         return true;
       }});
     }
-    copyFileSync(join(root,'scripts/isolation/cell/run.mjs'),join(stage,'run.mjs'));
+    const driver=hosted?'author.mjs':'run.mjs';
+    copyFileSync(join(root,'scripts/isolation/cell',driver),join(stage,driver));
     copyFileSync(process.execPath,join(stage,windows?'node.exe':'node'));
     chmodSync(stage,0o755);
     writeFileSync(join(stage,'app.mjs'),source);
-    const deadline=expected==='timeout'?'2000':'15000';
+    const deadline=hosted?'120000':expected==='timeout'?'2000':'15000';
     const command=windows?['pwsh','-NoProfile','-NonInteractive','-File','scripts/isolation/cell/windows.ps1','-Stage',stage,'-Deadline',deadline]
       : ['bash','scripts/isolation/cell/linux.sh',stage,deadline];
+    if (hosted) command.push(windows?'-Hosted':'hosted');
     const child=spawn(command[0],command.slice(1),{cwd:root,stdio:['ignore','pipe','pipe'],
       env:{...process.env,TAF_FAKE_KEY:'never forward'}});
     let log='',leaked=false;
@@ -53,7 +59,11 @@ async function exercise(source,expected) {
     assert.equal(leaked,false,'Application output crossed the sandbox');
     // Only supervisor diagnostics reach these pipes. The application has no
     // inherited handles, or null descriptors in the systemd service.
-    if (expected==='timeout') {
+    if (hosted) {
+      assert.equal(status,windows?1:78,log);
+      if (windows) assert.match(log,/TAF_CELL=78\b/);
+      console.log('Confined author matched independent fixture',digest);
+    } else if (expected==='timeout') {
       assert.notEqual(status,0);
       assert.match(log,windows?/TAF_DEADLINE/:/result: timeout/i);
     } else if (expected==='crash') {
@@ -84,8 +94,10 @@ if (args.length===1 && args[0]==='--stdin') {
   }
   await exercise(Buffer.concat(chunks),'module');
   console.log('Isolated module exited with status zero. This result grants no trust.');
+} else if (args.length===1 && args[0]==='--hosted') {
+  await exercise(sample,'hosted');
 } else if (args.length) {
-  throw Error('Expected no arguments or --stdin');
+  throw Error('Expected no arguments, --hosted or --stdin');
 } else {
   await exercise(sample,'capture');
   await exercise(Buffer.from('process.exit(73)'),'crash');

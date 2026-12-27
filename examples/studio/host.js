@@ -214,7 +214,20 @@ function openWorkspace(binding,jobs,previews,authorize,signal) {
 
 // Host-only interface. Bind authenticated identities before launching the
 // Studio app. Never expose the factory, open(), or reviewer object to callers.
-export function createStudioHost({projects,authorize,limits}={}) {
+export function createStudioHost(options={}) {
+  return createHost(options);
+}
+
+// A single disposable author fixture. Neither signing keys nor a review
+// store exist in this process. Matching an expected digest is diagnostic
+// only. The operator independently builds an approved source snapshot.
+export function createStudioAuthor({project,authorize,prepare,expected}) {
+  if (typeof prepare!=='function' || typeof expected!=='string' || !/^[a-f0-9]{64}$/.test(expected))
+    throw denied();
+  return createHost({projects:[project],authorize},{prepare,expected});
+}
+
+function createHost({projects,authorize,limits},author) {
   if (!Array.isArray(projects) || !projects.length || projects.length>8 || typeof authorize!=='function')
     throw denied();
   const bindings=[],views=new Set();
@@ -236,10 +249,18 @@ export function createStudioHost({projects,authorize,limits}={}) {
       const scope=Object.freeze({tenant,user,app});
       if (trusted!==true || !allowed(scope,'provision') ||
           bindings.some(b=>b.scope.tenant===tenant && (b.scope.user===user || b.scope.app===app))) throw denied();
-      const review=createStudioReview({...scope,reviewer,authorize:q=>allowed(q,q.action)});
+      const review=author ? {
+        submit(report,bytes,signal) {
+          const sha256=createHash('sha256').update(bytes).digest('hex');
+          if (sha256!==author.expected || !allowed({...scope,sha256},'submit')) throw denied();
+          signal.throwIfAborted();
+          return {id:app,version:report.manifest.version,sha256};
+        },
+        close() {},
+      } : createStudioReview({...scope,reviewer,authorize:q=>allowed(q,q.action)});
       bindings.push({scope,review});
     }
-    starter=scaffold(join(root,'starter'),'tsx',{offline:true});
+    starter=author ? author.prepare(join(root,'starter')) : scaffold(join(root,'starter'),'tsx',{offline:true});
   } catch (error) {
     for (const {review} of bindings) review.close();
     remove(root);
@@ -276,6 +297,7 @@ export function createStudioHost({projects,authorize,limits}={}) {
       },lifetime);
     },
     review(owner) {
+      if (author) throw denied();
       const {list,submissions,plan,approve,launch}=lookup(owner).review;
       return Object.freeze({list,submissions,plan,approve,launch});
     },

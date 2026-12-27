@@ -1,4 +1,4 @@
-param([Parameter(Mandatory)][string]$Stage,[int]$Deadline=15000)
+param([Parameter(Mandatory)][string]$Stage,[int]$Deadline=15000,[switch]$Hosted)
 $ErrorActionPreference='Stop'
 if (!$IsWindows -or $Stage.Contains(',')) { throw 'Windows and an unambiguous mount path required' }
 # Use the local Windows daemon only. No daemon pipe or host credentials in the guest.
@@ -16,7 +16,8 @@ if ($LASTEXITCODE) { throw 'Cannot build the Windows guard' }
 $arguments=@('create',"--isolation=$isolation",'--network=none','--user=ContainerUser',
   '--memory=1536m','--cpu-count=2','--log-driver=none','--workdir=C:\sdk',
   '--mount',"type=bind,source=$Stage,target=C:\sdk,readonly",'--entrypoint=C:\sdk\guard.exe',$id)
-if ($Deadline -eq 2000) { $arguments+='short' }
+if ($Hosted) { $arguments+='hosted' }
+elseif ($Deadline -eq 2000) { $arguments+='short' }
 $container=Invoke-Engine @arguments
 if ($container -notmatch '^[a-f0-9]{64}$') { throw 'Missing container id' }
 try {
@@ -33,7 +34,7 @@ try {
   do {
     Start-Sleep -Milliseconds 200
     $state=Invoke-Engine inspect --format '{{json .State}}' $container | ConvertFrom-Json
-    if ($clock.Elapsed.TotalSeconds -gt 35) { throw 'Container did not stop' }
+    if ($clock.Elapsed.TotalSeconds -gt (20 + $Deadline / 1000)) { throw 'Container did not stop' }
   } while ($state.Running)
   if ($state.Status -ne 'exited' -or $state.Error) { throw 'Abnormal container termination' }
   $result=$state.ExitCode
