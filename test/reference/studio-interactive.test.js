@@ -54,6 +54,8 @@ test('Live tools leave the same worker active across pause, slow motion, resize 
   assert.match(first.text,/LIVE +Paused/);
   assert.match(first.text,/LIVE \/ stats/);
   assert.match(first.text,/Budget .*ms/);
+  assert.match(first.text,/Tick \d+ +\/ +\d+ dropped/);
+  assert.match(first.text,/Actions 0 queued/);
   const second=await see('ansi',['l','ctrl-g','p',',','.','s','3',{resize:[80,25]},'f8'],{mouse:false});
   assert.match(second.text,/LIVE +0.5x/);
   assert.match(second.text,/LIVE \/ tree/);

@@ -35,6 +35,7 @@ export function playbackClock(host = {now:()=>performance.now(),setTimeout,clear
   }
   return {
     now,
+    get stepping() { return rate===0; },
     setTimeout(fn,ms) {
       if (closed) return;
       const id = Symbol();

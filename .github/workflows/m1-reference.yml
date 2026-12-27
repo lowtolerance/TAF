@@ -29,4 +29,5 @@ jobs:
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npm run audio:setup
       - run: node --test test/view-loop.test.js test/fixed-step.test.js test/reference/studio-interactive.test.js test/dev/playback-clock.test.js
+      - run: node scripts/check-m1-pulse.mjs
       - run: node scripts/check-m1-soundings.mjs .reference-soundings

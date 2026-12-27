@@ -163,3 +163,31 @@ test('next advances a timeline without a periodic input timeout',async t=>{
     assert.equal(Math.round((await next()-initial+12000)%12000),125*i);
   }
 });
+
+test('paused Pulse Lab shows the last step when its Studio host drains',async t=>{
+  const frames=new EventEmitter(), signal=AbortSignal.timeout(10000);
+  const hold=Promise.withResolvers();
+  let start;
+  const live=await openPreviewSession({
+    directory:fileURLToPath(new URL('../../examples/pulse-lab/',import.meta.url)),
+    entry:'src/app.js',cols:160,rows:50,clock:true,debug:true,
+    async onFrame({frame,debug}) {
+      const text=frame.ch.join('');
+      if (/Ping 0ms/.test(text) && start===undefined) {
+        start=debug.frame.simulation.tick;
+        frames.emit('held');
+        await hold.promise;
+      } else if (/Ping 300ms/.test(text)) frames.emit('latest',debug.frame.simulation.tick);
+    },
+  });
+  t.after(()=>{hold.resolve();return live.close();});
+  const held=once(frames,'held',{signal});
+  assert.equal(live.speed(0),true);
+  assert.equal(live.key({name:'char',ch:' '}),true);
+  await held;
+  const latest=once(frames,'latest',{signal});
+  // All three commands reach the worker before the acknowledgement of Ping 0ms.
+  for (let i=0;i<3;i++) assert.equal(live.advance(100),true);
+  hold.resolve();
+  assert.deepEqual(await latest,[start+6]);
+});

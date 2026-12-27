@@ -47,9 +47,12 @@ test('blocked output skips paints while ticks continue, then releases the reader
   assert.equal(draws,1);
   assert.equal(ticks,3);
   wire.take();
+  await turn();
+  assert.equal(draws,2,'drain must present the latest tick without another wake');
+  assert.equal(wire.take()[0].ch[0],'3');
   clock.advance(50);
   await turn();
-  assert.equal(draws,2);
+  assert.equal(draws,3);
   clock.advance(50);
   assert.equal(await task,5);
   session.close();
@@ -79,8 +82,82 @@ test('Studio diagnostics expose bounded counters without the action payload',asy
   const report=await captureApp(ui=>runView(ui,draw,{
     simulation:{tickRate:20,maxFPS:20,update(){}},
     onKey(_,ctx){ctx.simulation.enqueue('private-action');},
-  }),{profile:'ansi',debug:true,steps:[{key:'a'},{advance:100}]});
-  assert.deepEqual(report.debug.frame.simulation,{tick:2,dropped:0,pending:0,rejected:0,paused:false});
+  }),{profile:'ansi',debug:true,steps:[{key:'a'},{advance:100},{advance:100}]});
+  assert.deepEqual(report.debug.frame.simulation,{tick:4,dropped:0,pending:0,rejected:0,paused:false});
   assert.ok(!JSON.stringify(report.debug).includes('private-action'));
   assertCleanCapture(report);
+});
+
+test('fractional deadlines deliver the same ticks across wake schedules',async()=>{
+  for (const hz of [30,60,120]) {
+    const expected=Array.from({length:hz},(_,i)=>i+1);
+    for (const interval of [1,100]) {
+      const log=[],clock=createTestClock(),wire=new MemoryTransport({cells:true});
+      const session=new TerminalSession(wire,{clock});
+      presentation.get(session).viewClock=clock;
+      const task=runApp(session,ui=>runView(ui,draw,{
+        simulation:{tickRate:hz,maxFPS:30,maxSteps:12,update(dt,n,actions,ctx) {
+          log.push(n);
+          if (n===hz) ctx.exit();
+        }},
+      }));
+      for (let ms=interval;ms<=1000;ms+=interval) {
+        clock.advance(interval);
+        if (ms%100===0) assert.equal(log.length,ms*hz/1000);
+      }
+      await task;
+      session.close();
+      assert.deepEqual(log,expected);
+      assert.equal(clock.pending,0);
+    }
+  }
+});
+
+test('host suspension and application pause are independent',async()=>{
+  const ticks=[];
+  const r=await captureApp(ui=>runView(ui,draw,{
+    simulation:{tickRate:20,update(dt,tick){ticks.push(tick);}},
+    onKey({key},ctx) {
+      if (key.ch==='r') return ctx.simulation.resume();
+      return ui.push(child=>runView(child,()=>h('text',{},'Child'),{
+        onKey({key},inner) {
+          if (key.ch==='r') ctx.simulation.resume();
+          if (key.ch==='p') ctx.simulation.pause();
+          if (key.name==='escape') inner.exit();
+          assert.equal(ctx.simulation.paused,true);
+          assert.equal(ctx.simulation.enqueue('late'),false);
+        },
+      }));
+    },
+  }),{profile:'web',steps:[{advance:50},{key:'enter'},{key:'r'},{advance:350},
+    {key:'p'},{key:'escape'},{advance:500},{key:'r'},{advance:50}]});
+  assert.deepEqual(ticks,[1,2]);
+  assertCleanCapture(r);
+});
+
+test('a raw child frame clears the parent simulation report',async()=>{
+  const r=await captureApp(ui=>runView(ui,draw,{
+    simulation:{tickRate:20,update(){}},
+    onKey:()=>ui.push(child=>{
+      child.screen.clear();
+      child.screen.put(0,0,'Z');
+      child.flush();
+      return child.key();
+    }),
+  }),{profile:'web',debug:true,steps:[{advance:100},{key:'enter'}]});
+  assert.match(r.text,/^Z/);
+  assert.equal(r.debug.frame.simulation,undefined);
+  assertCleanCapture(r);
+});
+
+test('ANSI and large cell views honor host paint budgets without slowing simulation',async()=>{
+  for (const [profile,cols,rows,frames] of [['ansi',80,25,5],['web',240,80,2]]) {
+    let tick=0, draws=0;
+    const r=await captureApp(ui=>runView(ui,ctx=>{draws++;return draw(ctx);},{
+      simulation:{tickRate:50,maxFPS:50,update(dt,n){tick=n;}},
+    }),{profile,cols,rows,steps:Array.from({length:50},()=>({advance:20}))});
+    assert.equal(draws,1+frames);
+    assert.equal(tick,50);
+    assertCleanCapture(r);
+  }
 });

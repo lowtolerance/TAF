@@ -39,12 +39,15 @@ export default function counter(ui) {
 All four settings are positive integers. These are cooperative limits for trusted
 synchronous code. They cannot preempt a slow callback or enforce OS CPU or memory
 isolation. Each wake runs bounded catch-up and requests at most one simulation
-paint. Input, resize and independent UI invalidations can still draw. Blocked
-displays skip simulation redraws while ticks continue. Controllers expose the
+paint. The existing transport and screen size limits cap scheduled paints
+without slowing ticks. Input, resize, manual Studio steps and independent UI
+invalidations can still draw. A blocked writer retains one request for the
+latest frame on drain while ticks continue. Controllers expose the
 executed tick, interpolation alpha, cumulative dropped whole steps, pending and
 rejected action counts, and paused flag. Lockstep applications must handle
 drops explicitly. Timer errors reject the view. Child handoff suspends the
-parent. Explicit pause preserves queued actions and fractional progress.
+parent even if application code calls resume. An explicit application pause
+survives the child's return. Both preserve queued actions and fractional progress.
 Resume discards elapsed suspended time. Exit, error and abort release work.
 Keep update synchronous and pause/resume between updates. Use the fourth
 update argument for the view context, including exit.
@@ -66,8 +69,13 @@ timer before the next simulation tick. Pulse Lab uses 20 Hz and 20 FPS.
 
 Run npm ci --ignore-scripts and npm run audio:setup, then run
 `node --test test/view-loop.test.js test/fixed-step.test.js test/reference/studio-interactive.test.js test/dev/playback-clock.test.js`.
+Run `node scripts/check-m1-pulse.mjs` for 200 synthetic sessions across ANSI,
+modern and web profiles with keyboard input, explicit exits and disconnects.
 Use `node scripts/check-m1-soundings.mjs PATH` with a trusted checkout of
 lowtolerance/Soundings at 7880585f19b65f1186fab2500a36e345702a4148.
 The harness builds and runs the suite once with legacy timing and once with
-a temporary 20 Hz simulation adapter. Both use this checkout's SDK. The
-source checkout and its dependency pins stay untouched.
+a temporary 20 Hz simulation adapter. The adapter queues steering in real
+time and preserves immediate turn-based input. Nine seeded runs compare
+game state across three profiles and three wake intervals with a legacy
+baseline. Both builds use this checkout's SDK. The source checkout and
+its dependency pins stay untouched.

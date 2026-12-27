@@ -505,25 +505,35 @@ export async function runView(ui, render, options = {}) {
     preview.canSave = canSave;
     preview.save = () => canSave() ? handoff.capture() : undefined;
   }
-  let resumeLoop=false;
+  // Keep one latest-frame request across slow writes. It must survive the
+  // last manual Studio step even if the clock stays paused after that step.
+  function simulationPaint() {
+    if (output?.blocked()) output.afterDrain=invalidate;
+    else invalidate();
+  }
+  function clearPaint() {
+    if (output?.afterDrain===invalidate) output.afterDrain=undefined;
+  }
   const lifecycle=options.simulation ? {
     suspend() {
-      resumeLoop=!loop.controls.paused;
-      loop.controls.pause();
+      loop.suspend();
+      clearPaint();
       motion.suspend();
     },
     resume() {
       motion.resume();
-      if (resumeLoop) loop.controls.resume();
+      loop.resume();
     },
   } : motion;
   activeMotion.set(ui,lifecycle);
-  const stopLoop = () => loop?.close();
+  const stopLoop = () => { loop?.close(); clearPaint(); };
   try {
     if (options.simulation) {
-      loop=viewLoop(options.simulation,timers,now ?? (()=>performance.now()),
-        ()=>{ if (!output?.blocked()) invalidate(); },
-        error=>{ failure={error};done=true;invalidate(); },context);
+      loop=viewLoop(options.simulation,{
+        timers,now:now ?? (()=>performance.now()),context,
+        paint:simulationPaint,fps:output?.fps,
+        fail(error) { failure={error};done=true;invalidate(); },
+      });
       ui.signal?.addEventListener('abort',stopLoop,{once:true});
       if (ui.signal?.aborted) stopLoop();
       else loop.start();
@@ -536,6 +546,7 @@ export async function runView(ui, render, options = {}) {
       // Capture invalidations from render and focus callbacks now, but
       // finish flushing this frame before drawing the next one.
       const started = options.onFrame || debug ? performance.now() : 0;
+      if (loop && dirty) clearPaint();
       const rebuild = dirty;
       dirty = false;
       if (!reuseTree && options.clear !== false) ui.screen.clear(options.theme?.base);
@@ -593,8 +604,8 @@ export async function runView(ui, render, options = {}) {
           animationTimer = timers.setTimeout(() => {
             // A blocked display has already accepted a frame. Let drain wake
             // this view once, unless input or an app refresh gets here first.
-            if (output?.blocked()) output.afterDrain = update.resolve;
-            else update.resolve();
+            if (!output?.blocked()) update.resolve();
+            else if (output.afterDrain!==invalidate) output.afterDrain = update.resolve;
           }, delay);
         }
         // A draw that always invalidates would otherwise starve timers and I/O.

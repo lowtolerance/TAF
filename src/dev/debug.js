@@ -82,6 +82,7 @@ export function debugSession(session,{generation=1,capacity=64,budgetMs=1000/60}
     record(kind,{phase});
   }
   function clearView() {
+    if (frame.simulation) delete frame.simulation;
     components = [];
     focus = -1;
     focusCount = 0;
@@ -147,7 +148,7 @@ export function debugSession(session,{generation=1,capacity=64,budgetMs=1000/60}
       if (simulation) {
         const {tick,dropped,pending,rejected,paused}=simulation;
         frame.simulation={tick,dropped,pending,rejected,paused};
-      } else if (frame.simulation) delete frame.simulation;
+      }
       renderMs = durationMs;
       if (coalesced) frame.coalesced++;
       if (yieldDue) frame.yields++;
