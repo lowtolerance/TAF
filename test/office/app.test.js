@@ -13,12 +13,16 @@ import { Base, parseColumns, parseValue } from '../../examples/office/base.js';
 const [major,minor] = process.versions.node.split('.').map(Number);
 const sqlite = major > 22 || (major === 22 && minor >= 13);
 
-function launch(t, {cols = 110, rows = 32, open = [], files = {}, local = true} = {}) {
+function launch(t, {cols = 110, rows = 32, open = [], files = {}, local = true, destination, ids} = {}) {
   const dir = mkdtempSync(join(tmpdir(),'taf-office-test-'));
   for (const [name,text] of Object.entries(files)) writeFileSync(join(dir,name),text);
   const transport = new MemoryTransport({cells:true,cols,rows}), session = new TerminalSession(transport,{mouse:true,maxKeys:1 << 16});
   const copied = [], host = local ? {files:localFiles({cwd:dir,config:join(dir,'config','office.json')}),clipboard:text => copied.push(text),open:open.map(name => join(dir,name))} : {};
-  const done = runApp(session,office,host);
+  if (ids) {
+    const list = host.files.list;
+    host.files.list = dir => list(dir).map(f => ({...f,id:ids[f.name]}));
+  }
+  const done = runApp(session,office,{...host,destination});
   done.catch(() => {});
   t.after(async () => {
     session.close();
@@ -281,4 +285,21 @@ test('a long paste into the terminal arrives whole', async t => {
   await a.sees('Start typing');
   a.press('word '.repeat(1500));
   await a.sees('1,500 words');
+});
+
+test('deep links resolve existing caller-bound IDs, never paths or ambiguous files',async t=>{
+  const files={'draft.md':'ONLY THE DRAFT','other.md':'ANOTHER DOCUMENT'};
+  const ids={'draft.md':'42','other.md':'43'};
+  const a=launch(t,{files,ids,destination:'/office/document/42',open:['other.md']});
+  await a.sees('ONLY THE DRAFT');
+  assert.doesNotMatch(a.text(),/ANOTHER DOCUMENT/);
+  for (const [destination,grants] of [
+    ['/office/document/99',ids],['/office/document/../draft.md',ids],
+    ['/office/document/42',{'draft.md':'42','other.md':'42'}]
+  ]) {
+    const b=launch(t,{files,ids:grants,destination});
+    await b.sees('Document unavailable');
+    assert.doesNotMatch(b.text(),/ONLY THE DRAFT|ANOTHER DOCUMENT/);
+  }
+  await launch(t,{local:false,destination:'/office/write'}).sees('Harbor Market');
 });
