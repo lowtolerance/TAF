@@ -44,7 +44,7 @@ After reviewing the rehearsal and independent checks, in the same shell run
 node scripts/soak-w9.mjs "$SHA" ../w9-linux-12h --12h
 ```
 
-Windows needs PowerShell 7, gcc.exe (MinGW-w64), Job Objects with CPU rate control and a local Windows Docker daemon supporting Hyper-V isolated Server Core LTSC 2025. Verify the image digest against the reviewed image before testing. Keep the same local image throughout.
+Windows uses the system Windows PowerShell 5.1 supervisor for Job Objects. Keep PowerShell 7 for the Docker checks. Windows also needs gcc.exe (MinGW-w64), Job Objects with CPU rate control and a local Windows Docker daemon supporting Hyper-V isolated Server Core LTSC 2025. Verify the image digest against the reviewed image before testing. Keep the same local image throughout.
 
 ```powershell
 $sha = 'REPLACE_WITH_REVIEWED_40_HEX_SHA'
