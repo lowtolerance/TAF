@@ -112,3 +112,14 @@ export async function runApp(session, app, services = {}) {
 
 export { createLiveResource, createLiveApp, readJsonFile, watchJsonFile } from './live.js';
 export { createAppRegistry, createUpdateManager } from './migration.js';
+
+// Return a fresh entry for runApp/ui.push so ending one caller's grant also
+// interrupts nested reads. Never change another binding of the same function.
+export function scopeApplication(app,signal) {
+  if (typeof app!=='function' || !(signal instanceof AbortSignal))
+    throw TypeError('Expected an application and an AbortSignal.');
+  const inherited=applicationScopes.get(app);
+  const scoped=ui=>app(ui);
+  applicationScopes.set(scoped,inherited ? AbortSignal.any([inherited,signal]) : signal);
+  return scoped;
+}

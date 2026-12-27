@@ -18,6 +18,8 @@ The 1.4 snapshot brings the JSX-first starter, components and tooling from Track
 
 **Take the night watch.** After `npm ci`, run `npm run harbor:web` for [Night Harbor](examples/harbor/app.jsx) with the [animation inspector](docs/animation.md). Press **D** for dawn, **P** to pause and the arrow keys to step through the moving beam. Try `npm run harbor` in a terminal or add `-- --plain` for a text session.
 
+**Export a web page.** Run `npx --no-install taf build --web` in a project with esbuild installed. [One HTML file](docs/web.md) runs the app without a server, with keys, touch, saved settings and optional sound.
+
 **Try tracker playback.** After `npm ci`, run `npm run soundcheck:web`, press **P** and enable **Sound**. The four-channel test also runs silently with `npm run soundcheck`. [JSX audio controls](docs/audio.md) work with or without the [optional audio engine](packages/audio/README.md). It plays TAF-Tracker projects, MOD, S3M, XM, samples and synthesized effects.
 
 **Read the catalog in Spanish.** After `npm ci`, try `npm run catalog:web -- --locale es`. Press **L** in the catalog to switch languages and **Shift+Esc** in the preview to read the current view. For keyboard navigation without ANSI redraws use `npm run catalog -- --plain --locale es` and **Ctrl+L** to repeat a page. See [localization](docs/localization.md), [JSX accessibility](docs/semantics.md) and [translation tools](docs/translation-tools.md).

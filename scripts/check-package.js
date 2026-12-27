@@ -20,8 +20,8 @@ try {
   const files = new Set(pkg.files.map(entry => entry.path));
   for (const name of ['src/term/effects.js','src/term/effects.d.ts','src/dev/web/effect-preview.js','docs/terminal-fonts.md','docs/client-negotiation.md','docs/w10-ecosystem.md','src/term/client.js','src/term/client.d.ts','docs/fixed-step.md','docs/input-1.6.md','docs/sprites.md','docs/tick-audio.md','docs/exchanges.md','src/ui/bitmap.js','src/ui/bitmap.d.ts','src/session/bitmap.js','examples/bitmap/app.js','examples/bitmap/run.js','src/ui/tilemap.js','src/ui/tilemap.d.ts','src/game/tick-audio.js','src/game/view-loop.js','src/ui/actions.js','LICENSE','CHANGELOG.md','docs/release.md','docs/live.md','src/runtime/live.js','src/runtime/process.js','src/runtime/process.d.ts','docs/foundations.md','docs/panels.md','src/jsx-runtime.d.ts','src/jsx-dev-runtime.d.ts','src/index.d.ts',
       'docs/studio.md','examples/studio/app.js','examples/studio/app.jsx','examples/studio/project.js',
-      'examples/studio/preview.js','examples/studio/inspect.js','src/dev/embedded.js','src/dev/embedded.d.ts',
-      'src/dev/sources.js','src/dev/sources.d.ts',
+      ...['host','jobs','job-worker','review','preview','previews','admission','scheduling','inspect'].map(name=>'examples/studio/'+name+'.js'),'src/dev/embedded.js','src/dev/embedded.d.ts',
+      'src/dev/sources.js','src/dev/sources.d.ts','src/dev/project-worker.js',
       'docs/graphics.md','docs/bitmap.md','examples/light-table/app.js','examples/light-table/app.jsx',
       ...['ui/brushes','ui/composite','term/bitmap'].flatMap(path=>['src/'+path+'.js','src/'+path+'.d.ts']),
       'docs/agents.md','src/dev/api.d.ts','src/dev/capture.js','src/dev/checks.js','src/dev/qualify.js',
@@ -58,7 +58,7 @@ try {
       'src/dev/web/index.html','src/dev/web/client.js','src/dev/web/style.css','src/dev/web/mark.svg'])
     assert.ok(files.has(name), name);
   for (const path of files)
-    assert.match(path, /^(src\/|examples\/|docs\/(declarative|terminal-fonts|client-negotiation|w10-ecosystem|sprites|tick-audio|exchanges|fixed-step|input-1\.6|sdk|agents|studio|graphics|bitmap|intents|security|registry|roadmap-1\.5|views|responsive|animation|audio|localization|semantics|translation-tools|packages|package-cli|catalog|ssh|components|focus|workbench|widgets|data-entry|development|sqlite|release|live|foundations|panels)\.md$|LICENSE$|CHANGELOG\.md$|README\.md$|package\.json$)/);
+    assert.match(path, /^(src\/|examples\/|docs\/(web|declarative|terminal-fonts|client-negotiation|w10-ecosystem|sprites|tick-audio|exchanges|fixed-step|input-1\.6|sdk|agents|studio|graphics|bitmap|intents|security|registry|roadmap-1\.5|views|responsive|animation|audio|localization|semantics|translation-tools|packages|package-cli|catalog|ssh|components|focus|workbench|widgets|data-entry|development|sqlite|release|live|foundations|panels)\.md$|LICENSE$|CHANGELOG\.md$|README\.md$|package\.json$)/);
 
   writeFileSync(join(dir,'package.json'), '{"private":true,"type":"module"}');
   npm(dir, 'install', '--no-save', join(dir,pkg.filename));

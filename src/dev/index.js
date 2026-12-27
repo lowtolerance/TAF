@@ -16,6 +16,7 @@ export { openProjectSources } from './sources.js';
 
 export { validateProject, testProject };
 export { qualifyProject } from './qualify.js';
+export { buildPage } from './web-build.js';
 
 export async function previewProject({directory = process.cwd(), entry, exportName = 'default',
   size, port = 0, watch = true, hot = false, debug = false, inspect = false, reader = false, locale} = {}) {

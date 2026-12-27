@@ -64,7 +64,10 @@ No key release is inferred from byte clients. Keep a keyboard alternative.
 Studio's playback clock and test captures drive the same deadlines. The stats
 panel shows simulation counters and omits action values. Native timers and
 transport deadlines remain independent. A framework step can reach another
-timer before the next simulation tick. Pulse Lab uses 20 Hz and 20 FPS.
+timer before the next simulation tick. An explicit Studio pause settles any
+ticks already due under the view's catch-up limit before paused input arrives.
+A direct step from playback still uses one catch-up budget. Pulse Lab uses
+20 Hz and 20 FPS, so stepping 100 ms after pausing advances a ping by two ticks.
 
 ## Reproduce
 

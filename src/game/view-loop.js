@@ -63,9 +63,18 @@ export function viewLoop(options, {timers, now, paint, fail, context, fps, plain
     if (timer!==undefined) timers.clearTimeout(timer);
     timer=undefined;
   }
+  // The Studio pause message can win the race with a due wall alarm.
+  // Settle elapsed ticks before accepting paused input. A direct step already
+  // advances the clock, and teardown must never dispatch another update.
+  const unsubscribe=timers.onPause?.(reason=>{
+    if (reason!=='pause' || inactive() || busy) return;
+    cancel();
+    wake();
+  });
   function close() {
     if (closed) return;
     closed=true;
+    unsubscribe?.();
     sound?.close();
     cancel();
     queue=[];

@@ -14,7 +14,11 @@ const theme=createTheme({
 });
 const tabs=['1 Files','2 Preview','3 Tree','4 Trace','5 Stats','6 Tools'];
 const titles=['Sources','Preview','Components','Event trace','Performance','Project tools'];
-const keys=[
+const keys=hosted=>[
+  ...hosted ? [
+    'K  Qualify and package. S submits the verified package for independent review.',
+    'Esc or Ctrl+G cancels a queued or running job. Saving requires a new qualification.',
+  ] : [],
   '1  Browse sources. Enter opens the file. F2 saves a writable draft. Esc returns.',
   '2  Preview the saved app. Enter activates the focused control. J sends Tab. Click a cell to send a click.',
   '3  Inspect the component tree, selected values, focus and layout.',
@@ -29,9 +33,11 @@ const keys=[
   'C  Cycle web, ANSI16/CP437 and modern. Z changes the simulated size. M toggles reduced motion.',
   'R  Restart at step zero. U undoes a step. Each step reruns the app.',
   'F  Expand the captured frame. Arrows pan. Esc returns.',
-  'G  Next bundled sample. P runs Bitmap Plasma fullscreen. E opens the selected file.',
-  'V  Validate. B builds. T tests. K qualifies and packages a local archive.',
-  'Open a local project with taf studio DIR. Add --write to save sources. Add --trust-project only for trusted code.',
+  'E  Open the selected file. V validates. B builds. T runs tests.',
+  ...hosted ? [] : [
+    'G  Next bundled sample. P runs Bitmap Plasma fullscreen. K qualifies and packages a local archive.',
+    'Open a local project with taf studio DIR. Add --write to save sources. Add --trust-project only for trusted code.',
+  ],
   'Q  Quit Studio. Esc returns from an open view.',
 ];
 const safe = text=>String(text).replace(/[\p{Cc}\p{Cs}\p{Bidi_Control}\p{Zl}\p{Zp}]/gu,'?');
@@ -282,9 +288,41 @@ async function play(ui,project,still,interval,openAudio) {
 const jobs = {
   validate:['V  Validate manifest','v'],
   build:['B  Build','b','Compile the project and write dist/?'],
-  test:['T  Run tests','t','Build dist/ and execute project tests?'],
-  qualify:['K  Qualify + package','k','Build, test and write a local archive?'],
+  test:['T  Run tests','t','Build dist/ and run project tests?'],
+  qualify:['K  Qualify + package','k','Build, test and package this app?'],
+  submit:['S  Submit for review','s','Submit for independent review?'],
 };
+
+// A hosted tool may wait in the operator's queue. Keep one input owner
+// while it runs and wait for cleanup before returning to the editor.
+async function progress(ui,title,run) {
+  const stop=new AbortController();
+  const signal=AbortSignal.any([ui.signal,stop.signal]);
+  const cancel=()=>stop.abort();
+  let work;
+  try {
+    const result=await runView(ui,ctx=>{
+      work ??= Promise.resolve().then(()=>{
+        signal.throwIfAborted();
+        return run(signal);
+      }).then(lines=>ctx.exit({lines}),error=>ctx.exit({error}));
+      return <Panel center w={36} h={5} title=" Project tools ">
+        <Text x={1} fg={sea}>{(signal.aborted?'Cancelling':'Running')+' / '+title}</Text>
+        <Button id="cancel" x={1} y={2} disabled={signal.aborted} onActivate={cancel}>Esc Cancel</Button>
+      </Panel>;
+    },{theme,pointer:true,onKey({key}) {
+      if (key.name==='escape' || (key.ctrl && key.name==='g')) cancel();
+    }});
+    if ('error' in result) {
+      if (stop.signal.aborted) return;
+      throw result.error;
+    }
+    return result.lines;
+  } finally {
+    stop.abort();
+    await work;
+  }
+}
 
 function problem(error) {
   const lines=[safe(error.message ?? error)];
@@ -341,7 +379,7 @@ async function studio(ui,project) {
     read(state,state.file);
     if (!state.source) return;
     await ui.push(child=>edit(child,state.project,name,state.source,location,source=>{
-      Object.assign(state,blank,{source,lastLive:undefined,notice:'Saved. Press R to preview changes.'});
+      Object.assign(state,blank,{source,lastLive:undefined,qualified:false,notice:'Saved. Press R to preview changes.'});
     }));
   }
   async function act(key,step) {
@@ -366,7 +404,7 @@ async function studio(ui,project) {
           [prop+(d.required?'':'?')+'  '+d.type,...(d.description ? ['  '+d.description] : [])]);
         return sheet(item.name+' / '+item.props,lines);
       }
-      if (key==='?') return sheet('Keyboard',keys);
+      if (key==='?') return sheet('Keyboard',keys(!!project.submit));
       if (key==='p' && project.samples) {
         const {default:plasma}=await import('../bitmap/app.js');
         await ui.push(plasma);
@@ -383,15 +421,34 @@ async function studio(ui,project) {
       if (task) {
         const [label,,ask]=jobs[task];
         if (!project[task]) {
+          if (task==='submit') return;
           state.notice=project.previewOnly?'Build, test and package in the terminal.':project.samples ? 'Open a local project for this tool.' : 'Reopen with --trust-project to run';
           return;
         }
-        if (ask && !project.samples && !await ctx.confirm(ask,{accept:'Run'})) return;
-        draw(ui.screen,<Status w={ctx.cols} y={ctx.rows-2} fg={gold} bg={rail}>{' Running '+label.slice(3)+'...'}</Status>);
-        ui.flush();
-        const lines=await project[task](settings(state));
-        const summary={validate:'Manifest valid',build:'Build complete',test:'Tests passed',qualify:'Package verified'};
-        return sheet(summary[task],lines);
+        if (task==='submit' && !state.qualified) {
+          state.notice='Press K to qualify before submitting.';
+          return;
+        }
+        const accept=task==='submit'?'Submit':'Run';
+        if (ask && !project.samples && !await ctx.confirm(ask,{accept})) return;
+        let lines;
+        if (project.submit) {
+          if (task==='qualify') state.qualified=false;
+          lines=await ui.push(child=>progress(child,label.slice(3),signal=>project[task]({...settings(state),signal})));
+          if (!lines) { state.notice='Job cancelled.';return; }
+          // The host verifies the current sources and archive again on submit.
+          if (task==='qualify') state.qualified=true;
+          if (task==='submit') state.qualified=false;
+        } else {
+          draw(ui.screen,<Status w={ctx.cols} y={ctx.rows-2} fg={gold} bg={rail}>{' Running '+label.slice(3)+'...'}</Status>);
+          ui.flush();
+          lines=await project[task](settings(state));
+        }
+        const summary={validate:'Manifest valid',build:'Build complete',test:'Tests passed',
+          qualify:'Package verified',submit:'Submitted for review'};
+        sheet(summary[task],lines);
+        if (task==='qualify' && state.qualified) state.sheet.submit=true;
+        return;
       }
       if (key==='l' && !project.live) { state.notice='Reopen with --trust-project to run';return; }
       if (key==='l') {
@@ -449,6 +506,7 @@ async function studio(ui,project) {
       state.sending=sending && !state.report.exited;
     } catch (error) {
       if (ui.signal?.aborted) throw error;
+      if (error.code==='TAF_STUDIO_STALE') state.qualified=false;
       state.expanded=false;
       const jump=error.diagnostics?.find(d=>project.files.includes(d.file) && d.line && d.column);
       sheet(safe(error.code ?? 'Action failed'),problem(error),jump);
@@ -514,7 +572,7 @@ async function studio(ui,project) {
         {split>0 && <Picture frame={state.lastLive?.frame ?? state.frame} report={report} w={split-1} h={h} panX={Math.floor((report.frame.cols-split+1)/2)} panY={Math.floor((report.frame.rows-h)/2)}/>}
         <Layer x={split+1} w={width} h={h}><Lines {...{lines,w:width,h,heading,offset:state.offset,scroll}}/></Layer>
       </Layer>;
-      if (page) hint=page.jump?'Enter jump to source   Esc back':'Arrows scroll   Esc back';
+      if (page) hint=page.jump?'Enter jump to source   Esc back':page.submit?'Arrows scroll  Esc back  S submit':'Arrows scroll   Esc back';
       status ||= page ? page.title : state.lastLive ? 'Last live frame' : 'Last capture  /  '+profileLabel[profile];
     } else if (tab===0) {
       body=<Source state={state} w={w} h={h} select={choose} open={open}/>;
@@ -526,17 +584,19 @@ async function studio(ui,project) {
     } else {
       body=<Layer w={w} h={h}>
         <Text x={1} fg={gold}>Project tools</Text>
-        <List id="tools" accessibleLabel="Project tools" autoFocus y={2} h={toolNames.length} w={w} items={toolNames}
+        <List id="tools" accessibleLabel="Project tools" autoFocus y={2} h={Math.min(h-2,toolNames.length)} w={w} items={toolNames}
           selected={state.tool} onChange={({value})=>{state.tool=value;}}
           onActivate={({value})=>act(toolNames[value][0].toLowerCase())}/>
         {h>3+toolNames.length && <Text x={1} y={3+toolNames.length} w={w-2} h={h-3-toolNames.length} wrap="word" fg={soft}>
           {project.samples?'Test both ANSI and web. Open a project with taf studio DIR to build and package.' :
             project.previewOnly?'Web preview is read-only. Use the terminal for builds, tests and packaging.':
+            project.submit?'K checks the saved project on ANSI and web. S sends the verified archive for independent review. Submission does not publish or activate the app.':
             project.capture?'These actions execute local code. Qualification runs tests and both client checks before creating an archive.' :
             'Execution is off. Reopen a trusted checkout with taf studio DIR --trust-project to build, test or package.'}
         </Text>}
       </Layer>;
-      status ||= 'Local only  /  '+project.mode;
+      status ||= project.submit ? (state.qualified?'Verified. S submits for review.':'Press K to qualify before submitting.') :
+        'Local only  /  '+project.mode;
     }
     return <Layer w={w} h={rows}>
       <Header ctx={ctx} project={project} title={project.name}/>
@@ -554,11 +614,13 @@ async function studio(ui,project) {
       if (k==='q' || k==='escape') ctx.exit();
       return;
     }
+    if (k==='s' && (key.ctrl || key.alt)) return;
     if (state.sheet || (state.tab>=2 && state.tab<=4 && !state.expanded)) {
       const delta={up:-1,down:1,pageup:1-height,pagedown:height-1,home:-range,end:range};
       if (Object.hasOwn(delta,k)) return void scroll(delta[k]);
       if (state.sheet) {
         const {jump}=state.sheet;
+        if (k==='s' && state.sheet.submit) return act(k);
         if (k==='escape' || k==='q') switchTo(state.tab);
         if (k==='enter' && jump) {
           switchTo(0);
@@ -576,6 +638,14 @@ async function studio(ui,project) {
 
 export function projectStudio(options) {
   const project=localProject(options);
+  return ui=>studio(ui,project);
+}
+
+// The trusted host binds a single caller's capabilities before opening
+// Studio. Neither the CLI nor the browser gallery accepts a submission port.
+export function hostedStudio(project) {
+  if (typeof project?.submit!=='function' || project.samples || project.previewOnly)
+    throw TypeError('Expected a hosted project with a review submission service.');
   return ui=>studio(ui,project);
 }
 

@@ -53,6 +53,7 @@
     "docs/graphics.md",
     "docs/studio.md",
     "docs/declarative.md",
+    "docs/web.md",
     "docs/bitmap.md",
     "docs/roadmap-1.5.md"
   ],
@@ -79,10 +80,11 @@
     "./locale-packs": "./src/services/locale-packs.js",
     "./locale": "./src/services/locale.js",
     "./dev": "./src/dev/index.js",
-    "./testing": "./src/testing/index.js"
+    "./testing": "./src/testing/index.js",
+    "./web": "./src/web/index.js"
   },
   "scripts": {
-    "verify": "npm run check:api && npm test && npm run check:foundations && npm run check:jsx && npm run check:dev && npm run check:clients && node scripts/check-workbench.mjs && node scripts/bench-animation.mjs --quick && node scripts/bench-graphics.mjs --quick && node scripts/bench-studio.mjs --quick && node scripts/bench-responsive.mjs --quick && node scripts/bench-testing.mjs --quick && node scripts/bench-testing.mjs --quick --debug && npm run check:package && npm run check:sdk && npm run check:w10",
+    "verify": "npm run check:api && npm test && npm run check:foundations && npm run check:jsx && npm run check:dev && npm run check:clients && node scripts/check-workbench.mjs && node scripts/bench-animation.mjs --quick && node scripts/bench-graphics.mjs --quick && node scripts/bench-studio.mjs --quick && node scripts/bench-responsive.mjs --quick && node scripts/bench-testing.mjs --quick && node scripts/bench-testing.mjs --quick --debug && npm run check:package && npm run check:sdk && npm run check:studio-host && npm run check:w10",
     "workspace": "npm run kit:setup && node src/dev/cli.js start packages/kit/example/workspace.js",
     "workspace:web": "npm run kit:setup && node src/dev/cli.js dev packages/kit/example/workspace.jsx --inspect --reader",
     "bench:testing": "node --expose-gc scripts/bench-testing.mjs",
@@ -95,6 +97,8 @@
     "bench:studio": "node --expose-gc scripts/bench-studio.mjs",
     "bench:graphics": "node scripts/bench-graphics.mjs",
     "studio": "node src/dev/cli.js studio",
+    "studio:host": "node scripts/studio-host.mjs",
+    "check:studio-host": "node scripts/check-m3-studio.mjs",
     "studio:web": "node src/dev/cli.js studio --web",
     "bitmap": "node examples/bitmap/run.js",
     "bitmap:web": "node src/dev/cli.js dev examples/bitmap/app.js --reader",
@@ -146,6 +150,7 @@
     "build:api": "node scripts/build-api.mjs",
     "check:api": "node scripts/build-api.mjs --check",
     "check:agent": "node scripts/check-agent-intents.mjs",
+    "check:web-export": "node scripts/check-web-export.mjs",
     "check:sdk": "node scripts/check-sdk.mjs",
     "check:w10": "node --expose-gc --test scripts/check-w10-clients.mjs && node scripts/bench-effects.mjs && node scripts/qualify-w10.mjs --quick && npm run check:archives",
     "qualify:w10": "node scripts/qualify-w10.mjs",
@@ -161,6 +166,7 @@
     "@types/ssh2": "1.15.6",
     "@types/ws": "8.18.2",
     "@xterm/headless": "6.0.0",
+    "esbuild": "0.28.2",
     "ssh2": "1.17.0",
     "typescript": "5.9.3",
     "ws": "8.23.4"

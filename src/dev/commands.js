@@ -9,7 +9,7 @@ const text = {type:'string'}, flag = {type:'boolean'}, repeat = {...text,multipl
 const commands = {
   api:{module:text,symbol:text,component:text,schema:text,example:text,diagnostic:text,all:flag},
   qualify:{target:text,size:text,key:repeat,replay:text,asset:repeat},
-  build:{}, test:{}, validate:{target:text}, check:{target:text},
+  build:{web:flag}, test:{}, validate:{target:text}, check:{target:text},
   package:{target:text,asset:repeat},
   capture:{profile:text,size:text,key:repeat,text:repeat,resize:repeat,click:repeat,
     advance:repeat,tap:repeat,plain:flag,inspect:flag,debug:flag,export:text,
@@ -58,6 +58,12 @@ export async function projectCommand(command,args) {
         return report({api},'TAF '+api.version+'\n'+api.modules.map(m=>m.specifier+'  '+m.values.join(' ')).join('\n'));
       }
       case 'build': {
+        if (flags.web) {
+          const {buildPage} = await import('./web-build.js');
+          const {build,web} = await buildPage();
+          const notes = web.unavailable.length ? '\nUnavailable in a page if called: '+web.unavailable.join(', ') : '';
+          return report({build,web},'Built '+web.file+'  '+Math.ceil(web.bytes/1024)+' KB, '+(web.audio ? 'with' : 'without')+' the audio engine'+notes);
+        }
         const build = buildProject();
         return report({build},'Built '+build.files.join(', '));
       }

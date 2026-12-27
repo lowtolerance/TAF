@@ -8,6 +8,7 @@ import { loadApp } from './load.js';
 import { inspectSession } from './inspect.js';
 import { presentation } from '../session/presentation.js';
 import { sessionReader } from '../session/plain.js';
+import { encodeFrame } from './web/painter.js';
 
 // Read the last committed tree only when the corresponding frame can be
 // delivered. Intermediate draws must not consume or queue announcements.
@@ -15,26 +16,11 @@ let items, prepared, preparing;
 const embedded = workerData.embedded === true;
 const read = workerData.reader === true && sessionReader();
 
-// A snapshot is already detached from the app. Encode changes of ink once
-// per run, leaving one entry per cell (including empty wide continuations).
-function encode({cols,rows,ch,fg,bg,at,cursor,pointerRevision,pointerDrag,actionRevision}) {
-  const styles = [];
-  for (let i = 0; i < ch.length; i++) {
-    if (!i || fg[i] !== fg[i-1] || bg[i] !== bg[i-1] || at[i] !== at[i-1])
-      styles.push([i,fg[i],bg[i],at[i]]);
-  }
-  const snapshot = {type:'frame',cols,rows,ch,styles,cursor};
-  if (actionRevision) snapshot.actionRevision = actionRevision;
-  if (pointerRevision !== undefined) snapshot.pointerRevision = pointerRevision;
-  if (pointerDrag) snapshot.pointerDrag = true;
-  return snapshot;
-}
-
 const display = embedded && workerData.display;
 const transport = Object.assign(new EventEmitter(), {
   cols:workerData.cols, rows:workerData.rows, cells:true, caps:display || undefined,
   write(frame) {
-    const snapshot = embedded ? {type:'frame',frame,semantics:items ?? []} : encode(frame);
+    const snapshot = embedded ? {type:'frame',frame,semantics:items ?? []} : encodeFrame(frame);
     if (embedded) items = undefined;
     if (debug) snapshot.debug = debug.snapshot();
     if (report) snapshot.inspector = report();
