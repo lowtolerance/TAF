@@ -155,6 +155,31 @@ M2 is next after M1 review. Physical terminals and touch devices, full downstrea
 
 **Exit:** Deterministic two-client simulation, duplicate/stale input and disconnect handling, private/public separation and DCC delay unchanged, revocation, slow spectator cleanup; not a 1.6 release blocker unless exposed as stable.
 
+#### W8 reference and qualification (draft #75)
+
+The opt-in [room reference](../scripts/w8/room.mjs) uses an alternating shared counter to exercise the contract without introducing a game or an SDK export. The host creates one room per session. Keep the room and all identity decisions inside a trusted process. Use canonical authenticated user and tenant IDs, an invocation AbortSignal and a monotonic millisecond clock. Tick `room.sweep()` once a second even when nobody sends input. Abort on disconnect and call `room.close()` on teardown. Enforce host-wide admission limits separately.
+
+```js
+const room = createRoom({tenant, owner, guest, spectators});
+const player = room.connect({tenant, user, signal}, resumeToken);
+if (player) {
+  // Keep player.token private. Replace it on every successful connection.
+  const {next, revision} = player.read();
+  player.input(next, revision, '+'); // or '-' from the normal input reader
+}
+```
+
+The first connection omits the token. A reconnect requires the same identity and current token within 30 seconds. A disconnected seat pauses play. Expiry, player revocation or owner termination ends the room. Render from a fresh read after rejection. Only accepted moves advance the player's sequence. Snapshots are detached and carry a global revision, turn, readiness, total and the reader's own move count.
+
+Use `room.spectate({tenant,user,signal})` for allowlisted viewers (64 names, 16 concurrent). The scoped view offer arrives asynchronously. Read after delivery and before 30 seconds elapse, preferably on each host tick. A public sample contains only the total. Up to 120 one-second samples wait for the 120-second delay. Slow readers see the latest eligible frame or expire. Call `room.revoke(user)` when access changes. Do not send player endpoints, raw inputs, tokens or private frames over the spectator channel.
+
+Evidence for `abdf6e7658dfda20c21032920e3d8d4eeaa77a51` on Debian 13 x64 Node 24.24.0:
+
+- `node --test test/shared-session.test.mjs` passed 4/4. The main suite inside `npm run verify` passed 1,090/1,090. An additional in-memory Node probe ran 50 rooms with two players and two viewers each, 180 one-second ticks, alternating inputs and opposite signs in adjacent rooms. All 9,000 moves and 18,000 delayed reads matched. All rooms released their ports, viewers and frames.
+- A read-only Node probe of DCC `f201a37414f70de74043354bc86ff3d5716fe676` called `World.prototype.delayed` with DEFAULTS and a synthetic tape. A frame aged 119,999 ms returned a 1 ms wait and was visible at 120,000 ms.
+- [First CI run](https://github.com/lowtolerance/TAF/actions/runs/52130944349) used Ubuntu and Windows on Node 22.5.0, 22.x, 24.x and 26.x with `npm run verify`. Linux 22.x passed W8 but failed a pre-existing held-key assertion. A temporary 12 ms pause in the action handler reproduced the split batch locally. Pinning the test dispatch clock preserved the assertions and passed the same probe. `node --test test/action-map.test.js test/shared-session.test.mjs` then passed 9/9. See [#75 checks](https://github.com/lowtolerance/TAF/pull/75/checks) for the final matrix.
+- No physical terminal, DCC server, live BBS, network load, long soak or hostile-code isolation test. The simulation exercises trusted endpoints in one process. Persistent rooms, latency compensation and distributed state remain outside this experiment.
+
 ### W9 — Isolation, scheduling and performance (#65)
 **Milestone:** M1–M4 · Cross-cutting release gate
 
