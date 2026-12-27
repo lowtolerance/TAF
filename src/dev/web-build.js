@@ -40,6 +40,11 @@ function nodeModules(directory,stubbed) {
   }};
 }
 
+// esbuild keeps a helper process alive between builds. Some Node versions on
+// Windows wait for it at exit, so close it once the last page is finished.
+let building = 0;
+async function finished(esbuild) { if (--building===0) await esbuild.stop(); }
+
 export async function buildPage({directory = process.cwd()} = {}) {
   directory = resolve(directory);
   const manifest = existsSync(join(directory,'taf.json')) ? validateProject({directory,target:'1.4.0'}) : undefined;
@@ -62,6 +67,7 @@ export async function buildPage({directory = process.cwd()} = {}) {
   const shared = {absWorkingDir:directory,bundle:true,write:false,format:'iife',platform:'browser',target:'es2022',charset:'utf8',
     minifyWhitespace:true,minifySyntax:true,legalComments:'inline',logLevel:'silent'};
   let result;
+  building++;
   try {
     // The mixer runs on the audio thread. Its script travels inside the page
     // as text. A page policy that forbids blob scripts mixes in the page instead.
@@ -76,7 +82,7 @@ export async function buildPage({directory = process.cwd()} = {}) {
     throw new ProjectError('TAF_WEB','This app cannot run in a page yet.',error.errors.slice(0,100).map(({text,location})=>({
       code:'WEB',message:text,...(location && {file:inside(directory,resolve(directory,location.file)),line:location.line,column:location.column+1}),
     })));
-  }
+  } finally { await finished(esbuild); }
   const code = result.outputFiles[0].text.replace(/<\/(script)/gi,'<\\/$1').replaceAll('<!--','\\x3c!--');
   // Functions, so a dollar sign in the app is never a replacement pattern.
   const html = readFileSync(here('./web/page.html'),'utf8').replaceAll('<!--TITLE-->',()=>escape(title)).replace('/*BUNDLE*/',()=>code);

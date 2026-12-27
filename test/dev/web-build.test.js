@@ -59,6 +59,14 @@ test('one page holds the app, with no other file or address to load',async t=>{
   assert.equal(readFileSync(join(directory,(await buildPage({directory})).web.file),'utf8'),html,'repeat builds match');
 });
 
+test('builds can overlap and leave no helper process behind',async t=>{
+  const directories = [project(t),project(t)];
+  const pages = await Promise.all(directories.map(directory=>buildPage({directory})));
+  assert.equal(pages[0].web.bytes,pages[1].web.bytes);
+  assert.ok((await buildPage({directory:directories[0]})).web.bytes,'the bundler starts again after it stops');
+  assert.equal(process.getActiveResourcesInfo().includes('ProcessWrap'),false);
+});
+
 test('the project supplies the bundler',async t=>{
   await assert.rejects(buildPage({directory:project(t,{bundler:false})}),{code:'TAF_BUNDLER',message:/npm install -D esbuild/});
 });
@@ -80,7 +88,7 @@ test('a Node import in the app stops the build at its line',async t=>{
 
 test('the command reports the page as JSON and rejects unknown flags',t=>{
   const directory = project(t), cli = join(root,'src/dev/cli.js');
-  const run = (...args)=>spawnSync(process.execPath,[cli,'build',...args],{cwd:directory,encoding:'utf8'});
+  const run = (...args)=>spawnSync(process.execPath,[cli,'build',...args],{cwd:directory,encoding:'utf8',timeout:60000});
   const built = run('--web','--json');
   assert.equal(built.status,0,built.stderr);
   const report = JSON.parse(built.stdout);
