@@ -1,5 +1,9 @@
 # TAF changelog
 
+## 1.6.0 development (unreleased)
+
+- Export an app as one self-contained web page with [`taf build --web`](docs/web.md). The page runs the app without a server and includes keys, touch, pointer, reading text, saved settings and optional sound. Use `mount` from `@lowtolerance/taf/web` to place an app in a page of your own.
+
 ## 1.5.0-dev.1 (unreleased)
 
 - Try [Set List and the developer SDK](docs/sdk.md) with JSX/TSX scaffolding, strict builds, terminal profiles, structured errors, replayable input, frame capture and verified local bundles.

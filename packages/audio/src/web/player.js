@@ -32,7 +32,8 @@ async function mixHere(context, lost) {
   }}};
 }
 
-export async function createPlayer({load, Context = globalThis.AudioContext, Node = globalThis.AudioWorkletNode, onlost = () => {}, signal}) {
+// A single-file page has no neighbouring worklet.js, so it passes its own address.
+export async function createPlayer({load, worklet, Context = globalThis.AudioContext, Node = globalThis.AudioWorkletNode, onlost = () => {}, signal}) {
   signal?.throwIfAborted();
   const context = new Context({latencyHint:'interactive'});
   let closed = false, node, loading = 0, pending = 0;
@@ -57,7 +58,7 @@ export async function createPlayer({load, Context = globalThis.AudioContext, Nod
     signal?.throwIfAborted();
     if (context.state !== 'running') throw new Error('Sound is blocked');
     try {
-      await context.audioWorklet.addModule(new URL('./worklet.js',import.meta.url));
+      await context.audioWorklet.addModule(worklet ?? new URL('./worklet.js',import.meta.url));
       signal?.throwIfAborted();
       node = new Node(context,'taf-audio',{numberOfInputs:0,outputChannelCount:[2]});
       node.connect(context.destination);

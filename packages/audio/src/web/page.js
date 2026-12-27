@@ -3,7 +3,7 @@
 import { createSession } from '../session.js';
 import { createPlayer } from './player.js';
 
-export function createPageAudio({bank, limit, allow} = {}) {
+export function createPageAudio({bank, limit, allow, worklet} = {}) {
   let player, opening, attempt;
   const send = message => player?.receive(message);
   const session = createSession({bank,limit,allow,sink:{
@@ -34,7 +34,7 @@ export function createPageAudio({bank, limit, allow} = {}) {
         if (document.hidden) onlost();
       },{signal});
       globalThis.window?.addEventListener('pagehide',onlost,{signal});
-      opening = createPlayer({load:id => bank.get(id).data,onlost,signal}).then(next => {
+      opening = createPlayer({load:id => bank.get(id).data,worklet,onlost,signal}).then(next => {
         if (signal.aborted) { next.close(); return false; }
         opening = undefined;
         player = next;

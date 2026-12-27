@@ -21,7 +21,8 @@ const usage = `TAF ${manifest.version}
   taf check|validate [taf.json] [--target 1.3.0|1.4.0] [--json]
   taf api [--all | --module SPECIFIER [--symbol NAME] | --component NAME |
            --schema NAME | --diagnostic CODE | --example NAME] [--json]
-  taf build|test [--json]
+  taf build [--web] [--json]      (--web writes one self-contained page to dist/web/index.html)
+  taf test [--json]
   taf qualify [--target 1.3.0|1.4.0] [--size COLSxROWS] [--key KEY ...]
               [--replay FILE] [--asset assets/file ...] [--json]
   taf package [--target 1.3.0|1.4.0] [--asset assets/file ...] [--json]

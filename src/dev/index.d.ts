@@ -17,6 +17,12 @@ export class ProjectError extends Error {
 export function scaffold(folder:string,template?:'basic'|'reader'|'horizon'|'jsx'|'tsx'):string;
 export function validateProject(options?:ProjectOptions & {file?:string; target?:Target}):AppManifest;
 export function buildProject(options?:ProjectOptions):BuildReport;
+/** Bundle src/app, TAF and any audio engine into one page, using the project's own esbuild. */
+export function buildPage(options?:ProjectOptions):Promise<{build:BuildReport; web:{
+  file:string; bytes:number; audio:boolean;
+  /** Node modules that a package may ask for later. Each call throws in a page. */
+  unavailable:string[];
+}}>;
 export function testProject(options?:ProjectOptions):{build:BuildReport; passed:boolean; output:string};
 export function packageProject(options?:ProjectOptions & {target?:Target; assets?:readonly string[]}):{
   file:string; sha256:string; files:number; size:number;
