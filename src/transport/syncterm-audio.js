@@ -5,7 +5,7 @@ const apc = body => '\x1b_SyncTERM:'+body+'\x1b\\';
 const command = body => apc('A;'+body);
 const replies = new Map([
   ['\x1b[=7;100;0n','synth'], ['\x1b[=7;100;1n','synth'],
-  ['\x1b[=7;101;1;2;0n','synth'], ['\x1b[=7;101;1;2;1n','wav'],
+  ['\x1b[=7;101;1;2;0n','no-wav'], ['\x1b[=7;101;1;2;1n','wav'],
 ]);
 
 // Strip only complete replies, preserving byte encoding and adjacent input.
@@ -25,7 +25,7 @@ function reader(report) {
       const text=binary ? Buffer.from(data).toString('latin1') : data;
       forward=s=>emit(binary ? Buffer.from(s,'latin1') : s);
       clearTimeout(timer);
-      let input=pending+text;
+      const input=pending+text;
       pending='';
       let start=0, output='';
       for (;;) {
@@ -50,7 +50,7 @@ function reader(report) {
 function patch(asset,wav) {
   const gain=asset?.gain ?? 1;
   if (!Number.isFinite(gain) || gain<=0 || gain>1) return;
-  const s=asset.synth;
+  const s=asset?.synth;
   if (s) {
     const wave=new Map([['sine','SIN'],['square','SQ'],['saw','SAW']]).get(s.wave);
     const freq=s.freq ?? 440;
@@ -84,9 +84,9 @@ export async function createSyncTermAudio(session,{granted,consent,sounds={},tim
   const filter=reader(kind=>{
     ready=true;
     if (kind==='wav') wav=true;
-    if (kind==='wav' || !samples) finish();
+    if (kind!=='synth' || !samples) finish();
   });
-  const entries=Object.entries(sounds).slice(0,128);
+  const entries=Object.entries(sounds ?? {}).slice(0,128);
   const samples=entries.some(([,a])=>a?.sample instanceof Uint8Array);
   filter.suspend=()=>{ filter.flush(); service?.stopAll(); };
   const port=session[audioPort](filter);
@@ -103,6 +103,9 @@ export async function createSyncTermAudio(session,{granted,consent,sounds={},tim
   if (!port.write(Buffer.from(query))) finish();
   await probe;
   clearTimeout(timer);
+  // Stop intercepting escape prefixes as soon as negotiation finishes.
+  filter.flush();
+  filter.input=(data,emit)=>emit(data);
   const bank=new Map();
   if (ready && !session.closed && !session.transferring) for (const [id,asset] of entries) {
     const p=patch(asset,wav);

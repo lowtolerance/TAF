@@ -87,3 +87,26 @@ test('raw transfer flushes loops and bypasses protocol parsing',async t=>{
   await handle.close();
   audio.dispose();
 });
+
+test('Studio Tools triggers the terminal check through the existing audio service',{timeout:30000},async t=>{
+  const {spawn}=await import('node:child_process');
+  const child=spawn(process.execPath,['src/dev/cli.js','studio','--profile','ansi','--syncterm-audio'],
+    {cwd:new URL('../',import.meta.url),stdio:'pipe'});
+  t.after(()=>child.kill());
+  let output='',errors='',answered=false;
+  child.stderr.on('data',chunk=>{errors+=chunk;});
+  child.stdout.on('data',chunk=>{
+    output+=chunk.toString('latin1');
+    if (!answered && output.includes('SyncTERM:Q;libsndfile')) {
+      answered=true;
+      child.stdin.write('\x1b[=7;100;1n6yq');
+    }
+  });
+  const code=await new Promise((resolve,reject)=>{
+    child.once('error',reject);
+    child.once('close',resolve);
+  });
+  assert.equal(code,0,errors);
+  assert.ok(output.includes('SyncTERM:A;Synth;S=242;W=SIN;F=660;'),errors || 'No Studio tone');
+  assert.ok(output.includes('SyncTERM:A;Queue;C=2;S=242'));
+});
