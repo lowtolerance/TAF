@@ -73,7 +73,7 @@ try {
   const security = api.modules.find(m=>m.specifier.endsWith('/security'));
   assert.deepEqual(security.values,['createSecurityHost','openPermissionAudit','signSnapshot','verifySnapshot']);
   const intents = api.modules.find(m=>m.specifier.endsWith('/intents'));
-  assert.deepEqual(intents.values,['defineIntent','intentsFor','openItem','viewDocument']);
+  assert.deepEqual(intents.values,['defineIntent','intentsFor','openItem','pasteClipboard','viewDocument']);
   assert.ok(intents.types.includes('IntentPort') && intents.types.includes('DocumentTicket'));
   assert.deepEqual(api.modules.find(m=>m.specifier.endsWith('/ui/routes')).values,['canonicalPath','createNavigation']);
   assert.deepEqual(api.modules.find(m=>m.specifier.endsWith('/ui/link')).values,['Link']);

@@ -1,3 +1,4 @@
+import { keyPhases } from './key-phases.js';
 import { character } from './character.js';
 import { presentation } from './presentation.js';
 import { plainOutput } from './plain.js';
@@ -44,7 +45,7 @@ export class TerminalSession {
   #output;
 
   constructor(transport, {clock = globalThis, maxKeys = 1024, diagnostics = false, beforeClose,
-    onSemantics, plain = false, createDecoder = createKeyDecoder,
+    onSemantics, plain = false, keyPhases:phases = false, createDecoder = createKeyDecoder,
     mouse = transport.cells || createDecoder !== createKeyDecoder ? false : transport.caps?.mouse ?? false} = {}) {
     const {cols, rows} = transport;
     if (!validSize(cols, rows)) throw new RangeError('Invalid terminal dimensions');
@@ -58,6 +59,8 @@ export class TerminalSession {
       this.#plain = plainOutput();
       mouse = false;
     }
+    if (typeof phases !== 'boolean' || (phases && !transport.cells))
+      throw TypeError('Key phases require a cell transport');
     if (mouse === true && !transport.cells) mouse = 'sgr';
     if (mouse === 'none') mouse = false;
     if (mouse !== false && (transport.cells ? mouse !== true : !['sgr','legacy'].includes(mouse)))
@@ -96,22 +99,26 @@ export class TerminalSession {
     presentation.set(this,output);
 
     if (transport.cells) {
+      if (phases) output.keyPhases=keyPhases(this.#queue);
       if (mouse) this.#listen('pointer',this.#mouse.receive);
       this.#listen('key', key => {
         // Virtual input is normalized by the host. Reject malformed events
         // without retaining unbounded data or arbitrary host object references.
         if (typeof key?.name !== 'string' || !/^[a-z][a-z0-9]{0,31}$/.test(key.name)) return this.close();
+        let clean;
         if (key.name === 'char') {
           const {ch} = key;
           if (typeof ch !== 'string' || !/^.$/u.test(ch)) return this.close();
-          this.#push(character(ch,key));
+          clean=character(ch,key);
         } else if (key.name === 'tab' && key.shift === true) {
-          this.#push({name:'backtab'});
+          clean={name:'backtab'};
         } else if (key.shift === true && shiftable.has(key.name)) {
-          this.#push({name:key.name,shift:true});
+          clean={name:key.name,shift:true};
         } else {
-          this.#push(key.ctrl === true ? {name:key.name,ctrl:true} : {name:key.name});
+          clean=key.ctrl === true ? {name:key.name,ctrl:true} : {name:key.name};
         }
+        if (key.phase!==undefined) clean=output.keyPhases?.prepare(clean,key);
+        if (clean) this.#push(clean);
       });
     } else {
       const options = {encoding:transport.caps.encoding, clock};
@@ -132,6 +139,7 @@ export class TerminalSession {
       this.#output.bitmap?.release(this);
       if (this.closed) return;
       this.#mouse?.reset();
+      output.keyPhases?.reset();
       this.screen.resize(cols, rows);
       this.#push({name:'resize'});
     });
@@ -246,17 +254,20 @@ export class TerminalSession {
       return Promise.reject(new RangeError('Invalid input timeout'));
     }
     if (this.#queue.length) return Promise.resolve(this.#deliver(this.#queue.shift()));
+    // Preview time may stop. Only input waits and view paints follow it.
+    // The transport's blocked-write safety timeout stays on the host clock.
+    const clock = this.#output.viewClock ?? this.#clock;
     return new Promise((resolve,reject) => {
       let timer;
       const cancel = () => finish(reject, signal.reason);
       const finish = (settle, value) => {
         this.#pending = undefined;
-        if (timer !== undefined) this.#clock.clearTimeout(timer);
+        if (timer !== undefined) clock.clearTimeout(timer);
         signal?.removeEventListener('abort',cancel);
         settle(value);
       };
       this.#pending = {resolve: key => finish(resolve,key), reject: err => finish(reject,err)};
-      if (ms !== undefined) timer = this.#clock.setTimeout(() => finish(resolve,null), ms);
+      if (ms !== undefined) timer = clock.setTimeout(() => finish(resolve,null), ms);
       signal?.addEventListener('abort',cancel,{once:true});
     });
   }
@@ -379,6 +390,8 @@ export class TerminalSession {
       output = t.caps.encode(text.replaceAll('\n','\r\n')+'\r\n');
     } else if (t.cells) {
       output = {...s.snapshot(), cursor:{...s.cursor}};
+      const token=this.#output.keyPhases?.present();
+      if (token) output.actionRevision=token;
       if (revision) output.pointerRevision = revision;
       if (revision && this.#mouse.drag) output.pointerDrag = true;
     } else {

@@ -4,8 +4,10 @@ import { Worker } from 'node:worker_threads';
 import { createSession } from './session.js';
 
 export function createLocalAudio({bank, limit, allow, player, onerror = () => {}} = {}) {
+  const latencyMs = 60; // Mixer lead, excluding the output device.
   let worker, closed = false, pending = 0;
   const session = createSession({bank,limit,allow,sink:{
+    latencyMs, get blocked() { return pending >= 8; },
     start:(voice,asset,options) => post({op:'start',voice,asset,options}),
     stop:(voice,immediate) => post({op:'stop',voice,immediate}), clear:() => post({op:'clear'}),
     pause:voice => post({op:'pause',voice}), resume:voice => post({op:'resume',voice}),
@@ -34,7 +36,7 @@ export function createLocalAudio({bank, limit, allow, player, onerror = () => {}
     try { onerror(error); } catch { /* Diagnostics must not end the app. */ }
   }
   // The mixer has its own thread, so a busy app cannot make the music stutter.
-  const current = worker = new Worker(new URL('./local-worker.js',import.meta.url),{workerData:{assets:bank?.assets ?? new Map(),player},execArgv:[]});
+  const current = worker = new Worker(new URL('./local-worker.js',import.meta.url),{workerData:{latencyMs,assets:bank?.assets ?? new Map(),player},execArgv:[]});
   current.on('message',m => {
     if (m.op === 'lost') lost(new Error(m.message));
     if (m.op === 'drain') pending--;

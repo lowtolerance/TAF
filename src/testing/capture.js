@@ -16,6 +16,7 @@ export function createTestRandom(seed) {
 }
 
 const trackTimers = new WeakMap();
+const nextWake = new WeakMap();
 
 // The decoder and the session share a caller-local clock. Tests may pass it
 // to application code explicitly. Global timers and other callers are untouched.
@@ -52,6 +53,12 @@ export function createTestClock() {
     const start = serial;
     return () => [...timers.keys()].filter(id => id > start).length;
   });
+  nextWake.set(clock,()=>{
+    if (!timers.size) return 16;
+    let delay=1000;
+    for (const timer of timers.values()) delay=Math.min(delay,timer.at-time);
+    return Math.max(0,delay);
+  });
   return clock;
 }
 
@@ -61,6 +68,14 @@ const keys = {
   insert:'\x1b[2~', delete:'\x1b[3~', pageup:'\x1b[5~', pagedown:'\x1b[6~',
   ...Object.fromEntries([11,12,13,14,15,17,18,19,20,21,23,24].map((n,i) => ['f'+(i+1),'\x1b['+n+'~'])),
 };
+
+// Preserve the modifiers native terminal reports can actually express.
+// Keep these named bindings separate from printable characters and text.
+const modified = new Map();
+for (const name of ['up','down','left','right','home','end'])
+  modified.set('shift-'+name,[{name,shift:true},'\x1b[1;2'+keys[name].at(-1)]);
+for (const name of 'abcdefghijklmnopqrstuvwxyz')
+  modified.set('ctrl-'+name,[{name,ctrl:true},String.fromCharCode(name.charCodeAt(0)-96)]);
 
 function pair(value) {
   return Array.isArray(value) && value.length === 2 &&
@@ -73,6 +88,7 @@ export function validateStep(step, {cols,rows,cells}) {
   const [op] = Object.keys(step);
   const value = step[op];
   if (op === 'advance') {
+    if (value==='frame') return;
     if (!Number.isSafeInteger(value) || value < 0) throw RangeError('Expected nonnegative whole milliseconds');
     return;
   }
@@ -81,37 +97,68 @@ export function validateStep(step, {cols,rows,cells}) {
       throw RangeError('Expected resize [cols,rows] between 1x1 and 300x120');
     return;
   }
+  const inside = ([col,row])=>col>=0 && row>=0 && col<cols && row<rows;
+  if (op === 'drag') {
+    if (!Array.isArray(value) || value.length<2 || value.length>64)
+      throw RangeError('Expected a drag path of 2 to 64 cells');
+    let moved = false;
+    for (const point of value) {
+      if (!pair(point) || !inside(point)) throw RangeError('Expected drag cells inside the terminal');
+      if (point[0]!==value[0][0] || point[1]!==value[0][1]) moved = true;
+    }
+    if (!moved) throw RangeError('Use click for a stationary gesture');
+    return;
+  }
+  if (op === 'wheel') {
+    if (!Array.isArray(value) || value.length!==3 || !pair(value.slice(0,2)) ||
+        !inside(value) || ![-1,1].includes(value[2]))
+      throw RangeError('Expected wheel [col,row,-1 or 1] inside the terminal');
+    return;
+  }
   if (op === 'click' || op === 'tap') {
     if (op === 'tap' && !cells) throw TypeError('A touch tap requires the web profile');
-    if (!pair(value) || value[0] < 0 || value[1] < 0 || value[0] >= cols || value[1] >= rows)
+    if (!pair(value) || !inside(value))
       throw RangeError('Expected a zero-based '+op+' [col,row] inside the terminal');
     return;
   }
-  if (op === 'key' && typeof value === 'string' && Object.hasOwn(keys,value)) return;
-  if (op !== 'key' && op !== 'text') throw TypeError('Expected key, text, click, tap, resize or advance');
+  if (op === 'key' && typeof value === 'string' && (Object.hasOwn(keys,value) || modified.has(value))) return;
+  if (op !== 'key' && op !== 'text') throw TypeError('Expected key, text, click, tap, drag, wheel, resize or advance');
   const text = op === 'key' && value === 'space' ? ' ' : value;
   if (typeof text !== 'string' || !text || text.length > 1024 || /\p{Cc}|\p{Cs}/u.test(text))
     throw TypeError('Expected 1 to 1024 printable characters');
   if (op === 'key' && [...text].length !== 1) throw TypeError('Unknown key. Use a key name or one character');
 }
 
+function pointer(wire, revision, action, [col,row,deltaRows=0]) {
+  const wheel = action==='wheel';
+  if (wire.cells) wire.send({kind:'pointer',action,col,row,revision,
+    button:wheel?null:0,deltaRows,ctrl:false,alt:false,shift:false});
+  else {
+    const button = wheel ? (deltaRows<0?64:65) : action==='move'?32:0;
+    wire.send(wire.caps.encode('\x1b[<'+button+';'+(col+1)+';'+(row+1)+(action==='release'?'m':'M')));
+  }
+}
+
 function dispatch(step, wire, frame, clock, mouse) {
-  validateStep(step, wire);
   const [op] = Object.keys(step);
   const value = step[op];
-  if (op === 'advance') return clock.advance(value);
+  if (op === 'advance') {
+    if (value!=='frame') return clock.advance(value);
+    if (!nextWake.has(clock)) throw TypeError('Frame stepping requires createTestClock()');
+    return clock.advance(nextWake.get(clock)());
+  }
   if (op === 'resize') return wire.resize(...value);
   // The web host normalizes a primary touch tap into a press and release.
-  if (op === 'click' || op === 'tap') {
+  if (op === 'click' || op === 'tap' || op === 'wheel') {
     if (!mouse || (wire.cells && !frame.pointerRevision))
-      throw Error('Click requires a pointer-enabled view and mouse input');
-    const [col,row] = value;
-    for (const action of ['press','release']) {
-      if (wire.cells) wire.send({kind:'pointer',action,col,row,revision:frame.pointerRevision,
-        button:0,deltaRows:0,ctrl:false,alt:false,shift:false});
-      else wire.send(wire.caps.encode('\x1b[<0;'+(col+1)+';'+(row+1)+(action==='press'?'M':'m')));
-    }
+      throw Error('Pointer step requires a pointer-enabled view and mouse input');
+    if (op==='wheel') return pointer(wire,frame.pointerRevision,'wheel',value);
+    for (const action of ['press','release']) pointer(wire,frame.pointerRevision,action,value);
     return;
+  }
+  if (op === 'key' && modified.has(value)) {
+    const [event,bytes] = modified.get(value);
+    return wire.send(wire.cells ? {...event} : wire.caps.encode(bytes));
   }
   if (op === 'key' && typeof value === 'string' && Object.hasOwn(keys,value)) {
     if (wire.cells) wire.send({name:value});
@@ -176,7 +223,7 @@ async function execute(app, {
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 0x7fffffff)
     throw RangeError('Expected a positive capture timeout in milliseconds');
   const cells = profile === 'web', caps = makeCaps(profile);
-  if (mouse === undefined) mouse = !plain && (cells || steps.some(s => s?.click !== undefined));
+  if (mouse === undefined) mouse = !plain && (cells || steps.some(s => s?.click || s?.drag || s?.wheel));
   if (typeof mouse !== 'boolean' || (plain && mouse)) throw TypeError('Invalid mouse option for capture');
   if (typeof reducedMotion !== 'boolean') throw TypeError('Expected a boolean reducedMotion option');
   if (seed !== undefined) {
@@ -252,15 +299,30 @@ async function execute(app, {
   try {
     await settle();
     for (let i = 0; ; i++) {
-      const step = driver ? driver({frame,semantics,exited:!!outcome},i) : steps[i];
+      // Keep timing outside the logical view used for deterministic snapshots.
+      const step = driver ? driver({frame,semantics,exited:!!outcome},i,session.diagnostics) : steps[i];
       if (driver ? step === undefined : i >= steps.length) break;
       recorder?.step(i+1);
       if (i >= 1024) throw RangeError('Expected at most 1024 capture steps');
       if (outcome) throw Error('Application exited before step '+(i+1));
+      validateStep(step,wire);
+      if (step.drag) {
+        // Settle each report to preserve the exact path despite transport
+        // coalescing, but expose just one step/checkpoint for the gesture.
+        for (const [j,point] of step.drag.entries()) {
+          if (!output.mouse?.drag || !output.mouse.revision)
+            throw Error('Drag requires a drag-enabled view and mouse input');
+          const action = j===0 ? 'press' : j===step.drag.length-1 ? 'release' : 'move';
+          pointer(wire,output.mouse.revision,action,point);
+          await settle();
+          if (outcome) break;
+        }
+        continue;
+      }
       dispatch(step,wire,frame,clock,mouse);
       // A delivered click settles the active reader synchronously. Byte
       // sessions without a pointer owner silently discard the SGR reports.
-      if ((step.click || step.tap) && session.reading) throw Error('Click requires a pointer-enabled view');
+      if ((step.click || step.tap || step.wheel) && session.reading) throw Error('Pointer step requires a pointer-enabled view');
       await settle();
     }
     const {cols,rows,ch,fg,bg,at} = frame;

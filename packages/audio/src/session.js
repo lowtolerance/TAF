@@ -91,9 +91,9 @@ export function createSession({bank = none, sink, limit = 12, allow = channels, 
   }
 
   class Cue {
-    constructor(asset, channel, options) {
+    constructor(asset, channel, options, transient) {
       this.asset = asset; this.channel = channel; this.options = options;
-      this.kept = asset.loop || channel !== 'effects';
+      this.kept = !transient && (asset.loop || channel !== 'effects');
       this.seconds = asset.seconds/(options.speed ?? 1);
       this.before = 0; this.since = null; this.handle = null; this.paused = false; this.done = false; this.born = serial;
       if (this.kept) this.begin();
@@ -130,6 +130,8 @@ export function createSession({bank = none, sink, limit = 12, allow = channels, 
 
   const service = Object.freeze({
     get supported() { return inner.supported; },
+    get latencyMs() { return sink.latencyMs ?? 0; },
+    get blocked() { return sink.blocked === true; },
     get muted() { return muted; },
     supports:channel => inner.supports(channel),
     mute(value = true) {
@@ -150,16 +152,16 @@ export function createSession({bank = none, sink, limit = 12, allow = channels, 
       return changed;
     },
     level:channel => allow.includes(channel) ? levels[channel] : 0,
-    play(id, {channel, gain, pan, speed} = {}) {
+    play(id, {channel, gain, pan, speed, transient = false} = {}) {
       const asset = typeof id === 'string' ? bank.get(id) : undefined;
       if (disposed || !asset) return quiet;
       channel ??= asset.channel;
       if (!allow.includes(channel)) return quiet;
-      const options = {};
+      const options = transient ? {transient:true} : {};
       if (gain !== undefined) options.gain = within(gain,0,4,1);
       if (pan !== undefined) options.pan = within(pan,-1,1,0);
       if (speed !== undefined) options.speed = within(speed,.25,4,1);
-      const cue = new Cue(asset,channel,options);
+      const cue = new Cue(asset,channel,options,transient);
       if (cue.kept) {
         // A track may finish before the first grant, without a voice timer.
         for (const old of cues)
@@ -168,7 +170,7 @@ export function createSession({bank = none, sink, limit = 12, allow = channels, 
       }
       // At the limit, a new sound takes the place of the oldest effect that
       // matters no more than it does. Music is never taken.
-      if (inner.supports(channel) && !muted && levels[channel] && voices.size >= limit) {
+      if (!transient && inner.supports(channel) && !muted && levels[channel] && voices.size >= limit) {
         const spare = [...cues].filter(c => c.active && c.channel === 'effects' && !c.asset.loop && c.asset.priority <= asset.priority)
           .sort((a,b) => a.asset.priority-b.asset.priority || a.born-b.born)[0];
         spare?.stop();

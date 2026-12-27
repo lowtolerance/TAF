@@ -19,6 +19,7 @@ export function normalizePointer(event, cols, rows, drag = false) {
 // Only reports created here enter the pointer path. A host may already use
 // post({name:'pointer', ...}) for an independent application protocol.
 const report = Symbol('pointer report');
+const continuation = Symbol('embedded drag finish');
 const isReport = input => input[report] !== undefined;
 export const isPointerMove = input => input?.[report]?.action === 'move';
 
@@ -42,7 +43,15 @@ export function mouseInput(session, {protocol, enqueue, read, transport}) {
     revision = 0;
     const queue = session.queue;
     let kept = 0;
-    for (const item of queue) if (!isReport(item)) queue[kept++] = item;
+    // A dispatch yield may put the embedded release behind the move
+    // that changed the hit map. Only a surviving capture may finish it.
+    // Never carry it across a key, another press or an ownership change.
+    let capture = owner?.controller?.drag;
+    for (const item of queue) {
+      if (!isReport(item)) queue[kept++] = item;
+      else if (capture && item[continuation]) item[continuation](item[report],capture);
+      if (!isPointerMove(item)) capture = undefined;
+    }
     queue.length = kept;
   }
   function reset() {
@@ -124,6 +133,14 @@ export function mouseInput(session, {protocol, enqueue, read, transport}) {
       close() { life.abort(); },
     });
   }
+  function receive(input,finish) {
+    if (!revision || input?.revision !== revision) return;
+    const event = normalizePointer(input,session.cols,session.rows,mode === motion);
+    if (!event) return;
+    const item = {name:'pointer',[report]:event};
+    if (finish && (event.action==='release' || event.action==='cancel')) item[continuation]=finish;
+    enqueue(item);
+  }
   return {
     open, suspend, pause, reset,
     // Keep the live controller private. Manual loops own their own hit map.
@@ -131,15 +148,16 @@ export function mouseInput(session, {protocol, enqueue, read, transport}) {
     get active() { return !!owner; },
     get revision() { return revision; },
     get drag() { return mode === motion; },
+    // The embedded preview may finish a gesture only while this exact
+    // immutable motion report still belongs to the active JSX surface.
+    get capturedDrag() { return owner?.controller?.drag; },
     present() {
       if (layout === undefined) return;
       if (!revision) revision = ++serial;
       return revision;
     },
-    receive(input) {
-      if (!revision || input?.revision !== revision) return;
-      const event = normalizePointer(input,session.cols,session.rows,mode === motion);
-      if (event) enqueue({name:'pointer',[report]:event});
-    },
+    // Never take a continuation callback from a wire event.
+    receive:input=>receive(input),
+    continueDrag:receive,
   };
 }

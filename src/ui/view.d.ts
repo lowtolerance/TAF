@@ -219,6 +219,21 @@ export interface ConfirmOptions {
   resize?:string;
 }
 export interface ViewContext<T> {
+  /** Per-view held state. Byte clients deliver discrete actions only. */
+  readonly actions?: {held(name:string):boolean; clear():void};
+  readonly simulation?: {
+    readonly tick:number; readonly alpha:number; readonly dropped:number;
+    readonly rejected:number; readonly pending:number; readonly paused:boolean;
+    enqueue(action:string):boolean; pause():void; resume():void;
+    /** Present when simulation.cues is supplied. Only cue during update. */
+    readonly audio?: {
+      readonly muted:boolean;
+      cue(name:string):boolean;
+      mute(value?:boolean):void;
+      reset():void;
+      stats():{started:number;dropped:number;maxLagMs:number};
+    };
+  };
   readonly encoding:'utf8'|'cp437';
   /** Last move of the current gesture. Cleared automatically on release or cancellation. */
   readonly drag?: SurfaceDragEvent;
@@ -267,6 +282,19 @@ export interface RunOptions<T> extends DispatchOptions {
   now?: () => number;
   /** Redraw after this many milliseconds of idle input. Omit to wait indefinitely. */
   tickMs?: number;
+  /** Fixed updates on the session clock. Mutually exclusive with tickMs. */
+  simulation?: {
+    tickRate?:number; maxFPS?:number; maxSteps?:number; maxActions?:number;
+    /** Optional host service and fixed tick-to-asset mappings. */
+    audio?:import('../services/audio.js').Audio;
+    cues?:import('./node.js').TimelinePlaybackOptions['cues'];
+    /** Active voices and pending cues per view. Default 4, range 1–16. */
+    maxVoices?:number;
+    update(dtMs:number,tick:number,actions:readonly string[],context:ViewContext<T> & MotionScope):void;
+  };
+  /** Map action names to unmodified keyboard aliases. Pair with onAction. */
+  actions?: Readonly<Record<string, readonly string[]>>;
+  onAction?(event:{name:string; phase:'tap'|'press'|'release'}, context:ViewContext<T> & MotionScope):void | Promise<void>;
   onKey?(event: KeyEvent, context: ViewContext<T> & MotionScope): void | Promise<void>;
   onResize?(context: ViewContext<T> & MotionScope): void | Promise<void>;
 }

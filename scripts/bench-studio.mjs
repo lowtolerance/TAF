@@ -1,14 +1,43 @@
 // Synthetic Studio step previews and inspectors in one process. Live workers,
 // compilers and actual network or terminal latency are outside this workload.
 import assert from 'node:assert/strict';
+import {monitorEventLoopDelay} from 'node:perf_hooks';
 import {setImmediate as turn} from 'node:timers/promises';
 import {parseArgs} from 'node:util';
 import {assertAccessible,assertCaptureBudget,assertCleanCapture,captureApp,summarizeCaptures}
   from '@lowtolerance/taf/testing';
 import studio from '../examples/studio/app.js';
+import {runCapture} from '../src/testing/capture.js';
 
-const {quick} = parseArgs({options:{quick:{type:'boolean'}}}).values;
+const {quick,diagnose} = parseArgs({options:{quick:{type:'boolean'},diagnose:{type:'boolean'}}}).values;
 const callers = quick ? 4 : 200;
+const phases = new Map();
+
+// Observe the same flush boundary as the aggregate. Do not time the wait
+// for the entire cohort to settle, or retain caller input or screen data.
+function observe(profile,steps) {
+  let count=0;
+  return (_,index,{inputSamples,lastInputToFlushMs})=>{
+    if (inputSamples!==count) {
+      count++;
+      assert.equal(inputSamples,count);
+      const {key,resize}=steps[index-1];
+      const action=resize ? 'resize' : ({c:'profile',enter:'replay',2:'preview',3:'tree',4:'trace',5:'stats'})[key];
+      assert.ok(action);
+      const phase=profile+'-'+action;
+      if (!phases.has(phase)) phases.set(phase,[]);
+      phases.get(phase).push(lastInputToFlushMs);
+    }
+    return steps[index];
+  };
+}
+
+function summary() {
+  return Object.fromEntries([...phases].map(([phase,ms])=>{
+    ms.sort((a,b)=>a-b);
+    return [phase,{count:ms.length,p95Ms:ms[Math.ceil(ms.length*.95)-1],maxMs:ms.at(-1)}];
+  }));
+}
 let active=0, peak=0;
 async function run(ui) {
   peak = Math.max(peak,++active);
@@ -28,11 +57,13 @@ async function caller(i) {
     {key:'3'},{resize:[40,14]},{key:'4'},{key:'5'},{key:'2'},{resize:[80,25]},
     ...(quit ? [{key:'3'},{key:'q'}] : []),
   ];
-  const report = await captureApp(run,{profile,reducedMotion,cols:80,rows:25,steps,
-    seed:42,inspect:true,timeoutMs:60000});
+  const options={profile,reducedMotion,cols:80,rows:25,steps,seed:42,inspect:true,timeoutMs:60000};
+  const report = diagnose ? await runCapture(run,options,observe(profile,steps)) : await captureApp(run,options);
   assertCleanCapture(report);
   assertAccessible(report,{actions:['Studio views'],motion:reducedMotion?'reduced':'full'});
   assert.equal(report.exited,quit);
+  // Only the final Q exits without another frame.
+  assert.equal(report.diagnostics.inputSamples,steps.length-Number(quit));
   assert.match(report.text,profile==='ansi'?/ANSI16 \/ CP437/:/Web RGB/);
   assert.match(report.text,night?/Night +\/ +Summit/:/Dawn +\/ +Summit/);
   assert.equal(report.text.includes('M Still'),!reducedMotion);
@@ -57,10 +88,27 @@ async function batch() {
   return {...total,profiles};
 }
 
+// Measure scheduling stalls separately. The session clock starts only
+// when the host dispatches an input, after any delay in reaching that turn.
+const lag = diagnose && monitorEventLoopDelay({resolution:5});
+if (lag) {
+  lag.enable();
+  await turn();
+}
 const start = performance.now();
 const result = await batch();
 const elapsedMs = Math.round(performance.now()-start);
 await turn();
+if (lag) {
+  lag.disable();
+  result.eventLoop={samples:lag.count,p95Ms:lag.count?lag.percentile(95)/1e6:null,
+    maxMs:lag.count?lag.max/1e6:null};
+}
 global.gc?.();
 const heapMiB = global.gc ? Math.round(process.memoryUsage().heapUsed/10485.76)/100 : undefined;
+if (diagnose) {
+  result.phases=summary();
+  assert.equal(Object.values(result.phases).reduce((n,p)=>n+p.count,0),result.inputSamples);
+  assert.equal(Math.max(...Object.values(result.phases).map(p=>p.maxMs)),result.maxInputToFlushMs);
+}
 console.log(JSON.stringify({peak,active,elapsedMs,heapMiB,...result}));

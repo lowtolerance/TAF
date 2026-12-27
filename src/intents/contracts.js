@@ -50,14 +50,20 @@ export async function withPort(ui,port,fn) {
   finally { ports.delete(ui); }
 }
 
-// Standard v1 actions use a small status reply. Document references are
+// Standard actions use a small status reply. Document references are
 // capabilities held by the host, never path components or payload fields.
 const status = value=>value==='opened' || value==='cancelled';
 export function openItem(app) {
   return defineIntent({app,action:'open',version:1,output:status,
     input:value=>typeof value==='string' && /^[a-z0-9][a-z0-9_-]{0,63}$/.test(value)});
 }
-export function viewDocument(app,accepts) {
-  return defineIntent({app,action:'view-document',version:1,input:value=>value===null,
+function exchange(app,action,accepts,version) {
+  return defineIntent({app,action,version,input:value=>value===null,
     output:status,accepts,requiresDocument:true});
+}
+export function viewDocument(app,accepts,version=1) {
+  return exchange(app,'view-document',accepts,version);
+}
+export function pasteClipboard(app,accepts,version=1) {
+  return exchange(app,'paste-clipboard',accepts,version);
 }

@@ -64,7 +64,8 @@ export interface Stream { readonly active:boolean; push(samples:Int16Array,rate:
 /** Everything TAF's Audio offers, so an app can use either. */
 export interface EngineAudio extends Audio {
   level(channel:Channel):number;
-  play(id:string,options?:PlayOptions):EngineCue;
+  /** Transient voices never steal another voice or restart on a later grant. */
+  play(id:string,options?:PlayOptions & {transient?:boolean}):EngineCue;
   /** Plays on this machine or in a page. Silent for a remote caller, since no audio crosses the wire. */
   stream(options?:{channel?:Channel; gain?:number}):Stream;
 }
@@ -74,7 +75,9 @@ export function isBank(value:unknown):value is Bank;
 
 export interface HostOptions { bank?:Bank; limit?:number; allow?:readonly Channel[] }
 export interface Sink {
-  start(voice:number,asset:string,options:{channel:Channel; level:number; gain?:number; pan?:number; speed?:number; at?:number}):void;
+  readonly latencyMs?:number;
+  readonly blocked?:boolean;
+  start(voice:number,asset:string,options:{channel:Channel; level:number; transient?:boolean; gain?:number; pan?:number; speed?:number; at?:number}):void;
   clear?():void; ended?(voice:number):void;
   stop(voice:number,immediate?:boolean):void; pause(voice:number):void; resume(voice:number):void; level(voice:number,level:number):void;
   adjust?(voice:number,change:{gain?:number; pan?:number}):void;

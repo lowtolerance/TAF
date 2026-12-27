@@ -1,3 +1,5 @@
+import { actionMap, report } from './actions.js';
+import { viewLoop } from '../game/view-loop.js';
 import { inspectGeometry } from './responsive.js';
 import { componentRuntime } from './components.js';
 import { presentation, activeMotion } from '../session/presentation.js';
@@ -66,7 +68,7 @@ export function createView(options = {}) {
 }
 
 function buildView({initialFocus, onKey, onResize, onInvalidate, onInspect, onSemantics, theme, pointer = false,
-  now = () => performance.now(), motion:settings}, clock, wake, output, handoff, debug) {
+  now = () => performance.now(), motion:settings, resetActions}, clock, wake, output, handoff, debug) {
   const motion = viewMotion(settings, clock ?? {time:now,remaining:()=>0}, wake, output);
   const palette = createTheme(theme);
   const components = componentRuntime(wake ?? onInvalidate, handoff?.resume?.tree, output?.debug);
@@ -102,6 +104,7 @@ function buildView({initialFocus, onKey, onResize, onInvalidate, onInspect, onSe
     }
     if (previous?.id === next?.id && previous?.type === next?.type) return;
     router?.cancel();
+    resetActions?.();
     changing = true;
     try {
       if (trace && !drawing && previous) trace('blur',previous,{focus:order.indexOf(previous)});
@@ -206,6 +209,7 @@ function buildView({initialFocus, onKey, onResize, onInvalidate, onInspect, onSe
     if (modal || scope) {
       savedFocus = new Map(savedFocus);
       if (modal?.id !== scope?.id) {
+        resetActions?.();
         if (active) savedFocus.set(modal?.id, {id:active.id, group:preferredGroup});
         const saved = savedFocus.get(scope?.id);
         preferred = saved?.id ?? initialFocus;
@@ -345,11 +349,12 @@ function buildView({initialFocus, onKey, onResize, onInvalidate, onInspect, onSe
     if (disposed) throw Error('View is disposed');
     if (dispatching || changing || drawing) throw new Error('An event is already in progress');
     dispatching = true;
-    if (event?.action==='press') hiddenFocus = undefined;
     let handled;
     try {
       debug?.input(event?.action,undefined,order.indexOf(active),true);
       handled = await router.dispatch(event,active,focus,perform);
+      // A stale or out-of-bounds press is not an intentional focus change.
+      if (handled && event?.action==='press') hiddenFocus = undefined;
       return handled;
     } finally {
       dispatching = false;
@@ -433,6 +438,7 @@ export function createDispatchBudget({maxKeysPerTurn = 16, maxTurnMs = 8, now = 
 /** Drive a complete screen on an existing runApp view. */
 export async function runView(ui, render, options = {}) {
   const {tickMs} = options;
+  if (options.simulation && tickMs!==undefined) throw TypeError('Choose simulation or tickMs');
   if (tickMs !== undefined && (!Number.isInteger(tickMs) || tickMs < 1 || tickMs > 0x7fffffff))
     throw new RangeError('tickMs must be an integer between 1 and 2147483647');
   const budget = createDispatchBudget(options);
@@ -440,6 +446,8 @@ export async function runView(ui, render, options = {}) {
   // A test host may drive view time and scheduled paints with the session
   // clock. Keep the CPU dispatch budget on real time in that case.
   const output = presentation.get(ui);
+  const actions = actionMap(options);
+  const phases = output?.keyPhases;
   const debug = output?.debug?.createView(options);
   // Only the worker's root view owns the bridge. A dialog (including a
   // second runView on the same host) cannot consume or replace its state.
@@ -460,15 +468,22 @@ export async function runView(ui, render, options = {}) {
     now,
     initialFocus:options.initialFocus,
     theme:options.theme,
-    onKey:!debug ? event => options.onKey?.(event, context) : event => {
-      const handler = options.onKey;
-      if (handler == null) return;
-      debug.route('root');
-      return Reflect.apply(handler,options,[event,context]);
+    resetActions:actions?.controls.clear,
+    onKey(event) {
+      const action=actions?.dispatch(event.key);
+      if (action===true) return; // duplicate press or another alias already held
+      if (action || options.onKey) debug?.route('root');
+      return action ? options.onAction(action,context) : options.onKey?.(event,context);
     },
-    onResize:() => options.onResize?.(context),
+    onResize() {
+      actions?.controls.clear();
+      return options.onResize?.(context);
+    },
   },animation,invalidate,output,handoff,debug);
+  let loop, failure;
   const context = {
+    get simulation() { return loop?.controls; },
+    actions:actions?.controls,
     motion:view.motion,
     get drag() { return view.drag; },
     encoding:output?.encoding ?? 'utf8',
@@ -480,6 +495,7 @@ export async function runView(ui, render, options = {}) {
     invalidate,
     confirm:(message, settings) => confirm(ui, message, {theme:options.theme, ...settings}),
     exit(value) {
+      loop?.close();
       if (!done) result = value;
       done = true;
       invalidate();
@@ -500,8 +516,44 @@ export async function runView(ui, render, options = {}) {
     preview.canSave = canSave;
     preview.save = () => canSave() ? handoff.capture() : undefined;
   }
-  activeMotion.set(ui,motion);
+  // Keep one latest-frame request across slow writes. It must survive the
+  // last manual Studio step even if the clock stays paused after that step.
+  function simulationPaint() {
+    if (output?.blocked()) output.afterDrain=invalidate;
+    else invalidate();
+  }
+  function clearPaint() {
+    if (output?.afterDrain===invalidate) output.afterDrain=undefined;
+  }
+  const lifecycle=options.simulation || actions ? {
+    suspend() {
+      actions?.controls.clear();
+      phases?.open();
+      loop?.suspend();
+      clearPaint();
+      motion.suspend();
+    },
+    resume() {
+      motion.resume();
+      phases?.open(actions?.controls);
+      loop?.resume();
+    },
+  } : motion;
+  activeMotion.set(ui,lifecycle);
+  phases?.open(actions?.controls);
+  const stopLoop = () => { loop?.close(); clearPaint(); };
   try {
+    if (options.simulation) {
+      loop=viewLoop(options.simulation,{
+        timers,now:now ?? (()=>performance.now()),context,
+        paint:simulationPaint,fps:output?.fps,
+        plain:output?.plain,blocked:output?.blocked,
+        fail(error) { failure={error};done=true;invalidate(); },
+      });
+      ui.signal?.addEventListener('abort',stopLoop,{once:true});
+      if (ui.signal?.aborted) stopLoop();
+      else loop.start();
+    }
     if (options.pointer === true) {
       pointer = ui.openPointer?.();
       if (pointer) output?.mouse?.bind(view);
@@ -510,6 +562,7 @@ export async function runView(ui, render, options = {}) {
       // Capture invalidations from render and focus callbacks now, but
       // finish flushing this frame before drawing the next one.
       const started = options.onFrame || debug ? performance.now() : 0;
+      if (loop && dirty) clearPaint();
       const rebuild = dirty;
       dirty = false;
       if (!reuseTree && options.clear !== false) ui.screen.clear(options.theme?.base);
@@ -531,7 +584,7 @@ export async function runView(ui, render, options = {}) {
           lastRevision = view.revision;
         }
       }
-      output?.debug?.render({durationMs:performance.now()-started,coalesced,yieldDue});
+      output?.debug?.render({durationMs:performance.now()-started,coalesced,yieldDue,simulation:loop?.controls});
       if (!coalesced) {
         if (pointer) pointer.flush(view.revision, {drag:view.dragEnabled});
         else ui.flush();
@@ -567,8 +620,8 @@ export async function runView(ui, render, options = {}) {
           animationTimer = timers.setTimeout(() => {
             // A blocked display has already accepted a frame. Let drain wake
             // this view once, unless input or an app refresh gets here first.
-            if (output?.blocked()) output.afterDrain = update.resolve;
-            else update.resolve();
+            if (!output?.blocked()) update.resolve();
+            else if (output.afterDrain!==invalidate) output.afterDrain = update.resolve;
           }, delay);
         }
         // A draw that always invalidates would otherwise starve timers and I/O.
@@ -592,19 +645,34 @@ export async function runView(ui, render, options = {}) {
         if (key.name !== 'resize') animation.input();
         if (!batching) budget.begin();
         batching = true;
+        const edge=key[report];
         if (mouse) await view.dispatchPointer(key);
-        else await view.dispatch(key);
+        else if (!edge) await view.dispatch(key);
+        else if (actions && edge.revision===phases?.revision) {
+          if (edge.phase==='press') await view.dispatch(key);
+          else if (edge.phase==='cancel') actions.controls.clear();
+          else {
+            // A release must never activate a widget or synthesize a second key.
+            const action=actions.dispatch(key);
+            if (action && action!==true) await options.onAction(action,context);
+          }
+        }
         yieldDue = budget.spent();
       }
     }
+    if (failure) throw failure.error;
     return result;
   } finally {
+    stopLoop();
+    actions?.controls.clear();
+    phases?.open();
+    if (loop) ui.signal?.removeEventListener('abort',stopLoop);
     wake = undefined;
     if (owner) preview.canSave = preview.save = undefined;
     // An external exit or a failing redraw may leave a key read in flight.
     if (animationTimer !== undefined) timers.clearTimeout(animationTimer);
     if (output && output.afterDrain === delayedWake) output.afterDrain = undefined;
-    if (activeMotion.get(ui) === motion) activeMotion.delete(ui);
+    if (activeMotion.get(ui) === lifecycle) activeMotion.delete(ui);
     lifetime.abort();
     try { pointer?.close(); }
     finally { view.dispose(); }

@@ -1,6 +1,6 @@
 import {isPromise} from 'node:util/types';
 import {copy,fields} from '../security/resources.js';
-import {createNavigation} from '../ui/routes.js';
+import {canonicalPath,createNavigation} from '../ui/routes.js';
 import {key,list,withPort} from './contracts.js';
 import {createExchange} from './exchange.js';
 
@@ -38,13 +38,23 @@ export function createIntentRouter(options,{targets,launch}) {
   }
   if (!registered.size) throw invalid();
   const documents = exchange===undefined ? undefined : createExchange(exchange);
-  const links = new Map();
+  const links = new Map(), aliases = new Map();
   const rules = createNavigation({authorize:()=>false,dispatch:()=>false});
   for (const option of list(routes,256)) {
-    const {name,path,intent,input} = fields(option,['name','path','intent','input']);
+    const {name,path,intent,input,publicURL} = fields(option,['name','path','intent','input','publicURL']);
     const contract = registered.get(key(intent));
     if (!contract || contract.requiresDocument || typeof input!=='function') throw invalid();
     rules.register({name,path});
+    // A public alias is a constant selected by the operator. Never decode
+    // caller data into route parameters, document refs or redirects.
+    if (publicURL!==undefined) {
+      if (typeof publicURL!=='string' || publicURL.length>768 || !URL.canParse(publicURL) ||
+          !canonicalPath(path) || aliases.has(publicURL)) throw invalid();
+      const url = new URL(publicURL);
+      if (url.protocol!=='https:' || !canonicalPath(url.pathname) ||
+          publicURL!==url.origin+url.pathname) throw invalid();
+      aliases.set(publicURL,path);
+    }
     links.set(name,{name,path,contract,input});
   }
 
@@ -61,7 +71,7 @@ export function createIntentRouter(options,{targets,launch}) {
     const pair = {tenant,user,source,sourcePublisher,sourceDigest,target:contract.app,
       targetPublisher:r.origin.publisher,targetDigest:r.report.sha256,action:contract.action,version:contract.version};
     return {contract,pair,review:r.receipt.reviewId,binding:r.binding.app,
-      scope:{tenant,user,source,target:contract.app,signal:ctx.signal}};
+      scope:{tenant,user,source,target:contract.app,signal:ctx.signal,action:contract.action,version:contract.version}};
   }
 
   function samePeer(ctx,target) {
@@ -117,6 +127,11 @@ export function createIntentRouter(options,{targets,launch}) {
           ctx.attempt('reply');
           guard('reply');
           const result = message(value,contract.output,ctx.maxBytes);
+          // A revoked or substituted selection cannot receive a successful
+          // acknowledgement. Keep legacy invoke(viewDocument v1) semantics.
+          if (document && result!=='cancelled' && (inbound.present ||
+              contract.action==='paste-clipboard' || (contract.action==='view-document' && contract.version>1)))
+            document.read();
           // A child could have been open for minutes. Verify current signed
           // authority at the asynchronous boundary, even between polls.
           if (!samePeer(source,inbound)) throw unavailable();
@@ -156,7 +171,7 @@ export function createIntentRouter(options,{targets,launch}) {
       return Object.freeze(offers);
     }
 
-    function share(request,ref) {
+    function issue(request,ref) {
       ctx.attempt('share');
       let contract,ticket;
       try {
@@ -171,15 +186,20 @@ export function createIntentRouter(options,{targets,launch}) {
         ctx.allow('share',details(contract,contract.app));
         ticket = documents.issue(target.scope,ref);
         if (!contract.accepts.includes(ticket.type) || !allowed()) throw unavailable();
-        tickets.set(ticket,target);
-        return ticket;
+        return {target,ticket};
       } catch {
         ticket?.revoke();
         return ctx.deny('share',details(contract,contract?.app));
       }
     }
 
-    async function invoke(request,input,ticket) {
+    function share(request,ref) {
+      const {target,ticket} = issue(request,ref);
+      tickets.set(ticket,target);
+      return ticket;
+    }
+
+    async function dispatch(request,input,ticket,presentation) {
       ctx.attempt('send');
       if (busy) return ctx.deny('send');
       busy = true;
@@ -187,7 +207,8 @@ export function createIntentRouter(options,{targets,launch}) {
       try {
         contract = find(request);
         const target = resolve(ctx,contract,targets(ctx));
-        if (contract.requiresDocument && ticket===undefined) throw unavailable();
+        if (presentation && !contract.requiresDocument) throw unavailable();
+        if (contract.requiresDocument && !presentation && ticket===undefined) throw unavailable();
         if (ticket!==undefined) {
           const issued = tickets.get(ticket);
           if (!issued || issued.contract!==contract || issued.review!==target.review ||
@@ -206,8 +227,16 @@ export function createIntentRouter(options,{targets,launch}) {
         }
         const live = ()=>ctx.valid('send') && allows('send') && allows('receive');
         if (!live()) throw unavailable();
+        if (presentation) {
+          if (!allows('share') || !allows('read')) throw unavailable();
+          const offer = issue(contract,presentation.ref);
+          claimed = offer.ticket;
+          if (offer.target.review!==target.review || offer.target.binding!==target.binding ||
+              !live() || !allows('share') || !allows('read')) throw unavailable();
+        }
         ctx.allow('send',details(contract,contract.app));
-        const value = await launch(ctx,{...target,source:ctx,live,allows,input:payload,ticket},ui.push);
+        const value = await launch(ctx,{...target,source:ctx,live,allows,input:payload,ticket:claimed,
+          present:!!presentation},ui.push);
         if (!live() || !allows('reply')) throw unavailable();
         return value;
       } catch {
@@ -217,6 +246,7 @@ export function createIntentRouter(options,{targets,launch}) {
         busy = false;
       }
     }
+    const invoke = (request,input,ticket)=>dispatch(request,input,ticket);
 
     // Only successful, currently authorized canonical paths enter history.
     // No payloads, documents or mutable route registration cross into an app.
@@ -249,6 +279,11 @@ export function createIntentRouter(options,{targets,launch}) {
     });
     const port = Object.freeze({
       discover,invoke,share,navigation,
+      present:(request,ref)=>dispatch(request,null,undefined,{ref}),
+      async openURL(url) {
+        if (typeof url!=='string' || url.length>768 || !aliases.has(url)) return false;
+        return navigation.open(aliases.get(url));
+      },
       incoming:inbound ? address(inbound.contract) : null,
       receive(request) {
         if (!received) {

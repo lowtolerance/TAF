@@ -150,6 +150,15 @@ function surface(screen, put, area, props, dx=0, dy=0, fastPath=true) {
   }
 }
 
+// Retained cell art uses the same Surface compositor without building a
+// layout node for every visible tile. A band always spans complete rows.
+export function surfacePainter(screen) {
+  const put = writer(screen, {left:0,right:screen.cols});
+  return (props,x,y,top,bottom) => {
+    surface(screen,put,{x,y,left:Math.max(0,x),right:screen.cols,top:Math.max(top,y),bottom},props);
+  };
+}
+
 // Both APIs use the same bounded writer, including widget backgrounds and
 // selection highlights. Paint never flushes or advances the front buffer.
 export function paint(screen, {root,nodes,paintNodes=nodes}, focused, theme = {}, marquee) {

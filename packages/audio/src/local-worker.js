@@ -3,7 +3,7 @@ import { Mixer } from './mixer.js';
 import { toPcm16 } from './sample.js';
 import { findPlayer, openPlayer } from './speaker.js';
 
-const rate = 48000, lead = .06, size = 480;
+const rate = 48000, lead = workerData.latencyMs/1000, size = 480;
 const mixer = new Mixer(workerData.assets,rate), left = new Float32Array(size), right = new Float32Array(size);
 const command = workerData.player ?? findPlayer();
 let child, began = 0, written = 0, idle = 0, closed = false;

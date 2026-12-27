@@ -35,14 +35,15 @@ function* tree({inspector,debug,semantics=[]}) {
   }
 }
 
-function* trace({debug},width) {
+function* trace({debug},width,latest) {
   const timed = width>=72;
   yield '# event   s step   f frame'+(timed?'   /   elapsed ms':'');
   if (debug.dropped) yield debug.dropped+' earlier events discarded';
-  for (const e of debug.events) {
+  for (const e of latest ? debug.events.toReversed() : debug.events) {
     const detail = [e.kind,e.phase,e.input,e.node,e.name,e.value,
       e.focus!==undefined && (e.focus<0?'no focus':'focus '+(e.focus+1)),
       e.prevented && 'prevented',e.stopped && 'stopped',
+      e.tick!==undefined && 'tick '+e.tick,
       e.changedCells!==undefined && e.changedCells+' cells',
       e.durationMs!==undefined && e.durationMs+' ms'];
     const time = timed ? '  +'+e.atMs+' ms' : '';
@@ -55,6 +56,11 @@ function* stats({debug,inspector,diagnostics,profile,lifecycle}) {
   yield `${profile}  ${frame.cols}x${frame.rows}  /  ${frames} ${frames===1?'frame':'frames'}`;
   yield `Draw ${frame.durationMs} ms  /  max ${frame.maxMs} ms`;
   yield `Budget ${frame.budgetMs} ms  /  ${frame.misses} over`;
+  if (frame.simulation) {
+    const {tick,dropped,pending,rejected,paused}=frame.simulation;
+    yield 'Tick '+tick+'  /  '+dropped+' dropped'+(paused?'  paused':'');
+    yield 'Actions '+pending+' queued  /  '+rejected+' rejected';
+  }
   yield 'Changed cells in last frame  '+frame.changedCells;
   yield `${frame.coalesced} coalesced  /  ${frame.yields} yields`;
   if (diagnostics?.inputSamples)
@@ -101,9 +107,9 @@ export function* wrap(text,width) {
   }
 }
 
-export function inspectionLines(capture,section,width=80) {
+export function inspectionLines(capture,section,width=80,latest=false) {
   const rows = !capture ? ['Run a preview to inspect it.'] : section==='tree' ? tree(capture) :
-    !capture.debug ? ['Run with debugging enabled.'] : section==='trace' ? trace(capture,width) : stats(capture);
+    !capture.debug ? ['Run with debugging enabled.'] : section==='trace' ? trace(capture,width,latest) : stats(capture);
   const lines = [];
   for (const row of rows) {
     for (const line of wrap(row,width)) {

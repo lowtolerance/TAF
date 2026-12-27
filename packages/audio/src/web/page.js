@@ -7,6 +7,11 @@ export function createPageAudio({bank, limit, allow} = {}) {
   let player, opening, attempt;
   const send = message => player?.receive(message);
   const session = createSession({bank,limit,allow,sink:{
+    get latencyMs() {
+      const context = player?.context;
+      return 1000*((context?.baseLatency ?? 0)+(context?.outputLatency ?? 0));
+    },
+    get blocked() { return player?.blocked; },
     start:(voice,asset,options) => send({op:'start',voice,asset,...options}),
     clear:() => send({op:'clear'}), ended:voice => send({op:'ended',voice}),
     stop:(voice,immediate) => send({op:'stop',voice,immediate}), pause:voice => send({op:'pause',voice}), resume:voice => send({op:'resume',voice}),

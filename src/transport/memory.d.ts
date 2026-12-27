@@ -23,7 +23,9 @@ export class MemoryTransport<Cells extends boolean = false> extends EventEmitter
   readonly closed: boolean;
   readonly cols: number;
   readonly rows: number;
-  send(input: Cells extends true ? KeyInput | PointerInput | DragPointerInput : string | Uint8Array): void;
+  send(input: Cells extends true ? KeyInput | PointerInput | DragPointerInput |
+    (KeyInput & {phase:'press'|'release'; actionRevision:number}) |
+    {name:'cancel';phase:'cancel';actionRevision:number} : string | Uint8Array): void;
   resize(cols: number, rows: number): void;
   write(output: Cells extends true ? CellFrame : Uint8Array): boolean;
   take(): (Cells extends true ? CellFrame : Uint8Array)[];
