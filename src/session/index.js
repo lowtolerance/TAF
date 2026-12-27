@@ -1,3 +1,4 @@
+import { audioPort } from './audio-port.js';
 import { keyPhases } from './key-phases.js';
 import { character } from './character.js';
 import { presentation } from './presentation.js';
@@ -43,6 +44,18 @@ export class TerminalSession {
   #arrivals;
   #oldest;
   #output;
+  #audio;
+
+  [audioPort](filter) {
+    if (this.#plain || this.#transport.cells || this.closed || this.transferring || this.#audio) return;
+    this.#audio = filter;
+    const write = bytes => {
+      if (this.closed || this.transferring || this.#blocked !== undefined) return false;
+      this.control(bytes);
+      return !this.closed;
+    };
+    return {write, detach:()=>{ if (this.#audio === filter) this.#audio = undefined; }};
+  }
 
   constructor(transport, {clock = globalThis, maxKeys = 1024, diagnostics = false, beforeClose,
     onSemantics, plain = false, keyPhases:phases = false, createDecoder = createKeyDecoder,
@@ -130,7 +143,8 @@ export class TerminalSession {
       this.#listen('data', data => {
         if ((typeof data !== 'string' && !(data instanceof Uint8Array)) || data.length > 65536) return this.close();
         if (this.#mode) return this.#mode.input(data);
-        this.#decoder.write(data);
+        if (this.#audio) this.#audio.input(data, chunk => this.#decoder.write(chunk));
+        else this.#decoder.write(data);
         if (this.closed) this.#decoder.reset(); // overflow in the middle of a paste
       });
     }
@@ -286,6 +300,7 @@ export class TerminalSession {
       raw, backspace, observe, encoding:t.caps.encoding, signal:this.signal,
       blocked:() => this.#blocked !== undefined, send:buf => this.#send(buf), close:err => this.close(err),
     });
+    this.#audio?.suspend();
     // Queue the reset ahead of all raw/binary output, including a blocked writer.
     this.#output.bitmap?.release(this);
     this.#mouse?.pause();

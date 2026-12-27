@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { basename, relative, resolve, sep } from 'node:path';
 import { projectCLI } from './peer.js';
@@ -14,7 +15,7 @@ import { TerminalSession, Disconnected } from '../session/index.js';
 import { stdioTransport } from '../transport/stdio.js';
 
 const usage = `TAF ${manifest.version}
-  taf studio [directory [--trust-project] [--write]] [--profile ansi|modern] [--mouse sgr|legacy|none] [--plain]
+  taf studio [directory [--trust-project] [--write]] [--profile ansi|modern] [--mouse sgr|legacy|none] [--plain] [--syncterm-audio]
   taf studio --web [--port 3000] [--size COLSxROWS]   (bundled samples only)
   taf studio DIRECTORY --web --trust-project [--port 3000] [--size COLSxROWS]
   taf create <new-directory> [--template basic|jsx|tsx|horizon|reader]
@@ -33,7 +34,7 @@ const usage = `TAF ${manifest.version}
   taf registry --help
   taf locale check BASE.json TARGET.json --locale es
   taf locale pseudo BASE.json
-  taf start|run [entry] [--profile ansi|modern] [--export name] [--mouse sgr|legacy|none] [--inspect] [--debug] [--locale TAG] [--plain] [--audio]
+  taf start|run [entry] [--profile ansi|modern] [--export name] [--mouse sgr|legacy|none] [--inspect] [--debug] [--locale TAG] [--plain] [--audio | --syncterm-audio]
   taf dev [entry] [--export name] [--size COLSxROWS] [--port 3000] [--host 127.0.0.1] [--hot|--no-watch] [--inspect] [--debug] [--reader] [--locale TAG] [--audio]
   taf dev --examples [--size COLSxROWS] [--inspect] [--debug] [--reader] [--locale TAG]
   taf sqlite [database.sqlite] [--csv new-file.csv]
@@ -68,7 +69,7 @@ async function main() {
     help:{type:'boolean',short:'h'},version:{type:'boolean',short:'v'},
     profile:{type:'string'},examples:{type:'boolean'},template:{type:'string'},export:{type:'string'},
     'trust-project':{type:'boolean'},write:{type:'boolean'},hot:{type:'boolean'},web:{type:'boolean'},mouse:{type:'string'},csv:{type:'string'},
-    audio:{type:'boolean'},reader:{type:'boolean'},plain:{type:'boolean'},locale:{type:'string',multiple:true},
+    'syncterm-audio':{type:'boolean'},audio:{type:'boolean'},reader:{type:'boolean'},plain:{type:'boolean'},locale:{type:'string',multiple:true},
     size:{type:'string'},port:{type:'string'},host:{type:'string'},'no-watch':{type:'boolean'},inspect:{type:'boolean'},debug:{type:'boolean'},
   }});
   const studio = verb==='studio';
@@ -76,7 +77,7 @@ async function main() {
   if (flags.version) return console.log(manifest.version);
   if (flags.help || !command) return console.log(usage);
   if (studio) {
-    const allowed = flags.web ? ['web','size','port','trust-project'] : ['trust-project','write','mouse','profile','plain'];
+    const allowed = flags.web ? ['web','size','port','trust-project'] : ['trust-project','write','mouse','profile','plain','syncterm-audio'];
     if (Object.keys(flags).some(k=>!allowed.includes(k)) || (flags.web && arg!==undefined && !flags['trust-project']) ||
         ((flags.write || flags['trust-project']) && !arg) || arg==='')
       throw Error('Use taf studio --web for samples, taf studio DIRECTORY --web --trust-project for a trusted preview or taf studio DIRECTORY [--trust-project] [--write] in a terminal.');
@@ -86,6 +87,9 @@ async function main() {
     throw Error('Use --hot on loopback with a watched single project. See taf dev --help.');
   if (flags.size !== undefined && command !== 'dev') throw Error(usage);
   if ((flags.inspect || flags.debug) && !['dev','start'].includes(command)) throw new Error(usage);
+  const nativeAudio=flags['syncterm-audio'];
+  if (nativeAudio && (command!=='start' || flags.audio || flags.plain || flags.examples))
+    throw Error('Use --syncterm-audio alone with terminal Studio or start in ANSI mode.');
   if (flags.audio && (!['start','dev'].includes(command) || flags.examples || flags.plain))
     throw Error('Use --audio with a single app in dev or start. Plain sessions stay silent.');
   if (flags.reader && command !== 'dev') throw Error(usage);
@@ -144,17 +148,40 @@ async function main() {
     if (locale) services.locale = locale;
     if (flags.plain) services.plain = true;
     if (flags.csv) services.download=(_,csv)=>writeFileSync(flags.csv,csv,{flag:'wx',mode:0o600});
-    let report, terminal, session, debug, tools;
+    let native, report, terminal, session, debug, tools;
     if (flags.debug) tools = await import('./debug.js');
     try {
       terminal = stdioTransport({alternateScreen:!flags.plain,caps:flags.profile && makeCaps(flags.profile)});
       session = new TerminalSession(terminal,{mouse:flags.mouse,plain:flags.plain});
+      if (nativeAudio) {
+        const {createSyncTermAudio}=await import('../transport/syncterm-audio.js');
+        const sounds=studio ? {'studio.test':{synth:{wave:'sine',freq:660,hold:.12},gain:.5}}
+          : (await import(pathToFileURL(entry).href)).sounds;
+        native=await createSyncTermAudio(session,{granted:true,consent:true,sounds});
+        services.audio=native;
+        if (studio && native.supported) {
+          // Live previews borrow the terminal. Keep the Tools tone available
+          // after teardown without granting the worker any host handles.
+          services.audio={play:()=>native.play('studio.test')};
+          services.previewAudio=async bank=>{
+            native.dispose();
+            native=await createSyncTermAudio(session,{granted:true,consent:true,
+              sounds:{...sounds,...Object.fromEntries(Object.entries(bank).filter(([id])=>id!=='studio.test').slice(0,127))}});
+            const owner=native;
+            return {...owner,dispose(){
+              owner.stopAll();
+              for (const channel of ['music','effects','ambience']) owner.setLevel(channel,1);
+            }};
+          };
+        }
+      }
       if (tools) debug = tools.debugSession(session);
       if (flags.inspect || flags.debug) report = inspectSession(session);
       await runApp(session,fn,services);
     }
     catch (error) { if (!(error instanceof Disconnected)) throw error; }
     finally {
+      native?.dispose();
       terminal?.close();
       await speakers?.close();
       if (debug) {

@@ -148,6 +148,11 @@ try {
     })
     : await loadApp(workerData.app,workerData.files);
   workerData.files = workerData.restore = undefined;
+  if (embedded && workerData.liveAudio) {
+    const {workerAudio}=await import('./embedded-audio.js');
+    const {sounds}=await import(pathToFileURL(workerData.app.entry).href);
+    audio=await workerAudio(port,sounds);
+  }
   if (workerData.audio && workerData.app.icon !== 'database') {
     try {
       const engine = await import(workerData.audio);

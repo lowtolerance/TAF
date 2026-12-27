@@ -32,6 +32,8 @@ export interface PreviewSession {
   close():Promise<void>;
 }
 export interface PreviewSessionOptions {
+  /** Host-owned service for a trusted live preview. Disposed on close. */
+  openAudio?:(sounds:Record<string,unknown>)=>Promise<import('../services/audio.js').Audio>;
   directory?:string;
   entry?:string;
   exportName?:string;
