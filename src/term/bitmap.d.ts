@@ -9,6 +9,8 @@ export type GraphicsRequest = GraphicsMode | 'auto';
 export interface BitmapCapabilities extends Partial<RenderCaps> {
   kittyGraphics?: boolean;
   sixel?: boolean;
+  /** Sixel color registers, from 2 to 256. Default 256. */
+  sixelColors?: number;
   cellWidth?: number;
   cellHeight?: number;
   plain?: boolean;

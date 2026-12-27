@@ -224,13 +224,13 @@
     "renderArtText":{"category":"value","kind":"function","spans":[[755,839,25]]}
   }},
   "@lowtolerance/taf/term/bitmap":{"declaration":"src/term/bitmap.d.ts","exports":{
-    "BitmapCapabilities":{"category":"type","kind":"interface","spans":[[269,543,9]]},
+    "BitmapCapabilities":{"category":"type","kind":"interface","spans":[[269,627,9]]},
     "BitmapFrame":{"category":"type","kind":"interface","spans":[[54,226,3,"src/ui/bitmap.d.ts"]]},
-    "BitmapSurface":{"category":"type","kind":"interface","spans":[[575,1263,20]]},
+    "BitmapSurface":{"category":"type","kind":"interface","spans":[[659,1347,22]]},
     "GraphicsMode":{"category":"type","kind":"typealias","spans":[[160,214,5]]},
     "GraphicsRequest":{"category":"type","kind":"typealias","spans":[[215,267,6]]},
-    "bitmapSurface":{"category":"value","kind":"function","spans":[[1363,1475,36]]},
-    "graphicsMode":{"category":"value","kind":"function","spans":[[1265,1362,35]]}
+    "bitmapSurface":{"category":"value","kind":"function","spans":[[1447,1559,38]]},
+    "graphicsMode":{"category":"value","kind":"function","spans":[[1349,1446,37]]}
   }},
   "@lowtolerance/taf/term/caps":{"declaration":"src/term/caps.d.ts","exports":{
     "Capabilities":{"category":"type","kind":"interface","spans":[[311,429,12]]},
