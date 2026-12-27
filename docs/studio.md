@@ -248,7 +248,7 @@ Select `plain`, `ansi` (default) or `modern`. The launcher stops on setup errors
 | Boundary | Linux transient service | Windows Job Object |
 |---|---|---|
 | Memory | 1536 MiB, swap disabled | 1536 MiB job commit |
-| CPU | One logical CPU worth of time | 50% hard rate |
+| CPU | Two logical CPUs worth of time per 10 ms period | 50% hard rate |
 | Admission | 128 tasks including threads | 16 processes including supervisor |
 | Cleanup | Entire control group on exit, one-hour service limit | Kill members when supervisor handle closes |
 | Ambient access | Read-only checkout, masked homes, private tmp and network, Unix sockets allowed | Account filesystem and network permissions still apply |

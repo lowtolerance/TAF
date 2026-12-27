@@ -13,9 +13,17 @@ export async function checkAdmission(group) {
   try {
     let denied;
     for (let i=0;i<(windows?16:128);i++) {
-      const child=windows
-        ? spawn(process.execPath,['--v8-pool-size=1','-e','setTimeout(()=>{},15000)'],{stdio:'ignore'})
-        : spawn('/usr/bin/sleep',['15'],{stdio:'ignore'});
+      let child;
+      try {
+        child=windows
+          ? spawn(process.execPath,['--v8-pool-size=1','-e','setTimeout(()=>{},15000)'],{stdio:'ignore'})
+          : spawn('/usr/bin/sleep',['15'],{stdio:'ignore'});
+      } catch (error) {
+        // Windows libuv can throw synchronously at the Job Object limit.
+        if (!windows || error.syscall!=='spawn' || error.code!=='UNKNOWN') throw error;
+        denied=error;
+        break;
+      }
       closed.push(new Promise(resolve=>child.once('close',resolve)));
       denied=await new Promise(resolve=>{
         child.once('error',resolve);

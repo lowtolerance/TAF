@@ -17,7 +17,7 @@ if (!windows) {
   assert.equal(limit('memory.swap.max'),'0');
   assert.equal(limit('pids.max'),'128');
   const [quota,period]=limit('cpu.max').split(' ');
-  assert.equal(Number(quota)/Number(period),1);
+  assert.equal(Number(quota)/Number(period),2);
   assert.match(readFileSync('/proc/self/status','utf8'),/^NoNewPrivs:\s+1$/m);
   assert.equal(execFileSync(process.execPath,['-e',
     "process.stdout.write(require('fs').readFileSync('/proc/self/cgroup'))"],{encoding:'utf8'}),group);

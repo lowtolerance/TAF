@@ -18,7 +18,7 @@ if [[ -t 0 && -t 1 ]]; then transport=--pty; fi
 # Bind the reviewed runtime and a separate offline cache before masking homes.
 exec sudo -n /usr/bin/systemd-run --wait --collect --quiet "$transport" --service-type=exec \
   --uid="$(id -u)" --gid="$(id -g)" --working-directory=/run/taf-sdk \
-  -p CPUQuota=100% -p MemoryMax=1536M -p MemorySwapMax=0 -p TasksMax=128 \
+  -p CPUQuota=200% -p CPUQuotaPeriodSec=10ms -p MemoryMax=1536M -p MemorySwapMax=0 -p TasksMax=128 \
   -p KillMode=control-group -p TimeoutStopSec=5 -p RuntimeMaxSec=3600 -p OOMPolicy=kill \
   -p PrivateNetwork=yes -p RestrictAddressFamilies=AF_UNIX -p PrivateDevices=yes \
   -p NoNewPrivileges=yes -p CapabilityBoundingSet= -p ProtectSystem=strict \
