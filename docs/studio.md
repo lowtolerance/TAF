@@ -163,3 +163,7 @@ terminal sessions keep text. A visible overlay restores the shared Screen.
 ### Harbor Dispatch
 
 Press G four times from Light Table to explore the [declarative component sample](declarative.md). Send H to open Help, Escape to return, L to follow and A to append.
+
+### Harbor Office
+
+Press G five times from Light Table for [Harbor Office](declarative.md#harbor-office), a filterable vessel grid with a lazy port tree, resizable split and compact single-pane layout.

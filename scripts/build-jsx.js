@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import ts from 'typescript';
 
 const check = process.argv.includes('--check');
-const sources = ['dispatch/app.jsx', 'components/cell-grid.jsx', 'atlas-jsx/pilot.jsx', 'tinycode/gallery.jsx', 'checklist/app.jsx',
+const sources = ['../src/ui/workspace.jsx', 'harbor-office/app.jsx', 'dispatch/app.jsx', 'components/cell-grid.jsx', 'atlas-jsx/pilot.jsx', 'tinycode/gallery.jsx', 'checklist/app.jsx',
   'logbook/app.jsx', 'surface/app.jsx', 'stepdeck/app.jsx', 'animation/app.jsx', 'harbor/app.jsx', 'light-table/app.jsx','studio/app.jsx',
   'workbench/app.jsx', 'catalog/app.jsx', 'office/app.jsx', 'office/dialogs.jsx', 'office/deck.jsx',
   '../packages/kit/navigation.jsx', '../packages/kit/document.jsx', '../packages/kit/split.jsx', '../packages/kit/actions.jsx', '../packages/kit/example/post.jsx',

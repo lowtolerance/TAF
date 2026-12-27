@@ -212,3 +212,7 @@ descriptors against its limits before enabling that workflow there.
 ## C1 and C2 declarative components
 
 [Audit, contracts and Studio sample](declarative.md) cover ScrollView, RichText, CommandBar and Dialog on the separate 1.6 feature branch.
+
+## C3 declarative workspaces
+
+[TreeView, SplitPane, DataGrid and AppShell](declarative.md#c3-workspaces) share Kit navigation and core Table behavior. Studio includes Harbor Office for ANSI and web preview.

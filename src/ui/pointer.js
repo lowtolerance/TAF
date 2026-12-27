@@ -83,8 +83,11 @@ function sameRegion(a, b, atRest = false) {
   if (a.type === 'table') {
     if (a.props.rows.length !== b.props.rows.length || a.columns.length !== b.columns.length || a.columns.some((c,i) =>
       c.size !== b.columns[i].size || c.key !== b.columns[i].key || c.sortable !== b.columns[i].sortable)) return false;
-    for (let i = a.itemTop; i < a.itemTop+a.page; i++)
+    for (let i = a.itemTop; i < a.itemTop+a.page; i++) {
       if (a.paintedOrder?.[i] !== b.paintedOrder?.[i]) return false;
+      const index=a.paintedOrder?.[i] ?? i;
+      if (a.props.gridKeys?.[index] !== b.props.gridKeys?.[index]) return false;
+    }
   }
   if (!atRest && (a.transitionBounds || b.transitionBounds) && decorative(a) && decorative(b))
     return sameBounds(a.transitionBounds ?? a.area,b.transitionBounds ?? b.area);

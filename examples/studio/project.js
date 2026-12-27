@@ -17,6 +17,7 @@ const samples = [
   ['Night Harbor','harbor'],
   ['Bitmap Plasma','bitmap'],
   ['Harbor Dispatch','dispatch'],
+  ['Harbor Office','harbor-office'],
 ];
 
 // Replay common demonstration commands once per concurrent group. Only

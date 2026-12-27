@@ -150,3 +150,17 @@ widgets.draw(screen,<layer w={40} h={4}>
 </layer>);
 if (!screen.ch.join('').includes('packed reader')) throw Error('Packed reader failed');
 widgets.dispose();
+
+import {AppShell, DataGrid, createDataGrid, TreeView, createTreeView, SplitPane} from '@lowtolerance/taf';
+const harbor = createDataGrid({rowKey:'id',columns:[{key:'name',label:'Name'}],rows:[{id:1,name:'Ferry'}]});
+const ports = createTreeView([{id:'dock',label:'Dock'}]);
+const office = createView();
+office.draw(screen,<AppShell id="office" w={40} h={4} minSide={8} sideWidth={10}
+  onResize={()=>{}} sidebar={bounds=><TreeView {...bounds} id="tree" tree={ports} />}>
+  {bounds=><DataGrid {...bounds} grid={harbor} id="fleet" resizable onSelect={({id})=>{String(id);}} />}
+</AppShell>);
+if (!screen.ch.join('').includes('Ferry')) throw Error('Packed grid missing');
+office.draw(screen,<SplitPane id="horizontal" axis="rows" size={1} w={40} h={4} onResize={()=>{}}>
+  <text>Header</text><text>Footer</text>
+</SplitPane>);
+office.dispose();

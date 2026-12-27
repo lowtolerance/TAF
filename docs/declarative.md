@@ -71,3 +71,65 @@ Studio uses the public SDK in examples/dispatch/app.jsx. Kit DocumentView
 and ActionStrip are compatibility adapters. Install Kit and core from this
 same build. The 1.6 work branch still uses its inherited development package
 version, so version strings alone cannot identify a compatible pair.
+
+## C3 workspaces
+
+The four new JSX functions share the core layout, input and semantic tree.
+Kit re-exports the same TreeView, createTreeView and SplitPane. Existing Kit
+imports and English and Spanish catalogs continue to work with matching core.
+
+### Harbor Office
+
+In Studio press G five times from Light Table. Send keys to the preview
+or start the sample directly with `node src/dev/cli.js start examples/harbor-office/app.js`.
+Right expands the port tree. Down chooses a port. Tab moves through the
+divider, search field and grid. On a narrow screen F2 switches panes.
+Use Enter from search to focus the grid. Left and Right choose columns,
+Space cycles sort order, + and - adjust width and Enter shows berth details.
+Escape clears details or leaves the sample.
+
+### Controller ownership
+
+Create state once per caller outside the render callback. See
+[the sample](../examples/harbor-office/app.jsx) for the full layout.
+
+```jsx
+const grid = createDataGrid({
+  rowKey:'id', rows:vessels,
+  columns:[{key:'ship', label:'Ship'}, {key:'berth', label:'Berth', w:8}]
+});
+const tree = createTreeView([{id:'all', label:'Fleet', children:loadPorts}]);
+
+<AppShell id="desk" w={cols} h={rows} sideWidth={size} onResize={setSize}
+  showSidebar={browsing} header={<Text>Dock office</Text>}
+  sidebar={bounds=><TreeView {...bounds} id="ports" tree={tree} />}>
+  {bounds=><DataGrid {...bounds} id="ships" grid={grid}
+    accessibleLabel="Vessels" query={search} resizable onActivate={inspectShip} />}
+</AppShell>
+```
+
+- **TreeView** loads each branch on first expansion, supports retries and
+  rejects duplicate IDs. Supply only authorized nodes. Limits are 4096 nodes
+  and 32 levels below the roots. Use a new controller when permissions change.
+- **SplitPane** accepts two children or render functions. The caller owns the
+  preferred size. Arrows, Shift+arrows, Home, End and negotiated pointer drag
+  adjust the focused divider. Temporary clamping leaves the preference intact.
+- **AppShell** accepts dimensions up to 300 by 120. Header and footer reserve
+  one row each. At two rows only the footer remains, at one row only the
+  body remains. When both panes fit, onResize enables a divider. Omit it for
+  a fixed sidebar. Below minSide + minMain + 1 only the selected pane renders.
+  Bind showSidebar to a keyboard action. Keep shared state outside hidden panes.
+- **DataGrid** uses Table for paging, visible cells, pointer interaction and
+  sorting. Supply immutable rows with unique safe integer or nonempty string
+  IDs. Call grid.replace(newRows) after changes. An invalid batch leaves
+  current data intact. Selection follows the ID across replacements.
+  Filtering hides the stored selection temporarily and highlights the first
+  match until selection or activation. Callbacks receive id, row and original
+  index. Do not retain indices across replacements.
+- A changed query scans searchable fields. Sorting computes one permutation
+  and inverse per active result set. Ordinary navigation reuses them. Limit
+  inputs to 100,000 rows, 128 columns and 256 query characters. This is
+  in-memory data with viewport rendering. Use a bounded page for remote data.
+  Use searchable:false to exclude a displayed field from literal search.
+  It is not an authorization control. Grid cells accept Table scalar values.
+  grid.resize(columnIndex,width) sets a fixed width from 1 to 300 cells.
