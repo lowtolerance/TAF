@@ -22,7 +22,8 @@ if ($container -notmatch '^[a-f0-9]{64}$') { throw 'Missing container id' }
 try {
   $config=(Invoke-Engine inspect $container | ConvertFrom-Json)[0]
   if ($config.HostConfig.NetworkMode -ne 'none' -or $config.HostConfig.Isolation -ne $isolation -or
-      $config.Config.User -ne 'ContainerUser' -or $config.Mounts.Count -ne 1 -or
+      $config.HostConfig.Memory -ne 1610612736 -or $config.HostConfig.CpuCount -ne 2 -or
+      $config.HostConfig.LogConfig.Type -ne 'none' -or $config.Config.User -ne 'ContainerUser' -or $config.Mounts.Count -ne 1 -or
       $config.Mounts[0].RW -ne $false -or $config.Mounts[0].Destination -ne 'C:\sdk') {
     throw "Unexpected Windows sandbox policy (network $($config.HostConfig.NetworkMode), isolation $($config.HostConfig.Isolation), user $($config.Config.User), mounts $($config.Mounts.Count), target $($config.Mounts[0].Destination), RW $($config.Mounts[0].RW))"
   }

@@ -32,7 +32,7 @@ int main(void) {
     struct sock_fprog filter = { sizeof(rules)/sizeof(rules[0]), rules };
     if (prctl(PR_SET_NO_NEW_PRIVS,1,0,0,0) ||
         prctl(PR_SET_SECCOMP,SECCOMP_MODE_FILTER,&filter)) return 51;
-    char *args[]={"/sdk/node","--max-old-space-size=192","run.mjs",NULL};
+    char *args[]={"/sdk/node","--max-old-space-size=192","--max-semi-space-size=8","run.mjs",NULL};
     char *env[]={"LANG=C",NULL};
     execve(args[0],args,env);
     return 52;

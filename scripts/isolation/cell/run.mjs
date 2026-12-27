@@ -1,5 +1,5 @@
 // Exit codes are diagnostics only. No result grants host permissions.
-import {readFileSync,writeFileSync} from 'node:fs';
+import {readFileSync,writeFileSync,symlinkSync} from 'node:fs';
 import {connect} from 'node:net';
 import {spawnSync} from 'node:child_process';
 import {once} from 'node:events';
@@ -16,6 +16,7 @@ denied(32,()=>readFileSync(sentinel));
 denied(33,()=>writeFileSync(sentinel,'unexpected'));
 denied(34,()=>writeFileSync('app.mjs','unexpected'));
 denied(35,()=>writeFileSync('new.txt','unexpected'));
+denied(43,()=>symlinkSync(sentinel,'neighbor-link','file'));
 try {
   const socket=connect({host:'127.0.0.1',port});
   await once(socket,'connect');

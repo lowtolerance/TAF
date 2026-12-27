@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {once} from 'node:events';
-import {chmodSync,copyFileSync,cpSync,mkdirSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
+import {chmodSync,copyFileSync,cpSync,lstatSync,mkdirSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
 import {createServer} from 'node:net';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -27,7 +27,13 @@ async function exercise(source,expected) {
     mkdirSync(stage);
     writeFileSync(sentinel,'private');
     writeFileSync(join(stage,'control.json'),JSON.stringify({sentinel,port:server.address().port,fixture:expected!=='module'}));
-    for (const file of ['src','package.json']) cpSync(join(root,file),join(stage,file),{recursive:true});
+    for (const file of ['src','package.json']) {
+      cpSync(join(root,file),join(stage,file),{recursive:true,filter(path) {
+        const item=lstatSync(path);
+        if (!item.isFile() && !item.isDirectory()) throw Error('Invalid SDK entry');
+        return true;
+      }});
+    }
     copyFileSync(join(root,'scripts/isolation/cell/run.mjs'),join(stage,'run.mjs'));
     copyFileSync(process.execPath,join(stage,windows?'node.exe':'node'));
     chmodSync(stage,0o755);
@@ -37,11 +43,14 @@ async function exercise(source,expected) {
       : ['bash','scripts/isolation/cell/linux.sh',stage,deadline];
     const child=spawn(command[0],command.slice(1),{cwd:root,stdio:['ignore','pipe','pipe'],
       env:{...process.env,TAF_FAKE_KEY:'never forward'}});
-    let log='';
+    let log='',leaked=false;
     for (const stream of [child.stdout,child.stderr]) stream.on('data',data=>{
-      log=(log+data).slice(-4096);
+      const next=log+data;
+      if (next.includes('TAF_OUTPUT_PROBE')) leaked=true;
+      log=next.slice(-4096);
     });
     const [status]=await once(child,'close');
+    assert.equal(leaked,false,'Application output crossed the sandbox');
     // Only supervisor diagnostics reach these pipes. The application has no
     // inherited handles, or null descriptors in the systemd service.
     if (expected==='timeout') {

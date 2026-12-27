@@ -13,7 +13,7 @@ int main(int argc, char **argv) {
     HANDLE job=CreateJobObjectW(NULL,NULL);
     if (!job || !SetInformationJobObject(job,JobObjectExtendedLimitInformation,&limits,sizeof(limits))) return 61;
     startup.cb=sizeof(startup);
-    WCHAR command[]=L"C:\\sdk\\node.exe --max-old-space-size=192 run.mjs";
+    WCHAR command[]=L"C:\\sdk\\node.exe --max-old-space-size=192 --max-semi-space-size=8 run.mjs";
     if (!CreateProcessW(L"C:\\sdk\\node.exe",command,NULL,NULL,FALSE,
             CREATE_SUSPENDED,NULL,L"C:\\sdk",
             &startup,&child)) return 62;
