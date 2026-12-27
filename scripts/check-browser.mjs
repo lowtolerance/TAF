@@ -1,6 +1,9 @@
 // Browser automation is installed only in a temporary CI directory.
 // Start the same local gallery server as the CLI, with one disposable session per page.
 import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import {once} from 'node:events';
+import {createInterface} from 'node:readline';
 import {mkdirSync,mkdtempSync,readFileSync,rmSync,symlinkSync,writeFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {tmpdir} from 'node:os';
@@ -167,10 +170,11 @@ async function checkStudio(page,wait) {
   await key('3','Panorama');
   await key('4','input enter');
   await key('5','Budget');
-  await key('l','Esc stops');
+  await key('l','F8 Tools');
   await wait('Dawn   /');
   await key('Enter','Night   /');
-  await key('Escape','Components / live');
+  await key('F8','Q Stop');
+  await key('q','Components / live');
   await wait('Panorama');
   await key('1','light-table/app.jsx');
   await key('Enter','Arrows and PgUp');
@@ -179,6 +183,72 @@ async function checkStudio(page,wait) {
   await key('Enter','ansi  Tab, resize and cleanup passed');
   await wait('web  Tab, resize and cleanup passed');
   console.log('TAF Studio passed keyboard simulation, CP437 profile, inspection, live input, source browsing and sample tests');
+}
+
+// Exercise the project path through the same CLI a developer uses. Neither
+// the source directory nor the trust decision is an HTTP input.
+async function checkStudioProject(page,wait,position,touch) {
+  const child=spawn(process.execPath,[resolve(root,'src/dev/cli.js'),'studio',resolve(root,'examples/pulse-lab'),
+    '--web','--trust-project','--port','0','--size','100x27'],{stdio:['ignore','pipe','inherit']});
+  const closed=once(child,'close');
+  try {
+    const [line]=await once(createInterface({input:child.stdout}),'line',{signal:AbortSignal.timeout(15000)});
+    await page.goto(line.match(/http:\/\/127\.0\.0\.1:\d+/)[0]);
+    async function key(name,label) {
+      if (touch && ['2','I','L','F8','P','Q','Space','Esc','.','←'].includes(name))
+        await page.locator('#controls kbd').getByText(name,{exact:true}).tap();
+      else await page.keyboard.press(name==='←'?'ArrowLeft':name==='Esc'?'Escape':name);
+      await wait(label);
+    }
+    await wait('Web preview');
+    await key('2','Probe 8,3');
+    await key('I','APP KEYS');
+    await key('←','Probe 7,3');
+    await key('Space','Ping 0ms');
+    await key('F8','Step 2');
+    await key('.','Ping 100ms');
+    await key('L','F8 Tools');
+    await key('F8','Q Stop');
+    await key('P','Paused');
+    await key('5','LIVE / stats');
+    await wait('web  62x26');
+    await key('F8','F8 Tools');
+    await key('←','Probe 7,3');
+    await key('Space','Ping 0ms');
+    await key('Esc','Menu open');
+    await key('Esc','Tracking');
+    await key('F8','Q Stop');
+    await key('.','Ping 100ms');
+    await key('F8','F8 Tools');
+    await page.locator('#screen').scrollIntoViewIfNeeded();
+    const [x,y]=await position('@');
+    const dx=await page.evaluate(()=>8*document.querySelector('#screen').getBoundingClientRect().width/window.lastFrame.cols);
+    if (touch) {
+      const cdp=await page.context().newCDPSession(page);
+      const drag=(type,touchPoints)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints});
+      await drag('touchStart',[{x,y}]);
+      await drag('touchMove',[{x:x+dx,y}]);
+      await wait('Aiming 15,3');
+      await drag('touchEnd',[]);
+      await cdp.detach();
+    } else {
+      await page.mouse.move(x,y);
+      await page.mouse.down();
+      await page.mouse.move(x+dx,y,{steps:4});
+      await wait('Aiming 15,3');
+      await page.mouse.up();
+    }
+    await wait('Target 15,3');
+    await wait('LIVE / stats');
+    await key('F8','Q Stop');
+    await key('P','P Pause');
+    await wait('Ping 1500ms');
+    await key('Q','Components / live');
+    console.log('Studio trusted project passed keyboard, Escape, live stats, pause, step, drag, resume and stop');
+  } finally {
+    child.kill();
+    await closed;
+  }
 }
 
 let server, survey, deck, guide, workbench, catalog, harbor, workspace, studio;
@@ -468,6 +538,7 @@ try {
       assert.equal(await transcript.getAttribute('lang'),'en');
       await page.goto(studio.url);
       await checkStudio(page,wait);
+      await checkStudioProject(page,wait,position,touch);
       await page.goto(workspace.url);
       await wait('LINER NOTES');
       assert.equal(await page.locator('#size').inputValue(),'75x21');

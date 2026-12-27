@@ -131,6 +131,9 @@ export function mouseInput(session, {protocol, enqueue, read, transport}) {
     get active() { return !!owner; },
     get revision() { return revision; },
     get drag() { return mode === motion; },
+    // The embedded preview may finish a gesture only while this exact
+    // immutable motion report still belongs to the active JSX surface.
+    get capturedDrag() { return owner?.controller?.drag; },
     present() {
       if (layout === undefined) return;
       if (!revision) revision = ++serial;

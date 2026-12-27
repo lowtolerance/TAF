@@ -8,14 +8,14 @@ import {cleanInput} from './server.js';
 // Adapt the browser preview's existing worker, input validation and drain
 // protocol. The host gets a cell stream without opening an HTTP listener.
 export async function openPreviewSession(options) {
-  const names = ['directory','entry','exportName','cols','rows','reducedMotion','inspect','debug','onFrame','signal'];
+  const names = ['directory','entry','exportName','cols','rows','reducedMotion','inspect','debug','clock','onFrame','signal'];
   if (!options || typeof options!=='object' || ![Object.prototype,null].includes(Object.getPrototypeOf(options)) ||
       Reflect.ownKeys(options).some(k=>!names.includes(k)))
     throw new ProjectError('TAF_OPTIONS','Expected embedded preview options.');
   const {directory=process.cwd(),entry,exportName='default',cols=80,rows=25,
-    reducedMotion=false,inspect=false,debug=false,onFrame,signal} = options;
+    reducedMotion=false,inspect=false,debug=false,clock=false,onFrame,signal} = options;
   if (typeof onFrame!=='function' || !cleanInput({type:'resize',cols,rows}) ||
-      ![inspect,debug,reducedMotion].every(v=>typeof v==='boolean') ||
+      ![inspect,debug,clock,reducedMotion].every(v=>typeof v==='boolean') ||
       [directory,exportName,...(entry===undefined ? [] : [entry])].some(v=>typeof v!=='string' || !v || v.includes('\0')) ||
        (signal!==undefined && !(signal instanceof AbortSignal)))
     throw new ProjectError('TAF_OPTIONS','Choose a preview of 20x8 to 240x80 and supply an onFrame callback.');
@@ -28,7 +28,7 @@ export async function openPreviewSession(options) {
     return local.openPreviewSession({...options,entry:file});
   }
   const worker = new Worker(new URL('./worker.js',import.meta.url),{
-    workerData:{app:{entry:file,exportName},embedded:true,cols,rows,debug,inspect:inspect||debug,reduced:reducedMotion},
+    workerData:{app:{entry:file,exportName},embedded:true,cols,rows,debug,clock,inspect:inspect||debug,reduced:reducedMotion},
     execArgv:[],stdout:true,stderr:true,
   });
   worker.stdout.resume();
@@ -37,7 +37,7 @@ export async function openPreviewSession(options) {
   const ready = Promise.withResolvers(), done = Promise.withResolvers();
   let closed = false, started = false, result = {}, retire, pending = 0;
   let delivering = false, ending, exited = false;
-  let revision, width = cols, height = rows;
+  let revision, width = cols, height = rows, dragEnabled = false, held;
   const timeout = setTimeout(()=>stop('Timed out waiting for the first preview frame.'),15000);
   const abort = ()=>stop('Preview cancelled.');
   signal?.addEventListener('abort',abort,{once:true});
@@ -59,25 +59,75 @@ export async function openPreviewSession(options) {
     retire.unref();
   }
   function post(input) {
-    if (closed || !input || pending>=128) return false;
+    // Keep a slot for release/cancel even during a burst of moves.
+    if (closed || !input || pending>=(held ? 127 : 128)) return false;
     pending++;
     worker.postMessage(input);
     return true;
   }
+  function mouse(action,col,row,modifiers,deltaRows=0) {
+    if (!revision || !Number.isInteger(col) || !Number.isInteger(row) || col>=width || row>=height) return;
+    return cleanInput({type:'mouse',event:{kind:'pointer',action,button:action==='wheel'?null:0,
+      deltaRows,revision,col,row,shift:modifiers?.shift ?? false,alt:modifiers?.alt ?? false,
+      ctrl:modifiers?.ctrl ?? false}},dragEnabled);
+  }
+  function cancelDrag() {
+    if (!held) return false;
+    const {col,row} = held;
+    held = undefined;
+    return post({...mouse('cancel',col,row),continuation:true});
+  }
+  function drag(event,token) {
+    // A Surface reports only moves and an end. Recreate the original press
+    // once, even for a client that delivered only the two endpoints.
+    const {action,startCol,startRow,previousCol,previousRow,col,row,target} = event ?? {};
+    const moving = action==='move';
+    const packet = mouse(moving?'move':'release',col,row,event);
+    const press = held ? undefined : mouse('press',startCol,startRow,event);
+    if (!dragEnabled || token!==revision || !packet || (!moving && action!=='end') ||
+        event?.button!==0 || event.type!=='drag' ||
+        previousCol!==(held?.col ?? startCol) || previousRow!==(held?.row ?? startRow) ||
+        (held ? held.target!==target || held.startCol!==startCol || held.startRow!==startRow :
+          !press || (col===startCol && row===startRow)) ||
+        pending+(held ? 1 : 2)+(moving ? 1 : 0)>128) {
+      cancelDrag();
+      return false;
+    }
+    if (press && !post(press)) return false;
+    if (held && !moving) packet.continuation = true;
+    held = moving ? {target,startCol,startRow,col,row} : undefined;
+    return post(packet);
+  }
   const session = Object.freeze({
+    speed(rate) {
+      return clock && [0,0.1,0.25,0.5,1].includes(rate) && post({type:'speed',rate});
+    },
+    advance(ms) {
+      return clock && (ms===undefined || (Number.isInteger(ms) && ms>=1 && ms<=1000)) && post({type:'advance',ms});
+    },
     key(input) {
-      return post(cleanInput(input?.name==='paste' ? {type:'paste',text:input.text} : {type:'keys',keys:[input]}));
+      const message = cleanInput(input?.name==='paste' ? {type:'paste',text:input.text} : {type:'keys',keys:[input]});
+      if (message) cancelDrag();
+      return post(message);
     },
-    click(col,row,token) {
-      if (!revision || token!==revision || col>=width || row>=height || pending>126) return false;
-      const event = {kind:'pointer',action:'press',button:0,deltaRows:0,revision,col,row,shift:false,alt:false,ctrl:false};
-      return post(cleanInput({type:'mouse',event})) && post({type:'mouse',event:{...event,action:'release'}});
+    click(col,row,token,modifiers) {
+      const press = mouse('press',col,row,modifiers);
+      if (token!==revision || !press) return false;
+      cancelDrag();
+      return pending<=126 && post(press) && post({type:'mouse',event:{...press.event,action:'release'}});
     },
+    wheel(col,row,deltaRows,token,modifiers) {
+      const packet = mouse('wheel',col,row,modifiers,deltaRows);
+      if (token!==revision || !packet) return false;
+      cancelDrag();
+      return post(packet);
+    },
+    drag, cancelDrag,
     resize(cols,rows) {
       if (!post(cleanInput({type:'resize',cols,rows}))) return false;
       width = cols;
       height = rows;
-      revision = undefined;
+      held = revision = undefined;
       return true;
     },
     finished:done.promise,
@@ -94,6 +144,10 @@ export async function openPreviewSession(options) {
     if (message.type!=='frame' || !message.frame) return;
     const {frame,semantics,inspector,debug} = message;
     revision = frame.cols===width && frame.rows===height ? frame.pointerRevision : undefined;
+    dragEnabled = !!revision && frame.pointerDrag===true;
+    // The child's router preserves capture across unrelated repaints and
+    // checks the target again on the latest revision. Never press it twice.
+    if (!dragEnabled) held = undefined;
     delivering = true;
     try {
       await onFrame({profile:'web',frame,semantics,inspector,debug});

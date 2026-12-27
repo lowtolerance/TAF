@@ -45,13 +45,14 @@ export function referenceProject(index=0) {
   };
 }
 
-export function localProject({directory,trust=false,writable=false}) {
+export function localProject({directory,trust=false,writable=false,previewOnly=false}) {
   directory = resolve(directory);
+  if (previewOnly) writable = false;
   const files = openProjectSources({directory,writable});
   const names = files.list();
   const rank = name=>/^src\/app\.[jt]sx?$/.test(name) ? 0 : name.startsWith('src/') ? 1 : 2;
   return {
-    name:basename(directory),mode:(trust===true?'Trusted':'Browse')+(writable?' + Write':''),
+    name:basename(directory),previewOnly,mode:previewOnly?'Web preview':(trust===true?'Trusted':'Browse')+(writable?' + Write':''),
     files:names.sort((a,b)=>rank(a)-rank(b)), read:files.read,
     save:writable ? files.save : undefined,
     validate() {
@@ -64,7 +65,18 @@ export function localProject({directory,trust=false,writable=false}) {
     },
     ...trust===true && {
       capture:options=>captureProject({...options,directory}),
-      live:options=>openPreviewSession({...options,directory}),
+      async live(options) {
+        try { return await openPreviewSession({...options,directory}); }
+        catch (error) {
+          // A pinned older SDK may reject the new option before opening
+          // a worker. Never retry an application startup or runtime error.
+          if (error.code!=='TAF_OPTIONS' || !options.clock) throw error;
+          const {clock,...compatible}=options;
+          return openPreviewSession({...compatible,directory});
+        }
+      },
+    },
+    ...trust===true && !previewOnly && {
       build:()=>buildProject({directory}).files,
       test() {
         const {passed,output} = testProject({directory});

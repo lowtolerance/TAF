@@ -46,7 +46,7 @@ export function readTrace(value) {
     if (i < steps.length) {
       const step = steps[i];
       validateStep(step,geometry);
-      if ((step.click || step.tap) && !mouse) throw TypeError('Trace requires mouse input');
+      if ((step.click || step.tap || step.drag || step.wheel) && !mouse) throw TypeError('Trace requires mouse input');
       if (step.resize) [geometry.cols,geometry.rows] = step.resize;
     }
   }
@@ -60,7 +60,7 @@ export async function recordApp(app, {
   if (next !== undefined && (typeof next !== 'function' || steps.length))
     throw TypeError('Use either steps or a synchronous next function');
   if (!Array.isArray(steps) || steps.length > 1024) throw RangeError('Expected at most 1024 capture steps');
-  if (mouse === undefined) mouse = !plain && (profile === 'web' || !!next || steps.some(s => s?.click));
+  if (mouse === undefined) mouse = !plain && (profile === 'web' || !!next || steps.some(s => s?.click || s?.drag || s?.wheel));
   const options = {profile,cols,rows,plain,mouse,reducedMotion,...(seed !== undefined && {seed})};
   const trace = {schema:1,options,steps:[],checkpoints:[]};
   let bytes = sizeOf(trace);
