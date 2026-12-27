@@ -166,7 +166,7 @@ M2 is next after M1 review. Physical terminals and touch devices, full downstrea
 
 ### W10 — Ecosystem and release qualification (#63)
 
-**Client compatibility, in progress.** [W10.1 source inventory](w10-ecosystem.md) and [W10.2–3 registry and negotiation](client-negotiation.md) start from M2 `7b631dd`. PR #71 adds [W10.4 rendering](bitmap.md), [W10.5 input](input-1.6.md) and [W10.6 media negotiation](audio.md#negotiated-media-in-16). See [W10.7 adaptive output](client-negotiation.md#w107-adaptive-output). [W10.8 Bitmap](bitmap.md) integrates #72. [W10.8 diagnostics](client-negotiation.md#w108-client-diagnostics) covers both negotiated sessions and Bitmap. Keep adoption and physical qualification open. Coordinate with #70 for audio and #69 for isolated hosts. The existing release checks below still apply.
+**Client compatibility, in progress.** [W10.1 source inventory](w10-ecosystem.md) and [W10.2–3 registry and negotiation](client-negotiation.md) start from M2 `7b631dd`. PR #71 adds [W10.4 rendering](bitmap.md), [W10.5 input](input-1.6.md) and [W10.6 media negotiation](audio.md#negotiated-media-in-16). See [W10.7 adaptive output](client-negotiation.md#w107-adaptive-output). [W10.8 Bitmap](bitmap.md) integrates #72. [W10.8 diagnostics](client-negotiation.md#w108-client-diagnostics) covers both negotiated sessions and Bitmap. [W10.9 adoption](w10-ecosystem.md#w109-adoption-in-taf) covers bundled applications. Keep standalone repository upgrades and physical qualification open. Coordinate with #70 for audio and #69 for isolated hosts. The existing release checks below still apply.
 
 **Milestone:** M4 · Release candidate
 
@@ -216,3 +216,7 @@ descriptors against its limits before enabling that workflow there.
 ## C3 declarative workspaces
 
 [TreeView, SplitPane, DataGrid and AppShell](declarative.md#c3-workspaces) share Kit navigation and core Table behavior. Studio includes Harbor Office for ANSI and web preview.
+
+## C4 declarative visualization
+
+[Chart, Sparkline, Meter and Waveform](declarative.md#c4-charts-and-meters) share the Office renderer, Progress and subcell drawing. Test both ANSI wire output and web captures in Studio.

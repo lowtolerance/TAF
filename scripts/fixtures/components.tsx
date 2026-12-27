@@ -164,3 +164,15 @@ office.draw(screen,<SplitPane id="horizontal" axis="rows" size={1} w={40} h={4} 
   <text>Header</text><text>Footer</text>
 </SplitPane>);
 office.dispose();
+
+import {Chart, Sparkline, Meter, Waveform} from '@lowtolerance/taf';
+const plots = createView();
+const plotScreen = new Screen(60,16);
+plots.draw(plotScreen,<column w={60} h={16}>
+  <Chart type="line" title="Peak" labels={['A','B','C']} series={[{values:[0,null,7]}]} w={60} h={9} />
+  <Sparkline values={[3,2,1]} w={60} />
+  <Meter value={30} max={100} w={60} />
+  <Waveform samples={Float32Array.of(-1,0,1)} w={60} h={5} />
+</column>);
+if (!plotScreen.ch.join('').includes('Peak')) throw Error('Packed chart missing');
+plots.dispose();

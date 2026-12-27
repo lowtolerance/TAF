@@ -257,3 +257,16 @@ body:not(.database) .dbKey { display:none }
   .standalone #panel:not(.expanded) #stage { height:clamp(365px,calc(100svh - 300px),630px) }
   .database .bar { padding-inline:9px 2px }
 }
+#glyph { width:min(600px,96vw); max-height:94dvh; overflow:auto }
+#glyph button { float:none; padding:7px; background:#f1efff; color:#4935a7 }
+#glyph #glyphClose { float:right }
+#glyph p { padding:10px 0; border:0 }
+#glyph select { padding:6px; border:1px solid #d6d4e3; border-radius:6px }
+.glyphBody,.glyphPair { display:flex; flex-wrap:wrap; gap:20px; align-items:flex-start }
+.glyphPair { margin:18px 0; color:#696c7d; font-size:13px }
+.glyphPair canvas,.glyphPair output { display:grid; place-items:center; margin-top:5px; background:#161928; color:#69ebcb; font:52px monospace; width:80px; height:96px; border-radius:6px; image-rendering:pixelated }
+#pixels { display:grid; grid-template-columns:repeat(8,min(5vw,2.9vh,25px)); gap:2px; padding:9px; border-radius:9px; background:#101323 }
+#glyph #pixels button { aspect-ratio:1; padding:0; border-radius:2px; background:#292e46 }
+#glyph #pixels button[aria-pressed=true] { background:#69ebcb }
+#glyph #pixels button:hover { outline:2px solid white }
+#glyph #glyphSave { background:#5640c9; color:white }

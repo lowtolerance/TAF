@@ -18,6 +18,7 @@ const samples = [
   ['Bitmap Plasma','bitmap'],
   ['Harbor Dispatch','dispatch'],
   ['Harbor Office','harbor-office'],
+  ['Charts and meters','charts'],
 ];
 
 // Replay common demonstration commands once per concurrent group. Only
@@ -116,7 +117,7 @@ export function localProject({directory,trust=false,writable=false,previewOnly=f
           // A pinned older SDK may reject the new option before opening
           // a worker. Never retry an application startup or runtime error.
           if (error.code!=='TAF_OPTIONS' || !options.clock) throw error;
-          const {clock,openAudio,...compatible}=options;
+          const {clock,openAudio,display,...compatible}=options;
           return openPreviewSession({...compatible,directory});
         }
       },

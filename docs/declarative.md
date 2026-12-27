@@ -133,3 +133,39 @@ const tree = createTreeView([{id:'all', label:'Fleet', children:loadPorts}]);
   Use searchable:false to exclude a displayed field from literal search.
   It is not an authorization control. Grid cells accept Table scalar values.
   grid.resize(columnIndex,width) sets a fixed width from 1 to 300 cells.
+
+## C4 charts and meters
+
+In the Studio sample gallery press G six times from Light Table. Select
+**Charts and meters** and send Space to cycle line, column and bar modes.
+The sample uses fixed synthetic data and requires no audio device.
+
+```jsx
+<Column w={cols} h={rows}>
+  <Chart title="Response time" type="line" data={[22,31,null,18]} grow={1} />
+  <Sparkline accessibleLabel="Trend" values={[22,31,25,18]} />
+  <Meter accessibleLabel="Queue" value={7} max={12} warning={10} />
+  <Waveform accessibleLabel="Input" samples={samples} h={4} />
+</Column>
+```
+
+All four use the shared cell screen. Supply a height or grow allocation to
+Chart and Waveform. Sparkline and Meter default to one row. The container
+render callback receives the allocated size and the current text encoding.
+Line charts use Braille on Unicode terminals and half blocks on CP437.
+Sparklines use an ASCII intensity scale plus a full block on CP437.
+The semantic reader receives numeric summaries independently of glyphs.
+
+- Chart shares Office's renderer. Pass either data or up to eight series
+  with name, values and optional color. Use equal lengths up to 4,096
+  points per series. Labels, when supplied, must match that length. Null
+  and undefined mark gaps. For axis calculations nonzero magnitudes must
+  be between 1e-100 and 1e100. Office retains its document parser.
+- Sparkline averages adjacent buckets when more than one value maps to a
+  cell. It accepts up to 65,536 finite values with magnitude at most 1e100.
+- Meter normalizes a bounded range to Progress. The fill is clamped and
+  the accessible label includes the supplied value. warningFg defaults to 12.
+- Waveform plots the minimum and maximum in each screen column using
+  subcells. Supply up to 262,144 normalized samples, including Float32Array
+  or Float64Array. Values outside [-1,1] clip visually. Supply bounded
+  windows from the application. The component owns no timer or audio stream.

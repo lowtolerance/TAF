@@ -75,6 +75,7 @@ export interface ViewCapabilities {
   readonly plain: boolean;
   readonly reducedMotion: boolean;
   readonly pointer: boolean;
+  readonly drag: boolean;
   readonly keyPhases: boolean;
   readonly cells: boolean;
 }
@@ -98,3 +99,7 @@ export interface ClientDiagnostics {
 }
 /** Host only. Pass the applicable audio service to include its capabilities. */
 export function clientDiagnostics(session:TerminalSession,audio?:import('../services/audio.js').Audio):ClientDiagnostics;
+
+/** Local stdio only. Detection opts into keyboard, pointer and image negotiation. */
+export function openLocalSession(terminal:ReturnType<typeof import('../transport/stdio.js').stdioTransport>,
+  options?:import('../session/index.js').SessionOptions & {detect?:boolean}):Promise<TerminalSession>;

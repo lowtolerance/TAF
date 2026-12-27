@@ -100,7 +100,7 @@ export interface LayoutProps extends ContainerProps {
   justify?: 'start' | 'center' | 'end';
   children?: Tree;
 }
-export type ContainerContent = (size:ContainerSize)=>Tree;
+export type ContainerContent = (size:ContainerSize,encoding:'utf8'|'cp437')=>Tree;
 export interface GeometryProps extends Omit<LayoutProps,'children'> {
   breakpoints?:Breakpoints;
   children?:Tree | ContainerContent;

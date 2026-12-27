@@ -8,10 +8,19 @@ import {cleanInput} from './server.js';
 // Adapt the browser preview's existing worker, input validation and drain
 // protocol. The host gets a cell stream without opening an HTTP listener.
 export async function openPreviewSession(options) {
-  const names = ['directory','entry','exportName','cols','rows','reducedMotion','inspect','debug','clock','onFrame','signal','openAudio'];
+  const names = ['directory','entry','exportName','cols','rows','reducedMotion','inspect','debug','clock','onFrame','signal','openAudio','display'];
   if (!options || typeof options!=='object' || ![Object.prototype,null].includes(Object.getPrototypeOf(options)) ||
       Reflect.ownKeys(options).some(k=>!names.includes(k)))
     throw new ProjectError('TAF_OPTIONS','Expected embedded preview options.');
+  let display;
+  if (options.display !== undefined) {
+    const {encoding,color,pointer,drag,maxFPS}=options.display ?? {};
+    if (!['cp437','utf8'].includes(encoding) || ![16,256,'truecolor'].includes(color) ||
+        typeof pointer!=='boolean' || typeof drag!=='boolean' || (drag && !pointer) ||
+        !Number.isInteger(maxFPS) || maxFPS<1 || maxFPS>60)
+      throw new ProjectError('TAF_OPTIONS','Invalid embedded display limits.');
+    display={encoding,color,pointer,drag,maxFPS};
+  }
   const {directory=process.cwd(),entry,exportName='default',cols=80,rows=25,
     reducedMotion=false,inspect=false,debug=false,clock=false,onFrame,signal,openAudio} = options;
   if ((openAudio!==undefined && typeof openAudio!=='function') || typeof onFrame!=='function' || !cleanInput({type:'resize',cols,rows}) ||
@@ -30,7 +39,7 @@ export async function openPreviewSession(options) {
   const bridge=openAudio && (await import('./embedded-audio.js')).audioBridge;
   signal?.throwIfAborted();
   const worker = new Worker(new URL('./worker.js',import.meta.url),{
-    workerData:{app:{entry:file,exportName},embedded:true,liveAudio:!!bridge,cols,rows,debug,clock,inspect:inspect||debug,reduced:reducedMotion},
+    workerData:{app:{entry:file,exportName},embedded:true,display,liveAudio:!!bridge,cols,rows,debug,clock,inspect:inspect||debug,reduced:reducedMotion},
     execArgv:[],stdout:true,stderr:true,
   });
   const audio=bridge?.(worker,openAudio);
@@ -120,13 +129,13 @@ export async function openPreviewSession(options) {
     },
     click(col,row,token,modifiers) {
       const press = mouse('press',col,row,modifiers);
-      if (token!==revision || !press) return false;
+      if (!revision || token!==revision || !press) return false;
       cancelDrag();
       return pending<=126 && post(press) && post({type:'mouse',event:{...press.event,action:'release'}});
     },
     wheel(col,row,deltaRows,token,modifiers) {
       const packet = mouse('wheel',col,row,modifiers,deltaRows);
-      if (token!==revision || !packet) return false;
+      if (!revision || token!==revision || !packet) return false;
       cancelDrag();
       return post(packet);
     },

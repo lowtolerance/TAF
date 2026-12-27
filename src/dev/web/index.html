@@ -8,10 +8,35 @@
   <link rel="icon" href="/mark.svg" type="image/svg+xml">
 </head>
 <body>
+  <dialog id="glyph" aria-labelledby="glyphTitle">
+    <button id="glyphClose">Close</button>
+    <h2 id="glyphTitle">Glyph Studio</h2>
+    <label>Import raw CP437 font <input id="glyphFile" type="file" accept=".f08,.f8,.f14,.f16,.bin"></label>
+    <p id="glyphStatus" role="status">Try the sample tile or import a full font to export edits.</p>
+    <div class="glyphBody">
+      <div id="pixels" role="group" aria-label="Edit pixels"></div>
+      <div>
+        <label>CP437 slot <select id="glyphSlot"></select></label>
+        <div class="glyphPair">
+          <div>SyncTERM<canvas id="glyphPreview" width="8" height="16"></canvas></div>
+          <div>Fallback<output id="glyphFallback"></output></div>
+        </div>
+        <button id="glyphUndo">Reset glyph</button>
+        <button id="glyphSave" disabled>Export font</button>
+        <p>Simulate transfer</p>
+        <select id="glyphMode" aria-label="Simulate transfer">
+          <option>Inline</option><option>Cache miss</option><option>Cache hit</option><option>Unsupported</option>
+        </select>
+        <p id="glyphCost"></p>
+      </div>
+    </div>
+  </dialog>
+  <script type="module" src="/glyph.js"></script>
   <header>
     <div class="brand"><img src="/mark.svg" width="34" height="34" alt="">TAF</div>
     <span class="product">Dev Preview</span>
     <span id="version"></span>
+    <button id="glyphOpen" hidden>Glyph Studio</button>
     <span class="live" id="watch"><i></i><span id="watchLabel">Live reload</span></span>
     <div id="dbActions" hidden>
       <button id="openDb" aria-label="Open database"><span data-icon="folder"></span><span>Open database</span></button>

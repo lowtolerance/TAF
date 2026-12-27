@@ -1,3 +1,4 @@
+import {viewCapabilities} from '../session/capabilities.js';
 import { applicationScopes } from './scope.js';
 import { watchService } from '../services/observation.js';
 import { presentation, activeMotion } from '../session/presentation.js';
@@ -29,6 +30,7 @@ export async function runApp(session, app, services = {}) {
     output?.resetReader?.();
     const view = Object.freeze({
       signal, services:Object.freeze({...grants}),
+      get capabilities() { active(); return viewCapabilities(view); },
       get reducedMotion() { return !!output?.reduced; },
       get screen() { active(); return session.screen; },
       get cols() { return session.cols; },

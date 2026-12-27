@@ -225,5 +225,5 @@ export function createEventDecoder(emit, getLayout, {
       i = end;
     }
   }
-  return {write, reset};
+  return {write, reset, expireEscape() { if (seq===ESC) finish(); }};
 }

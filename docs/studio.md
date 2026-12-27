@@ -167,3 +167,7 @@ Press G four times from Light Table to explore the [declarative component sample
 ### Harbor Office
 
 Press G five times from Light Table for [Harbor Office](declarative.md#harbor-office), a filterable vessel grid with a lazy port tree, resizable split and compact single-pane layout.
+
+### Charts and meters
+
+Press G six times from Light Table to see the [visualization components](declarative.md#c4-charts-and-meters). Send Space to change chart type.

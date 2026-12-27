@@ -4,6 +4,7 @@ import type { KeyInput, ViewHost } from '../ui/view.js';
 /** An app receives only its view and the services its caller supplied. */
 export interface AppView<S extends object = {}> extends ViewHost {
   readonly signal: AbortSignal;
+  readonly capabilities: import('../term/client.js').ViewCapabilities;
   readonly canCheckpoint: boolean;
   readonly services: Readonly<S>;
   key(ms?: undefined, cancel?: AbortSignal): Promise<KeyInput>;

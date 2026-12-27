@@ -78,7 +78,7 @@ function append(value, output, timelines, owner, cursor, index, geometry) {
         if (child) child.geometry = inner;
         const children = [];
         const tree = typeof props.children === 'function'
-          ? createElement(ContainerContent,{render:props.children,size:inner.size})
+          ? createElement(ContainerContent,{render:props.children,size:inner.size,encoding:inner.encoding})
           : props.children;
         append(tree, children, timelines, owner, child, 0, inner);
         return children;
@@ -100,7 +100,7 @@ function append(value, output, timelines, owner, cursor, index, geometry) {
   }
 }
 
-function ContainerContent({render,size}) { return render(size); }
+function ContainerContent({render,size,encoding}) { return render(size,encoding); }
 
 export function normalize(tree, timelines, components, geometry) {
   if (components) components.geometry = geometry;

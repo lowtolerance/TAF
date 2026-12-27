@@ -30,7 +30,7 @@ function snapshot(catalog, id, notice, inventory) {
         return { apps: [], selected: 0, notice: 'failed' };
     }
 }
-function details(record, width, t) {
+function details(record, width, t, encoding) {
     if (!record)
         return [];
     const { manifest: m, grants, sha256 } = record;
@@ -38,7 +38,7 @@ function details(record, width, t) {
     function field(label, value) {
         const text = label + '  ' + value;
         let line = '', cells = 0;
-        for (const run of measure(text, { width: 'grapheme', encoding: 'utf8' })) {
+        for (const run of measure(text, { width: 'grapheme', encoding })) {
             if (cells + run.cells > width) {
                 lines.push(line);
                 line = '';
@@ -121,11 +121,12 @@ function Catalog({ ui, ...props }) {
         setChoice({ ...choice, ...update, revision });
         return preferences && revision === undefined ? 'local' : undefined;
     }
-    return _jsx(LocaleProvider, { value: locale, children: _jsx(Container, { center: !choice.plain, w: Math.min(props.cols, 96), h: Math.min(props.rows, 26), breakpoints: choice.plain ? single : panels, children: _jsx(CatalogView, { ...props, ui: ui, plain: choice.plain, change: change }) }) });
+    const simple = ui.capabilities?.plain || choice.plain;
+    return _jsx(LocaleProvider, { value: locale, children: _jsx(Container, { center: !simple, w: Math.min(props.cols, 96), h: Math.min(props.rows, 26), breakpoints: simple ? single : panels, children: _jsx(CatalogView, { ...props, ui: ui, plain: simple, change: change }) }) });
 }
 const single = { ready: { minCols: 40, minRows: 16 }, labels: { minCols: 52 } };
 const panels = { ...single, dual: { minCols: 76, minRows: 18 } };
-function CatalogView({ ui, catalog, initial, exit, plain, change, demo }) {
+function CatalogView({ ui, encoding, catalog, initial, exit, plain, change, demo }) {
     const locale = useLocale();
     const t = (key, values) => locale.text('catalog.' + key, values);
     const [state, setState] = useState(initial);
@@ -138,7 +139,7 @@ function CatalogView({ ui, catalog, initial, exit, plain, change, demo }) {
     const body = h - (plain ? 4 : wide ? 7 : 5);
     const width = plain ? w : wide ? w - 40 : w - 2;
     const height = Math.max(1, body - (wide ? 1 : 5));
-    const lines = useMemo(() => details(record, Math.max(32, width), t), [record, width, locale]);
+    const lines = useMemo(() => details(record, Math.max(32, width), t, encoding), [record, width, locale, encoding]);
     const pages = Math.max(1, Math.ceil(lines.length / height));
     const shown = Math.min(page, pages - 1);
     const turn = delta => setPage((shown + delta + pages) % pages);
@@ -147,7 +148,10 @@ function CatalogView({ ui, catalog, initial, exit, plain, change, demo }) {
         setPage(0);
     }
     const refresh = () => select(apps[selected]?.id, 'refreshed');
+    const forced = ui.capabilities?.plain === true;
     function switchLayout(switchLanguage = false) {
+        if (forced && !switchLanguage)
+            return;
         const message = change(switchLanguage);
         if (record || message)
             setState({ ...state, notice: message });
@@ -189,7 +193,7 @@ function CatalogView({ ui, catalog, initial, exit, plain, change, demo }) {
     }
     if (!active.includes('ready'))
         return _jsx(LocalizedText, { message: "catalog.resize" });
-    return (_jsxs(Frame, { ...(plain ? {} : { title: t('title'), kind: 'double', fg: 14 }), language: locale.locale, w: w, h: h, onKey: shortcuts, children: [plain && _jsx(LocalizedText, { h: 1, message: "catalog.plainTitle" }), _jsxs(Column, { responsive: dual({ padding: 1 }), fg: plain ? 15 : 7, children: [_jsxs(Stack, { h: body, responsive: dual({ direction: 'row', gap: 2 }), children: [_jsxs(Column, { w: width, h: 4, responsive: dual({ w: 34, h: body }), children: [_jsx(LocalizedText, { fg: 11, message: "catalog.apps", values: { current: apps.length ? selected + 1 : 0, total: apps.length } }), _jsx(List, { id: "apps", autoFocus: true, accessibleLabel: t('approved', { count: apps.length }), accessibleDescription: t('browse'), grow: 1, fg: 15, items: apps.map(app => demo ? t(app.id === 'example.reader' ? 'reader' : 'workbench') : literal(app.label, 32)), selected: selected, onChange: ({ value }) => select(apps[value].id, undefined, apps), onActivate: open })] }), _jsxs(Column, { w: width, h: height + 1, children: [_jsx(LocalizedText, { fg: 11, message: "catalog.details", values: { current: shown + 1, total: pages } }), _jsx(Text, { h: height, overflow: "clip", children: lines.slice(shown * height, (shown + 1) * height).join('\n') })] })] }), _jsxs(FocusScope, { as: "row", arrows: "horizontal", id: "actions", h: 1, gap: 1, children: [_jsx(Button, { id: "open", disabled: !record, onActivate: open, children: t('open') }), _jsx(Button, { id: "prev", disabled: pages === 1, onActivate: () => turn(-1), children: t('previous') }), _jsx(Button, { id: "next", disabled: pages === 1, onActivate: () => turn(1), children: t('next') })] }), _jsxs(FocusScope, { as: "row", arrows: "horizontal", id: "tools", h: 1, gap: 1, children: [_jsx(Button, { id: "refresh", accessibleLabel: t('refresh'), onActivate: refresh, children: active.includes('labels') ? t('refresh') : 'R' }), _jsx(Button, { id: "layout", onActivate: () => switchLayout(), children: t(plain ? 'panel' : 'plain') }), _jsx(Button, { id: "language", accessibleLabel: t('language'), onActivate: () => switchLayout(true), children: t('switch') }), _jsx(Button, { id: "quit", onActivate: () => exit(), children: t('quit') }), _jsx(Text, { hidden: true, responsive: { labels: { hidden: false } }, fg: 11, children: "Esc" })] }), _jsx(Status, { children: t(notice || 'keys') })] })] }));
+    return (_jsxs(Frame, { ...(plain ? {} : { title: t('title'), kind: 'double', fg: 14 }), language: locale.locale, w: w, h: h, onKey: shortcuts, children: [plain && _jsx(LocalizedText, { h: 1, message: "catalog.plainTitle" }), _jsxs(Column, { responsive: dual({ padding: 1 }), fg: plain ? 15 : 7, children: [_jsxs(Stack, { h: body, responsive: dual({ direction: 'row', gap: 2 }), children: [_jsxs(Column, { w: width, h: 4, responsive: dual({ w: 34, h: body }), children: [_jsx(LocalizedText, { fg: 11, message: "catalog.apps", values: { current: apps.length ? selected + 1 : 0, total: apps.length } }), _jsx(List, { id: "apps", autoFocus: true, accessibleLabel: t('approved', { count: apps.length }), accessibleDescription: t('browse'), grow: 1, fg: 15, items: apps.map(app => demo ? t(app.id === 'example.reader' ? 'reader' : 'workbench') : literal(app.label, 32)), selected: selected, onChange: ({ value }) => select(apps[value].id, undefined, apps), onActivate: open })] }), _jsxs(Column, { w: width, h: height + 1, children: [_jsx(LocalizedText, { fg: 11, message: "catalog.details", values: { current: shown + 1, total: pages } }), _jsx(Text, { h: height, overflow: "clip", children: lines.slice(shown * height, (shown + 1) * height).join('\n') })] })] }), _jsxs(FocusScope, { as: "row", arrows: "horizontal", id: "actions", h: 1, gap: 1, children: [_jsx(Button, { id: "open", disabled: !record, onActivate: open, children: t('open') }), _jsx(Button, { id: "prev", disabled: pages === 1, onActivate: () => turn(-1), children: t('previous') }), _jsx(Button, { id: "next", disabled: pages === 1, onActivate: () => turn(1), children: t('next') })] }), _jsxs(FocusScope, { as: "row", arrows: "horizontal", id: "tools", h: 1, gap: 1, children: [_jsx(Button, { id: "refresh", accessibleLabel: t('refresh'), onActivate: refresh, children: active.includes('labels') ? t('refresh') : 'R' }), _jsx(Button, { id: "layout", disabled: forced, onActivate: () => switchLayout(), children: t(plain ? 'panel' : 'plain') }), _jsx(Button, { id: "language", accessibleLabel: t('language'), onActivate: () => switchLayout(true), children: t('switch') }), _jsx(Button, { id: "quit", onActivate: () => exit(), children: t('quit') }), _jsx(Text, { hidden: true, responsive: { labels: { hidden: false } }, fg: 11, children: "Esc" })] }), _jsx(Status, { children: t(notice || 'keys') })] })] }));
 }
 export function catalogApp(ui, catalog) {
     return runCatalog(ui, catalog, false);
@@ -198,7 +202,7 @@ export function catalogApp(ui, catalog) {
 // A host-supplied catalog is solely responsible for all child grants.
 function runCatalog(ui, catalog, demo) {
     const initial = snapshot(catalog);
-    return runView(ui, ({ cols, rows, exit }) => _jsx(Catalog, { demo: demo, ui: ui, catalog: catalog, initial: initial, cols: cols, rows: rows, exit: exit }), {
+    return runView(ui, ({ cols, rows, exit, encoding }) => _jsx(Catalog, { encoding: encoding, demo: demo, ui: ui, catalog: catalog, initial: initial, cols: cols, rows: rows, exit: exit }), {
         pointer: true, theme: themes.ocean,
         onKey({ key }, { exit }) { if (key.name === 'escape')
             exit(); },

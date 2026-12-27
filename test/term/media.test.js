@@ -100,3 +100,11 @@ test('explicit adapter and graphics permissions are independent, disposal revoke
   assert.equal(m.audio.supported,false);
   assert.equal(m.snapshot().graphics,'text');
 });
+
+test('negotiated CTerm without font and select grants sends no font commands',async t=>{
+  const {createSyncTermFont}=await import('@lowtolerance/taf/transport/syncterm-font');
+  const {s,w}=await fixture(t);
+  const font=await createSyncTermFont(s,{granted:true,fonts:new Uint8Array(4096)});
+  assert.equal(font.active,false);
+  assert.deepEqual(w.take(),[]);
+});
