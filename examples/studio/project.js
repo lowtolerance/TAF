@@ -1,3 +1,4 @@
+import {samples} from './samples.js';
 // Local Node host. A Studio view receives only the operations selected at
 // startup. Never resolve a project import to browse its sources.
 import {setImmediate as turn} from 'node:timers/promises';
@@ -12,17 +13,6 @@ import {
 import {assertAccessible,assertCleanCapture,captureApp} from '@lowtolerance/taf/testing';
 
 const target = '1.4.0';
-const samples = [
-  ['Light Table','light-table'],
-  ['Workbench','workbench'],
-  ['Night Harbor','harbor'],
-  ['Bitmap Plasma','bitmap'],
-  ['Harbor Dispatch','dispatch'],
-  ['Harbor Office','harbor-office'],
-  ['Charts and meters','charts'],
-  ['Messages and presence','social'],
-];
-
 // Replay common demonstration commands once per concurrent group. Only
 // public, deterministic sample inputs can enter this table. Never retain a
 // completed replay or pass the first caller's signal to the shared capture.

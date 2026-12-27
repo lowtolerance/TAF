@@ -32,6 +32,7 @@ const keys=hosted=>[
   'Comma steps a frame, period advances time in Preview or Live tools. [ and ] choose 1 to 1000 ms. Click, drag or scroll inside the app.',
   'C  Cycle web, ANSI16/CP437 and modern. Z changes the simulated size. M toggles reduced motion.',
   'R  Restart at step zero. U undoes a step. Each step reruns the app.',
+  'N  Replay keyboard steps as plain CP437 text with motion reduced.',
   'F  Expand the captured frame. Arrows pan. Esc returns.',
   'E  Open the selected file. V validates. B builds. T runs tests.',
   ...hosted ? [] : [
@@ -391,6 +392,16 @@ async function studio(ui,project) {
         state.notice=ui.services.audio?.play('studio.test').active?'Test tone sent':'Silent / check --syncterm-audio';
         return;
       }
+      if (key==='n') {
+        if (!project.capture) { state.notice='Reopen with --trust-project to run';return; }
+        if (steps.some(s=>s.click || s.tap || s.drag || s.wheel))
+          return sheet('Plain text',['Pointer steps cannot run in plain mode. Undo them or reset with R.']);
+        const {cols,rows}=settings(state);
+        const result=await project.capture({cols,rows,steps,seed:42,signal:ui.signal,
+          profile:'ansi',plain:true,mouse:false,reducedMotion:true});
+        const lines=result.text.trimEnd().split(/\r?\n/).slice(-512).map(safe);
+        return sheet('Plain text / CP437',lines);
+      }
       if (key==='a') {
         const components=apiIndex().components.map(c=>c.name);
         const name=await ui.push(child=>runView(child,({cols,rows,exit})=>
@@ -556,7 +567,7 @@ async function studio(ui,project) {
     const tools=Object.keys(jobs).filter(job=>project[job]);
     const toolNames=[...tools.map(job=>jobs[job][0]),'A  Component reference','Y  Test audio','?  Keyboard guide'];
     const hints=mini ? ['Enter open file','I keys  L live  . step','Arrows scroll','Arrows scroll','Arrows scroll','Enter run'] :
-      ['Enter open  E editor  2 preview','I keys  L live  . +'+state.interval+'ms  [] step  C profile  Z size  F full',
+      ['Enter open  E editor  2 preview','I keys  L live  . +'+state.interval+'ms  [] step  C profile  N plain  Z size  F full',
         'Arrows scroll  2 preview','Arrows scroll  End latest','Arrows scroll  2 preview','Enter run  1 files'];
     let body, status=state.notice, hint=hints[tab];
     if (page || (tab>=2 && tab<=4)) {

@@ -223,3 +223,30 @@ const unwatch = port.watch(invalidate);
   publication and uses openView's invalidator to repaint after revocation.
   The [mail example](../examples/spectator/app.js) demonstrates returning
   from fullscreen without losing a draft.
+
+## C6 games and cutscenes
+
+The [Studio example](../examples/game/app.jsx) uses a caller-local map and
+turn-based input. Press G eight times from Light Table. Enter skips the launch
+sequence, arrows move the ship, R restarts and Q quits. Clicking steps toward
+a cell. No mouse or graphics extension is required.
+
+- **GameViewport** paints a dedicated createTilemap instance at its allocated
+  size. Camera and sprite positions use world cells. onPick returns world x,
+  y and the frontmost interactive sprite ID, if any. Supply an accessibleLabel
+  that describes the current state. Never share a mutable map between views.
+  For real-time games update state in the existing fixed-step simulation and
+  supply a snapshot to the viewport. Painting never advances simulation time.
+- **GameHUD** shows up to 16 numeric stats, one per row. Give each stat a name,
+  value and optional positive max and fg. Short ASCII labels with enough space
+  get a Meter alongside the numeric text. Allocate enough rows for all stats.
+- **DialogueBox** wraps literal speaker and text content using RichText and the
+  current encoding. A single row combines both. The app owns paging, decisions,
+  input and story state. Keep choices outside the clipped text area.
+- **Cutscene** accepts a decoded FrameSequence, unique id and accessibleLabel.
+  It uses frameTrack and Timeline like the Harbor example. The timeline ID is
+  the surface ID followed by `.playback`. Change revision to replay or replace
+  a sequence, timing, markers or cue mappings. The existing motion policy uses
+  a zero-based poster (default last frame) in reduced and plain modes. Keep
+  essential instructions visible and allow keyboard advance without waiting
+  for markers. Audio requires the host's existing audio service and grants.

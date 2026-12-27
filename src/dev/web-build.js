@@ -49,7 +49,7 @@ export async function buildPage({directory = process.cwd()} = {}) {
   directory = resolve(directory);
   const manifest = existsSync(join(directory,'taf.json')) ? validateProject({directory,target:'1.4.0'}) : undefined;
   const esbuild = bundler(directory);
-  const build = writeBuild(directory,compile(directory));
+  const build = writeBuild(directory,compile(directory,undefined,{web:true}));
   const title = manifest?.label ?? 'TAF app';
   // Sound is included only when the project has installed the engine.
   let sound = true;

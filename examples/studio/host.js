@@ -191,10 +191,10 @@ function openWorkspace(binding,jobs,previews,authorize,signal) {
           hosted:true,signal:cancel});
       });
     },
-    live({cols,rows,clock,onFrame,reducedMotion,debug,inspect,signal}) {
+    live({cols,rows,clock,onFrame,display,reducedMotion,debug,inspect,signal}) {
       return run('live',signal,(cancel,guard)=>{
         revision();
-        return openPreviewSession({directory,entry,cols,rows,clock,reducedMotion,debug,inspect,hosted:true,signal:cancel,
+        return openPreviewSession({directory,entry,cols,rows,clock,display,reducedMotion,debug,inspect,hosted:true,signal:cancel,
           onFrame(frame) { guard(); return onFrame(frame); }});
       });
     },

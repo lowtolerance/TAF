@@ -28,3 +28,4 @@ export * from './ui/declarative.js';
 export * from './ui/workspace.js';
 export * from './ui/visualizations.js';
 export * from './ui/social.js';
+export * from './ui/game.js';

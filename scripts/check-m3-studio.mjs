@@ -148,7 +148,9 @@ try {
   assertCleanCapture(capture);
   assert.match(capture.text,/Harbor/);
   assert.ok(Buffer.from(capture.wireBase64,'base64').includes(0xdb));
-  const live=await p.live({cols:40,rows:14,onFrame(){}});
+  const display={encoding:'cp437',color:16,pointer:false,drag:false,maxFPS:5};
+  await assert.rejects(p.live({cols:40,rows:14,display:{...display,drag:true},onFrame(){}}),{code:'TAF_OPTIONS'});
+  const live=await p.live({cols:40,rows:14,display,onFrame(){}});
   const waiting=assert.rejects(other.capture({}),{name:'AbortError'});
   assert.deepEqual(host.previewStats(),{running:1,queued:1,closed:false});
   await assert.rejects(p.build(),{code:'TAF_JOB_BUSY'});

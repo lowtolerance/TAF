@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {test} from 'node:test';
 import vm from 'node:vm';
-import {buildPage} from '../../src/dev/index.js';
+import {buildPage,buildProject} from '../../src/dev/index.js';
 import {encodeFrame,paintCells} from '../../src/dev/web/painter.js';
 import {browserKey,gridSize,pageStorage} from '../../src/web/index.js';
 import {Buffer as PageBuffer} from '../../src/web/shims/buffer.js';
@@ -152,4 +152,17 @@ test('the shared painter repaints only changed rows',()=>{
   drawn.length = 0;
   paintCells(context,frame('abcz'),{before});
   assert.deepEqual(drawn,[[0,20],[10,20]]);
+});
+
+test('standalone export embeds local translations without changing JS-only project builds',async t=>{
+  const directory=project(t,{source:`import data from './en.json' with {type:'json'};
+    export default function app(ui) { ui.screen.put(0,0,data.greeting); }`});
+  const path=join(directory,'tsconfig.json');
+  const config=JSON.parse(readFileSync(path,'utf8'));
+  config.compilerOptions.resolveJsonModule=true;
+  writeFileSync(path,JSON.stringify(config));
+  writeFileSync(join(directory,'src/en.json'),'{"greeting":"Local greeting"}');
+  assert.throws(()=>buildProject({directory}),{code:'TAF_CONFIG'});
+  const {web}=await buildPage({directory});
+  assert.match(readFileSync(join(directory,web.file),'utf8'),/Local greeting/);
 });

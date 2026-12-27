@@ -1,12 +1,13 @@
 // Drive an exported page in a real browser. As with check-browser.mjs, browser
 // automation comes from a temporary directory and never from this project.
 import assert from 'node:assert/strict';
-import {existsSync,mkdirSync,mkdtempSync,rmSync,symlinkSync} from 'node:fs';
+import {cpSync,writeFileSync,existsSync,mkdirSync,mkdtempSync,rmSync,symlinkSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {buildPage,scaffold} from '../src/dev/index.js';
+import {samples} from '../examples/studio/samples.js';
 import {root} from '../src/dev/project.js';
 
 const load = createRequire(resolve(process.argv[2] || '.','package.json'));
@@ -79,6 +80,45 @@ try {
     assert.deepEqual(requests,[],'the page is complete by itself');
     await context.close();
     console.log('Verified '+(touch ? 'touch' : 'keyboard and pointer')+' on an exported page.');
+  }
+  // Exercise the same approved samples as Studio, through a fresh standalone
+  // build. Keep the scaffold and all emitted pages in the disposable root.
+  for (const [name,folder] of samples) {
+    const src=join(directory,'src');
+    rmSync(src,{recursive:true,force:true});
+    rmSync(join(directory,'dist'),{recursive:true,force:true});
+    mkdirSync(src);
+    const from=join(root,'examples',folder);
+    cpSync(join(from,'app.js'),join(src,'app.js'));
+    for (const asset of ['coast.js','locales']) if (existsSync(join(from,asset)))
+      cpSync(join(from,asset),join(src,asset),{recursive:true});
+    writeFileSync(join(directory,'tsconfig.json'),JSON.stringify({compilerOptions:{
+      target:'ES2022',module:'NodeNext',allowJs:true,resolveJsonModule:true,
+      skipLibCheck:true,types:[],rootDir:'src',outDir:'dist'},include:['src']}));
+    await buildPage({directory});
+    const page=await browser.newPage({reducedMotion:'reduce'});
+    if (folder==='workbench') await page.addInitScript(()=>{
+      Object.defineProperty(navigator,'language',{value:'en-US@posix'});
+    });
+    const errors=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    await page.goto(address);
+    await page.waitForFunction(()=>document.querySelector('[data-taf=reading]').textContent ||
+      !document.querySelector('[data-taf=notice]').hidden,null,{timeout:5000});
+    assert.equal(await page.locator('[data-taf=notice]').isVisible(),false,name+' '+await page.locator('[data-taf=notice]').textContent()+errors.join(', '));
+    if (folder==='workbench') {
+      await page.keyboard.press('Enter');
+      await page.waitForFunction(()=>document.querySelector('[data-taf=reading]').textContent.includes('Pause'),null,{timeout:5000});
+      await page.keyboard.press('Enter');
+    }
+    if (folder==='game') {
+      await page.keyboard.press('Enter');
+      for (let i=0;i<8;i++) await page.keyboard.press('d');
+      await page.waitForFunction(()=>document.querySelector('[data-taf=reading]').textContent.includes('Docked!'),null,{timeout:5000});
+    }
+    assert.deepEqual(errors,[]);
+    await page.close();
+    console.log('Verified exported '+name);
   }
 } finally {
   await browser?.close();

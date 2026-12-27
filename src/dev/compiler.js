@@ -15,7 +15,7 @@ const portable = name => name.split(sep).join('/');
 
 // Use the project's locked TypeScript. TypeScript must never choose where to
 // write on disk. Capture this invocation's emit, including on a dirty checkout.
-export function compile(directory, preview) {
+export function compile(directory, preview, {web=false}={}) {
   const config = join(directory,'tsconfig.json');
   if (!existsSync(config))
     throw new ProjectError('TAF_CONFIG','Missing tsconfig.json. Start with taf create my-app --template jsx or tsx.');
@@ -61,7 +61,10 @@ export function compile(directory, preview) {
   }
   const program = builder ? builder.getProgram() : ts.createProgram(parsed.fileNames,options);
   const sources = program.getSourceFiles().filter(s=>!s.isDeclarationFile && !program.isSourceFileFromExternalLibrary(s));
-  if (sources.some(s=>s.impliedNodeFormat !== ts.ModuleKind.ESNext))
+  // Standalone pages may embed local JSON (for example locale packs).
+  // Keep package, project and incremental builds on their JS-only contract.
+  const jsonAsset=s=>web && options.resolveJsonModule && s.fileName.endsWith('.json') && ts.isJsonSourceFile(s);
+  if (sources.some(s=>!jsonAsset(s) && s.impliedNodeFormat !== ts.ModuleKind.ESNext))
     throw new ProjectError('TAF_CONFIG','Use ESM sources. Set "type" to "module" in package.json and check nested package scopes.');
   const root = realpathSync(directory);
   for (const source of sources) {
@@ -82,7 +85,9 @@ export function compile(directory, preview) {
   }
   const result = (builder ?? program).emit(undefined,(filename,source)=>{
     const path = portable(relative(directory,filename));
-    if (!/^dist\/(?:[\w-]+\/)*[\w.-]+\.js$/.test(path) || files.has(path))
+    const asset=web && /^dist\/(?:[\w-]+\/)*[\w.-]+\.json$/.test(path) &&
+      sources.some(s=>jsonAsset(s) && portable(relative(directory,s.fileName))==='src/'+path.slice(5));
+    if ((!asset && !/^dist\/(?:[\w-]+\/)*[\w.-]+\.js$/.test(path)) || files.has(path))
       throw new ProjectError('TAF_OUTPUT','Emit only JavaScript under dist/. Disable maps and declarations and check output names.');
     files.set(path,source);
   });
@@ -119,7 +124,7 @@ export function buildProject({directory = process.cwd()} = {}) {
 }
 
 export function writeBuild(directory,files) {
-  // No recursive removal of a user's dist. Replace each current JS file by
+  // No recursive removal of a user's dist. Replace each current output file by
   // rename. Refuse links in intermediate directories and at existing outputs.
   for (const name of files.keys()) {
     let parent = directory;

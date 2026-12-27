@@ -286,3 +286,7 @@ descriptors against its limits before enabling that workflow there.
 ## C5 messages and presence
 
 [MessageFeed, PresenceList, NotificationCenter and SpectatorView](declarative.md#c5-messages-and-presence) reuse scroll, menu and interop APIs. The host owns grants, revocation and broadcast timing.
+
+## C6 games and cutscenes
+
+[GameViewport, GameHUD, DialogueBox and Cutscene](declarative.md#c6-games-and-cutscenes) reuse tilemaps, Meter, RichText and timeline playback. Studio includes a keyboard-playable docking example.

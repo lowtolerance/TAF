@@ -6,7 +6,7 @@ import {createLocale} from '@lowtolerance/taf/locale';
 import en from './locales/en.json' with {type:'json'};
 import es from './locales/es.json' with {type:'json'};
 
-const liveClock = {now:() => performance.now(), setInterval, clearInterval};
+const liveClock = {now:() => performance.now(), setInterval:(fn,ms)=>setInterval(fn,ms), clearInterval:id=>clearInterval(id)};
 const Clock = createContext(liveClock);
 
 // Each call owns one stopwatch. An interval requests a fresh reading. The

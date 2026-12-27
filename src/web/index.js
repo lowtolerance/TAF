@@ -183,7 +183,14 @@ export function mount(app,{root,id = 'app',services = {},audio,cellWidth,minCols
     session.close();
   }
   focus();
-  const provided = {page:true,locale:window.navigator.language,data:pageSettings(id),...(audio && {audio:audio.service}),...services};
+  // Some browser builds report POSIX suffixes such as en-US@posix.
+  // Normalize the browser hint only. Explicit host locale settings win.
+  let locale='en';
+  try {
+    const hint=window.navigator.language.split(/[.@]/,1)[0].replaceAll('_','-');
+    locale=Intl.getCanonicalLocales(hint)[0] || locale;
+  } catch { /* Unsupported browser hint. */ }
+  const provided = {page:true,locale,data:pageSettings(id),...(audio && {audio:audio.service}),...services};
   const done = runApp(session,app,provided).then(result => {
     if (closed) return;
     paint();

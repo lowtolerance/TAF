@@ -68,7 +68,7 @@ export function componentSchemas(includeComposites=false) {
     return [intrinsic,{name,intrinsic,props:tag.valueDeclaration.type.getText(),properties}];
   }));
   // Function components have JSX props but no lowercase intrinsic alias.
-  if (includeComposites) for (const name of ['ScrollView','RichText','CommandBar','Dialog','TreeView','SplitPane','DataGrid','AppShell','Chart','Sparkline','Meter','Waveform','MessageFeed','PresenceList','NotificationCenter','SpectatorView']) {
+  if (includeComposites) for (const name of ['ScrollView','RichText','CommandBar','Dialog','TreeView','SplitPane','DataGrid','AppShell','Chart','Sparkline','Meter','Waveform','MessageFeed','PresenceList','NotificationCenter','SpectatorView','GameViewport','GameHUD','DialogueBox','Cutscene']) {
     const props = name+'Props';
     const symbol = exports.find(s=>s.name===props);
     const source = symbol.declarations[0].getSourceFile();

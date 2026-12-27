@@ -329,3 +329,12 @@ The repository supervisor can now receive submissions whose contents and package
 Run `node scripts/isolation/check-handoff.mjs` after installing locked dependencies and preparing the OS runner. A separate contributor process generates a new project each time. The operator process tests disagreement between source and archive, a failing suite with an unchanged package, queue isolation, unauthorized signing, stale approvals and the approved install. These are disposable decisions. This does not grant caller access to the trusted multi-user editor, publish packages or enable server-side execution of approved submissions.
 
 See [W9 independent review and dedicated soak](w9-review.md) for the review checklist and separate Windows and Linux runbooks.
+Press G eight times from Light Table for [Game and cutscene](declarative.md#c6-games-and-cutscenes). Enter launches, arrows steer toward the star, R replays and Q exits.
+
+### Comparing the same app across clients
+
+Use **C** to switch rendered profiles. Press **N** to replay the current keyboard script at the selected size as plain CP437 text with motion reduced. The sheet shows the last 512 lines. Escape returns to the existing capture. Undo pointer gestures or reset with R before plain replay. This command requires the same capture permission as the simulator.
+
+Hosted live previews now receive the same encoding, palette, pointer, drag and frame rate limits as local previews. The hosted boundary still withholds the local audio callback. The simulated client remains a separate choice from the host display.
+
+Studio, `taf dev --examples` and `taf api --example` share the [sample list](../examples/studio/samples.js). The game sample routes arrow and WASD input through the action map. Clicks use GameViewport picking. Movement remains turn-based and ignores key releases.

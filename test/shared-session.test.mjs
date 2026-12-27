@@ -121,3 +121,26 @@ test('spectators are bounded, revocable before delivery, and expire without read
   assert.equal(handles[3].read(),undefined);
   room.close();
 });
+
+test('declarative spectator redraw discards revoked public lines on classic and web clients',async()=>{
+  const {createElement:h,SpectatorView,runView}=await import('@lowtolerance/taf');
+  const {captureApp,assertCleanCapture}=await import('@lowtolerance/taf/testing');
+  for (const profile of ['ansi','modern','web']) {
+    const {room,advance}=setup();
+    const view=room.spectate(caller('v0'));
+    await tick();
+    for (let i=0;i<6;i++) { advance(20000); view.read(); }
+    const app=ui=>runView(ui,()=>h(SpectatorView,{view,w:40,h:6}),
+      {onKey(){ room.revoke('v0'); }});
+    const show=async steps=>{
+      const result=await captureApp(app,{profile,cols:40,rows:14,steps});
+      assertCleanCapture(result);
+      return result.text;
+    };
+    assert.match(await show([]),/Shared total 0/);
+    const after=await show([{key:'r'}]);
+    assert.match(after,/View unavailable/);
+    assert.doesNotMatch(after,/Shared total/);
+    room.close();
+  }
+});

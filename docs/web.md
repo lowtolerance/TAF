@@ -65,3 +65,7 @@ session.close()
 ## Checks
 
 `node --test test/dev/web-build.test.js` builds a disposable project and checks the page, its escaping, repeatability, keys, sizes, storage and Node stand-ins. `node scripts/check-web-export.mjs DIRECTORY` opens exported pages in a browser, where DIRECTORY has `playwright-core` installed. It covers keyboard, touch, exit, restart, listener cleanup and a hidden page.
+
+### Local translations
+
+For standalone export, enable `resolveJsonModule` in the project's TypeScript configuration and import local JSON from inside `src` with a JSON import attribute. The web build checks the source path, emits the corresponding JSON under `dist` and bundles it into the page. Ordinary project and package builds still require JavaScript output. Browser locale hints with POSIX suffixes are normalized before the app starts. Explicit host locale settings take precedence.

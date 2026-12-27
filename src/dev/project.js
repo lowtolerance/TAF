@@ -1,3 +1,4 @@
+import {samples} from '../../examples/studio/samples.js';
 import { ProjectError } from './compiler.js';
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -126,11 +127,9 @@ export const examples = [
   ['Office','office/app.js','default','code'],
   ['Stepdeck','stepdeck/app.js','default','code'],
   ['Catalog','catalog/app.js','default','code'],
-  ['Workbench','workbench/app.js','default','code'],
-  ['Night Harbor','harbor/app.js','default','code'],
   ['TinyCode','tinycode/gallery.js','gallery','code'],
-  ['Light Table','light-table/app.js','default','code'],
   ['TAF Studio','studio/app.js','default','code'],
+  ...samples.map(([name,folder])=>[name,folder+'/app.js','default','code']),
 ].map(([name,path,exportName,icon]) => ({
   name, entry:join(root,'examples',path), path:'examples/'+path, exportName, icon,
 }));
