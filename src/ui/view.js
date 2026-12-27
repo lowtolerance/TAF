@@ -279,6 +279,13 @@ function buildView({initialFocus, onKey, onResize, onInvalidate, onInspect, onSe
     const {event, stopped} = await route(target ?? root, key, trace);
     if (event.defaultPrevented || active !== before) return true;
     if (revision !== undefined && revision !== router.revision) return false;
+    if (key.super || key.hyper || key.meta) {
+      if (!stopped && !modal && onKey) {
+        event.currentTarget=undefined;
+        await onKey(event);
+      }
+      return event.defaultPrevented;
+    }
     if (key.name === 'tab' || key.name === 'backtab') {
       if (move(key.shift || key.name === 'backtab' ? -1 : 1)) return true;
     }

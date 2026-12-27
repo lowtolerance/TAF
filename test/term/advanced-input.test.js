@@ -50,7 +50,7 @@ test('action owner receives split CSI-u edges, arrows, repeat suppression and bl
     onKey({key},c) { if(key.name==='escape') c.exit(); },
   }));
   await turn();
-  assert.match(take(wire),/\?1004h\x1b\[>11u/);
+  assert.match(take(wire),/\?1004h\x1b\[>31u/);
   send(wire,'\x1b[32u\x1b[32;1:2u\x1b[D');
   await turn();
   assert.ok(state.actions.held('jump') && state.actions.held('left'));
@@ -120,4 +120,30 @@ test('CP437 and plain hosts keep the discrete path with conflicting hints',async
     assert.equal((await session.key()).name,'left');
     assert.equal(take(wire),'');
   }
+});
+
+test('Kitty flags 31 preserve modifiers, base layout, composition and report boundaries',async t=>{
+  const {wire,session}=await setup(t);
+  const events=[],keys=[];
+  const done=runApp(session,ui=>runView(ui,()=>h('text',{},'Ready'),{
+    actions:{move:['w']},onAction({phase}) { events.push(phase); },
+    onKey({key},ctx) { if(key.name==='escape') ctx.exit(); else keys.push(key); },
+  }));
+  await turn();
+  send(wire,'\x1b[1094::119;193;1094u\x1b[1094;9:3u');
+  send(wire,'\x1b[119;9u\x1b[49:33:49;256;33u\x1b[57450;9u');
+  send(wire,'\x1b[0;;101:769:128512:128512:128512:128512u');
+  send(wire,'\x1b[97;1;27u\x1b[97;257u\x1b[97:55296u\x1b[97;;1114112u');
+  send(wire,'\x1b[97;;'+'97:'.repeat(180)+'97u\x1b[27u');
+  await done;
+  assert.deepEqual(events,['press','release']);
+  assert.equal(keys.length,4);
+  assert.equal(keys[0].super,true);
+  for (const field of ['shift','alt','ctrl','super','hyper','meta','numLock','capsLock'])
+    assert.equal(keys[1][field],true);
+  assert.equal(keys[1].shiftedKey,'!');
+  assert.equal(keys[1].baseKey,'1');
+  assert.equal(keys[1].text,'!');
+  assert.equal(keys[2].name,'rightsuper');
+  assert.equal(keys[3].text,'e\u0301😀😀😀😀');
 });

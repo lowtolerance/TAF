@@ -196,7 +196,7 @@ export class TerminalSession {
         const off = Buffer.from('\x1b[<u\x1b[?1004l');
         output.keyPhases = keyPhases(this.#queue,enabled=>{
           transport.setKeyboardReset?.(enabled ? off : undefined);
-          this.control(enabled ? Buffer.from('\x1b[?1004h\x1b[>11u') : off);
+          this.control(enabled ? Buffer.from('\x1b[?1004h\x1b[>31u') : off);
         });
         options.keyboard = {
           get revision() { return output.keyPhases.revision; },
@@ -205,9 +205,11 @@ export class TerminalSession {
             // Modifiers can change between press and release. Release the
             // original binding even when Shift was pressed in the meantime.
             if (phase==='release') {
+              const baseKey=key.baseKey;
               if (key.ctrl && /^[a-z]$/.test(key.name)) key={name:'char',ch:key.name};
               else if (key.name==='backtab') key={name:'tab'};
               else key=key.name==='char' ? {name:'char',ch:key.ch} : {name:key.name};
+              if (baseKey) key.baseKey=baseKey;
             }
             const input = output.keyPhases.prepare(key,{phase,actionRevision});
             if (input) this.#push(input);

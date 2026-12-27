@@ -27,7 +27,7 @@ export function createCommands(entries,{signal}={}) {
     list:()=>[...commands.values()].filter(allowed).map(({id,label,key})=>({id,label,key})),
     invoke,
     dispatch(key) {
-      if (key.name!=='char' || key.ctrl || key.alt || typeof key.ch!=='string') return Promise.resolve(false);
+      if (key.name!=='char' || key.ctrl || key.alt || key.super || key.hyper || key.meta || typeof key.ch!=='string') return Promise.resolve(false);
       return invoke(shortcuts.get(key.ch.toLowerCase()));
     },
   });

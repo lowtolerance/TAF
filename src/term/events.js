@@ -89,6 +89,7 @@ export function createEventDecoder(emit, getLayout, {
     cancel();
     const report = seq;
     seq = '';
+    if (keyboard && overflow && /^\x1b\[[\d;:]/.test(report)) return;
     if (report === OPEN) {
       paste = {text:'', bytes:0, matched:0, discard:!bracketedPaste};
       // An incomplete paste must never turn its tail into keyboard shortcuts.
@@ -109,9 +110,9 @@ export function createEventDecoder(emit, getLayout, {
       if (event.action === 'press') lastButton = event.button;
       if (event.action === 'release') lastButton = 0;
       emit(event);
-    } else if (keyboard && /^\x1b\[(?:[IO]|(?:1(?:;\d+)?)?[ABCDHF]|[\d;:]*u|[\d;]*:[\d;:]*[@-~])$/.test(report)) {
-      const event = !overflow && kittyKey(report.replace(/^\x1b\[([ABCDHF])$/, '\x1b[1$1'));
-      if (!overflow && !actionRevision && /^\x1b\[[\d;]*[ABCDHF]$/.test(report)) return key(parseKeys(report)[0]);
+    } else if (keyboard && (actionRevision && /^\x1b\[[\d;:]*[~ABCDHFPQS]$/.test(report) ||
+        /^\x1b\[(?:[IO]|[\d;:]*u|[\d;]*:[\d;:]*[@-~])$/.test(report))) {
+      const event=kittyKey(report.replace(/^\x1b\[([ABCDHFPQS])$/, '\x1b[1$1'));
       if (event) keyboard.receive(event,actionRevision);
     } else {
       key(overflow ? {name:'unknown', seq:report} : parseKeys(report)[0]);
@@ -195,7 +196,7 @@ export function createEventDecoder(emit, getLayout, {
       if (seq === ESC && ch !== '[' && ch !== 'O') finish();
       if (seq) {
         const prefix = seq === ESC;
-        if (seq.length + ch.length <= 32) seq += ch;
+        if (seq.length + ch.length <= (keyboard && actionRevision && !seq.startsWith(SGR) ? 512 : 32)) seq += ch;
         else overflow = true;
         if (seq === LEGACY) {
           remaining = 3;

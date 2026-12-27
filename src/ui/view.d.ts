@@ -11,7 +11,13 @@ export interface KeyInput {
   row?: number;
   col?: number;
   ctrl?: boolean;
-  /** Present for virtual character events carrying the Alt modifier. */
+  super?: boolean;
+  hyper?: boolean;
+  meta?: boolean;
+  capsLock?: boolean;
+  numLock?: boolean;
+  shiftedKey?: string;
+  baseKey?: string;
   alt?: boolean;
   shift?: boolean;
   seq?: string;

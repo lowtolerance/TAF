@@ -29,6 +29,6 @@ for(const entry of entries) test('client profiles / '+entry.name,async t=>{
     assert.ok(result.text.trim(),profile);
     const bytes=Buffer.from(result.wireBase64,'base64');
     assert.equal(bytes.length===0,profile==='web');
-    assert.doesNotMatch(bytes.toString('latin1'),/\x1b(?:_G|\]52;|\[c|\[>11u|_SyncTERM:)/);
+    assert.doesNotMatch(bytes.toString('latin1'),/\x1b(?:_G|\]52;|\[c|\[>31u|_SyncTERM:)/);
   }
 });

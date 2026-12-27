@@ -70,7 +70,7 @@ Ordinary hosts send no additional queries without opt-in.
 
 An affirmative Kitty keyboard reply and resettable focus reporting enable
 the built-in UTF-8 action path. Only a view with an action map pushes Kitty
-flags 11 and enables focus reporting. Leaving that owner pops the keyboard
+flags 31 and enables focus reporting. Leaving that owner pops the keyboard
 mode and restores focus reporting. CSI-u and navigation reports support
 simultaneous presses, release and focus cancellation. Repeat reports are
 suppressed. Unrecognized private key codes are ignored. The existing
@@ -86,3 +86,12 @@ reconnect after a font change or keep cell reporting for mutable fonts.
 
 Plain, CP437 and unconfirmed terminals retain discrete input. CTerm physical
 key reports are a separate protocol and are not enabled by this path.
+
+With all five Kitty flags active, key presses expose shift, alt, ctrl, super,
+hyper, meta, capsLock and numLock when active. Modified shortcuts stay out
+of action bindings except for lock state. The primary character remains
+in ch for character keys. shiftedKey and baseKey carry alternate characters.
+A bound base-layout key takes precedence for actions. Editors insert the
+associated printable Unicode string (text) in one edit, including composition
+reports with key code zero. Reports are bounded to 512 bytes. Control text,
+invalid scalars and unsupported private keys are discarded.
