@@ -190,3 +190,14 @@ social.draw(plotScreen,<column w={60} h={16}>
 </column>);
 if (!plotScreen.ch.join('').includes('Public score')) throw Error('Packed spectator missing');
 social.dispose();
+
+import {GameViewport,GameHUD,DialogueBox,Cutscene,createTilemap} from '@lowtolerance/taf';
+const level=createTilemap({cols:1,rows:1,width:1,height:1,tiles:sheet.frames});
+const gameView=createView();
+gameView.draw(plotScreen,<layer w={32} h={10}>
+  <GameViewport id="world" map={level} w={20} h={4} accessibleLabel="World" onPick={hit=>{void hit.sprite;}} />
+  <GameHUD y={4} w={30} stats={[{name:'HP',value:9,max:10}]}/>
+  <DialogueBox y={5} w={30} h={3} speaker="Pilot" text="Ready"/>
+  <Cutscene id="intro" y={8} sequence={sheet} accessibleLabel="Launch"/>
+</layer>);
+gameView.dispose();

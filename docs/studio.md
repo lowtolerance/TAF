@@ -175,3 +175,5 @@ Press G six times from Light Table to see the [visualization components](declara
 ### Messages and presence
 
 Press G seven times from Light Table. In the [social components sample](declarative.md#c5-messages-and-presence), send 3 and Enter to watch a local score. F expands it, P restores PiP, X revokes the stream.
+
+Press G eight times from Light Table for [Game and cutscene](declarative.md#c6-games-and-cutscenes). Enter launches, arrows steer toward the star, R replays and Q exits.
