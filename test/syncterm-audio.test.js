@@ -195,3 +195,18 @@ test('module loop reuses the cached file and mute cancels further repeats',async
   assert.match(wire.at(-1),/Flush;C=0/);
   audio.dispose();
 });
+
+test('a lone Escape reaches the keyboard while the tracker reply filter is installed',async t=>{
+  const {session,input}=fixture(t);
+  const pending=createSyncTermAudio(session,{...options,sounds:{probe:{module:mod}}});
+  input('\x1b[=7;100;1n\x1b[=7;103;1n');
+  await tick();
+  input(listing(''));
+  const audio=await pending;
+  try {
+    input('\x1b');
+    assert.equal((await session.key(500))?.name,'escape');
+    input('\x1b[A');
+    assert.equal((await session.key(500))?.name,'up');
+  } finally { audio.dispose(); }
+});

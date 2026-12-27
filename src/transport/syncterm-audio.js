@@ -51,10 +51,13 @@ function reader(report) {
           if (prefix.startsWith(key)) { match=key; break; }
           if (key.startsWith(prefix)) { pending=prefix; break; }
         }
-        if (pending) { timer=setTimeout(flush,60); break; }
+        if (pending) break;
         if (match) { report(replies.get(match)); start=i+match.length; }
         else { output+='\x1b'; start=i+1; }
       }
+      // All incomplete prefixes, including the first byte of an APC,
+      // must eventually fall through to the ordinary key decoder.
+      if (pending) timer=setTimeout(flush,60);
       if (output) forward(output);
     },
   };
