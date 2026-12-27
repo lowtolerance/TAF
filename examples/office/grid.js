@@ -7,12 +7,14 @@ import {
 } from './workbook.js';
 import { chartTypes, drawChart } from './charts.js';
 import { cut } from './flow.js';
+import { Inspector, summarize } from './inspect.js';
 
 const clamp = (n,min,max) => Math.max(min,Math.min(max,n));
 const fillNames = ['No color','Yellow','Green','Blue','Red','Purple','Gray','Orange'];
 
 export class Grid {
   kind = 'grid';
+  inspect = new Inspector(this);
   constructor(app, {name = 'Untitled.grid', path, text} = {}) {
     Object.assign(this,{app,name,path,cur:{c:0,r:0},anchor:{c:0,r:0},top:0,left:0});
     const clock = app.clock ? {now:app.clock} : {};
@@ -23,10 +25,18 @@ export class Grid {
   get csv() { return /\.(csv|tsv)$/i.test(this.name); }
   get dirty() { return this.book.past.at(-1) !== this.mark; }
   markSaved() { this.mark = this.book.past.at(-1); }
-  serialize() { return this.csv ? toCsv(this.book) : saveBook(this.book); }
+  separatorFor(name) {
+    if (/\.tsv$/i.test(name)) return '\t';
+    // Preserve the delimiter sniffed from a CSV opened for editing. An
+    // explicit conversion from TSV to CSV should always produce commas.
+    return /\.tsv$/i.test(this.name) ? ',' : this.book.separator ?? ',';
+  }
+  serialize(name = this.name) {
+    return /\.(csv|tsv)$/i.test(name) ? toCsv(this.book,{separator:this.separatorFor(name)}) : saveBook(this.book);
+  }
   /** What a CSV file would lose. */
-  loses() {
-    if (!this.csv) return;
+  loses(name = this.name) {
+    if (!/\.(csv|tsv)$/i.test(name)) return;
     const lost = [], cells = [...this.book.sheet.cells.values()];
     if (cells.some(cell => cell.v[0] === '=')) lost.push('formulas');
     if (cells.some(cell => Object.keys(cell).length > 1)) lost.push('formatting');
@@ -61,7 +71,7 @@ export class Grid {
 
   // Columns and rows on screen, with frozen ones first.
   span(total) {
-    const {freeze} = this.book.sheet, cols = [];
+    const {freeze} = this, cols = [];
     let x = this.gutter;
     const put = c => { const w = this.width(c); cols.push({c,x,w:Math.min(w,total-x),full:x+w <= total}); x += w; };
     for (let c = 0; c < freeze.c && x < total; c++) put(c);
@@ -69,7 +79,7 @@ export class Grid {
     return cols;
   }
   scrollTo(total, height) {
-    const {freeze} = this.book.sheet, {c,r} = this.cur, rows = height-freeze.r;
+    const {freeze} = this, {c,r} = this.cur, rows = height-freeze.r;
     if (r >= freeze.r) this.top = clamp(this.top,Math.max(freeze.r,r-rows+1),r);
     if (c >= freeze.c) {
       this.left = Math.min(Math.max(this.left,freeze.c),c);
@@ -81,7 +91,7 @@ export class Grid {
     const colors = this.app.colors('grid'), {book} = this, {sheet} = book, screen = new Screen(w,h);
     screen.clear({bg:colors.paper});
     this.sync();
-    const {freeze} = sheet, {edit,cur} = this;
+    const {edit,cur} = this;
     // The formula bar shows the real content, even when a cell shows a result.
     const bar = {bg:colors.raised};
     screen.fill(0,0,w,1,' ',bar);
@@ -91,10 +101,19 @@ export class Grid {
     this.bar = {x:12,w:w-13};
     this.paintLine(screen,12,0,w-13,content,edit?.pos,colors,colors.raised);
     const pane = sheet.charts.length && this.app.prefs.charts !== false && w >= 72 ? Math.min(58,Math.floor(w*0.42)) : 0, total = w-pane;
-    this.total = total;
     const rows = Math.max(1,h-3);
+    // Keep a visible cursor in view when splitting or opening the inspector.
+    // A wheel scroll away from it stays put until the next keyboard move.
+    if ((this.total !== total || this.height !== rows) && this.cols?.some(col => col.c === cur.c) && this.rows.includes(cur.r)) this.follow = true;
+    this.total = total;
+    this.chartArea = undefined;
     this.height = rows;
-    this.gutter = Math.max(5,String(Math.min(ROWS,Math.max(this.top,0)+rows+1)).length+2);
+    this.gutter = Math.max(5,String(Math.min(ROWS,Math.max(this.top,this.follow ? cur.r : 0)+rows+1)).length+2);
+    // Yield frozen rows and columns when necessary to leave room for editing.
+    // These limits only affect this viewport, never the stored workbook.
+    const freeze = this.freeze = {r:Math.min(sheet.freeze.r,rows-1),c:0};
+    let free = total-this.gutter-this.width(cur.c);
+    while (freeze.c < sheet.freeze.c && free >= this.width(freeze.c)) { free -= this.width(freeze.c); freeze.c++; }
     if (this.follow) { this.scrollTo(total,rows); this.follow = false; }
     this.top = clamp(this.top,freeze.r,ROWS-1);
     this.left = clamp(this.left,freeze.c,COLS-1);
@@ -133,12 +152,13 @@ export class Grid {
           const numeric = typeof value === 'number', error = value instanceof CellError;
           const align = cell.al ?? (numeric ? 'end' : error || typeof value === 'boolean' ? 'center' : 'start');
           let text = show(value,book.format(cell),(full ? cw : this.width(c))-1).split('\n')[0];
+          if (this.app.encoding === 'cp437') text = text.replace(/[▁-▇]/g,ch => '.:-=+*#'[ch.charCodeAt(0)-0x2581]);
           const size = strWidth(text);
           let fg = error ? colors.bad : numeric && value < 0 && book.format(cell)?.n === 'currency' ? colors.bad : picked ? colors.onSelect : cell.v[0] === '=' ? colors.head : colors.ink;
           if (picked && error) fg = colors.onSelect;
           if (size > cw-1) {
-            if (!full) text = this.slice(text,cw);
-            else if (numeric) text = '#'.repeat(Math.max(1,cw-1));
+            if (numeric) text = '#'.repeat(Math.max(1,cw-1));
+            else if (!full) text = cut(text,cw);
             else if (align === 'start' && cols[i+1]?.c === c+1 && !sheet.cells.get(keyOf(c+1,r))?.v) { spill = text.slice(this.slice(text,cw).length); text = this.slice(text,cw); }
             else text = cut(text,cw-1);
           }
@@ -169,7 +189,7 @@ export class Grid {
     if (pos !== undefined) while (strWidth(chars.slice(from,pos).join('')) > w-2) from++;
     let col = x;
     for (let i = from; i <= chars.length; i++) {
-      const ch = chars[i] === '\n' ? '↵' : chars[i] ?? ' ', n = strWidth(ch);
+      const ch = chars[i] === '\n' ? (this.app.encoding === 'cp437' ? '|' : '↵') : chars[i] ?? ' ', n = strWidth(ch);
       if (col+n > x+w || (i === chars.length && pos === undefined)) break;
       const here = i === pos;
       screen.put(col,y,ch,{fg:here ? colors.onAccent : colors.head,bg:here ? colors.accent : bg});
@@ -235,8 +255,8 @@ export class Grid {
     this.chart = Math.min(this.chart ?? 0,charts.length-1);
     const spec = charts[this.chart];
     screen.fill(x,y,w,h+1,' ',{bg:colors.paper});
-    for (let r = y; r < y+h; r++) screen.set(x,r,'▏',colors.rule,colors.paper);
-    const picture = drawChart(chartFrom(this.book,spec),w-4,Math.min(h-3,22),colors);
+    for (let r = y; r < y+h; r++) screen.set(x,r,this.app.encoding === 'cp437' ? '│' : '▏',colors.rule,colors.paper);
+    const picture = drawChart(chartFrom(this.book,spec),w-4,Math.min(h-3,22),colors,this.app.encoding);
     for (let r = 0; r < picture.rows; r++) for (let c = 0; c < picture.cols; c++) { const p = picture.get(c,r); if (p.ch) screen.set(x+2+c,y+1+r,p.ch,p.fg,p.bg,p.at); }
     const {c0,r0,c1,r1} = spec.range;
     screen.put(x+2,y+h-1,cut(`${charts.length > 1 ? `Chart ${this.chart+1} of ${charts.length}   ` : ''}${cellName(c0,r0)}:${cellName(c1,r1)}   click for options `,w-3),{fg:colors.dim,bg:colors.paper});
@@ -256,7 +276,7 @@ export class Grid {
 
   begin(text, mode) {
     const chars = [...text];
-    this.edit = {chars,pos:chars.length,mode};
+    this.edit = {chars,pos:chars.length,mode,sheet:this.book.sheet,cell:this.cur};
   }
   finish(c = 0, r = 0) {
     const {edit,cur} = this;
@@ -268,8 +288,9 @@ export class Grid {
         if (open > 0) text += ')'.repeat(open);
         text = '='+tidyFormula(text.slice(1));
       }
+      if (edit.sheet !== this.book.sheet) throw Error('Return to the original sheet to finish this cell');
+      this.book.enter(edit.cell.c,edit.cell.r,text);
       this.edit = undefined;
-      this.book.enter(cur.c,cur.r,text);
     }
     if (c || r) {
       const home = r && this.runFrom !== undefined ? this.runFrom : cur.c+c;
@@ -297,6 +318,7 @@ export class Grid {
 
   key(key) {
     const {name,ctrl} = key, extend = key.shift || this.app.marking;
+    if (name === 'f3') return this.inspect.toggle();
     if (this.edit && !ctrl) return this.editKey(key,extend);
     if (ctrl) {
       if (this.edit) this.finish();
@@ -307,7 +329,7 @@ export class Grid {
       else return false;
       return true;
     }
-    const {c,r} = this.cur, {freeze} = this.book.sheet, page = Math.max(1,this.height-freeze.r-1);
+    const {c,r} = this.cur, page = Math.max(1,this.height-(this.freeze ?? this.book.sheet.freeze).r-1);
     const to = {left:[c-1,r],right:[c+1,r],up:[c,r-1],down:[c,r+1],pageup:[c,r-page],pagedown:[c,r+page],home:[0,r],end:[Math.max(0,this.lastIn(r)),r]}[name];
     if (to) { this.runFrom = undefined; this.move(...to,extend); return true; }
     switch (name) {
@@ -531,6 +553,7 @@ export class Grid {
     };
     const result = await this.app.ask({title:'Go to cell',action:'Go',fields:[{id:'cell',label:'Cell or range',placeholder:'B12 or A1:C9'}],check:({cell}) => parse(cell) ? undefined : 'Use a cell such as B12'});
     if (!result) return;
+    this.finish();
     const [a,b] = parse(result.cell);
     this.move(b.c,b.r);
     this.anchor = a;
@@ -600,11 +623,12 @@ export class Grid {
   tools() {
     const cell = this.book.sheet.cells.get(keyOf(this.cur.c,this.cur.r)), n = this.book.format(cell)?.n;
     return [
-      {label:'B',bold:true,on:cell?.b,run:() => this.style('b')}, {label:'I',italic:true,on:cell?.i,run:() => this.style('i')}, {label:'Color ▾',run:() => this.colorMenu()}, {gap:true},
+      this.inspect.tool(), {gap:true},
+      {label:'B',bold:true,on:cell?.b,run:() => this.style('b')}, {label:'I',italic:true,on:cell?.i,run:() => this.style('i')}, {label:this.app.encoding === 'cp437' ? 'Color v' : 'Color ▾',run:() => this.colorMenu()}, {gap:true},
       {label:'$',on:n === 'currency',run:() => this.number(n === 'currency' ? undefined : 'currency',undefined,undefined)}, {label:'%',on:n === 'percent',run:() => this.number(n === 'percent' ? undefined : 'percent')},
       {label:',',on:n === 'comma',run:() => this.number(n === 'comma' ? undefined : 'comma')}, {label:'.0+',run:() => this.decimals(1)}, {label:'.0-',run:() => this.decimals(-1)}, {gap:true},
-      {label:'Σ Sum',run:() => this.sum()}, {label:'↑ Sort',run:() => this.sort(false)}, {label:'↓ Sort',run:() => this.sort(true)}, {gap:true},
-      {label:'Chart ▾',run:async () => { const item = await this.app.pick({title:'New chart',items:chartTypes.map(type => ({label:type[0].toUpperCase()+type.slice(1),type}))}); if (item) this.addChart(item.type); }},
+      {label:'Σ Sum',run:() => this.sum()}, {label:this.app.encoding === 'cp437' ? 'Sort +' : '↑ Sort',run:() => this.sort(false)}, {label:this.app.encoding === 'cp437' ? 'Sort -' : '↓ Sort',run:() => this.sort(true)}, {gap:true},
+      {label:this.app.encoding === 'cp437' ? 'Chart v' : 'Chart ▾',run:async () => { const item = await this.app.pick({title:'New chart',items:chartTypes.map(type => ({label:type[0].toUpperCase()+type.slice(1),type}))}); if (item) this.addChart(item.type); }},
     ];
   }
   async colorMenu() {
@@ -638,6 +662,7 @@ export class Grid {
     const {app,book} = this, {freeze} = book.sheet;
     return [
       {label:'Go to cell…',key:'Ctrl+G',id:'goto',run:() => this.goto()}, {label:'Edit cell',key:'F2',run:() => this.begin(book.raw(this.cur.c,this.cur.r),'edit')},
+      ...this.inspect.commands(),
       {label:'Fill down',key:'Ctrl+D',words:'copy series',run:() => this.fill('down')}, {label:'Fill right',key:'Ctrl+R',words:'copy series',run:() => this.fill('right')},
       {label:'Sum',words:'total add autosum',run:() => this.sum()}, {label:'Sort ascending',words:'order a-z',run:() => this.sort(false)}, {label:'Sort descending',words:'order z-a',run:() => this.sort(true)},
       ...chartTypes.map(type => ({label:`Chart: ${type}`,words:'graph plot insert',run:() => this.addChart(type)})),
@@ -657,7 +682,7 @@ export class Grid {
         book.change([],{meta:{freeze:next}});
       }},
       {label:'New sheet',run:() => book.addSheet()}, {label:'Sheet options…',words:'rename delete tab',run:() => this.sheetMenu()},
-      {label:'Function list…',words:'formula help reference',run:async () => {
+      {label:'Function list…',duringEdit:true,words:'formula help reference',run:async () => {
         const item = await app.pick({title:'Functions',items:Object.entries(signatures).map(([name,label]) => ({label,name}))});
         if (!item) return;
         if (!this.edit) this.begin('=','edit');
@@ -666,25 +691,37 @@ export class Grid {
       }},
     ];
   }
-  status() {
-    if (!this.many) return this.edit ? this.pointing ? 'Arrows or a click choose a cell' : 'Enter keeps it   Esc cancels' : '';
-    const {c0,c1,r0,r1} = this.area;
-    if ((c1-c0+1)*(r1-r0+1) > 200000) return '';
-    const key = [c0,c1,r0,r1,this.book.version,this.book.active].join();
+  inspector(w,h) {
+    this.sync();
+    return this.inspect.layout(w,h);
+  }
+  describe() {
+    const {c,r} = this.cur, {c0,c1,r0,r1} = this.range;
+    const location = this.many ? cellName(c0,r0)+':'+cellName(c1,r1) : cellName(c,r);
+    const value = this.edit ? 'Editing' : this.book.text(c,r).slice(0,80) || 'Blank';
+    return `Grid, ${this.book.sheet.name}, ${location}, ${value}`.replace(/[\x00-\x1f\x7f-\x9f\ud800-\udfff]/gu,' ');
+  }
+  summary() {
+    const {c0,c1,r0,r1} = this.area, {book} = this;
+    if ((c1-c0+1)*(r1-r0+1) > 200000) return {message:'Select up to 200,000 cells'};
+    const key = [c0,c1,r0,r1,book.version,book.active].join();
     if (this.statKey !== key) {
-      let sum = 0, n = 0, count = 0;
-      for (const {c,r,cell} of this.cells()) {
-        if (!cell || cell.v === '') continue;
-        count++;
-        const v = this.book.value(c,r);
-        if (typeof v === 'number') { sum += v; n++; }
+      const range = cellName(c0,r0)+(c0 === c1 && r0 === r1 ? '' : ':'+cellName(c1,r1));
+      function* values() {
+        for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) yield book.value(c,r);
       }
-      const look = this.book.format(this.book.sheet.cells.get(keyOf(this.cur.c,this.cur.r)));
-      const say = v => show(Number(v.toPrecision(12)),look?.n?.startsWith('date') ? undefined : look,14);
-      this.stat = n ? `Sum ${say(sum)}   Average ${show(sum/n,look?.n?.startsWith('date') ? undefined : look,9)}   Count ${count}` : count ? `Count ${count}` : '';
+      this.stat = summarize(values(),{title:'Selection '+range,scope:`${r1-r0+1} row${r1 === r0 ? '' : 's'} x ${c1-c0+1} column${c1 === c0 ? '' : 's'}`});
       this.statKey = key;
     }
     return this.stat;
   }
+  status() {
+    if (this.edit) return this.pointing ? 'Arrows or a click choose a cell' : 'Enter keeps it   Esc cancels';
+    if (!this.many) return '';
+    const {sum,n,count,message} = this.summary();
+    if (message) return message;
+    const look = this.book.format(this.book.sheet.cells.get(keyOf(this.cur.c,this.cur.r)));
+    const say = (v,width) => Number.isFinite(v) ? show(Number(v.toPrecision(12)),look?.n?.startsWith('date') ? undefined : look,width) : 'Overflow';
+    return n ? `Sum ${say(sum,14)}   Average ${say(sum/n,9)}   Count ${count}` : count ? `Count ${count}` : '';
+  }
 }
-

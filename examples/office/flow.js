@@ -84,10 +84,10 @@ export function cut(text, width) {
 }
 
 // A table or chart shows its picture until the caret enters it.
-function picture(b, width, colors, Screen) {
+function picture(b, width, colors, Screen, encoding) {
   if (b.type === 'code' && b.lang === 'chart') {
     const spec = parseChart(textOf(b));
-    return spec && width >= 24 ? drawChart(spec,Math.min(width,colors.chartHeight ? 110 : 72),colors.chartHeight ?? 12,colors) : undefined;
+    return spec && width >= 24 ? drawChart(spec,Math.min(width,colors.chartHeight ? 110 : 72),colors.chartHeight ?? 12,colors,encoding) : undefined;
   }
   const table = b.type === 'raw' && tableRows(b);
   return table ? drawTable(table,width,colors,Screen) : undefined;
@@ -99,15 +99,17 @@ const cache = new WeakMap(), wrapped = new WeakMap();
  * Lay out blocks from the top. `heading(b)` may return {big, after} for a level.
  * Returns lines with x, y, w and the range of characters each one shows.
  */
-export function flow(blocks, width, {colors, active = -1, Screen, big = () => false, gap = () => 1, align = 'start', x:left = 0, y:top = 0, first = 0}) {
+export function flow(blocks, width, {colors, active = -1, Screen, encoding = 'utf8', big = () => false, gap = () => 1, align = 'start', x:left = 0, y:top = 0, first = 0}) {
   const lines = [], order = numbers(blocks);
+  const classic = encoding === 'cp437', bullets = classic ? ['∙','-','+'] : ['•','◦','▪'];
+  const task = classic ? ['[ ] ','[x] '] : ['□ ','■ '];
   let y = top;
   blocks.forEach((b,index) => {
     const i = index+first;
     if (index) y += gap(blocks[index-1],b);
     const inset = lists.has(b.type) ? 2*(b.indent ?? 0) : b.type === 'quote' ? 2 : verbatim.has(b.type) ? 1 : 0;
-    const lead = b.type === 'ul' ? ['•','◦','▪'][(b.indent ?? 0)%3]+' ' : b.type === 'ol' ? order[index]+'. ' :
-      b.type === 'todo' ? (b.checked ? '■ ' : '□ ') : '';
+    const lead = b.type === 'ul' ? bullets[(b.indent ?? 0)%3]+' ' : b.type === 'ol' ? order[index]+'. ' :
+      b.type === 'todo' ? task[b.checked ? 1 : 0] : '';
     const x = inset+strWidth(lead), room = Math.max(4,width-x-(verbatim.has(b.type) ? 1 : 0));
     if (b.type === 'hr') {
       lines.push({b:i,from:0,to:0,x:left,y,w:0,h:1,room:width,rule:true,block:b});
@@ -116,9 +118,9 @@ export function flow(blocks, width, {colors, active = -1, Screen, big = () => fa
     }
     const drawn = i === active ? undefined : (() => {
       const known = cache.get(b);
-      if (known?.width === width && known.colors === colors) return known.frame;
-      const frame = picture(b,width,colors,Screen);
-      cache.set(b,{width,colors,frame});
+      if (known?.width === width && known.colors === colors && known.encoding === encoding) return known.frame;
+      const frame = picture(b,width,colors,Screen,encoding);
+      cache.set(b,{width,colors,encoding,frame});
       return frame;
     })();
     if (drawn) {
