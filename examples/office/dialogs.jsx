@@ -68,7 +68,7 @@ export function pick(ui, colors, {title, items, placeholder = 'Type to search', 
         e.stopPropagation();
       }}>
       <Column x={1} y={0} w={inner} gap={1}>
-        <Input id="query" h={1} value={query} placeholder={placeholder} focusStyle={{fg:colors.head,bg:roles(colors).field.bg}}
+        <Input id="query" accessibleLabel={placeholder} h={1} value={query} placeholder={placeholder} focusStyle={{fg:colors.head,bg:roles(colors).field.bg}}
           onChange={e => { query = e.value; at = 0; }} />
         <surface id="list" frame={frame} describe={() => list[at]?.label ?? empty} onPointer={e => {
           if (e.action === 'wheel') { at += e.deltaRows; return; }
@@ -102,7 +102,7 @@ export function ask(ui, colors, {title, fields, action = 'OK', check, note}) {
         {note && <text h={2} fg={colors.dim} overflow="clip">{fit(note,width-4)}</text>}
         {list.map(field => [
           <text h={1} fg={colors.soft} overflow="clip">{field.label}</text>,
-          <Input id={field.id} h={1} value={values[field.id]} placeholder={field.placeholder ?? ''} focusStyle={{fg:colors.head,bg:roles(colors).field.bg}}
+          <Input id={field.id} accessibleLabel={field.label} h={1} value={values[field.id]} placeholder={field.placeholder ?? ''} focusStyle={{fg:colors.head,bg:roles(colors).field.bg}}
             onChange={e => { values[field.id] = e.value; error = undefined; }}
             onActivate={() => {
               const next = fields[fields.indexOf(field)+1];

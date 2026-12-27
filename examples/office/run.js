@@ -1,4 +1,5 @@
 import {openLocalSession,capabilitiesFor} from '@lowtolerance/taf/term/client';
+import { makeCaps } from '@lowtolerance/taf/term/caps';
 import { parseArgs } from 'node:util';
 import { Disconnected } from '@lowtolerance/taf/session';
 import { runApp } from '@lowtolerance/taf/runtime';
@@ -6,13 +7,14 @@ import { stdioTransport } from '@lowtolerance/taf/transport/stdio';
 import { kindOf, localFiles } from './files.js';
 import office from './app.js';
 
-const usage = 'Usage: npm run office -- [file ...] [--mouse sgr|legacy|none] [--detect] [--clipboard]';
-let services, mouse, detect, clipboard;
+const usage = 'Usage: npm run office -- [file ...] [--mouse sgr|legacy|none] [--detect | --profile ansi|modern] [--clipboard]';
+let services, mouse, detect, clipboard, profile;
 try {
-  const {values,positionals} = parseArgs({allowPositionals:true,options:{detect:{type:'boolean'},clipboard:{type:'boolean'},mouse:{type:'string'},help:{type:'boolean',short:'h'}}});
+  const {values,positionals} = parseArgs({allowPositionals:true,options:{profile:{type:'string'},detect:{type:'boolean'},clipboard:{type:'boolean'},mouse:{type:'string'},help:{type:'boolean',short:'h'}}});
   if (values.help) { console.log(usage+'\nOpens .md .txt .csv .tsv .grid .deck .db and .sqlite files. A new name starts a new file.'); process.exit(); }
   if (values.mouse && !['sgr','legacy','none'].includes(values.mouse)) throw Error(usage);
-  ({mouse,detect,clipboard}=values);
+  ({mouse,detect,clipboard,profile}=values);
+  if (profile !== undefined && (detect || !['ansi','modern'].includes(profile))) throw Error(usage);
   const files = localFiles();
   const open = positionals.map(name => files.resolve(name));
   for (const path of open) if (!files.exists(path) && !kindOf(path)) throw Error(`Office cannot create ${path}. Use a name ending in .md, .txt, .csv, .grid, .deck or .db.`);
@@ -23,7 +25,7 @@ try {
 }
 
 // Ctrl+C copies inside Office. Ctrl+Q leaves.
-const terminal = stdioTransport({interrupt:false}), saved = [];
+const terminal = stdioTransport({interrupt:false,caps:profile && makeCaps(profile)}), saved = [];
 services.files.saved = path => saved.push(path);
 for (const signal of ['SIGHUP','SIGTERM']) process.once(signal,() => terminal.close());
 try {

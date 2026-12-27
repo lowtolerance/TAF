@@ -1,12 +1,12 @@
 // Write: a word processor for Markdown and plain text files.
-import { strWidth } from '@lowtolerance/taf/term/width';
-import { BOLD, Screen } from '@lowtolerance/taf/term/screen';
-import { block, lists, parse, serialize, textOf } from './markdown.js';
+import { Screen } from '@lowtolerance/taf/term/screen';
+import { block, lists, parse, serialize } from './markdown.js';
 import { cut, flow } from './flow.js';
 import { chartSource } from './charts.js';
-import { Pane, textCommands, textTools } from './pane.js';
+import { Pane, styleName, textCommands, textTools } from './pane.js';
 import { Rich } from './rich.js';
 import { parseDelimited } from './workbook.js';
+import { count, indexDocument, jumpItem, number, paintOutline, selectedText } from './write-outline.js';
 
 const spacing = (a, b) => (lists.has(a.type) && lists.has(b.type)) || (a.type === 'raw' && b.type === 'raw') ? 0 : b.type === 'h' && b.level < 3 ? 2 : 1;
 export function tableText(rows) {
@@ -19,6 +19,7 @@ export function tableText(rows) {
 
 export class Write {
   kind = 'write';
+  focusMode = false;
   constructor(app, {name = 'Untitled.md', path, text = ''} = {}) {
     Object.assign(this,{app,name,path});
     this.load(text);
@@ -33,8 +34,8 @@ export class Write {
     this.rich = new Rich(parse(clean,{plain:this.plain}),{plain:this.plain});
     this.saved = this.rich.blocks;
     this.pane = new Pane(this.app,this.rich,(w,active) => flow(this.rich.blocks,w,{
-      colors:this.app.colors('write'),active,Screen,gap:this.plain ? () => 0 : spacing,
-      big:b => b.type === 'h' && b.level === 1 && this.app.prefs.bigTitles !== false && w >= 40 && b.chars.length > 0 && b.chars.length <= Math.floor(w/5),
+      colors:this.app.colors('write'),encoding:this.app.encoding,active,Screen,gap:this.plain ? () => 0 : spacing,
+      big:b => !this.focusMode && b.type === 'h' && b.level === 1 && this.app.prefs.bigTitles !== false && w >= 40 && b.chars.length > 0 && b.chars.length <= Math.floor(w/5),
     }));
   }
   get dirty() { return this.rich.blocks !== this.saved; }
@@ -43,38 +44,89 @@ export class Write {
   undo() { return this.rich.undo(); }
   redo() { return this.rich.redo(); }
 
-  outline() { return this.rich.blocks.map((b,i) => ({b,i})).filter(({b}) => b.type === 'h' && b.chars.length); }
+  get stats() {
+    if (this.index?.blocks !== this.rich.blocks) this.index = indexDocument(this.rich.blocks);
+    return this.index;
+  }
+  get selected() {
+    const {rich} = this;
+    if (!rich.range) { this.selection = undefined; return; }
+    if (this.selection?.anchor !== rich.anchor || this.selection.caret !== rich.caret || this.selection.blocks !== rich.blocks)
+      this.selection = {anchor:rich.anchor,caret:rich.caret,blocks:rich.blocks,...selectedText(rich.blocks,rich.range)};
+    return this.selection;
+  }
+  jump(i) {
+    this.rich.move({b:i,o:0});
+    this.pane.goal = undefined;
+    this.pane.scroll = Infinity;
+  }
+  async navigate(headingsOnly = false) {
+    const list = headingsOnly ? this.stats.heads : this.stats.entries;
+    const selected = list.findLastIndex(entry => entry.i <= this.rich.caret.b);
+    const item = await this.app.pick({title:headingsOnly ? 'Go to heading' : 'Headings and tasks',
+      placeholder:headingsOnly ? 'Search headings' : 'Search headings or tasks',items:list.map(jumpItem),selected,
+      empty:headingsOnly ? 'No matching headings' : 'No matching headings or tasks'});
+    if (item) this.jump(item.i);
+  }
+  nextTask() {
+    const {open} = this.stats;
+    if (!open.length) return this.app.say('No open tasks');
+    this.jump((open.find(entry => entry.i > this.rich.caret.b) ?? open[0]).i);
+  }
+  async setGoal() {
+    const answer = await this.app.ask({title:'Word goal',fields:[{id:'goal',label:'Target words',value:String(this.goal ?? '')}],
+      note:'This tab only. Clear to remove.',
+      check:({goal}) => !goal.trim() || /^[1-9]\d{0,6}$/.test(goal.trim()) ? undefined : 'Use 1 to 9,999,999 words'});
+    if (answer) this.goal = Number(answer.goal.trim()) || undefined;
+  }
+  async showStats() {
+    const {words,chars,minutes,heads,tasks,done} = this.stats, part = this.selected;
+    const lines = [count(words,'word')+' · '+count(chars,'character'),minutes+' min read at 200 words/min'];
+    if (!this.plain) lines.push(count(heads.length,'heading')+' · '+done+'/'+tasks.length+' tasks done');
+    if (part) lines.push('Selected · '+count(part.words,'word'),count(part.chars,'character')+' selected');
+    const answer = await this.app.choose({title:'Document statistics',message:lines.join('\n'),
+      answers:[{label:'Close',value:'close'},{label:this.goal ? 'Edit goal' : 'Set goal',value:'goal'}]});
+    if (answer === 'goal') await this.setGoal();
+  }
+  toggleFocus() {
+    this.focusMode = !this.focusMode;
+    this.pane.seen = undefined;
+  }
   paint(w, h) {
     const colors = this.app.colors('write'), screen = new Screen(w,h);
     screen.clear({bg:colors.desk});
-    const heads = this.app.prefs.outline !== false && w >= 104 ? this.outline() : [];
-    this.side = heads.length > 1 ? 26 : 0;
-    const room = w-this.side, sheet = Math.min(room,room >= 90 ? 84 : room), left = this.side+Math.floor((room-sheet)/2);
+    const side = !this.focusMode && w >= 104 && h >= 14 && this.app.prefs.outline !== false && (this.goal || this.stats.entries.length);
+    this.side = side ? Math.min(32,w-78) : 0;
+    const room = w-this.side, sheet = Math.min(room,this.focusMode ? 78 : 84), left = this.side+Math.floor((room-sheet)/2);
     const margin = sheet >= 70 ? 6 : sheet >= 46 ? 3 : 1, top = h >= 16 ? 1 : 0;
     screen.fill(left,0,sheet,h,' ',{bg:colors.paper});
     this.text = {x:left+margin,y:top,w:sheet-margin*2,h:h-top};
+    // Resizing or changing a heading style reflows the page without moving
+    // the logical caret. Have Pane reveal it again in the new geometry.
+    if (this.pane.area?.w !== this.text.w || this.pane.h !== this.text.h || this.titles !== this.app.prefs.bigTitles) {
+      this.pane.seen = this.pane.goal = undefined;
+      this.titles = this.app.prefs.bigTitles;
+    }
     this.pane.paint(screen,{...this.text,colors,active:true,found:this.found,current:this.at});
     if (this.rich.blocks.length === 1 && !this.rich.block.chars.length && this.rich.block.type === 'p')
-      screen.put(this.text.x+1,top,cut(this.plain ? 'Start typing' : 'Start typing. Try "# " for a heading or "- " for a list.  ',this.text.w-1),{fg:colors.dim,bg:colors.paper});
-    if (this.side) {
-      screen.put(2,1,'Outline',{fg:colors.dim,bg:colors.desk});
-      const here = heads.findLast(({i}) => i <= this.rich.caret.b)?.i, at = Math.max(0,heads.findIndex(x => x.i === here));
-      const from = Math.max(0,Math.min(at-Math.floor((h-4)/2),heads.length-(h-4)));
-      this.heads = heads.slice(from,from+Math.max(1,h-4));
-      this.heads.forEach(({b,i},row) => {
-        const on = i === here, inset = Math.min(3,b.level-1)*2, text = textOf(b), space = this.side-4-inset;
-        screen.put(1,row+3,on ? '▌' : ' ',{fg:colors.accent,bg:colors.desk});
-        screen.put(2+inset,row+3,strWidth(text) > space ? cut(text,space) : text,{fg:on ? colors.head : colors.soft,bg:colors.desk,at:on ? BOLD : 0});
-      });
-    }
+      screen.put(this.text.x+1,top,cut(this.plain || this.focusMode ? 'Start typing' : 'Start typing. Try "# " for a heading or "- " for a list.  ',this.text.w-1),{fg:colors.dim,bg:colors.paper});
+    this.links = side ? paintOutline(screen,colors,this.side,this.stats,this.rich.caret.b,this.goal) : undefined;
     return screen;
   }
-  key(key) { return this.pane.key(key); }
+  async key(key) {
+    if (key.name === 'f7' || key.name === 'escape' && this.focusMode && !this.rich.range) { this.toggleFocus(); return true; }
+    if (key.name === 'f3') { await this.showStats(); return true; }
+    if (key.name === 'f4' && !this.plain) { await this.navigate(); return true; }
+    return this.pane.key(key);
+  }
   pointer(e) {
     if (e.action === 'wheel') return this.pane.wheel(e.deltaRows);
     if (e.col < this.side) {
-      const head = this.heads[e.row-3];
-      if (head) { this.rich.move({b:head.i,o:0}); this.pane.scroll = Infinity; this.pane.seen = undefined; }
+      const link = this.links.get(e.row);
+      if (link === 'jump') return this.navigate();
+      if (link === 'stats') return this.showStats();
+      if (link === 'goal') return this.setGoal();
+      if (typeof link === 'number') this.jump(link);
       return;
     }
     this.pane.click(e.col,e.row,e);
@@ -118,11 +170,20 @@ export class Write {
     this.found = undefined;
   }
 
-  tools() { return textTools(this.app,this.rich); }
+  tools() {
+    return [
+      {label:'Focus',on:this.focusMode,run:() => this.toggleFocus()},
+      ...(this.plain ? [] : [{label:'Jump',run:() => this.navigate()}]),
+      {gap:true},...textTools(this.app,this.rich),{gap:true},{label:'Stats',run:() => this.showStats()},
+    ];
+  }
   commands() {
     const {app,rich} = this;
     return [
       ...textCommands(app,rich),
+      {label:this.focusMode ? 'Leave focus mode' : 'Focus mode',key:'F7',words:'write distraction free',run:() => this.toggleFocus()},
+      {label:'Document statistics',key:'F3',words:'word count characters reading time selection stats',run:() => this.showStats()},
+      {label:this.goal ? 'Edit word goal' : 'Set word goal',words:'target writing',run:() => this.setGoal()},
       ...(this.plain ? [] : [
         {label:'Insert table…',run:async () => {
           const size = await app.ask({title:'Insert table',action:'Insert',fields:[{id:'columns',label:'Column names, separated by commas',placeholder:'Item, Owner, Due'},{id:'rows',label:'Empty rows',value:'3'}],
@@ -134,10 +195,9 @@ export class Write {
         }},
         {label:'Insert chart',words:'graph',run:() => { this.insert(block('code','type: column\ntitle: Sales\nQ1, 12\nQ2, 18\nQ3, 15\nQ4, 24',{lang:'chart'})); app.say('Click the chart to edit its numbers. Change type to bar or line.'); }},
         {label:'Insert divider',words:'line rule horizontal',run:() => this.insert(block('hr'))},
-        {label:'Go to heading…',words:'outline jump',run:async () => {
-          const item = await app.pick({title:'Go to heading',items:this.outline().map(({b,i}) => ({label:'  '.repeat(b.level-1)+textOf(b),i})),empty:'No headings yet'});
-          if (item) { rich.move({b:item.i,o:0}); }
-        }},
+        {label:'Go to heading…',words:'outline jump',run:() => this.navigate(true)},
+        {label:'Jump to heading or task…',key:'F4',words:'outline checklist navigate',run:() => this.navigate()},
+        {label:'Next open task',words:'checklist unfinished todo',run:() => this.nextTask()},
         {label:`${app.prefs.outline === false ? 'Show' : 'Hide'} outline`,words:'sidebar',run:() => app.setPref('outline',app.prefs.outline === false)},
         {label:`${app.prefs.bigTitles === false ? 'Large' : 'Small'} titles`,words:'heading size',run:() => app.setPref('bigTitles',app.prefs.bigTitles === false)},
         {label:'Turn into slides',words:'presentation deck convert',run:() => app.toSlides(this)},
@@ -145,12 +205,17 @@ export class Write {
     ];
   }
   status() {
-    const {rich} = this, part = rich.range ? rich.copy() : undefined;
-    if (this.countOf !== rich.blocks) {
-      this.countOf = rich.blocks;
-      this.words = rich.blocks.reduce((n,b) => n+(textOf(b).match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu)?.length ?? 0),0);
-    }
-    const count = part === undefined ? this.words : part.match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu)?.length ?? 0;
-    return `${count.toLocaleString('en')} word${count === 1 ? '' : 's'}${part === undefined ? '' : ' selected'}`;
+    const part = this.selected;
+    if (part) return count(part.words,'word')+' selected';
+    const {words,minutes} = this.stats;
+    if (this.goal) return number(words)+' / '+number(this.goal)+' words';
+    return count(words,'word')+(this.text?.w >= 54 && words ? ' · '+minutes+' min' : '');
+  }
+  describe() {
+    const {block,caret} = this.rich, {tasks,done} = this.stats;
+    const kind = this.plain ? 'Line' : block.type === 'todo' ? (block.checked ? 'Completed task' : 'Open task') : styleName(block);
+    return [this.focusMode ? 'Write focus mode. F7 to exit' : 'Write',!this.plain && kind,
+      (this.plain ? 'line ' : 'block ')+(caret.b+1)+' of '+this.rich.blocks.length,'character '+(caret.o+1),this.status(),
+      tasks.length && done+' of '+tasks.length+' tasks done','F3 statistics',!this.plain && 'F4 headings and tasks'].filter(Boolean).join(', ');
   }
 }
