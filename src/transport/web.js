@@ -1,11 +1,12 @@
 // The host supplies ws and an HTTP(S) server. Host policy controls upgrades.
+import { effectClients, effectMessages } from '../session/presentation.js';
 import { makeCaps } from '../term/caps.js';
 import { connection, deadline, MAX_INPUT, MAX_OUTPUT } from './contract.js';
 
 const HIGH_WATER = 256 * 1024;
 
 export function attachWebTransport({
-  WebSocketServer, server, path = '/ws', verifyClient, resolvePeer, allowEvents = false,
+  WebSocketServer, server, path = '/ws', verifyClient, resolvePeer, allowEvents = false, allowEffects = false,
   helloMs = 2000, pingMs = 30000,
 }, onConnect) {
   deadline(helloMs);
@@ -26,7 +27,7 @@ export function attachWebTransport({
           throw new Error('WebSocket blocked or closed');
         }
         pending += bytes.length;
-        ws.send(bytes,{binary:true},error => {
+        ws.send(bytes,{binary:!effectMessages.has(bytes)},error => {
           pending -= bytes.length;
           if (error) return link.close();
           if (pending < HIGH_WATER) link.drain();
@@ -65,6 +66,9 @@ export function attachWebTransport({
       try { msg = JSON.parse(raw.toString()); } catch { return; }
       if (msg?.t === 'hello' && !ready) {
         link.resize(msg.cols,msg.rows,20,10);
+        if (allowEffects===true && msg.effects===1 && msg.reducedMotion!==true)
+          effectClients.add(link.transport);
+        if (msg.reducedMotion===true) link.transport.reducedMotion=true;
         start();
       } else if (msg?.t === 'd' && typeof msg.d === 'string') {
         link.data(msg.d);

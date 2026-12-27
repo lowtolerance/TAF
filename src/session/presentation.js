@@ -8,3 +8,8 @@ export const inputHandoffs = new WeakMap();
 
 // Unlike presentation, this map is keyed only by actual host sessions.
 export const diagnosticSources = new WeakMap();
+
+// Only the web transport can grant this side channel at hello. Packet identity
+// distinguishes text messages from arbitrary terminal bytes on the same writer.
+export const effectClients=new WeakSet();
+export const effectMessages=new WeakSet();

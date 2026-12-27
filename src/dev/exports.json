@@ -283,6 +283,14 @@
     "KeyDecoder":{"category":"type","kind":"interface","spans":[[274,365,14]]},
     "createKeyDecoder":{"category":"value","kind":"function","spans":[[367,469,19]]}
   }},
+  "@lowtolerance/taf/term/effects":{"declaration":"src/term/effects.d.ts","exports":{
+    "EffectCell":{"category":"type","kind":"interface","spans":[[221,278,14]]},
+    "EffectPacket":{"category":"type","kind":"interface","spans":[[111,220,8]]},
+    "EffectSpec":{"category":"type","kind":"interface","spans":[[0,110,1]]},
+    "effectCells":{"category":"value","kind":"function","spans":[[373,450,16]]},
+    "effectPacket":{"category":"value","kind":"function","spans":[[279,372,15]]},
+    "effectPlayer":{"category":"value","kind":"function","spans":[[451,744,17]]}
+  }},
   "@lowtolerance/taf/term/events":{"declaration":"src/term/events.d.ts","exports":{
     "DecodedEvent":{"category":"type","kind":"typealias","spans":[[656,780,24]]},
     "EventOptions":{"category":"type","kind":"interface","spans":[[782,1172,29]]},
@@ -316,10 +324,10 @@
     "measure":{"category":"value","kind":"function","spans":[[323,409,14]]}
   }},
   "@lowtolerance/taf/term/media":{"declaration":"src/term/media.d.ts","exports":{
-    "MediaOptions":{"category":"type","kind":"interface","spans":[[229,628,6]]},
-    "MediaSnapshot":{"category":"type","kind":"interface","spans":[[629,804,17]]},
-    "SessionMedia":{"category":"type","kind":"interface","spans":[[805,908,23]]},
-    "negotiateMedia":{"category":"value","kind":"function","spans":[[909,1009,28]]}
+    "MediaOptions":{"category":"type","kind":"interface","spans":[[299,744,7]]},
+    "MediaSnapshot":{"category":"type","kind":"interface","spans":[[745,920,20]]},
+    "SessionMedia":{"category":"type","kind":"interface","spans":[[921,1216,26]]},
+    "negotiateMedia":{"category":"value","kind":"function","spans":[[1217,1317,37]]}
   }},
   "@lowtolerance/taf/term/painter":{"declaration":"src/term/painter.d.ts","exports":{
     "Canvas":{"category":"value","kind":"class","spans":[[136,549,5]]},
@@ -425,8 +433,8 @@
     "telnetTransport":{"category":"value","kind":"function","spans":[[426,608,15]]}
   }},
   "@lowtolerance/taf/transport/web":{"declaration":"src/transport/web.d.ts","exports":{
-    "WebOptions":{"category":"type","kind":"interface","spans":[[525,829,10]]},
-    "attachWebTransport":{"category":"value","kind":"function","spans":[[1230,1447,26],[1448,1611,30]]}
+    "WebOptions":{"category":"type","kind":"interface","spans":[[525,855,10]]},
+    "attachWebTransport":{"category":"value","kind":"function","spans":[[1256,1473,27],[1474,1637,31]]}
   }},
   "@lowtolerance/taf/ui/animation":{"declaration":"src/ui/animation.d.ts","exports":{
     "Animate":{"category":"value","kind":"function","spans":[[422,477,10]]},

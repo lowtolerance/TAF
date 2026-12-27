@@ -146,7 +146,7 @@
     "check:api": "node scripts/build-api.mjs --check",
     "check:agent": "node scripts/check-agent-intents.mjs",
     "check:sdk": "node scripts/check-sdk.mjs",
-    "check:w10": "node --expose-gc --test scripts/check-w10-clients.mjs && node scripts/qualify-w10.mjs --quick && npm run check:archives",
+    "check:w10": "node --expose-gc --test scripts/check-w10-clients.mjs && node scripts/bench-effects.mjs && node scripts/qualify-w10.mjs --quick && npm run check:archives",
     "qualify:w10": "node scripts/qualify-w10.mjs",
     "check:archives": "node scripts/rehearse-release.mjs"
   },

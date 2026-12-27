@@ -8,6 +8,17 @@
   <link rel="icon" href="/mark.svg" type="image/svg+xml">
 </head>
 <body>
+  <dialog id="fxDialog" aria-labelledby="fxTitle">
+    <button id="fxClose">Close</button>
+    <h2 id="fxTitle">Client effects</h2>
+    <label>Effect <select id="fxKind"><option value="burst">Burst</option><option value="ring">Ring</option></select></label>
+    <button id="fxPlay">Replay</button>
+    <canvas id="fxCanvas" width="800" height="500" aria-label="80 by 25 cell effect preview"></canvas>
+    <output id="fxInfo" aria-live="polite"></output>
+    <p>Local preview · one event, 1 second. The base scene stays on the server.</p>
+    <details><summary>Event payload</summary><code id="fxWire"></code></details>
+  </dialog>
+  <script type="module" src="/effect-preview.js"></script>
   <dialog id="glyph" aria-labelledby="glyphTitle">
     <button id="glyphClose">Close</button>
     <h2 id="glyphTitle">Glyph Studio</h2>
@@ -37,6 +48,7 @@
     <span class="product">Dev Preview</span>
     <span id="version"></span>
     <button id="glyphOpen" hidden>Glyph Studio</button>
+    <button id="fxOpen" hidden>Effects</button>
     <span class="live" id="watch"><i></i><span id="watchLabel">Live reload</span></span>
     <div id="dbActions" hidden>
       <button id="openDb" aria-label="Open database"><span data-icon="folder"></span><span>Open database</span></button>

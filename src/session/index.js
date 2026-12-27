@@ -4,7 +4,7 @@ import { controlStrings } from '../term/apc.js';
 import { keyPhases } from './key-phases.js';
 import { character } from './character.js';
 import { bitmapOutput } from './bitmap.js';
-import { diagnosticSources, presentation, inputHandoffs } from './presentation.js';
+import { diagnosticSources, presentation, inputHandoffs, effectClients, effectMessages } from './presentation.js';
 import { plainOutput } from './plain.js';
 import { isPointerMove, mouseInput } from './mouse.js';
 import { createEventDecoder } from '../term/events.js';
@@ -124,6 +124,14 @@ export class TerminalSession {
       plain, cells:!!transport.cells, color:plain ? 0 : transport.caps?.color ?? 'truecolor',
       clientReport:handoff?.report,
       dragCapable:mouse==='sgr' || (transport.cells && mouse===true && transport.caps?.drag !== false),
+      reduced:transport.reducedMotion===true,
+      sendEffect:effectClients.has(transport) ? bytes=>{
+        if (this.closed || plain || this.transferring || this.#blocked!==undefined ||
+            bytes.length>link.bitmapBytes) return false;
+        effectMessages.add(bytes);
+        this.#send(bytes);
+        return !this.closed;
+      } : undefined,
       bitmapBudget:()=>link.bitmapBytes,
       graphics:() => {
         const {kittyGraphics,sixel,cellWidth,cellHeight,encoding,color} = transport.caps ?? {};

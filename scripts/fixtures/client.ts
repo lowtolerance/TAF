@@ -11,6 +11,8 @@ export async function caller(transport:ByteTransport) {
   const session = new TerminalSession(transport);
   adaptiveDisplay(session,{request:'auto',maxBitmapBytes:4096}).release();
   const media = await negotiateMedia(session,{graphics:'auto',cacheConsent:false});
+  const fx=media.effect({kind:"burst",x:0,y:0});
+  for(const cell of fx.sample(0)) session.screen.put(cell.x,cell.y,cell.ch);
   const view = await runApp(session, ui => {
     const drag:boolean = ui.capabilities.drag;
     return drag ? ui.capabilities : capabilitiesFor(ui);
