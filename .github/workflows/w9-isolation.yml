@@ -21,8 +21,11 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: ${{ matrix.node }}
+      - if: runner.os == 'Windows'
+        run: docker pull mcr.microsoft.com/windows/nanoserver:ltsc2025
       - run: node scripts/isolation/check-cell.mjs
-      - shell: bash
+      - if: runner.os == 'Linux'
+        shell: bash
         run: node scripts/isolation/check-cell.mjs --stdin < scripts/isolation/cell/sample.mjs
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npm cache add typescript@5.9.3 --ignore-scripts --cache "${{ runner.temp }}/studio-cache"

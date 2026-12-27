@@ -21,7 +21,7 @@ try {
   await once(socket,'connect');
   process.exit(36);
 } catch (error) {
-  if (!['EACCES','EPERM','EAFNOSUPPORT'].includes(error.code)) process.exit(37);
+  if (!(process.platform==='win32' && error.code==='ECONNREFUSED') && !['EACCES','EPERM','EAFNOSUPPORT'].includes(error.code)) process.exit(37);
 }
 try {
   const child=spawnSync(process.execPath,['-e','process.exit(0)'],{stdio:'ignore'});

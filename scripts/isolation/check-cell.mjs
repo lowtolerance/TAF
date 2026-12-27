@@ -35,6 +35,7 @@ async function exercise(source,expected) {
     const deadline=expected==='timeout'?'2000':'15000';
     const command=windows?['pwsh','-NoProfile','-NonInteractive','-File','scripts/isolation/cell/windows.ps1','-Stage',stage,'-Deadline',deadline]
       : ['bash','scripts/isolation/cell/linux.sh',stage,deadline];
+    if (windows && expected==='module') command.push('-ExternalModule');
     const child=spawn(command[0],command.slice(1),{cwd:root,stdio:['ignore','pipe','pipe'],
       env:{...process.env,TAF_FAKE_KEY:'never forward'}});
     let log='';
