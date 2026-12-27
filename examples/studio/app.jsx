@@ -346,6 +346,10 @@ async function studio(ui,project) {
     state.notice='';
     try {
       if (key==='q' || key==='escape') return ctx.exit();
+      if (tab===5 && key==='y') {
+        state.notice=ui.services.audio?.play('studio.test').active?'Test tone sent':'Silent / check --syncterm-audio';
+        return;
+      }
       if (key==='a') {
         const components=apiIndex().components.map(c=>c.name);
         const name=await ui.push(child=>runView(child,({cols,rows,exit})=>
@@ -484,7 +488,7 @@ async function studio(ui,project) {
     if (state.expanded && frame) return <Picture {...state} w={w} h={rows} {...pointer}/>;
     const {cols,rows:sy,profile}=settings(state);
     const tools=Object.keys(jobs).filter(job=>project[job]);
-    const toolNames=[...tools.map(job=>jobs[job][0]),'A  Component reference','?  Keyboard guide'];
+    const toolNames=[...tools.map(job=>jobs[job][0]),'A  Component reference','Y  Test audio','?  Keyboard guide'];
     const hints=mini ? ['Enter open file','I keys  L live  . step','Arrows scroll','Arrows scroll','Arrows scroll','Enter run'] :
       ['Enter open  E editor  2 preview','I keys  L live  . +'+state.interval+'ms  [] step  C profile  Z size  F full',
         'Arrows scroll  2 preview','Arrows scroll  End latest','Arrows scroll  2 preview','Enter run  1 files'];
