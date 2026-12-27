@@ -8,6 +8,7 @@ import {createServer} from 'node:net';
 import {once} from 'node:events';
 
 const windows=process.platform==='win32', mode=process.argv[2];
+const checking=['check','soak','rehearse'].includes(mode);
 let cgroup;
 if (!windows) {
   const group=readFileSync('/proc/self/cgroup','utf8');
@@ -22,7 +23,7 @@ if (!windows) {
   assert.equal(execFileSync(process.execPath,['-e',
     "process.stdout.write(require('fs').readFileSync('/proc/self/cgroup'))"],{encoding:'utf8'}),group);
   console.log('Verified nested cgroup, memory, swap, task and CPU limits.');
-  if (mode==='check') {
+  if (checking) {
     assert.throws(()=>writeFileSync('.taf-write-probe-'+process.pid,'',{flag:'wx'}),{code:'EROFS'});
     await assert.rejects(once(createServer().listen(0,'127.0.0.1'),'listening'),{code:/EAFNOSUPPORT|EPERM|EACCES/});
   }
@@ -33,12 +34,12 @@ try {
   Object.assign(process.env,{TAF_STUDIO_CPU_LIMITED:'1',HOME:dir,USERPROFILE:dir,TMP:dir,TEMP:dir,TMPDIR:dir,
     npm_config_cache:join(dir,'cache'),npm_config_offline:'true'});
   cpSync(join(cache,'_cacache'),join(dir,'cache','_cacache'),{recursive:true});
-  if (mode==='check') {
+  if (checking) {
     const {checkAdmission}=await import('./pressure.mjs');
     await checkAdmission(cgroup);
     await import('../check-m3-studio.mjs');
-    execFileSync(process.execPath,['--expose-gc','scripts/bench-w9-studio.mjs','queue','--rounds=2'],
-      {stdio:'inherit',timeout:180000,killSignal:'SIGKILL'});
+    execFileSync(process.execPath,['--expose-gc','scripts/bench-w9-studio.mjs','queue',mode==='check'?'--rounds=2':'--'+mode],
+      {stdio:'inherit',timeout:mode==='soak'?45000000:180000,killSignal:'SIGKILL'});
     // Leave a bounded stray descendant for the external supervisor test.
     const child=spawn(process.execPath,['-e','console.log("ready"); setTimeout(()=>{},30000)'],
       {stdio:['ignore','pipe','ignore']});

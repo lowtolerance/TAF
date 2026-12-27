@@ -31,6 +31,6 @@ jobs:
       - run: node scripts/isolation/check-operator.mjs
       - run: node scripts/isolation/check-handoff.mjs
       - run: npm cache add typescript@5.9.3 --ignore-scripts --cache "${{ runner.temp }}/studio-cache"
-      - run: node scripts/studio-isolated.mjs check
+      - run: node scripts/soak-w9.mjs "${{ github.event.pull_request.head.sha }}" "${{ runner.temp }}/w9-rehearsal" --rehearse
         env:
           TAF_STUDIO_CACHE: ${{ runner.temp }}/studio-cache

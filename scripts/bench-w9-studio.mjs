@@ -9,11 +9,14 @@ import {setImmediate as turn,setTimeout as wait} from 'node:timers/promises';
 import {pathToFileURL} from 'node:url';
 import {distribution,studioBatch} from './studio-batch.mjs';
 
-const {values,positionals}=parseArgs({allowPositionals:true,options:{rounds:{type:'string',default:'1'}}});
+const {values,positionals}=parseArgs({allowPositionals:true,options:{soak:{type:'boolean'},rehearse:{type:'boolean'},rounds:{type:'string',default:'1'}}});
 assert.equal(positionals.length,1);
 const [mode]=positionals;
 assert.ok(/^[1-9]\d?$/.test(values.rounds));
-const rounds=Number(values.rounds);
+const timed=values.soak || values.rehearse;
+if (timed) assert.ok(mode==='queue' && values.rounds==='1' && !(values.soak && values.rehearse));
+const duration=values.soak?43200000:1000;
+const rounds=timed?Infinity:Number(values.rounds);
 if (rounds>1) assert.ok(global.gc,'Use --expose-gc to compare retained heap across rounds');
 assert.ok(['idle','live','compile','both','queue'].includes(mode));
 const queue=mode==='queue';
@@ -166,6 +169,7 @@ function sample(closed) {
 // Reopen the projects on one host to exercise queue and lease reuse. Only
 // keep counters, so the probe itself cannot pin a previous round's reports.
 let result,bundle;
+const started=performance.now();
 try {
   for (let round=1;round<=rounds;round++) {
     const leases=projects.map(owner=>host.open(owner));
@@ -179,10 +183,12 @@ try {
     if (rounds>1) {
       await turn();
       const {gallery,live}=result;
-      console.log(JSON.stringify({round,...sample(false),inputs:gallery.inputSamples,
+      const elapsedMs=performance.now()-started;
+      console.log(JSON.stringify({round,elapsedMs,...sample(false),inputs:gallery.inputSamples,
         flushes:gallery.flushes,p95CallerMaxMs:gallery.p95CallerMaxMs,
         maxInputMs:gallery.maxInputToFlushMs,over500ms:gallery.inputs.over500ms,liveKeys:live.sent,
         ...(queue && {qualification:result.qualification})}));
+      if (timed && round>=2 && elapsedMs>=duration) break;
     }
   }
 } finally { await host.close(); }
