@@ -41,12 +41,15 @@ try {
     assert.equal(p.approve,undefined);
     const save=(file,text)=>p.save(file,{...p.read(file),text});
     const app='src/app.tsx',test='src/check.mjs',cues='src/cues.ts';
-    assert.notEqual(p.read(app).text,readFileSync('src/dev/templates/tsx/app.tsx','utf8'));
+    // Editor snapshots are LF text even when the checkout uses CRLF.
+    const clean=readFileSync('src/dev/templates/tsx/app.tsx','utf8').replaceAll('\r\n','\n');
+    assert.notEqual(p.read(app).text,clean);
     save(app,'this is invalid TSX !!!');
     phase=83;
     await assert.rejects(p.build(),{code:'TAF_COMPILE'});
     await assert.rejects(p.submit(),{code:'TAF_STUDIO_STALE'});
-    save(app,readFileSync('src/dev/templates/tsx/app.tsx','utf8'));
+    phase=91;
+    save(app,clean);
     save(cues,p.read(cues).text.replace('Intro','Witness'));
     const original=p.read(test).text;
     save(test,original+`
