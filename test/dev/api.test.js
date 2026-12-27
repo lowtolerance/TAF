@@ -35,6 +35,8 @@ test('API discovery is portable, serializable and detached from the runtime', ()
     assert.equal(typeof taf[name],'function');
     const [spec] = dev.apiSpec({component:name}).components;
     assert.equal(spec.intrinsic,null);
+    // TypeScript can emit absolute import paths in inherited callback types.
+    assert.doesNotMatch(JSON.stringify(spec).replaceAll('\\',''),/import\("([a-z]:)?\//i);
     assert.ok(Object.keys(spec.properties).length);
   }
   const rootTypes = index.modules.find(m=>m.specifier===manifest.name).types;
