@@ -31,7 +31,7 @@ test('API discovery is portable, serializable and detached from the runtime', ()
     {name:'Button',intrinsic:'button',props:'ButtonProps'});
   const aliases = Object.entries(taf).filter(([,value])=>typeof value==='string');
   assert.deepEqual(Object.fromEntries(index.components.filter(c=>c.intrinsic).map(c=>[c.name,c.intrinsic])),Object.fromEntries(aliases));
-  for (const name of ['ScrollView','RichText','CommandBar','Dialog','TreeView','SplitPane','DataGrid','AppShell','Chart','Sparkline','Meter','Waveform']) {
+  for (const name of ['ScrollView','RichText','CommandBar','Dialog','TreeView','SplitPane','DataGrid','AppShell','Chart','Sparkline','Meter','Waveform','MessageFeed','PresenceList','NotificationCenter','SpectatorView']) {
     assert.equal(typeof taf[name],'function');
     const [spec] = dev.apiSpec({component:name}).components;
     assert.equal(spec.intrinsic,null);

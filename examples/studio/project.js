@@ -19,6 +19,7 @@ const samples = [
   ['Harbor Dispatch','dispatch'],
   ['Harbor Office','harbor-office'],
   ['Charts and meters','charts'],
+  ['Messages and presence','social'],
 ];
 
 // Replay common demonstration commands once per concurrent group. Only

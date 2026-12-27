@@ -220,3 +220,7 @@ descriptors against its limits before enabling that workflow there.
 ## C4 declarative visualization
 
 [Chart, Sparkline, Meter and Waveform](declarative.md#c4-charts-and-meters) share the Office renderer, Progress and subcell drawing. Test both ANSI wire output and web captures in Studio.
+
+## C5 messages and presence
+
+[MessageFeed, PresenceList, NotificationCenter and SpectatorView](declarative.md#c5-messages-and-presence) reuse scroll, menu and interop APIs. The host owns grants, revocation and broadcast timing.

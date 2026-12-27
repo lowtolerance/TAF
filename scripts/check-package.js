@@ -53,7 +53,7 @@ try {
       'src/session/presentation.js','examples/animation/app.js','examples/animation/app.jsx','examples/checklist/app.js','docs/views.md','docs/widgets.md',
       'src/ui/theme.d.ts','examples/logbook/app.js','docs/data-entry.md',
       'docs/development.md','examples/horizon/app.js','src/dev/cli.js','src/dev/worker.js',
-      'docs/declarative.md','src/ui/workspace.js','src/ui/workspace.d.ts','examples/harbor-office/app.js','src/ui/visualizations.js','examples/charts/app.js',
+      'docs/declarative.md','src/ui/workspace.js','src/ui/workspace.d.ts','examples/harbor-office/app.js','src/ui/social.js','src/ui/social.d.ts','examples/social/app.js','src/ui/visualizations.js','examples/charts/app.js',
       'docs/sqlite.md','examples/sqlite/app.js','src/sqlite/app.js','src/sqlite/app.d.ts','src/sqlite/runner.js','src/sqlite/database.js',
       'src/dev/web/index.html','src/dev/web/client.js','src/dev/web/style.css','src/dev/web/mark.svg'])
     assert.ok(files.has(name), name);

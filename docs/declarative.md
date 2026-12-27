@@ -169,3 +169,57 @@ The semantic reader receives numeric summaries independently of glyphs.
   subcells. Supply up to 262,144 normalized samples, including Float32Array
   or Float64Array. Values outside [-1,1] clip visually. Supply bounded
   windows from the application. The component owns no timer or audio stream.
+
+## C5 messages and presence
+
+In Studio press G seven times from Light Table to open **Messages and
+presence**. Send 1 for chat, 2 for online callers and 3 for alerts. Activate
+the score invitation with Enter, then try F for fullscreen, P for PiP,
+A to publish an update and X to revoke the stream. Escape closes the view.
+The [sample](../examples/social/app.jsx) uses two local identities and a
+fixed clock so Studio replay is deterministic. No network service is needed.
+
+```jsx
+const feed = createMessageFeed({limit:256});
+const center = createNotificationCenter({now});
+const unsubscribe = port.subscribe(topic, event => {
+  if (event.kind === 'notice') center.push(event);
+  else feed.append(event);
+  invalidate();
+});
+const unwatch = port.watch(invalidate);
+
+// Render one pane or compose them in a layout.
+<MessageFeed id="chat" feed={feed} grow={1} encoding={ctx.encoding} />
+<PresenceList id="people" source={port} onActivate={openProfile} />
+<NotificationCenter id="alerts" center={center} />
+<SpectatorView view={view} title="Score" w={32} h={6} />
+```
+
+- Allocate controllers once per viewer and channel. The host owns the port,
+  clock, authorization, subscriptions, invalidation and lifetime. Subscribe
+  once per topic. On teardown call unsubscribe(), unwatch(), view?.close(),
+  feed.clear() and center.clear(). Close the port if this invocation owns it.
+  Sweep the hub and invalidate after policy changes. Clear retained messages
+  and notifications when access is withdrawn or identity changes.
+- MessageFeed wraps ScrollView. Optional time is a display string. Home,
+  Page Up, arrows, wheel and drag can leave follow mode. End or feed.latest()
+  resumes it. Unread counts are capped at the retained history size. On
+  eviction a surviving source anchor is preserved. Limits range from 1 to
+  1,024 entries, default 256. Provide already authorized messages only.
+- PresenceList requests an authorized snapshot on draw and again on activation.
+  Only user and app are forwarded. Hosts still check permission for any action.
+  Paginate snapshots larger than 4,096 rows at the host.
+- NotificationCenter uses the same time base as the publisher (default
+  performance.now). Invalidate at expiry or on host ticks. Expiry is checked
+  on read, draw and activation. Enter or a click marks a notice read and
+  invokes the optional callback once. Delete dismisses it. center.push
+  returns a local ID for center.dismiss. The default limit is 64, maximum
+  1,024. Capture a view token only in the host callback and call port.openView
+  on acceptance. No invitation is opened by drawing a widget.
+- SpectatorView reads the currently permitted, bounded public lines each
+  draw. It cannot send game input or elevate access. The host chooses layout
+  after a successful mode change, enforces any broadcast delay before
+  publication and uses openView's invalidator to repaint after revocation.
+  The [mail example](../examples/spectator/app.js) demonstrates returning
+  from fullscreen without losing a draft.

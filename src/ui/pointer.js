@@ -77,7 +77,7 @@ function sameRegion(a, b, atRest = false) {
   if (a.items) {
     const count = a.type === 'tabs' ? a.area.right-a.area.left : a.area.bottom-a.area.top;
     for (let i = a.itemTop; i < a.itemTop+count && i < a.items.length; i++) {
-      if (a.items[i].text !== b.items[i].text || a.items[i].disabled !== b.items[i].disabled) return false;
+      if (a.props.itemKeys?.[i] !== b.props.itemKeys?.[i] || a.items[i].text !== b.items[i].text || a.items[i].disabled !== b.items[i].disabled) return false;
     }
   }
   if (a.type === 'table') {

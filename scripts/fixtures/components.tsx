@@ -176,3 +176,17 @@ plots.draw(plotScreen,<column w={60} h={16}>
 </column>);
 if (!plotScreen.ch.join('').includes('Peak')) throw Error('Packed chart missing');
 plots.dispose();
+
+import {MessageFeed,PresenceList,NotificationCenter,SpectatorView,createMessageFeed,createNotificationCenter} from '@lowtolerance/taf';
+const messages=createMessageFeed(), inbox=createNotificationCenter({now:()=>1});
+messages.append({user:'Lee',text:'First message'});
+inbox.push({user:'Lee',app:'chat',text:'Hello',expiresAt:10});
+const social=createView();
+social.draw(plotScreen,<column w={60} h={16}>
+  <MessageFeed id="chat" feed={messages} w={60} h={4}/>
+  <PresenceList id="online" source={{snapshot:()=>[{user:'Lee',app:'chat'}]}} w={60} h={3}/>
+  <NotificationCenter id="notices" center={inbox} w={60} h={3}/>
+  <SpectatorView w={60} h={6} view={{read:()=>({mode:'pip',lines:['Public score']})}}/>
+</column>);
+if (!plotScreen.ch.join('').includes('Public score')) throw Error('Packed spectator missing');
+social.dispose();

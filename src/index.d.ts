@@ -27,3 +27,4 @@ export * from './ui/responsive.js';
 export * from './ui/declarative.js';
 export * from './ui/workspace.js';
 export * from './ui/visualizations.js';
+export * from './ui/social.js';
