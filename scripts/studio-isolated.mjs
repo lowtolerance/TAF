@@ -8,7 +8,8 @@ const [mode='ansi',...extra]=process.argv.slice(2);
 if (extra.length || !['ansi','modern','plain','check','soak','rehearse'].includes(mode)) throw Error('Invalid Studio profile');
 const launch={
   linux:['bash','scripts/isolation/linux.sh'],
-  win32:['pwsh','-NoProfile','-NonInteractive','-File','scripts/isolation/windows.ps1'],
+  // Packaged pwsh can leave Node outside the supervisor's Job Object.
+  win32:[process.env.SystemRoot+'/System32/WindowsPowerShell/v1.0/powershell.exe','-NoProfile','-NonInteractive','-File','scripts/isolation/windows.ps1'],
 }[process.platform];
 if (!launch) throw Error('Studio isolation requires Windows or Linux');
 const check=['check','soak','rehearse'].includes(mode);

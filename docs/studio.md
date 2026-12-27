@@ -259,7 +259,7 @@ node scripts/studio-isolated.mjs check
 node scripts/studio-isolated.mjs ansi
 ```
 
-On Windows use PowerShell 7, Node with bundled npm and a host that permits nested Job Objects and CPU rate control.
+On Windows use the built-in Windows PowerShell 5.1 supervisor, Node with bundled npm and a host that permits nested Job Objects and CPU rate control.
 
 ```powershell
 $env:TAF_STUDIO_CACHE = Join-Path $env:TEMP ([guid]::NewGuid().ToString())
