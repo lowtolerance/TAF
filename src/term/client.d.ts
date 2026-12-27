@@ -65,6 +65,8 @@ export interface AudioState {
   readonly muted:boolean;
 }
 export interface ViewCapabilities {
+  readonly linkQuality: 'normal' | 'strained' | 'slow' | 'blocked';
+  readonly maxFPS: number;
   readonly audio: AudioState;
   readonly cols: number;
   readonly rows: number;

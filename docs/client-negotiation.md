@@ -82,3 +82,38 @@ Use exactly one reader. Negotiation buffers typing until TerminalSession claims 
 Run `node --test test/term/client.test.js`, `npm run check:clients`, `npm run check:package` and `npm run verify`. The SSH fixture uses xterm.js. The Telnet fixture simulates CTerm. Other byte transcripts and the 200-caller isolation test are synthetic. Physical clients still need testing with their installed versions, fonts, settings, transports and intermediate multiplexers. See the [ecosystem audit](w10-ecosystem.md) for adoption work.
 
 Protocol references include [xterm controls](https://invisible-island.net/xterm/ctlseqs/ctlseqs.html), [CTerm](https://syncterm.bbsdev.net/cterm.html), [Kitty graphics](https://sw.kovidgoyal.net/kitty/graphics-protocol/) and [Kitty keyboard](https://sw.kovidgoyal.net/kitty/keyboard-protocol/).
+
+## W10.7 adaptive output
+
+Every TerminalSession observes its own writer. No traffic probes, extra timers,
+client fingerprint or additional reader are needed. Read a fresh
+`capabilitiesFor(ui)` for `linkQuality` and the scheduled presentation ceiling
+`maxFPS`. Quality describes local write pressure. A normally draining proxy can
+hide a slow remote client. These values cannot measure network RTT or line speed.
+
+| Writer | Scheduled presentation | Optional native bitmap |
+| --- | --- | --- |
+| normal | existing transport ceiling | existing image limit |
+| strained | at most 10 fps | up to 32 KiB |
+| slow | at most 3 fps | use block fallback |
+| blocked | defer until drain | skip |
+
+An accepted false write enters blocked state immediately. A drain of at least
+80 ms costs one level, and 300 ms goes directly to slow. Each recovery step
+needs eight or more writable frame or fast drain samples spanning two seconds.
+A new slow drain restarts recovery. Healthy classic ANSI retains its five fps
+ceiling, cells keep their area limit and plain readers report zero motion fps.
+Fixed-step simulation and input continue independently of scheduled painting.
+Existing last-screen coalescing, control ordering and five-second stall cutoff
+remain in force.
+
+For known byte links use, for example,
+`new TerminalSession(transport,{linkBytesPerSecond:12000})`. This positive
+integer hint further caps scheduled motion and game rendering based on encoded
+frame bytes (first sample then 1/8 weight per frame, minimum one fps).
+Native images may consume at most a quarter second of that hint each.
+Use adaptiveDisplay for automatic fallback. Cell transports reject byte hints
+because serialization belongs to the host. This is a soft rendering target.
+Direct flushes, input feedback, text, transfers, audio and cleanup controls
+are not rate limited. Hosts requiring a hard wire cap must enforce it at
+the transport and supply accurate write and drain signals.

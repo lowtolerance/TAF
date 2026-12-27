@@ -1,3 +1,4 @@
+import { linkBudget } from './link.js';
 import { audioPort } from './audio-port.js';
 import { keyPhases } from './key-phases.js';
 import { character } from './character.js';
@@ -35,6 +36,8 @@ export class TerminalSession {
   #abort = new AbortController();
   #beforeClose;
   #blocked;
+  #blockedAt;
+  #link;
   #controls = [];
   #controlBytes = 0;
   #dirty = false;
@@ -62,7 +65,7 @@ export class TerminalSession {
     };
   }
 
-  constructor(transport, {clock = globalThis, maxKeys = 1024, diagnostics = false, beforeClose,
+  constructor(transport, {clock = globalThis, maxKeys = 1024, linkBytesPerSecond, diagnostics = false, beforeClose,
     onSemantics, plain = false, keyPhases:phases = false, createDecoder = createKeyDecoder,
     mouse = transport.cells || createDecoder !== createKeyDecoder ? false : transport.caps?.mouse ?? false} = {}) {
     const handoff = inputHandoffs.get(transport);
@@ -93,6 +96,9 @@ export class TerminalSession {
     const pixels = enhanced && mouse==='sgr' && transport.caps.pixelMouse===true &&
       dimension(transport.caps.cellWidth) && dimension(transport.caps.cellHeight)
       ? {width:transport.caps.cellWidth,height:transport.caps.cellHeight} : undefined;
+    if (transport.cells && linkBytesPerSecond !== undefined)
+      throw TypeError('Byte budgets require a byte transport');
+    const link = this.#link = linkBudget(linkBytesPerSecond);
     this.#transport = transport;
     this.#clock = clock;
     this.#maxKeys = maxKeys;
@@ -109,14 +115,15 @@ export class TerminalSession {
       clientReport:handoff?.report,
       graphics:() => {
         const {kittyGraphics,sixel,cellWidth,cellHeight,encoding,color} = transport.caps ?? {};
-        return {kittyGraphics,sixel,cellWidth,cellHeight,encoding,color,plain,cells:!!transport.cells};
+        return {kittyGraphics:link.bitmapBytes > 0 && kittyGraphics,sixel:link.bitmapBytes > 0 && sixel,cellWidth,cellHeight,encoding,color,plain,cells:!!transport.cells};
       },
       resetReader:plain ? () => this.#plain.clear() : undefined,
       onSemantics:plain ? items => { this.#plain.capture(items); onSemantics?.(items); } : onSemantics,
       blocked:() => this.#blocked !== undefined,
       // Full snapshots are charged by area. Classic byte clients start slow.
-      fps:() => transport.cells ? Math.max(1,Math.floor(40000/(this.cols*this.rows)))
-        : transport.caps.encoding === 'cp437' ? 5 : 60,
+      quality:() => this.#blocked !== undefined ? 'blocked' : link.quality,
+      fps:() => link.fps(transport.cells ? Math.max(1,Math.floor(40000/(this.cols*this.rows)))
+        : transport.caps.encoding === 'cp437' ? 5 : 60),
     };
     if (mouse) {
       this.#mouse = mouseInput(this, {
@@ -200,6 +207,7 @@ export class TerminalSession {
     this.#listen('drain', () => {
       if (this.#blocked === undefined) return;
       this.#clock.clearTimeout(this.#blocked);
+      link.drain(performance.now() - this.#blockedAt);
       this.#blocked = undefined;
       if (this.#controlBytes) {
         const controls = Buffer.concat(this.#controls, this.#controlBytes);
@@ -458,7 +466,7 @@ export class TerminalSession {
       output = t.caps.encode(text);
       this.#cursorHidden = !s.cursor.visible;
     }
-    this.#send(output);
+    this.#send(output,true);
   }
 
   // Host-only. An encoded frame is either accepted now or dropped entirely.
@@ -466,21 +474,24 @@ export class TerminalSession {
   get bitmapReady() {
     const t = this.#transport;
     return !this.closed && !this.transferring && !this.#plain && !t.cells &&
-      t.caps.encoding !== 'cp437' && t.caps.color !== 16 && this.#blocked === undefined;
+      t.caps.encoding !== 'cp437' && t.caps.color !== 16 && this.#link.bitmapBytes > 0 && this.#blocked === undefined;
   }
 
   tryBitmap(bytes) {
     // Keep the 1 MiB payload allowance plus the original cursor/control envelope.
     if (!(bytes instanceof Uint8Array) || !bytes.length || bytes.length > 1024*1024 + 128 ||
-        !this.bitmapReady) return false;
-    this.#send(bytes);
+        bytes.length > this.#link.bitmapBytes || !this.bitmapReady) return false;
+    this.#send(bytes,true);
     return !this.closed;
   }
 
-  #send(output) {
+  #send(output,frame=false) {
     try {
       this.#output.debug?.write(output);
-      if (this.#transport.write(output) === false && !this.closed) {
+      const blocked = this.#transport.write(output) === false;
+      if (frame) this.#link.frame(output.byteLength,!blocked);
+      if (blocked && !this.closed) {
+        this.#blockedAt = performance.now();
         this.#output.debug?.pressure('blockedWrites');
         if (this.#stats) this.#stats.blockedWrites++;
         this.#blocked = this.#clock.setTimeout(() => this.close(), 5000);

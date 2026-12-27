@@ -45,6 +45,8 @@ export interface SessionOptions {
   /** Opt in only on cell hosts reporting key-up and focus cancellation. */
   keyPhases?: boolean;
   clock?: Clock;
+  /** Soft scheduled rendering budget on byte transports. */
+  linkBytesPerSecond?: number;
   maxKeys?: number;
   diagnostics?: boolean;
   beforeClose?: () => void;
