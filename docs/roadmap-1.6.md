@@ -178,6 +178,8 @@ The host is a test fixture. W9 #65 still blocks arbitrary caller execution. No n
 
 **Exit:** Adversarial cross-tenant, symlink/path, fork/CPU/memory/output, stale revocation, cancelled builds and crash tests, native Windows/Linux; matched 200-caller diagnostics, no lost input or unbounded growth.
 
+**W9 trusted host progress.** [PR #69](https://github.com/lowtolerance/TAF/pull/69) limits replay fan-out, isolates queue capacity for compiler jobs and previews, checks queued and running grants, and filters hosted worker environments. [Studio budgets and reproduction](studio.md#trusted-host-budgets) document the limits and matched W7 baseline. Test with `npm run verify` and `node scripts/compare-w9-studio.mjs ../studio-w7 --matrix`. See [#65](https://github.com/lowtolerance/TAF/issues/65) for exact runs. Keep arbitrary caller execution disabled. Hard process-tree quotas, filesystem and network confinement, independent hostile-code validation, and dedicated sustained-load evidence remain open.
+
 ### W10 — Ecosystem and release qualification (#63)
 **Milestone:** M4 · Release candidate
 

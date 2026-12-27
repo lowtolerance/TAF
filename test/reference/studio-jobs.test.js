@@ -51,10 +51,13 @@ test('Studio queue preserves compiler locations, private test environment and bo
     write('src/check.mjs',`
       import assert from 'node:assert/strict';
       assert.equal(process.env.TAF_JOB_TEST_SENTINEL,undefined);
+      assert.equal(process.env.NODE_OPTIONS,'--max-old-space-size=256 --max-semi-space-size=8');
+      const {getHeapStatistics}=await import('node:v8');
+      assert.ok(getHeapStatistics().heap_size_limit<=384*1024*1024);
       console.log('checked-application');
     `);
     const report=await jobs.run(owner,'test',{directory});
-    assert.equal(report.passed,true);
+    assert.equal(report.passed,true,report.output);
     assert.match(report.output,/checked-application/);
     const result=await jobs.run(owner,'qualify',{directory,assets:['assets/intro.txt'],cols:40,rows:14});
     assert.equal(result.target,'1.4.0');
@@ -138,4 +141,32 @@ test('Studio refuses oversized test output and resumes the FIFO after a failed j
   const next=assert.rejects(jobs.run('b','build',{directory:base}),{code:'TAF_CONFIG'});
   await Promise.all([first,next]);
   assert.deepEqual(jobs.stats(),{running:0,queued:0,closed:false});
+});
+
+test('Studio queue wait expires without starting a worker or cancelling its peer',async t=>{
+  const {jobs,directory,base}=fixture(t,{concurrency:1,queueTimeoutMs:20});
+  for (const limits of [{queueTimeoutMs:0},{refreshMs:0},{refreshMs:NaN}])
+    assert.throws(()=>createStudioJobs(limits),{code:'TAF_JOB_OPTIONS'});
+  let dispatched=false;
+  const first=jobs.run('a','build',{directory});
+  const second=jobs.run('b','build',{directory:base,beforeStart(){dispatched=true;}});
+  await assert.rejects(second,{code:'TAF_JOB_WAIT'});
+  assert.equal(dispatched,false);
+  assert.equal(jobs.stats().queued,0);
+  assert.deepEqual((await first).files,['dist/app.js']);
+});
+
+test('Studio periodically withdraws active and queued job grants and reuses the released slot',async t=>{
+  const {jobs,directory,base}=fixture(t,{concurrency:1,refreshMs:20});
+  const started=Promise.withResolvers();
+  let allowed=true,dispatched=false;
+  const checkGrant=()=>{ if (!allowed) throw Error('revoked'); };
+  const active=assert.rejects(jobs.run('a','build',{directory,checkGrant,beforeStart:started.resolve}),/revoked/);
+  const waiting=assert.rejects(jobs.run('b','build',{directory:base,checkGrant,beforeStart(){dispatched=true;}}),/revoked/);
+  await started.promise;
+  allowed=false;
+  await Promise.all([active,waiting]);
+  assert.equal(dispatched,false);
+  assert.deepEqual(jobs.stats(),{running:0,queued:0,closed:false});
+  await assert.rejects(jobs.run('a','build',{directory:base}),{code:'TAF_CONFIG'});
 });

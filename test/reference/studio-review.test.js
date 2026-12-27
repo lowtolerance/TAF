@@ -34,6 +34,17 @@ function review(t,extra) {
   return result;
 }
 
+test('Studio drops submissions cancelled during the operator digest check before staging',t=>{
+  const grant=new AbortController();
+  const host=review(t,{authorize:q=>{
+    if (q.action==='submit') grant.abort();
+    return authorize(q);
+  }});
+  const [report,bytes]=fixture();
+  assert.throws(()=>host.submit(report,bytes,grant.signal),{name:'AbortError'});
+  assert.deepEqual(host.submissions(),[]);
+});
+
 test('Studio signs only the assigned app, complete report and exact archive in its own store',t=>{
   assert.throws(()=>createStudioReview({...options,reviewer:user}),denied);
   const [report,bytes]=fixture(), host=review(t);

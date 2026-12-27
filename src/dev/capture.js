@@ -3,7 +3,7 @@ import { maxTraceBytes, readTrace } from '../testing/replay.js';
 import { validateStep } from '../testing/capture.js';
 import { makeCaps } from '../term/caps.js';
 import { checkSeed } from '../ui/transition-kind.js';
-import { Worker } from 'node:worker_threads';
+import {projectWorker} from './project-worker.js';
 import {sourceEntry} from './project.js';
 import {ProjectError} from './compiler.js';
 
@@ -31,16 +31,16 @@ export function loadTrace(file) {
 // host owns the deadline and cancellation. Only data crosses into the worker.
 function projectRequest(input) {
   const flags = ['mouse','plain','reducedMotion','inspect','debug'];
-  const names = ['directory','entry','exportName','signal','cols','rows','profile','seed','steps',...flags];
+  const names = ['directory','entry','exportName','signal','hosted','cols','rows','profile','seed','steps',...flags];
   if (!input || typeof input!=='object' || ![Object.prototype,null].includes(Object.getPrototypeOf(input)) ||
       Reflect.ownKeys(input).some(k=>!names.includes(k)))
     throw new ProjectError('TAF_OPTIONS','Expected project capture options. Use captureApp for clocks and services.');
-  const {directory=process.cwd(),entry,exportName='default',signal,...options} = input;
+  const {directory=process.cwd(),entry,exportName='default',signal,hosted=false,...options} = input;
   const {cols=80,rows=25,plain=false,profile=plain?'ansi':'web',steps=[],seed,mouse} = options;
   if ([directory,exportName,...(entry===undefined ? [] : [entry])].some(v=>typeof v!=='string' || !v || v.includes('\0')) ||
       (signal!==undefined && !(signal instanceof AbortSignal)))
     throw new ProjectError('TAF_OPTIONS','Choose a project directory, entry, export name and optional AbortSignal.');
-  if (flags.some(k=>options[k]!==undefined && typeof options[k]!=='boolean') ||
+  if (typeof hosted!=='boolean' || flags.some(k=>options[k]!==undefined && typeof options[k]!=='boolean') ||
       (plain && (profile==='web' || mouse)))
     throw new ProjectError('TAF_OPTIONS','Use boolean capture flags. Plain output requires a byte profile without mouse input.');
   if (!Array.isArray(steps) || steps.length>1024)
@@ -58,13 +58,13 @@ function projectRequest(input) {
     }
   } catch (error) { throw new ProjectError('TAF_OPTIONS',error.message); }
   signal?.throwIfAborted();
-  return {app:{entry:sourceEntry(directory,entry),exportName},options:{...options,profile},signal};
+  return {app:{entry:sourceEntry(directory,entry),exportName},options:{...options,profile},signal,hosted};
 }
 
 export async function captureProject(input={}) {
-  const {app,options,signal} = projectRequest(input);
+  const {app,options,signal,hosted} = projectRequest(input);
   try {
-    const {capture} = await runWorker({app,options},signal);
+    const {capture} = await runWorker({app,options},signal,hosted);
     return capture;
   } catch (error) {
     if (error instanceof ProjectError || signal?.aborted) throw error;
@@ -106,12 +106,8 @@ export async function capture(entry,flags,tokens,directory=process.cwd(),baselin
 
 // Keep app stdout, module state and timers local to each trusted run. A
 // worker is disposable and does not restrict the app's host privileges.
-async function runWorker(workerData,signal) {
-  const worker = new Worker(new URL('./capture-worker.js',import.meta.url),{
-    workerData,stdout:true,stderr:true,execArgv:[],
-  });
-  worker.stdout.resume();
-  worker.stderr.resume();
+async function runWorker(workerData,signal,hosted=false) {
+  const worker = projectWorker(new URL('./capture-worker.js',import.meta.url),workerData,hosted);
   let timeout, cancel;
   try {
     const result = await new Promise((resolve,reject)=>{

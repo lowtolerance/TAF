@@ -1,0 +1,35 @@
+name: W9 Studio contention
+on:
+  pull_request:
+    branches: ['integration/taf-1.6-dev', 'base/taf-1.6-w12']
+permissions:
+  contents: read
+jobs:
+  paired:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        node: ['24.x', '26.x']
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          ref: be32bb475766d1be8395f1ad1815ea18cc1544b5
+          path: .reference-w9
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: .reference-w9
+      - name: Warm the pinned compiler metadata before offline provisioning
+        run: npm cache add typescript@5.9.3 --ignore-scripts --no-audit --no-fund
+      - name: Compare idle, live, compile and combined pressure
+        run: node scripts/compare-w9-studio.mjs .reference-w9 --matrix

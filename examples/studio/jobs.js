@@ -1,6 +1,8 @@
 // Privileged host adapter for reviewed projects only. Keep owner and directory
 // selection outside Studio. One outstanding request per owner and workspace
 // keeps a fast caller from filling the FIFO or racing two dist/ writers.
+import {createAdmission} from './admission.js';
+import {addAbortListener} from 'node:events';
 import {execFile, fork} from 'node:child_process';
 import {lstatSync, realpathSync} from 'node:fs';
 import {isAbsolute, join} from 'node:path';
@@ -8,6 +10,9 @@ import {ProjectError} from '@lowtolerance/taf/dev';
 
 const windows = process.platform==='win32';
 const environment = windows ? {SystemRoot:process.env.SystemRoot} : {};
+// Nested node --test processes inherit only the host-selected heap policy.
+// Keep taskkill's own environment independent of Node configuration.
+const jobEnv = {...environment,NODE_OPTIONS:'--max-old-space-size=256 --max-semi-space-size=8'};
 const worker = new URL('./job-worker.js',import.meta.url);
 const invalid = ()=>new ProjectError('TAF_JOB_OPTIONS','Expected a host-selected Studio job.');
 const unavailable = ()=>new ProjectError('TAF_JOB_FAILED','Studio job failed before returning a report.');
@@ -37,30 +42,30 @@ async function stopTree(child) {
   if (child.exitCode===null && child.signalCode===null) child.kill('SIGKILL');
 }
 
-async function execute(job,timeoutMs) {
+async function execute(job,signal) {
   const {directory,dev,ino} = workspace(job.directory);
   if (directory!==job.directory || dev!==job.dev || ino!==job.ino)
     throw new ProjectError('TAF_JOB_STALE','Workspace changed while waiting. Reopen the project.');
   job.beforeStart?.();
-  job.signal?.throwIfAborted();
+  signal.throwIfAborted();
   const child = fork(worker,[],{
-    cwd:directory,env:environment,execArgv:['--max-old-space-size=256'],
+    cwd:directory,env:jobEnv,execArgv:[],
     windowsHide:true,detached:!windows,stdio:['ignore','ignore','ignore','ipc'],
   });
   let failure, stopping, reply;
-  job.stop = reason=>{
+  const stop = reason=>{
     if (stopping) return;
     failure = reason;
     stopping = stopTree(child);
   };
   const done = new Promise(resolve=>child.once('close',resolve));
-  child.once('error',()=>job.stop(unavailable()));
+  child.once('error',()=>stop(unavailable()));
   child.once('message',message=>{ reply = message; });
-  const timer = setTimeout(()=>job.stop(new ProjectError('TAF_JOB_TIMEOUT','Studio job timed out.')),timeoutMs);
-  try { child.send(job.request,error=>{ if (error) job.stop(unavailable()); }); }
-  catch { job.stop(unavailable()); }
+  const listener = addAbortListener(signal,()=>stop(signal.reason));
+  try { child.send(job.request,error=>{ if (error) stop(unavailable()); }); }
+  catch { stop(unavailable()); }
   const code = await done;
-  clearTimeout(timer);
+  listener[Symbol.dispose]();
   await stopping;
   if (stopping) throw failure;
   if (code!==0 || !reply) throw unavailable();
@@ -74,32 +79,18 @@ async function execute(job,timeoutMs) {
   return reply.report;
 }
 
-export function createStudioJobs({concurrency=2,maxQueued=8,timeoutMs=60000}={}) {
+export function createStudioJobs({concurrency=2,maxQueued=8,timeoutMs=60000,refreshMs=1000,queueTimeoutMs}={}) {
   if (!between(concurrency,1,8) || !between(maxQueued,0,64) || !between(timeoutMs,1,120000)) throw invalid();
-  const jobs = new Map(), waiting = [];
-  let running = 0, closed = false;
-  function finish(job) {
-    if (jobs.get(job.owner)!==job) return;
-    jobs.delete(job.owner);
-    job.signal?.removeEventListener('abort',job.abort);
-    if (job.started) running--;
-    pump();
-  }
-  function pump() {
-    while (!closed && running<concurrency && waiting.length) {
-      const job = waiting.shift();
-      running++;
-      job.started = true;
-      execute(job,timeoutMs).then(job.resolve,job.reject);
-    }
-  }
-  async function run(owner,operation,{directory,assets=[],cols=80,rows=25,signal,beforeStart}={}) {
-    if (closed) throw new ProjectError('TAF_JOB_CLOSED','Studio job queue is closed.');
+  if (!between(refreshMs,1,60000)) throw invalid();
+  const pool=createAdmission({concurrency,maxQueued,timeoutMs,refreshMs,queueTimeoutMs});
+  async function run(owner,operation,{directory,assets=[],cols=80,rows=25,signal,beforeStart,checkGrant}={}) {
+    if (pool.stats().closed) throw new ProjectError('TAF_JOB_CLOSED','Studio job queue is closed.');
     if (!owner || !['string','symbol','object'].includes(typeof owner) ||
         !['build','test','qualify'].includes(operation) ||
         typeof directory!=='string' || !isAbsolute(directory) ||
         !between(cols,1,300) || !between(rows,1,120) ||
         !Array.isArray(assets) || assets.length>256 ||
+        (checkGrant!==undefined && typeof checkGrant!=='function') ||
         (beforeStart!==undefined && typeof beforeStart!=='function') ||
         (signal!==undefined && !(signal instanceof AbortSignal))) throw invalid();
     signal?.throwIfAborted();
@@ -107,38 +98,9 @@ export function createStudioJobs({concurrency=2,maxQueued=8,timeoutMs=60000}={})
     if (selection.some(name=>typeof name!=='string' || name.length>240 || !name.startsWith('assets/') ||
         name.split('/').some(part=>!part || part.startsWith('.') || /[\\:\0]/.test(part)))) throw invalid();
     const root = workspace(directory);
-    if (jobs.has(owner) || [...jobs.values()].some(j=>j.dev===root.dev && j.ino===root.ino))
-      throw new ProjectError('TAF_JOB_BUSY','A job is already pending for this caller or project.');
-    if (running>=concurrency && waiting.length>=maxQueued)
-      throw new ProjectError('TAF_JOB_FULL','Studio queue full. Try again later.');
     const request = {operation,assets:selection,size:cols+'x'+rows};
-    const job = {...Promise.withResolvers(),...root,owner,request,signal,beforeStart};
-    job.abort = ()=>job.stop(signal.reason);
-    job.stop = reason=>{
-      // Remove queued work synchronously. A concurrent completion can pump
-      // the next job before this rejection's finally handler runs.
-      const i = waiting.indexOf(job);
-      if (i!==-1) {
-        waiting.splice(i,1);
-        finish(job);
-      }
-      job.reject(reason);
-    };
-    signal?.addEventListener('abort',job.abort,{once:true});
-    jobs.set(owner,job);
-    waiting.push(job);
-    pump();
-    try { return await job.promise; }
-    finally { finish(job); }
+    return pool.run(owner,operation,signal,checkGrant,
+      cancel=>execute({...root,request,beforeStart},cancel),root.dev+':'+root.ino);
   }
-  return Object.freeze({
-    run,
-    stats:()=>({running,queued:waiting.length,closed}),
-    async close() {
-      closed = true;
-      const pending = [...jobs.values()];
-      for (const job of pending) job.stop(new ProjectError('TAF_JOB_CLOSED','Studio job queue is closed.'));
-      await Promise.allSettled(pending.map(job=>job.promise));
-    },
-  });
+  return Object.freeze({...pool,run});
 }

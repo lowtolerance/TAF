@@ -43,6 +43,9 @@ export interface PreviewSessionOptions {
   clock?:boolean;
   inspect?:boolean;
   debug?:boolean;
+  /** Filter the worker environment and request V8 heap limits for trusted
+   * hosted projects. The process working directory and OS privileges are shared. */
+  hosted?:boolean;
   signal?:typeof globalThis extends {AbortSignal:{prototype:infer S}} ? S : never;
   /** One detached cell frame at a time. The next draw waits for this callback. */
   onFrame(snapshot:PreviewSnapshot):void | Promise<void>;

@@ -1,6 +1,7 @@
 // Disposable development host for explicitly trusted operators and developers.
 // These grants restrict UI operations, not what Node code can do on the machine.
 import {createHash} from 'node:crypto';
+import {addAbortListener} from 'node:events';
 import {cpSync,lstatSync,mkdirSync,mkdtempSync,readFileSync,realpathSync,rmSync,unlinkSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -11,6 +12,7 @@ import {
 import {scopeApplication} from '@lowtolerance/taf/runtime';
 import {hostedStudio} from './app.js';
 import {createStudioJobs} from './jobs.js';
+import {createStudioPreviews} from './previews.js';
 import {createStudioReview} from './review.js';
 
 const assets=['assets/help.md'];
@@ -51,16 +53,20 @@ function takeBundle(file,bundle) {
   return bytes;
 }
 
-function openWorkspace(binding,jobs,authorize,signal) {
+function openWorkspace(binding,jobs,previews,authorize,signal) {
   const {directory,sources}=binding.workspace;
   const {scope,review}=binding;
   const stop=new AbortController();
   const lifetime=AbortSignal.any([signal,stop.signal]);
   let qualified, busy, ending;
+  function invalidate() {
+    qualified?.valid.abort(stale());
+    qualified=undefined;
+  }
   function check(action,cancel=lifetime) {
     cancel.throwIfAborted();
     if (!authorize(scope,action)) throw denied();
-    lifetime.throwIfAborted();
+    cancel.throwIfAborted();
   }
   function revision() {
     return [...editable,'package.json','tsconfig.json'].map(name=>sources.read(name).revision).join('.');
@@ -86,7 +92,9 @@ function openWorkspace(binding,jobs,authorize,signal) {
     function finish() { busy=undefined; done.resolve(); }
     let live;
     try {
-      const result=await operation(cancel);
+      const result=action==='live' || action==='capture'
+        ? await previews.run(scope,action,cancel,()=>check(action,cancel),operation)
+        : await operation(cancel);
       if (action==='live') {
         live=result;
         live.finished.then(finish,finish);
@@ -94,14 +102,13 @@ function openWorkspace(binding,jobs,authorize,signal) {
       check(action,cancel);
       return result;
     } catch (error) {
-      if (action==='qualify') qualified=undefined;
+      if (action==='qualify') invalidate();
       await live?.close();
       throw error;
     } finally { if (!live) finish(); }
   }
   function job(action,{cols,rows,signal}={}) {
     return run(action,signal,async cancel=>{
-      if (action==='qualify') qualified=undefined;
       const before=revision();
       const m=manifest();
       const name='taf-'+m.id+'-'+m.version+'.tgz';
@@ -109,7 +116,7 @@ function openWorkspace(binding,jobs,authorize,signal) {
       let report,bytes;
       try {
         report=await jobs.run(scope,action,{directory,cols,rows,assets,signal:cancel,
-          beforeStart:()=>check(action,cancel)});
+          checkGrant:()=>check(action,cancel)});
         if (action==='qualify') {
           if (report.bundle.file!==name) throw stale();
           bytes=takeBundle(archive,report.bundle);
@@ -130,7 +137,7 @@ function openWorkspace(binding,jobs,authorize,signal) {
         return report.output.trim().split(/\r?\n/);
       }
       if (report.manifest.id!==scope.app || report.manifest.version!==m.version) throw stale();
-      qualified={report,bytes,before};
+      qualified={report,bytes,before,valid:new AbortController()};
       return [report.checks.join(' > '),...report.captures.map(c=>c.profile+'  '+c.cols+'x'+c.rows),
         report.bundle.file,report.bundle.size+' bytes',report.bundle.sha256,'S submits for review.'];
     });
@@ -147,7 +154,7 @@ function openWorkspace(binding,jobs,authorize,signal) {
       available();
       if (!editable.includes(name)) throw denied();
       const saved=sources.save(name,change);
-      qualified=undefined;
+      invalidate();
       return saved;
     },
     validate({signal}={}) {
@@ -158,40 +165,50 @@ function openWorkspace(binding,jobs,authorize,signal) {
     },
     build:options=>job('build',options),
     test:options=>job('test',options),
-    qualify:options=>job('qualify',options),
+    qualify(options) {
+      invalidate();
+      return job('qualify',options);
+    },
     async submit({signal}={}) {
       lifetime.throwIfAborted();
       signal?.throwIfAborted();
       available();
       if (!qualified || revision()!==qualified.before) throw stale();
-      const {id,version,sha256}=review.submit(qualified.report,qualified.bytes);
-      qualified=undefined;
-      return [id+'  '+version,sha256,'Awaiting independent review.'];
+      // The operator's digest check may synchronously withdraw this lease.
+      // Keep edits and recursive submissions out until staging has finished.
+      const cancel=AbortSignal.any([lifetime,qualified.valid.signal,...(signal ? [signal] : [])]);
+      busy=Promise.resolve();
+      try {
+        const {id,version,sha256}=review.submit(qualified.report,qualified.bytes,cancel);
+        invalidate();
+        return [id+'  '+version,sha256,'Awaiting independent review.'];
+      } finally { busy=undefined; }
     },
     capture({profile,cols,rows,mouse,plain,steps,reducedMotion,seed,debug,inspect,signal}) {
       return run('capture',signal,cancel=>{
         revision();
-        return captureProject({directory,entry,profile,cols,rows,mouse,plain,steps,reducedMotion,seed,debug,inspect,signal:cancel});
+        return captureProject({directory,entry,profile,cols,rows,mouse,plain,steps,reducedMotion,seed,debug,inspect,
+          hosted:true,signal:cancel});
       });
     },
     live({cols,rows,clock,onFrame,reducedMotion,debug,inspect,signal}) {
-      return run('live',signal,cancel=>{
+      return run('live',signal,(cancel,guard)=>{
         revision();
-        return openPreviewSession({directory,entry,cols,rows,clock,reducedMotion,debug,inspect,signal:cancel,
-          onFrame(frame) { check('live',cancel); return onFrame(frame); }});
+        return openPreviewSession({directory,entry,cols,rows,clock,reducedMotion,debug,inspect,hosted:true,signal:cancel,
+          onFrame(frame) { guard(); return onFrame(frame); }});
       });
     },
   });
   function close() {
     if (!ending) {
-      qualified=undefined;
-      signal.removeEventListener('abort',close);
-      stop.abort();
       ending=Promise.resolve(busy).then(()=>{binding.active=undefined;});
+      listener[Symbol.dispose]();
+      stop.abort();
+      invalidate();
     }
     return ending;
   }
-  signal.addEventListener('abort',close,{once:true});
+  const listener=addAbortListener(signal,close);
   return Object.freeze({project,close});
 }
 
@@ -203,6 +220,7 @@ export function createStudioHost({projects,authorize,limits}={}) {
   const bindings=[],views=new Set();
   const shutdown=new AbortController();
   const jobs=createStudioJobs(limits);
+  const previews=createStudioPreviews(limits);
   const root=mkdtempSync(join(realpathSync(tmpdir()),'taf-studio-'));
   let starter,closing;
   const allowed=(scope,action)=>{
@@ -218,7 +236,7 @@ export function createStudioHost({projects,authorize,limits}={}) {
       const scope=Object.freeze({tenant,user,app});
       if (trusted!==true || !allowed(scope,'provision') ||
           bindings.some(b=>b.scope.tenant===tenant && (b.scope.user===user || b.scope.app===app))) throw denied();
-      const review=createStudioReview({...scope,reviewer,authorize});
+      const review=createStudioReview({...scope,reviewer,authorize:q=>allowed(q,q.action)});
       bindings.push({scope,review});
     }
     starter=scaffold(join(root,'starter'),'tsx',{offline:true});
@@ -235,10 +253,11 @@ export function createStudioHost({projects,authorize,limits}={}) {
   function open(caller) {
     const binding=lookup(caller);
     const {signal}=caller;
-    if (!(signal instanceof AbortSignal) || signal.aborted || binding.active || !allowed(binding.scope,'open'))
+    if (!(signal instanceof AbortSignal) || signal.aborted || binding.active || !allowed(binding.scope,'open') ||
+        signal.aborted || binding.active)
       throw denied();
     binding.workspace ??= createWorkspace(starter,binding.scope.app);
-    return binding.active=openWorkspace(binding,jobs,allowed,signal);
+    return binding.active=openWorkspace(binding,jobs,previews,allowed,signal);
   }
   return Object.freeze({
     open,
@@ -261,12 +280,14 @@ export function createStudioHost({projects,authorize,limits}={}) {
       return Object.freeze({list,submissions,plan,approve,launch});
     },
     stats:jobs.stats,
+    previewStats:previews.stats,
     close() {
       if (closing) return closing;
+      const done=Promise.withResolvers();
+      closing=done.promise;
       shutdown.abort();
-      closing=Promise.all([jobs.close(),...views,...bindings.flatMap(b=>[b.active?.close(),b.review.close()])]).then(()=>{
-        remove(root);
-      });
+      done.resolve(Promise.all([jobs.close(),previews.close(),...views,
+        ...bindings.flatMap(b=>[b.active?.close(),b.review.close()])]).then(()=>remove(root)));
       return closing;
     },
   });

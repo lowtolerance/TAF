@@ -63,9 +63,11 @@ export function createStudioReview({tenant,user,app,reviewer,authorize}) {
     if (!release || !allowed(user,'submit',sha256)) throw denied();
     return release;
   }
-  function submit(report,bytes) {
+  function submit(report,bytes,signal) {
+    signal?.throwIfAborted();
     const sha256=qualified(report,bytes,app);
     if (!allowed(user,'submit',sha256)) throw denied();
+    signal?.throwIfAborted();
     const {version}=report.manifest;
     if (releases.size>=8 || [...releases.values()].some(r=>r.ticket.version===version))
       throw Error('Review queue full or version already submitted.');

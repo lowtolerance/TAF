@@ -20,8 +20,16 @@ const reader={...author,user:'reader',app:'lab.other',signal:new AbortController
 const projects=[author,reader];
 const denied={code:'TAF_STUDIO_DENIED'}, stale={code:'TAF_STUDIO_STALE'};
 const asset='assets/help.md', cues='src/cues.ts';
-let block,declineResult=false,decision;
+let block,declineResult=false,decision,hook;
+function during(action,callback) {
+  hook=next=>{
+    if (next!==action) return;
+    hook=undefined;
+    callback();
+  };
+}
 function authorize({user,app,action,sha256}) {
+  hook?.(action);
   if (block===action || !projects.some(p=>p.app===app)) return false;
   if (action==='approve') return user===reviewer && decision===sha256;
   if (['list','plan'].includes(action)) return user===reviewer;
@@ -94,14 +102,21 @@ async function terminal(host,caller,steps) {
 
 assert.throws(()=>createStudioHost({projects:[{...author,trusted:false}],authorize}),denied);
 assert.throws(()=>createStudioHost({projects,authorize:async()=>true}),denied);
-const host=createStudioHost({projects,authorize,limits:{concurrency:1,maxQueued:1}});
+const host=createStudioHost({projects,authorize,limits:{concurrency:1,maxQueued:1,previewConcurrency:1,maxPreviewQueued:1}});
 const root=mkdtempSync(join(tmpdir(),'taf-independent-'));
 try {
   const review=host.review(author);
   assert.equal(review.submit,undefined);
   assert.throws(()=>host.open({...author,user:reader.user}),denied);
   assert.throws(()=>host.open({...author,tenant:'other'}),denied);
-  const a=host.open(author), b=host.open(reader);
+  const withdrawn=new AbortController(), disconnect=new AbortController();
+  during('open',()=>withdrawn.abort());
+  assert.throws(()=>host.open({...author,signal:withdrawn.signal}),denied);
+  let nested;
+  during('open',()=>{nested=host.open(author);});
+  assert.throws(()=>host.open(author),denied);
+  await nested.close();
+  const a=host.open(author), b=host.open({...reader,signal:disconnect.signal});
   assert.throws(()=>host.open(author),denied);
   const p=a.project, other=b.project;
   for (const name of ['../starter/taf.json','package.json','tsconfig.json','assets/private.md','/src/app.tsx'])
@@ -133,8 +148,26 @@ try {
   assertCleanCapture(capture);
   assert.match(capture.text,/Harbor/);
   assert.ok(Buffer.from(capture.wireBase64,'base64').includes(0xdb));
+  const live=await p.live({cols:40,rows:14,onFrame(){}});
+  const waiting=assert.rejects(other.capture({}),{name:'AbortError'});
+  assert.deepEqual(host.previewStats(),{running:1,queued:1,closed:false});
+  await assert.rejects(p.build(),{code:'TAF_JOB_BUSY'});
+  disconnect.abort();
+  assert.equal(host.previewStats().queued,0);
+  await waiting;
   await b.close();
-  await a.close();
+  const resumed=host.open(reader);
+  const queuedCapture=resumed.project.capture({cols:40,rows:14});
+  block='live';
+  assert.equal(live.key({name:'enter'}),false);
+  block=undefined;
+  const retiring=a.close();
+  assert.throws(()=>host.open(author),denied);
+  await Promise.all([retiring,live.finished]);
+  assert.equal(live.key({name:'enter'}),false);
+  assertCleanCapture(await queuedCapture);
+  await resumed.close();
+  assert.deepEqual(host.previewStats(),{running:0,queued:0,closed:false});
   assert.throws(()=>p.read(asset),{name:'AbortError'});
   console.log('Two scoped projects passed stale save recovery, path denials, queue cancellation and withdrawal.');
 
@@ -192,7 +225,8 @@ try {
     assert.match(result.text,/Verse/);
   }
   console.log('ANSI Studio, web debugger, plain tools, independent rebuild and authorized second caller passed.',ticket);
-  const lease=host.open(reader);
+  const submitGrant=new AbortController();
+  const lease=host.open({...reader,signal:submitGrant.signal});
   const q=lease.project;
   declineResult=true;
   await assert.rejects(q.qualify(),denied);
@@ -203,16 +237,31 @@ try {
   edit(q,asset,s=>s+'\nUpdated text.\n');
   await assert.rejects(q.submit(),stale);
   await q.qualify();
+  block='qualify';
+  await assert.rejects(q.qualify(),denied);
+  block=undefined;
+  await assert.rejects(q.submit(),stale);
+  await q.qualify();
+  await assert.rejects(q.qualify({signal:AbortSignal.abort()}),{name:'AbortError'});
+  await assert.rejects(q.submit(),stale);
+  await q.qualify();
+  during('submit',()=>submitGrant.abort());
+  await assert.rejects(q.submit(),{name:'AbortError'});
   await lease.close();
   assert.deepEqual(host.review(reader).submissions(),[]);
   assert.deepEqual(host.stats(),{running:0,queued:0,closed:false});
   await terminal(host,reader,async(send,done)=>{
     await send('\r',/F2 Save/);
     const stopped=assert.rejects(done,{name:'AbortError'});
-    await host.close();
+    let shuttingDown;
+    during('open',()=>{shuttingDown=host.close();});
+    assert.throws(()=>host.open(author),denied);
+    assert.equal(host.close(),shuttingDown);
+    await shuttingDown;
     await stopped;
   });
   assert.throws(review.list,/denied/i);
+  assert.deepEqual(host.previewStats(),{running:0,queued:0,closed:true});
   console.log('Edits invalidated qualification. Requalification and shutdown passed.',host.stats());
 } finally {
   await host.close();

@@ -40,16 +40,21 @@ async function gallery(folder,capture,{profile,cols,rows,reducedMotion,steps},si
     pending.set(key,group);
   }
   if (group.count>=256) return run({...options,signal});
-  // Yield between groups of waiting views. Releasing them all from one
-  // promise would put hundreds of outer Studio draws in one microtask turn.
-  if (group.count && group.count%8===0)
+  // Limit the number of outer Studio draws released in one turn. Independent
+  // profile and motion groups can all become ready during the same burst.
+  if (group.count && group.count%4===0)
     group.work=group.work.then(async value=>{await turn();return value;});
   group.count++;
   const value=await group.work;
   signal?.throwIfAborted();
   if (group.count===1) return value;
   // prepareFrame returns a frozen frame. Keep the raw capture private.
-  return {frame:value.frame,report:structuredClone(value.report)};
+  const {frame,...metadata}=value.report;
+  // The four cell planes contain only strings and numbers. Copy them in
+  // bulk and deep-clone the smaller nested inspector and event records.
+  const {ch,fg,bg,at,...geometry}=frame;
+  const cells={...geometry,ch:ch.slice(),fg:fg.slice(),bg:bg.slice(),at:at.slice()};
+  return {frame:value.frame,report:{...structuredClone(metadata),frame:cells}};
 }
 
 // The browser gallery gets only bundled examples. No path, command, file

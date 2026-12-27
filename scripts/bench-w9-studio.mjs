@@ -1,0 +1,105 @@
+// The parent launches this same file with each checkout as cwd. The gallery
+// shares its event loop with the real host, including preview frame delivery.
+// Keep the worker open even in idle/compile controls to vary only active work.
+import assert from 'node:assert/strict';
+import {resolve} from 'node:path';
+import {setImmediate as turn,setTimeout as wait} from 'node:timers/promises';
+import {pathToFileURL} from 'node:url';
+import {distribution,studioBatch} from './studio-batch.mjs';
+
+const mode=process.argv[2];
+assert.ok(['idle','live','compile','both'].includes(mode));
+const compile=mode==='both' || mode==='compile';
+const interact=mode==='both' || mode==='live';
+const root=new URL('./',pathToFileURL(resolve('package.json')));
+const {createStudioHost}=await import(new URL('examples/studio/host.js',root));
+const projects=['compiler','preview'].map(user=>({tenant:'test',user,app:'lab.'+user,
+  trusted:true,reviewer:'operator',signal:new AbortController().signal}));
+const host=createStudioHost({projects,authorize:({action})=>['provision','open','live','qualify'].includes(action)});
+
+async function qualify(project) {
+  const startMs=performance.now();
+  const [checks,ansi,web,file,size,sha256]=await project.qualify({cols:40,rows:14});
+  const endMs=performance.now();
+  assert.equal(checks,'options > manifest > build > tests > ansi > web > package');
+  assert.deepEqual([ansi,web],['ansi  40x14','web  40x14']);
+  assert.match(file,/^taf-lab\.compiler-.*\.tgz$/);
+  assert.match(size,/^[1-9]\d* bytes$/);
+  assert.match(sha256,/^[0-9a-f]{64}$/);
+  return {startMs,endMs,elapsedMs:endMs-startMs,bundle:{file,size,sha256}};
+}
+
+async function measure() {
+  const [compiler,preview]=projects.map(owner=>host.open(owner).project);
+  let frame,waiting,frames=0,sent=0,running=interact;
+  const live=await preview.live({cols:80,rows:25,debug:true,onFrame(report) {
+    frame=report;
+    frames++;
+    waiting?.resolve();
+  }});
+  const cues=['Intro','Verse','Chorus','Outro'];
+  function checkCue(n) {
+    assert.ok(frame.frame.ch.join('').includes((n%4+1)+' / 4  '+cues[n%4]),'Live cue out of order');
+    assert.equal(frame.debug.transport.overflows,0);
+  }
+  checkCue(0);
+
+  // One outstanding Enter, then 50 ms of think time after its matching frame.
+  // A delayed dispatch and a delayed frame are separate measurements.
+  const replies=[];
+  async function keys() {
+    let dueMs=performance.now();
+    while (running) {
+      waiting=Promise.withResolvers();
+      const sentMs=performance.now();
+      assert.equal(live.key({name:'enter'}),true);
+      sent++;
+      const timeout=setTimeout(()=>waiting.reject(Error('No live frame')),15000);
+      try { await waiting.promise; }
+      finally { clearTimeout(timeout); }
+      const ackMs=performance.now();
+      checkCue(sent);
+      replies.push({dueMs,sentMs,ackMs,jobs:host.stats().running});
+      dueMs=ackMs+50;
+      await wait(50);
+    }
+  }
+
+  const job=compile ? qualify(compiler) : null;
+  const batch=studioBatch({root,diagnose:true,detailed:true}).finally(()=>{running=false;});
+  const [gallery,qualification]=await Promise.all([batch,job,keys()]);
+  await live.close();
+  assert.deepEqual(await live.finished,{});
+  assert.equal(host.stats().running,0);
+  assert.equal(host.stats().queued,0);
+  assert.equal(frames,sent+1);
+  assert.equal(replies.length,sent);
+  assert.equal(gallery.peak,200);
+  assert.equal(gallery.active,0);
+  assert.equal(gallery.timedCaptures,200);
+  assert.equal(gallery.inputSamples,1700);
+  assert.equal(gallery.flushes,1900);
+  assert.ok(gallery.eventLoop.samples>0);
+  if (compile) {
+    qualification.overlapMs=Math.min(qualification.endMs,gallery.endMs)-Math.max(qualification.startMs,gallery.startMs);
+    assert.ok(qualification.overlapMs>0,'Job did not overlap gallery');
+  }
+  const during=replies.filter(r=>r.sentMs>=gallery.startMs && r.ackMs<=gallery.endMs);
+  const withJob=during.filter(r=>r.jobs===1).length;
+  if (interact) assert.ok(compile ? withJob>0 : during.length>0,'No live round trip during load');
+  return {gallery,qualification,live:{sent,frames,overflows:frame.debug.transport.overflows,
+    duringGallery:during.length,duringGalleryAndJob:withJob,...distribution(replies.map(r=>r.ackMs-r.sentMs)),
+    scheduled:distribution(replies.map(r=>r.ackMs-r.dueMs))}};
+}
+
+let result;
+try { result=await measure(); }
+finally { await host.close(); }
+await turn();
+assert.deepEqual(host.stats(),{running:0,queued:0,closed:true});
+if (host.previewStats) assert.deepEqual(host.previewStats(),{running:0,queued:0,closed:true});
+const workerPorts=process.getActiveResourcesInfo().filter(kind=>kind==='MessagePort').length;
+assert.equal(workerPorts,0);
+global.gc?.();
+const {rss,heapUsed}=process.memoryUsage();
+console.log(JSON.stringify({...result,closed:{workerPorts,rss,heapUsed}}));

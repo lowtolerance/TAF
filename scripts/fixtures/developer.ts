@@ -57,9 +57,9 @@ export async function embedded(directory:string, signal:AbortSignal) {
   const path = sources.list()[0];
   const item = sources.read(path);
   sources.save(path,item);
-  const trace = await captureProject({directory,profile:'ansi',debug:true,signal,steps:[{key:'tab'}]});
+  const trace = await captureProject({directory,profile:'ansi',debug:true,hosted:true,signal,steps:[{key:'tab'}]});
   assertCleanCapture(trace);
-  const preview = await openPreviewSession({directory,signal,inspect:true,
+  const preview = await openPreviewSession({directory,signal,inspect:true,hosted:true,
     onFrame({frame,semantics}) {
       if (!frame.cols || !semantics.length) throw Error('Expected a visible view');
     }});

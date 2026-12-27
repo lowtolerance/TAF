@@ -75,7 +75,7 @@ at once, Studio runs one capture. These demos use the fixed seed and the same
 profile, grid, motion setting and sequence of up to 32 Enter, Tab and time
 steps. Only the immutable prepared image is shared. Each viewer gets a copy
 of the capture, including timing for that single demonstration. Studio removes
-the entry when the capture settles. It yields between batches of eight previews
+the entry when the capture settles. It yields between batches of four previews per group
 and falls back to separate captures beyond 32 simultaneous groups or 256
 viewers per group. Workbench uses wall time and always runs separately.
 Typed text, gestures, local projects, live workers and SDK captures also run
@@ -145,6 +145,7 @@ try {
 - Available files include portable JS, JSX, TS, TSX, JSON and Markdown sources under `src/` and the root manifest, package descriptor, tsconfig, README and AGENTS. The scan stops at 1,024 entries and excludes links, hidden paths and common credential filenames. Filenames cannot establish that contents are safe to share.
 - `captureProject` executes a trusted source entry with the existing capture worker. It returns the normal [testing report](sdk.md) without the app return value. Supply an AbortSignal for cancellation. A 15-second worker deadline bounds startup and the full capture. Use `captureApp` directly to supply custom services or clocks.
 - `openPreviewSession` waits up to 15 seconds for the first frame callback. It uses the existing development worker without starting a server. The callback can await presentation. Only one frame is in flight. Later draws coalesce until delivery. Use `key(input)`, `resize(cols,rows)` and `click(col,row,frame.pointerRevision)`. Check their boolean results for invalid, stale or over-capacity input. The window holds up to 128 pending messages. A click uses two. Pass `clock:true` to opt into `speed(rate)` and `advance(ms?)`. Set rate to zero to pause. Forward `wheel(col,row,deltaRows,revision)`, `drag(event,revision)` for move and end, and `cancelDrag()` on loss of capture. Only offer drag when the child frame advertises `pointerDrag`. Sizes range from 20×8 to 240×80. Use `finished` to observe exit or failure and always await `close()`. Startup errors reject the opening promise. Runtime failures return an error through `finished`.
+- Both `captureProject` and `openPreviewSession` accept `hosted:true`. This starts the trusted project worker without inherited Node flags, copies only `SystemRoot` on Windows and requests V8 limits of 256 MiB for the old generation and 32 MiB for the young generation. The default keeps local project environment variables. Process-level V8 flags can override worker limits.
 - Resolve assets relative to the application module. Library calls use the host process working directory for relative filesystem I/O. The trusted terminal CLI switches to the selected project before execution. Keep debug values and rendered cells local to the developer.
 
 Run `npm run check:sdk` for the installed repair exercise. `npm run bench:studio` runs 200 concurrent simulated Studio callers through the sample stepper, inspector, resize, exit and disconnect paths. It excludes simultaneous live workers, compiler jobs, physical devices and network latency.
@@ -155,7 +156,7 @@ Run `node --expose-gc scripts/bench-studio.mjs --diagnose` to separate input-to-
 
 The [disposable host](../examples/studio/host.js) lets a trusted developer edit a private project, run its tests, inspect a live preview and submit the verified archive to a separate reviewer. All data disappears when the host shuts down. This is a development rehearsal for a Nightline-style host. There is no connection to Nightline or a public catalog.
 
-**Only grant access to someone you would let run Node on this machine.** Use a segregated test account without credentials or sensitive files. Editing source gives the developer code execution. Tests can start processes. Capture and live preview workers have the host's privileges, environment and working directory. The controls below constrain the Studio interface and cooperating tools. OS isolation of arbitrary caller code is still open under W9. Keep the normal browser gallery and untrusted callers outside this workflow.
+**Only grant access to someone you would let run Node on this machine.** Use a segregated test account without credentials or sensitive files. Editing source gives the developer code execution. Tests can start processes. Hosted capture and live preview workers share the host's privileges and working directory. They receive a filtered copy of the environment. The controls below constrain the Studio interface and cooperating tools. OS isolation of arbitrary caller code is still open under W9. Keep the normal browser gallery and untrusted callers outside this workflow.
 
 ### Try it in a terminal
 
@@ -180,6 +181,35 @@ Pass `host.studio({tenant,user,app,signal})` directly to `runApp` or `ui.push`. 
 
 - Return exactly `true` synchronously from `authorize({tenant,user,app,action,sha256})` for each allowed operation. Developer actions are `provision`, `open`, `read`, `save`, `validate`, `capture`, `live`, `build`, `test`, `qualify` and `submit`. Authorize the reviewer separately for `list`, `plan` and `approve`. Check `launch` for the intended recipient and digest. Deny other operations. No caller supplies a host path, role, signing key, dependency set or launch binding.
 - Only the app source, cue list, checks, one help asset and manifest are editable. Keep the assigned ID, the symbolic entry and zero grants. The SDK's optional `openProjectSources({directory,writable:true,assets})` accepts up to 16 named existing UTF-8 files under `assets/` with .md, .txt or .json extensions. It applies the same 64 KiB, link, control character and revision checks as the source editor. Reopen a stale file to compare before retrying.
-- One live session or tool operation can own each project. Build, test and qualification default to two active jobs, eight waiting and 60 seconds per running job. The queue checks authorization before starting. The worker has a 256 MiB V8 old-space limit, a filtered environment and a 256 KiB report cap. Cancellation targets a POSIX process group or Windows process tree. These limits do not cover all native allocations or independently detached descendants.
-- Qualification reuses the SDK's build, tests, reduced-motion ANSI and web captures, and deterministic archive checks. The host verifies the digest, holds a single private copy and rechecks the source revisions on submission. The [review broker](../examples/studio/review.js) accepts eight distinct versions up to 1 MiB each. It signs a private index with an ephemeral key. A signature expires after one hour.
+- Each authenticated project can hold one running or queued operation. Builds and previews have independent first-in, first-out queues. The host rechecks authorization at dispatch, periodically while waiting or running, and before returning a result. Live input and frames also check the grant. Cancellation removes a waiter immediately. A running job retains its slot until the direct child closes or the worker finishes.
+- The build process and its cooperating Node test children receive a fixed 256 MiB old-space and 8 MiB semi-space setting. The build process caps its serialized report at 256 KiB. Cancellation targets a POSIX process group or Windows process tree. These controls cannot bound all native allocations or independently detached descendants.
+- Qualification reuses the SDK's build, tests, reduced-motion ANSI and web captures, and deterministic archive checks. The host verifies the digest, holds a single private copy and rechecks the source revisions on submission. Starting another qualification discards the earlier receipt even if the new request is denied or cancelled. The [review broker](../examples/studio/review.js) accepts eight distinct versions up to 1 MiB each. It signs a private index with an ephemeral key. A signature expires after one hour.
 - Keep `host.review(owner)` strictly on the operator side. Select a digest from `submissions()`, request `plan(sha256)` and independently check the files, permissions, proof and content against a reviewed build. Supply the current review ID to `approve(sha256,reviewId)` only after an explicit decision. An older version requires a fresh rollback plan. Installation alone cannot start code. Use `launch(caller,binding,ui.push)` with a separately reviewed function, matching entry, version and digest. The fixture recreates the candidate from known source and runs only that independent build. See [publisher trust](security.md).
+
+### Trusted host budgets
+
+Pass these optional fields in `limits`. Use `host.stats()` for jobs and `host.previewStats()` for live and capture workers. Both return `{running, queued, closed}`.
+
+| Resource | Build, test and qualification | Live and capture |
+|---|---|---|
+| Active slots | `concurrency` 2 | `previewConcurrency` 2 |
+| Waiting slots | `maxQueued` 8 | `maxPreviewQueued` 6 |
+| Maximum queue wait | `queueTimeoutMs` 60,000 | `queueTimeoutMs` 60,000 |
+| Running deadline including startup | `timeoutMs` 60,000 | `previewTimeoutMs` 300,000 |
+| Grant check interval | `refreshMs` 1,000 | `previewRefreshMs` 1,000 |
+
+The SDK's 15-second deadline still applies to a full capture or the first live frame. A saturated queue returns `TAF_JOB_FULL`, an expired wait returns `TAF_JOB_WAIT`, and a running operation can time out with `TAF_JOB_TIMEOUT`. Grant withdrawal is permanent for the affected operation. Reopen the project with a fresh grant after a disconnect.
+
+### Reproduce mixed Studio pressure
+
+Start in a trusted candidate checkout with the W7 commit available locally. Install locked dependencies in each checkout and warm the offline starter cache once.
+
+```sh
+npm ci --ignore-scripts
+npm cache add typescript@5.9.3 --ignore-scripts
+git worktree add --detach ../studio-w7 be32bb475766d1be8395f1ad1815ea18cc1544b5
+npm ci --prefix ../studio-w7 --ignore-scripts
+node scripts/compare-w9-studio.mjs ../studio-w7 --matrix
+```
+
+The comparison runs three alternating pairs per mode. Each process serves 100 ANSI and 100 web gallery callers plus two developer leases. The modes keep the leases idle, send a live key 50 ms after each acknowledged frame, qualify one TSX project, or do both. Omit `--matrix` for the combined case. `--quick` uses one pair. The harness verifies 1,700 measured input samples, 1,900 flushes, cleanup, live cue order and identical qualification archives. It prints the p95 and p99 of caller maxima, counts over 500 ms, event-loop delay and separate live and compiler measurements. Timing varies by runner. This synthetic comparison excludes transport latency, physical clients and dedicated soaks.
