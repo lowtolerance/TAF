@@ -53,6 +53,9 @@ test('held aliases, repeats, blur, focus, resize, child handoff and exit share o
     ctx=c;
     return h('column',{},h('text',{focusable:true,id:'one'},'one'),h('text',{focusable:true,id:'two'},'two'));
   },{
+    // Assertions below step one input batch at a time. Keep CPU preemption
+    // on a loaded runner from splitting the five-key alias sequence.
+    now:()=>0,
     actions,
     onAction({name,phase}) { log.push(name+' '+phase); },
     onKey({key},ctx) {
