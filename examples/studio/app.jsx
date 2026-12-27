@@ -29,7 +29,7 @@ const keys=[
   'C  Cycle web, ANSI16/CP437 and modern. Z changes the simulated size. M toggles reduced motion.',
   'R  Restart at step zero. U undoes a step. Each step reruns the app.',
   'F  Expand the captured frame. Arrows pan. Esc returns.',
-  'G  Next bundled sample. E opens the selected file.',
+  'G  Next bundled sample. P runs Bitmap Plasma fullscreen. E opens the selected file.',
   'V  Validate. B builds. T tests. K qualifies and packages a local archive.',
   'Open a local project with taf studio DIR. Add --write to save sources. Add --trust-project only for trusted code.',
   'Q  Quit Studio. Esc returns from an open view.',
@@ -364,6 +364,11 @@ async function studio(ui,project) {
         return sheet(item.name+' / '+item.props,lines);
       }
       if (key==='?') return sheet('Keyboard',keys);
+      if (key==='p' && project.samples) {
+        const {default:plasma}=await import('../bitmap/app.js');
+        await ui.push(plasma);
+        return;
+      }
       if (key==='g' && project.samples) {
         const next=workspace(referenceProject((project.index+1)%project.samples.length));
         await simulate(next,{reduced:state.reduced},ui.signal);
@@ -514,7 +519,7 @@ async function studio(ui,project) {
     } else if (tab===1) {
       body=<Deck {...{state,ctx,act,w,h,pointer}}/>;
       status ||= profileLabel[profile]+'  '+cols+'x'+sy+'  /  '+(state.report?.exited?'App exited. R resets':'Step '+state.steps.length)
-        +(state.reduced?'  /  Still':'')+(!mini && project.samples?'  /  G next sample':'');
+        +(state.reduced?'  /  Still':'')+(!mini && project.samples?'  /  G sample  P plasma':'');
     } else {
       body=<Layer w={w} h={h}>
         <Text x={1} fg={gold}>Project tools</Text>

@@ -301,5 +301,9 @@ export interface RunOptions<T> extends DispatchOptions {
 export type Render<T> = (context: ViewContext<T>) => Tree;
 export type MotionRender<T> = (context: ViewContext<T> & MotionScope) => Tree;
 export function runView<T = void>(ui: ViewHost, render: MotionRender<T>, options?: RunOptions<T>): Promise<T>;
-export function run<T = void>(render: MotionRender<T>, options?: RunOptions<T>): Promise<T | undefined>;
+export interface LocalRunOptions<T> extends RunOptions<T> {
+  /** Host grant from bitmapSurface() for a full-screen Bitmap on this terminal. Omit for text. */
+  bitmap?: import('./bitmap.js').BitmapGrant;
+}
+export function run<T = void>(render: MotionRender<T>, options?: LocalRunOptions<T>): Promise<T | undefined>;
 export function confirm(ui: ViewHost, message: string, options?: ConfirmOptions): Promise<boolean>;

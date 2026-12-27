@@ -94,6 +94,8 @@
     "bench:graphics": "node scripts/bench-graphics.mjs",
     "studio": "node src/dev/cli.js studio",
     "studio:web": "node src/dev/cli.js studio --web",
+    "bitmap": "node examples/bitmap/run.js",
+    "bitmap:web": "node src/dev/cli.js dev examples/bitmap/app.js --reader",
     "light-table": "node src/dev/cli.js start examples/light-table/app.js",
     "light-table:web": "node src/dev/cli.js dev examples/light-table/app.jsx --inspect --reader",
     "catalog": "node src/dev/cli.js start examples/catalog/app.js",

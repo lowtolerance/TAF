@@ -44,6 +44,9 @@ export interface SessionOptions {
   mouse?: boolean | 'none' | 'sgr' | 'legacy';
   /** Opt in only on cell hosts reporting key-up and focus cancellation. */
   keyPhases?: boolean;
+  /** Host-only grant from bitmapSurface(). Lets a full-screen Bitmap reach this
+   * caller as pixels. Omit for text. Never derive it from a terminal name. */
+  bitmap?: import('../term/bitmap.js').BitmapSurface | ((caps: import('../term/bitmap.js').BitmapCapabilities) => import('../term/bitmap.js').BitmapSurface);
   clock?: Clock;
   /** Soft scheduled rendering budget on byte transports. */
   linkBytesPerSecond?: number;

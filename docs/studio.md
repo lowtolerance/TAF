@@ -150,3 +150,12 @@ try {
 Run `npm run check:sdk` for the installed repair exercise. `npm run bench:studio` runs 200 concurrent simulated Studio callers through the sample stepper, inspector, resize, exit and disconnect paths. It excludes simultaneous live workers, compiler jobs, physical devices and network latency.
 
 Run `node --expose-gc scripts/bench-studio.mjs --diagnose` to separate input-to-flush delays by action and terminal profile. Event-loop stalls are measured independently so a delay before input dispatch stays visible. For the same comparison as M1 CI, install dependencies in both checkouts and run `node scripts/compare-m1-studio.mjs PATH_TO_BASELINE` from the candidate. The baseline is TAF commit `3d09f0ffe2abd425fd40b9142cf26212cf44b504`. Each pair uses fresh processes on the same runner. The script alternates execution order and preserves all three pairs in the log.
+
+### Bitmap Plasma
+
+In the bundled gallery, press G three times to inspect Bitmap Plasma in
+the simulator. Press P in the gallery to run it fullscreen. Space pauses,
+C changes colors, H toggles a text overlay and Q returns to Studio.
+The simulator and web gallery use cells. Run `npm run studio -- --detect`
+to allow negotiated Kitty or Sixel output in the fullscreen demo. Default
+terminal sessions keep text. A visible overlay restores the shared Screen.

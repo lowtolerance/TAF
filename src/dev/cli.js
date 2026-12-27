@@ -158,9 +158,10 @@ async function main() {
       const detector = flags.detect && await import('../term/client.js');
       terminal = stdioTransport({alternateScreen:!flags.plain,caps:flags.profile && makeCaps(flags.profile)});
       if (detector) await detector.detectClient(terminal,{allow:{
-        keyboard:true,mouse:!flags.mouse,pixelMouse:!flags.mouse,
+        kittyGraphics:true,sixel:true,keyboard:true,mouse:!flags.mouse,pixelMouse:!flags.mouse,
       }});
-      session = new TerminalSession(terminal,{mouse:flags.mouse,plain:flags.plain});
+      const graphics = detector && await import('../term/bitmap.js');
+      session = new TerminalSession(terminal,{bitmap:graphics ? caps=>graphics.bitmapSurface(caps,'auto') : undefined,mouse:flags.mouse,plain:flags.plain});
       if (nativeAudio) {
         const {createSyncTermAudio}=await import('../transport/syncterm-audio.js');
         const media = detector && await import('../term/media.js');

@@ -61,16 +61,88 @@ test('Kitty supports padded RGB565 rows, centered placement, bounded chunks and 
   assert.equal(surface.clear(),'');
 });
 
-test('Sixel uses fixed colors, repeated columns, partial bands and snapshotted pixel geometry',()=>{
+// Read back the pixels and registers a Sixel terminal would draw.
+function decodeSixel(text) {
+  const [,w,h] = text.match(/q"1;1;(\d+);(\d+)/).map(Number);
+  const body = text.slice(text.indexOf('"1;1;')).replace(/^"1;1;\d+;\d+/,'').split('\x1b')[0];
+  const colors = [], pixels = new Array(w*h);
+  let x = 0, y = 0, color;
+  for (const [token,register,rgb,count,run,one] of body.matchAll(/#(\d+)(?:;2;(\d+;\d+;\d+))?|!(\d+)([?-~])|([?-~])|[$-]/g)) {
+    if (register !== undefined) {
+      color = Number(register);
+      if (rgb) colors[color] = rgb.split(';').map(Number);
+    } else if (token==='$') x = 0;
+    else if (token==='-') { x = 0; y += 6; }
+    else {
+      const bits = (run ?? one).charCodeAt(0)-63;
+      for (let n=Number(count ?? 1);n--;x++) for (let j=0;j<6;j++) if (bits>>j&1) {
+        assert.ok(x<w && y+j<h,'inside the declared size');
+        assert.equal(pixels[(y+j)*w+x],undefined,'painted once');
+        pixels[(y+j)*w+x] = color;
+      }
+    }
+  }
+  assert.ok(!pixels.includes(undefined) && pixels.length===w*h,'every pixel is painted');
+  return {w,h,colors,at:(col,row)=>colors[pixels[row*w+col]]};
+}
+
+test('Sixel fills the same cells as Kitty with exact colors and snapshotted cell geometry',()=>{
   const settings = {...caps};
   const surface = bitmapSurface(settings,'sixel');
   settings.cellHeight = NaN;
-  assert.ok(surface.draw(frame,80,25).includes('$#48;2;100;0;0@$#3;2;0;0;100A'));
+  const data = surface.draw(frame,80,25);
+  assert.ok(data.startsWith('\x1b7\x1b[1;29H'),'same placement as Kitty');
+  const image = decodeSixel(data);
+  assert.deepEqual([image.w,image.h,image.colors.length],[192,384,2]);
+  assert.deepEqual(image.at(191,191),[100,0,0]);
+  assert.deepEqual(image.at(0,192),[0,0,100]);
+  // Exact dimensions survive a fractional cell fit in both directions.
+  const wide = {width:320,height:200,pixels:new Uint16Array(64000)};
+  assert.match(surface.draw(wide,80,25),/q"1;1;614;384/);
   const solid = {width:16,height:14,pixels:new Uint16Array(16*14)};
-  assert.match(surface.draw(solid,80,25),/q"1;1;16;14\$#0;2;0;0;0!16~-\$#0!16~-\$#0!16B/);
+  assert.match(surface.draw(solid,2,2),/q"1;1;16;14\$#0;2;0;0;0!16~-\$#0!16~-\$#0!16B/);
   assert.match(surface.draw(solid,1,2),/q"1;1;8;7/);
   assert.equal(surface.clear(),'\x1b[2J');
   assert.equal(surface.clear(),'');
+});
+
+test('Sixel keeps every color it can and respects a smaller register count',()=>{
+  const ramp = {width:32,height:8,pixels:Uint16Array.from({length:256},(_,i)=>i*257)};
+  const exact = decodeSixel(bitmapSurface(caps,'sixel').draw(ramp,4,2));
+  assert.equal(exact.colors.length,256);
+  const percent = (v,max)=>Math.round(v*100/max);
+  for (let i=0;i<256;i++) {
+    const v = ramp.pixels[i];
+    assert.deepEqual(exact.at(i%32,i>>5),[percent(v>>11,31),percent((v>>5)&63,63),percent(v&31,31)]);
+  }
+  for (const sixelColors of [2,16]) {
+    const few = decodeSixel(bitmapSurface({...caps,sixelColors},'sixel').draw(ramp,4,2));
+    assert.equal(few.colors.length,sixelColors);
+  }
+  for (const sixelColors of [0,1,257,16.5,'16',NaN]) assert.equal(graphicsMode({...caps,sixelColors},'sixel'),'text');
+  assert.equal(graphicsMode({...caps,sixelColors:0},'auto'),'kitty');
+  // A few bright pixels keep their own register in a large smooth image.
+  const smooth = {width:128,height:128,pixels:Uint16Array.from({length:16384},(_,i)=>(i%128>>3)<<11|(i>>9)<<5)};
+  smooth.pixels.fill(0xffff,64*128+60,64*128+64);
+  const highlight = decodeSixel(bitmapSurface({...caps,sixelColors:16},'sixel').draw(smooth,16,9)).at(61,64);
+  assert.ok(highlight.every(n=>n>90),String(highlight));
+});
+
+test('Sixel bounds photo-like palettes, enlargement and packet size without losing the image',()=>{
+  const surface = bitmapSurface(caps,'sixel');
+  const photo = noise(160,96), image = decodeSixel(surface.draw(photo,20,7));
+  assert.equal(image.colors.length,256);
+  let error = 0;
+  for (let i=0;i<photo.pixels.length;i++) {
+    const [r,g,b] = image.at(i%160,Math.floor(i/160)), v = photo.pixels[i];
+    error += Math.abs(r-(v>>11)*100/31)+Math.abs(g-((v>>5)&63)*100/63)+Math.abs(b-(v&31)*100/31);
+  }
+  assert.ok(error/photo.pixels.length/3<8,String(error/photo.pixels.length/3));
+  const [,w,h] = bitmapSurface({...caps,cellWidth:20,cellHeight:40},'sixel').draw(frame,300,120).match(/q"1;1;(\d+);(\d+)/).map(Number);
+  assert.ok(w*h<=1024*1024 && w*h>1000*1000);
+  // Enlarged noise exceeds one packet. Its original size still fits.
+  const original = surface.draw(noise(400,240),300,120);
+  assert.deepEqual(original.match(/q"1;1;(\d+);(\d+)/)?.slice(1),['400','240']);
 });
 
 test('invalid frame bounds and incompressible images fall back without sending partial controls',()=>{

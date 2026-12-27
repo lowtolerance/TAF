@@ -6,6 +6,7 @@ export type { OffscreenSurface } from './ui/composite.js';
 export { createSurface } from './ui/composite.js';
 export * from './ui/brushes.js';
 export * from './ui/tilemap.js';
+export * from './ui/bitmap.js';
 export const Layer: 'layer';
 export const Text: 'text', Surface: 'surface';
 export const Stack: 'stack', Container: 'container';

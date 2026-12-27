@@ -3,6 +3,7 @@ import { audioPort } from './audio-port.js';
 import { keyPhases } from './key-phases.js';
 import { character } from './character.js';
 import { presentation, inputHandoffs } from './presentation.js';
+import { bitmapOutput } from './bitmap.js';
 import { plainOutput } from './plain.js';
 import { isPointerMove, mouseInput } from './mouse.js';
 import { createEventDecoder } from '../term/events.js';
@@ -65,8 +66,11 @@ export class TerminalSession {
     };
   }
 
+  #bitmap;
+  #image;
+
   constructor(transport, {clock = globalThis, maxKeys = 1024, linkBytesPerSecond, diagnostics = false, beforeClose,
-    onSemantics, plain = false, keyPhases:phases = false, createDecoder = createKeyDecoder,
+    onSemantics, plain = false, bitmap, keyPhases:phases = false, createDecoder = createKeyDecoder,
     mouse = transport.cells || createDecoder !== createKeyDecoder ? false : transport.caps?.mouse ?? false} = {}) {
     const handoff = inputHandoffs.get(transport);
     if (handoff && !handoff.ready) throw Error('Await terminal negotiation before opening a session');
@@ -113,9 +117,10 @@ export class TerminalSession {
       encoding:transport.caps?.encoding==='cp437' ? 'cp437' : 'utf8',
       plain, cells:!!transport.cells, color:plain ? 0 : transport.caps?.color ?? 'truecolor',
       clientReport:handoff?.report,
+      bitmapBudget:()=>link.bitmapBytes,
       graphics:() => {
         const {kittyGraphics,sixel,cellWidth,cellHeight,encoding,color} = transport.caps ?? {};
-        return {kittyGraphics:link.bitmapBytes > 0 && kittyGraphics,sixel:link.bitmapBytes > 0 && sixel,cellWidth,cellHeight,encoding,color,plain,cells:!!transport.cells};
+        return {sixelColors:transport.caps?.sixelColors,kittyGraphics:link.bitmapBytes > 0 && kittyGraphics,sixel:link.bitmapBytes > 0 && sixel,cellWidth,cellHeight,encoding,color,plain,cells:!!transport.cells};
       },
       resetReader:plain ? () => this.#plain.clear() : undefined,
       onSemantics:plain ? items => { this.#plain.capture(items); onSemantics?.(items); } : onSemantics,
@@ -132,6 +137,14 @@ export class TerminalSession {
         read:(ms, signal) => this.#read(ms, signal),
       });
       output.mouse = this.#mouse;
+    }
+    // The host supplies the encoder and its per-caller grant. A text, plain
+    // or cell session keeps no reference to either.
+    if (bitmap !== undefined && typeof bitmap !== 'function' && (typeof bitmap?.present !== 'function' || typeof bitmap.release !== 'function'))
+      throw TypeError('Expected a bitmap surface');
+    if (bitmap && bitmap.mode !== 'text' && !plain && !transport.cells) {
+      this.#bitmap = bitmapOutput(this,bitmap,output);
+      output.showsBitmap = true;
     }
     this.#output = output;
     presentation.set(this,output);
@@ -216,7 +229,7 @@ export class TerminalSession {
         if (this.closed || this.#blocked !== undefined) return;
       }
       if (this.#mode) this.#mode.resume();
-      else if (this.#dirty) this.flush();
+      else if (this.#dirty) this.#present();
       if (!this.closed && !output.blocked()) {
         const wake = output.afterDrain;
         output.afterDrain = undefined;
@@ -353,6 +366,7 @@ export class TerminalSession {
     // Queue the reset ahead of all raw/binary output, including a blocked writer.
     this.#output.bitmap?.release(this);
     this.#output.keyPhases?.open();
+    this.#image = undefined;
     this.#mouse?.pause();
     this.#plain?.clear();
     this.signal.throwIfAborted();
@@ -419,9 +433,17 @@ export class TerminalSession {
   }
 
   flush() {
+    // A view leaves at most one image for exactly this flush. Any other
+    // frame on the session, such as a dialog, replaces it with text.
+    this.#image = this.#output.image;
+    this.#output.image = undefined;
+    this.#present();
+  }
+
+  #present() {
     if (this.closed || this.transferring) return;
     // Clear an exclusive image before re-diffing text, including on drain.
-    if (this.#output.bitmap) {
+    if (this.#output.bitmap && !this.#image) {
       this.#output.bitmap.release(this);
       if (this.closed) return;
     }
@@ -432,6 +454,21 @@ export class TerminalSession {
       if (this.#stats) this.#stats.deferredFlushes++;
       this.#dirty = true;
       return;
+    }
+    let shown = false;
+    if (this.#image) {
+      const image = this.#image;
+      this.#image = undefined;
+      const result = this.#bitmap?.(image);
+      if (this.closed) return;
+      if (result === undefined && this.#blocked !== undefined) this.#image = image;
+      shown = result === true;
+      if (shown) this.#cursorHidden = true;
+      // A rejected image falls back to text. Its cleanup can fill the writer.
+      else if (this.#blocked !== undefined) {
+        this.#dirty = true;
+        return;
+      }
     }
     if (this.#stats) {
       const stats = this.#stats;
@@ -449,6 +486,7 @@ export class TerminalSession {
     this.#output.debug?.frame(s);
     const revision = this.#mouse?.present();
     if (!t.cells) this.#output.keyPhases?.present();
+    if (shown) return;
     let output;
     if (this.#plain) {
       const text = this.#plain.flush();
@@ -508,6 +546,7 @@ export class TerminalSession {
     if (this.closed) return;
     this.#closed = true;
     if (this.#output.bitmap) this.#output.bitmap = undefined;
+    this.#image = this.#output.image = undefined;
     this.#output.debug?.shutdown();
     for (const [name,fn] of this.#listeners) this.#transport.off(name,fn);
     this.#listeners.length = 0;
