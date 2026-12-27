@@ -80,5 +80,15 @@ caller-supplied text a route to them.
 ## Verification
 
 Run `node --test test/apc.test.js test/syncterm-font.test.js`. These use a
-model of the documented commands. Physical SyncTERM versions still need testing.
+model of the documented commands. Check the client observations below.
 See the [CTerm reference](https://syncterm.bbsdev.net/cterm.html).
+
+### W10.10 loopback observations
+
+On Linux, SyncTERM 2.0 beta (CTerm 2.2, SDL dummy driver) reported fonts
+and selection. Three fresh connections confirmed slot 255 and restoration to
+slot 0 with no queued keys. The second cached connection returned a matching
+file checksum. Both cached selections failed and required the inline fallback.
+A cache hit counts a matching file, not guaranteed bandwidth savings. SyncTERM
+1.10b in curses mode advertised neither font capability. These are protocol
+checks, not visual verification of the displayed pixels.

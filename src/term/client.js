@@ -162,7 +162,11 @@ export async function detectClient(t, {timeoutMs = 400, allow = {}, choices:pref
           return decoder;
         }
         filter.attach();
-        return {write:filter.write,reset() { filter.reset(); decoder.reset(); }};
+        return {
+          write:filter.write,
+          expireEscape() { filter.flush(); decoder.expireEscape?.(); },
+          reset() { filter.reset(); decoder.reset(); },
+        };
       },
     });
     t.on('data',data);

@@ -35,7 +35,7 @@ test('every packet boundary yields the same claimed reply and keys',()=>{
 });
 test('late replies and paste markers survive every split without a waiter',()=>{
   const paste='\x1b[200~a\x1b_Gx\x1b\\b\x1b[201~';
-  for (const seq of [paste,'\x1b_SyncTERM:VER;x\x1b\\','\x1b[=1;48;0;0;0;0;0n']) {
+  for (const seq of [paste,'\x1b_vendor;message\x1b\\','\x1b_SyncTERM:VER;x\x1b\\','\x1b[=1;48;0;0;0;0;0n']) {
     for (let i=1;i<seq.length;i++) {
       const h=harness();
       h.put('a'+seq.slice(0,i));h.put(seq.slice(i)+'b');

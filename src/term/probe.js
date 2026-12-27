@@ -88,7 +88,7 @@ export function filterReplies(consume, output) {
   let tail = '', string, paste = false, timer, grace, attached = false, done = false;
   function clear() { clearTimeout(timer); timer = undefined; }
   function emit(text) { if (text) output(string ? text : Buffer.from(text,'latin1')); }
-  function flush() { const old = tail; tail = ''; emit(old); }
+  function flush() { clear(); const old = tail; tail = ''; emit(old); }
   function arm() {
     if (attached && tail && !timer) timer = setTimeout(() => { clear(); flush(); },100);
   }
@@ -127,7 +127,7 @@ export function filterReplies(consume, output) {
     arm();
   }
   return {
-    write,
+    write, flush,
     attach() {
       attached = true;
       grace = setTimeout(end,250);

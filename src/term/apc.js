@@ -11,7 +11,7 @@ export const syncterm = body => apc('SyncTERM:' + body);
 
 const LIMIT = 4096;
 // Replies we can name after an introducer. Anything else that starts like Alt+_
-// or Alt+P is only treated as a string when it arrives complete.
+// or Alt+P has a short deadline to distinguish typing from a reply.
 const KNOWN = ['\x1b_G', '\x1b_SyncTERM:', '\x1bP>|', '\x1bP1$r', '\x1bP0$r'];
 const STRING = /^\x1b(?:[_P][^\x1b]*\x1b\\|\][^\x07\x1b]*(?:\x07|\x1b\\))/;
 const CSI = /^\x1b\[[0-?]*[ -/]*[@-~]/;
@@ -34,6 +34,13 @@ export function controlStrings({consume, output, waiting = () => false, clock = 
     timer = undefined;
   }
   function emit(text, expired=false) {
+    // A held prefix can make an otherwise legal transport packet exceed the
+    // event decoder's input limit.
+    while (text.length>65536) {
+      const part=text.slice(0,65536);
+      output(binary ? Buffer.from(part,'latin1') : part);
+      text=text.slice(65536);
+    }
     if (text) output(binary ? Buffer.from(text, 'latin1') : text, expired);
   }
   function flush() {
@@ -92,7 +99,8 @@ export function controlStrings({consume, output, waiting = () => false, clock = 
         continue;
       }
       const known = KNOWN.some(prefix => rest.startsWith(prefix));
-      if (known && rest.length === LIMIT) {
+      const apcPrefix=/^\x1b_[^\x1b]*\x1b?$/.test(rest);
+      if ((known || apcPrefix) && rest.length === LIMIT) {
         emit(out + text.slice(from, at));
         const end = text.indexOf(ST, at);
         if (end >= 0) return input(binary ? Buffer.from(text.slice(end + ST.length), 'latin1') : text.slice(end + ST.length));
@@ -101,10 +109,10 @@ export function controlStrings({consume, output, waiting = () => false, clock = 
       }
       // A known reply may span packets. Hold short fragments even while idle and
       // bound ambiguous Escape and Alt prefixes separately.
-      const partial = known || OPEN.startsWith(rest) || /^\x1b\[=[0-9;]*$/.test(rest) ||
+      const partial = known || apcPrefix || OPEN.startsWith(rest) || /^\x1b\[=[0-9;]*$/.test(rest) ||
         (waiting() && PARTIAL_CSI.test(rest)) ||
         KNOWN.some(prefix => prefix.startsWith(rest));
-      if (partial) {
+      if (partial && rest.length < LIMIT) {
         emit(out + text.slice(from, at));
         return hold(text.slice(at), known ? 1000 : waiting() ? 60 : 50);
       }

@@ -172,6 +172,9 @@ test('timeout preserves typeahead and excludes late split replies from the keybo
   split(t,da+'b');
   assert.deepEqual(s.queue.map(k=>k.ch),['a','b']);
   assert.deepEqual(inspectClient(t).features,{});
+  t.send('\x1b');
+  await new Promise(resolve=>setTimeout(resolve,80));
+  assert.equal(s.queue.at(-1).name,'escape');
   s.close();
 });
 
