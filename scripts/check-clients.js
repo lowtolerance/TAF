@@ -407,3 +407,34 @@ test('Telnet TTYPE, early CP437 and a split CTerm transcript share one input pat
   assert.equal(cols,88);
   assert.equal(key.ch,'é');
 });
+
+test('effects need bilateral opt-in; a single typed message leaves the ANSI stream intact', {timeout:15000}, async t=>{
+  const {negotiateMedia}=await import('@lowtolerance/taf/term/media');
+  for (const [allowEffects,effects,reducedMotion,route] of [
+    [false,1,false,'server'],[true,undefined,false,'server'],[true,2,false,'server'],
+    [true,1,true,'static'],[true,1,false,'client'],
+  ]) {
+    const server=httpServer();
+    const wss=attachWebTransport({WebSocketServer,server,allowEffects},async transport=>{
+      const session=new TerminalSession(transport);
+      const media=await negotiateMedia(session,{effects:true,consent:true,granted:true});
+      const fx=media.effect({kind:'ring',x:10,y:8});
+      session.screen.put(0,0,fx.route);
+      session.flush();
+    });
+    t.after(()=>wss.close());
+    const port=await listen(t,server);
+    const client=new WebSocket('ws://'+host+':'+port+'/ws');
+    t.after(()=>client.terminate());
+    await once(client,'open');
+    const messages=[];
+    const done=new Promise(resolve=>client.on('message',(bytes,binary)=>{
+      if (binary) resolve(bytes.toString());
+      else messages.push(JSON.parse(bytes.toString()));
+    }));
+    client.send(JSON.stringify({t:'hello',cols:80,rows:25,effects,reducedMotion}));
+    assert.match(await done,new RegExp(route));
+    assert.deepEqual(messages,route==='client'?[{t:'fx',v:1,kind:'ring',x:10,y:8,radius:4,ms:600,cols:80,rows:25}]:[]);
+    client.terminate();
+  }
+});

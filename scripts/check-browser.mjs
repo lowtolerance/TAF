@@ -163,6 +163,12 @@ async function checkStudio(page,wait) {
     await wait(label);
   }
   await wait('TAF STUDIO');
+  await page.locator('#fxOpen').click();
+  await page.locator('#fxKind').selectOption('ring');
+  await page.locator('#fxPlay').click();
+  assert.equal(JSON.parse(await page.locator('#fxWire').textContent()).kind,'ring');
+  assert.match(await page.locator('#fxInfo').textContent(),/85 bytes|Reduced motion/);
+  await page.locator('#fxClose').click();
   await wait('Dawn   /');
   await page.locator('#glyphOpen').click();
   for (const height of [8,14,16]) {

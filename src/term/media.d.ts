@@ -1,3 +1,4 @@
+import type {EffectSpec,EffectCell,EffectPacket} from './effects.js';
 import type {TerminalSession} from '../session/index.js';
 import type {Audio,AudioOptions} from '../services/audio.js';
 import type {AudioState} from './client.js';
@@ -6,6 +7,8 @@ import type {GraphicsMode,GraphicsRequest} from './bitmap.js';
 export interface MediaOptions {
   granted?:boolean;
   consent?:boolean;
+  effects?:boolean;
+  reducedMotion?:boolean;
   /** Persistent terminal storage needs a separate affirmative decision. */
   cacheConsent?:boolean;
   sounds?:Readonly<Record<string,unknown>>;
@@ -22,6 +25,12 @@ export interface MediaSnapshot {
 }
 export interface SessionMedia {
   readonly audio:Audio;
+  effect(spec:EffectSpec):{
+    readonly route:'static'|'server'|'client';
+    readonly bytes:number;
+    readonly packet:Readonly<EffectPacket>;
+    sample(elapsed:number):EffectCell[];
+  };
   snapshot():MediaSnapshot;
   dispose():void;
 }

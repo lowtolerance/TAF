@@ -11,6 +11,7 @@ import { maxCols, maxRows } from './web/responsive.js';
 import { manifest } from './project.js';
 
 const assets = new Map([
+  ['/effects.js',['text/javascript','../../term/effects.js']], ['/effect-preview.js',['text/javascript','effect-preview.js']],
   ['/glyph.js',['text/javascript','glyph.js']], ['/cp437.js',['text/javascript','../../term/cp437.js']],
   ['/mark.svg',['image/svg+xml','mark.svg']],
   ['/', ['text/html','index.html']], ['/client.js',['text/javascript','client.js']],

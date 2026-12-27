@@ -1,3 +1,4 @@
+import { effectPacket, effectCells } from './effects.js';
 import { presentation } from '../session/presentation.js';
 import { audioState } from '../services/audio-state.js';
 import { createAudio } from '../services/audio.js';
@@ -7,7 +8,7 @@ import { graphicsMode } from './bitmap.js';
 // server and no escalation from a failed adapter to a terminal protocol.
 export async function negotiateMedia(session,{
   granted=false,consent=false,cacheConsent=false,sounds={},timeout=750,
-  host,graphics='text',
+  host,graphics='text',effects=false,reducedMotion=false,
 }={}) {
   const output = presentation.get(session);
   if (!output || typeof session.tryBitmap !== 'function' || session.closed || session.transferring)
@@ -36,5 +37,25 @@ export async function negotiateMedia(session,{
       cacheAllowed:state.supported && route==='syncterm' && cacheConsent===true,
     });
   }
-  return Object.freeze({audio,snapshot,dispose:()=>audio.dispose()});
+  let disposed=false;
+  function effect(spec) {
+    const packet=effectPacket(spec,session.cols,session.rows);
+    const idle=()=>!disposed && !session.closed && !session.transferring &&
+      session.cols===packet.cols && session.rows===packet.rows;
+    const quiet=()=>!idle() || output.plain || output.reduced || reducedMotion ||
+      output.quality()==='slow' || output.blocked() || output.bitmapBudget()<96;
+    let route='static',bytes=0;
+    if (permitted && effects===true && !quiet()) {
+      const wire=output.sendEffect && Buffer.from(JSON.stringify(packet));
+      if (wire && output.sendEffect(wire)) {
+        route='client';
+        bytes=wire.length;
+      } else if (!quiet() && (!wire || wire.length<=output.bitmapBudget())) route='server';
+    }
+    // Sample from the existing draw loop. Never start another server timer.
+    return Object.freeze({route,bytes,packet,
+      sample:elapsed=>route==='server' && !quiet() ? effectCells(packet,elapsed) : [],
+    });
+  }
+  return Object.freeze({audio,snapshot,effect,dispose(){disposed=true;audio.dispose();}});
 }

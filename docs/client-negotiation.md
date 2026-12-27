@@ -186,3 +186,62 @@ false. Check drag separately for click-only clients. Use `ctx.encoding` for
 text measurement and the existing animation scheduler for paced output.
 The [adoption inventory](w10-ecosystem.md#w109-adoption-in-taf) lists the
 bundled applications and tests.
+
+## W10.11 · Client-rendered cell effects
+
+In Web Studio, open **Effects** to preview a burst or ring and inspect the
+exact one-second event. The preview runs the player locally. The server still
+owns the underlying scene, input, collisions, damage and saves.
+
+For a web host enable `allowEffects:true` on `attachWebTransport`. A compatible
+client sends `effects:1` in its first hello and reports `reducedMotion:true` if
+needed. The host must also opt in when creating media. Ordinary output remains
+binary. An accepted effect is a single JSON text message on the same ordered
+socket with the same backpressure accounting.
+
+```js
+const media = await negotiateMedia(session,{granted:true,consent:true,effects:true});
+// After the base scene is committed, call once per effect.
+const fx = media.effect({kind:'ring',x:12,y:5,radius:4,ms:600});
+// During existing server draws, after drawing the base scene, before flush:
+for (const cell of fx.sample(elapsedMs)) session.screen.put(cell.x,cell.y,cell.ch);
+```
+
+Use actual host grants and caller consent. Schedule draws just for this effect
+only when `fx.route === 'server'`. Use the session cadence and restore the base
+scene at expiry. The other routes return no sample cells. Plain readers, reduced
+motion, congested or very low budget sessions, and missing grants use static
+presentation. Unnegotiated web, SSH and Telnet callers can use the server draw
+path. Keep all meaningful information in the base scene. Dispose media on exit.
+
+Browser example using the browser-safe module from `@lowtolerance/taf/term/effects`:
+
+```js
+const player = effectPlayer({
+  size: () => ({cols,rows}),
+  reduced: () => matchMedia('(prefers-reduced-motion: reduce)').matches,
+  paint: cells => replaceTransparentOverlay(cells),
+});
+socket.addEventListener('message', ({data}) => {
+  if (typeof data === 'string') player.receive(data);
+  else renderTerminalBytes(data);
+});
+socket.addEventListener('close', player.clear);
+```
+
+Call clear on app changes too. One transient overlay is active at a time.
+Replacement cancels playback. Resizing or requesting reduced motion clears
+the overlay. Coordinates are zero-based. Radius is 1–12, duration 100–1500 ms.
+No executable code or asset references are accepted. Run
+`node scripts/bench-effects.mjs` to compare payload bytes against actual screen
+diffs, excluding base scene, connection setup and WebSocket framing.
+
+### Separate SyncTERM experiment
+
+On a loopback connection with SyncTERM 2.0 beta on Linux, a locally loaded
+Wren script used Hook.onWire to match a fixed APC probe and Conn.sendText
+to acknowledge it. A plain text marker did not trigger the wire matcher.
+The script ran only in the test client. W10.11 sends no custom probes to
+terminal callers. Stock SyncTERM does not advertise the web effects protocol.
+Keep application traffic away from raw transfers and require a separate
+explicit client grant before experimenting with any custom extension.
