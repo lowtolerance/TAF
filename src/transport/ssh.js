@@ -5,7 +5,7 @@ import { capsForTerm } from '../term/caps.js';
 import { connection, deadline, finishSocket } from './contract.js';
 
 const legacy = ['password','keyboard-interactive'];
-const hints = new Set(['LANG','LC_ALL','COLORTERM']);
+const hints = new Set(['LANG','LC_ALL','COLORTERM','TERM_PROGRAM','TERM_PROGRAM_VERSION']);
 const printable = value => typeof value === 'string' && /^[ -~]{1,128}$/.test(value);
 const keyTypes = new Set(['ssh-ed25519','ecdsa-sha2-nistp256','ecdsa-sha2-nistp384','ecdsa-sha2-nistp521']);
 const bounded = (value,max) => Buffer.isBuffer(value) && value.length > 0 && value.length <= max;

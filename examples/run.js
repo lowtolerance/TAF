@@ -1,3 +1,4 @@
+import {openLocalSession} from '@lowtolerance/taf/term/client';
 import { TerminalSession, Disconnected } from '@lowtolerance/taf/session';
 import { runApp } from '@lowtolerance/taf/runtime';
 import { stdioTransport } from '@lowtolerance/taf/transport/stdio';
@@ -24,7 +25,7 @@ if (process.argv.includes('--check')) {
 } else {
   const terminal = stdioTransport();
   try {
-    await runApp(new TerminalSession(terminal), atlas);
+    await runApp(await openLocalSession(terminal,{detect:process.argv.slice(2).includes('--detect')}), atlas);
   } catch (err) {
     if (!(err instanceof Disconnected)) throw err;
   } finally {

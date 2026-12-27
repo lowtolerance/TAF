@@ -29,7 +29,7 @@ const keys=[
   'C  Cycle web, ANSI16/CP437 and modern. Z changes the simulated size. M toggles reduced motion.',
   'R  Restart at step zero. U undoes a step. Each step reruns the app.',
   'F  Expand the captured frame. Arrows pan. Esc returns.',
-  'G  Next bundled sample. E opens the selected file.',
+  'G  Next bundled sample. P runs Bitmap Plasma fullscreen. E opens the selected file.',
   'V  Validate. B builds. T tests. K qualifies and packages a local archive.',
   'Open a local project with taf studio DIR. Add --write to save sources. Add --trust-project only for trusted code.',
   'Q  Quit Studio. Esc returns from an open view.',
@@ -176,13 +176,16 @@ function edit(ui,project,name,source,location,changed) {
 
 // One clock and one child for the whole run, including inspection and steps.
 // The footer stays visible even on a narrow terminal without a side panel.
-async function play(ui,project,still,interval) {
+async function play(ui,project,still,interval,openAudio) {
   let report, frame, current, closed=false, failure, warning='';
   let controls=false, quote=false, paused=false, speed=1, offset=0;
   let section='stats', pinned;
   const dock=()=>ui.cols>=64 && (pinned ?? ui.cols>=112) ? Math.min(38,ui.cols-(ui.cols>=112?80:40)) : 0;
   const size=()=>({cols:Math.max(20,Math.min(240,ui.cols-dock())),rows:Math.max(8,Math.min(80,ui.rows-1))});
-  const session=await project.live({...size(),clock:true,debug:true,signal:ui.signal,reducedMotion:still,
+  const caps=ui.capabilities;
+  const display=caps && {encoding:caps.encoding,color:caps.color || 16,pointer:caps.pointer,
+    drag:caps.drag,maxFPS:Math.min(60,caps.maxFPS || 1)};
+  const session=await project.live({...size(),...(display?{display}:{}),...(openAudio?{openAudio}:{}),clock:true,debug:true,signal:ui.signal,reducedMotion:still || !!caps?.plain,
     onFrame(next) {
       frame=previewFrame(next);
       report=next;
@@ -250,7 +253,7 @@ async function play(ui,project,still,interval) {
       const label=controls?'F8 App':'F8 Tools';
       const info=quote?' Next key goes to app':warning ||
         (controls?' '+rate+'  '+hint:' LIVE  '+rate+stats+'  '+project.name+'  Ctrl+G tools');
-      const lines=side?inspectionLines(report,section,side-2,true):[];
+      const lines=side?inspectionLines(report,section,side-2,true,ctx.encoding):[];
       offset=Math.min(offset,Math.max(0,lines.length-h+1));
       const token=source.pointerRevision;
       return <Layer w={ctx.cols} h={ctx.rows}>
@@ -346,6 +349,10 @@ async function studio(ui,project) {
     state.notice='';
     try {
       if (key==='q' || key==='escape') return ctx.exit();
+      if (tab===5 && key==='y') {
+        state.notice=ui.services.audio?.play('studio.test').active?'Test tone sent':'Silent / check --syncterm-audio';
+        return;
+      }
       if (key==='a') {
         const components=apiIndex().components.map(c=>c.name);
         const name=await ui.push(child=>runView(child,({cols,rows,exit})=>
@@ -360,6 +367,11 @@ async function studio(ui,project) {
         return sheet(item.name+' / '+item.props,lines);
       }
       if (key==='?') return sheet('Keyboard',keys);
+      if (key==='p' && project.samples) {
+        const {default:plasma}=await import('../bitmap/app.js');
+        await ui.push(plasma);
+        return;
+      }
       if (key==='g' && project.samples) {
         const next=workspace(referenceProject((project.index+1)%project.samples.length));
         await simulate(next,{reduced:state.reduced},ui.signal);
@@ -383,7 +395,7 @@ async function studio(ui,project) {
       }
       if (key==='l' && !project.live) { state.notice='Reopen with --trust-project to run';return; }
       if (key==='l') {
-        state.lastLive=await ui.push(child=>play(child,project,state.reduced || reduced(ctx),state.interval));
+        state.lastLive=await ui.push(child=>play(child,project,state.reduced || reduced(ctx),state.interval,ui.services.previewAudio));
         switchTo(2);
         state.notice='Live session stopped. Inspecting last frame.';
         return;
@@ -484,7 +496,7 @@ async function studio(ui,project) {
     if (state.expanded && frame) return <Picture {...state} w={w} h={rows} {...pointer}/>;
     const {cols,rows:sy,profile}=settings(state);
     const tools=Object.keys(jobs).filter(job=>project[job]);
-    const toolNames=[...tools.map(job=>jobs[job][0]),'A  Component reference','?  Keyboard guide'];
+    const toolNames=[...tools.map(job=>jobs[job][0]),'A  Component reference','Y  Test audio','?  Keyboard guide'];
     const hints=mini ? ['Enter open file','I keys  L live  . step','Arrows scroll','Arrows scroll','Arrows scroll','Enter run'] :
       ['Enter open  E editor  2 preview','I keys  L live  . +'+state.interval+'ms  [] step  C profile  Z size  F full',
         'Arrows scroll  2 preview','Arrows scroll  End latest','Arrows scroll  2 preview','Enter run  1 files'];
@@ -493,8 +505,8 @@ async function studio(ui,project) {
       const report=state.lastLive?.report ?? state.report;
       const split=(!page && !mini && report && w>=80) ? 42 : 0;
       const width=w-split-2;
-      const lines=page ? page.lines.slice(0,512).flatMap(line=>[...wrap(String(line).slice(0,1024),width)]) :
-        inspectionLines(report,['tree','trace','stats'][tab-2],width);
+      const lines=page ? page.lines.slice(0,512).flatMap(line=>[...wrap(String(line).slice(0,1024),width,ctx.encoding)]) :
+        inspectionLines(report,['tree','trace','stats'][tab-2],width,false,ctx.encoding);
       const heading=page?.title ?? titles[tab]+(state.lastLive?' / live':'');
       range=Math.max(0,lines.length-h+1);
       height=h-1;
@@ -510,7 +522,7 @@ async function studio(ui,project) {
     } else if (tab===1) {
       body=<Deck {...{state,ctx,act,w,h,pointer}}/>;
       status ||= profileLabel[profile]+'  '+cols+'x'+sy+'  /  '+(state.report?.exited?'App exited. R resets':'Step '+state.steps.length)
-        +(state.reduced?'  /  Still':'')+(!mini && project.samples?'  /  G next sample':'');
+        +(state.reduced?'  /  Still':'')+(!mini && project.samples?'  /  G sample  P plasma':'');
     } else {
       body=<Layer w={w} h={h}>
         <Text x={1} fg={gold}>Project tools</Text>

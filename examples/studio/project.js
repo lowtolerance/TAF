@@ -15,6 +15,7 @@ const samples = [
   ['Light Table','light-table'],
   ['Workbench','workbench'],
   ['Night Harbor','harbor'],
+  ['Bitmap Plasma','bitmap'],
 ];
 
 // Replay common demonstration commands once per concurrent group. Only
@@ -63,9 +64,10 @@ export function referenceProject(index=0) {
     const {default:app} = await import(url);
     return captureApp(app,options);
   };
+  const source = folder==='bitmap' ? 'app.js' : 'app.jsx';
   return {
     name,mode:'Samples',samples:samples.map(([label])=>label),index,
-    files:[folder+'/app.jsx'], read:()=>({text:readFileSync(new URL(url.href+'x'),'utf8').replaceAll('\r\n','\n')}),
+    files:[folder+'/'+source], read:()=>({text:readFileSync(new URL(source,url),'utf8').replaceAll('\r\n','\n')}),
     capture,
     // Workbench uses wall time. Only these deterministic samples opt in.
     ...(['light-table','harbor'].includes(folder) && {
@@ -112,7 +114,7 @@ export function localProject({directory,trust=false,writable=false,previewOnly=f
           // A pinned older SDK may reject the new option before opening
           // a worker. Never retry an application startup or runtime error.
           if (error.code!=='TAF_OPTIONS' || !options.clock) throw error;
-          const {clock,...compatible}=options;
+          const {clock,openAudio,display,...compatible}=options;
           return openPreviewSession({...compatible,directory});
         }
       },

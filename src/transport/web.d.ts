@@ -14,6 +14,7 @@ export interface WebOptions<C extends Provider> {
   path?: string;
   resolvePeer?(request: IncomingMessage): string | undefined;
   allowEvents?: boolean;
+  allowEffects?: boolean;
   helloMs?: number;
   pingMs?: number;
 }

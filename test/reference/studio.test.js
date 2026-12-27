@@ -170,3 +170,12 @@ test('a paste that would exceed the editor limit is rejected in full',async t=>{
     assert.equal(readFileSync(file,'utf8'),original);
   } finally {session.close();}
 });
+
+test('Studio gallery opens Bitmap fullscreen, shows help and returns to the simulator',async()=>{
+  for (const profile of ['ansi','web']) {
+    const options={profile,reducedMotion:true};
+    assert.match((await see(studio,['p','h'],options)).text,/close help/);
+    assert.match((await see(studio,['p','q'],options)).text,/Dawn +\/ +Summit/);
+    assert.match((await see(studio,['g','g','g'],options)).text,/Bitmap Plasma/);
+  }
+});

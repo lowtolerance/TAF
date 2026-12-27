@@ -30,8 +30,9 @@ function encode({cols,rows,ch,fg,bg,at,cursor,pointerRevision,pointerDrag,action
   return snapshot;
 }
 
+const display = embedded && workerData.display;
 const transport = Object.assign(new EventEmitter(), {
-  cols:workerData.cols, rows:workerData.rows, cells:true,
+  cols:workerData.cols, rows:workerData.rows, cells:true, caps:display || undefined,
   write(frame) {
     const snapshot = embedded ? {type:'frame',frame,semantics:items ?? []} : encode(frame);
     if (embedded) items = undefined;
@@ -52,8 +53,13 @@ const transport = Object.assign(new EventEmitter(), {
   close() { transport.emit('close'); },
 });
 const session = new TerminalSession(transport,{
-  keyPhases:!embedded, mouse:true, onSemantics:read || embedded ? snapshot => { items = snapshot; } : undefined,
+  keyPhases:!embedded, mouse:display ? display.pointer : true, onSemantics:read || embedded ? snapshot => { items = snapshot; } : undefined,
 });
+if (display) {
+  const output = presentation.get(session);
+  const fps = output.fps;
+  output.fps = () => Math.min(display.maxFPS,fps());
+}
 const clock = embedded && workerData.clock === true ?
   (await import('./playback-clock.js')).playbackClock() : undefined;
 if (clock) presentation.get(session).viewClock = clock;
@@ -148,6 +154,11 @@ try {
     })
     : await loadApp(workerData.app,workerData.files);
   workerData.files = workerData.restore = undefined;
+  if (embedded && workerData.liveAudio) {
+    const {workerAudio}=await import('./embedded-audio.js');
+    const {sounds}=await import(pathToFileURL(workerData.app.entry).href);
+    audio=await workerAudio(port,sounds);
+  }
   if (workerData.audio && workerData.app.icon !== 'database') {
     try {
       const engine = await import(workerData.audio);

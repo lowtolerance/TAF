@@ -19,7 +19,8 @@ export default function reader(ui) {
   const posts = ['prints','orchard','workshop'].map(id=>({
     id,title:text('reader.'+id+'.title'),text:text('reader.'+id+'.text'),
   }));
-  let index = 0, plain = ui.services.plain === true;
+  const forced = ui.capabilities?.plain === true;
+  let index = 0, plain = forced || ui.services.plain === true;
   /** @type {import('@lowtolerance/taf').ViewContext<number> & import('@lowtolerance/taf').MotionScope} */
   let view;
   const fits = () => ui.cols>=32 && ui.rows>=12;
@@ -29,7 +30,7 @@ export default function reader(ui) {
       index = (index+1)%posts.length;
       article = createDocument([posts[index]]);
     }},
-    {id:'reader.plain',label:text('reader.plain'),key:'p',enabled:fits,run(){
+    {id:'reader.plain',label:text('reader.plain'),key:'p',enabled:()=>!forced && fits(),run(){
       plain = !plain;
       view.motion.setMode(plain?'off':'full');
     }},
@@ -40,7 +41,7 @@ export default function reader(ui) {
     view = ctx;
     if (!fits()) return h('text',{language},text('reader.resize'));
     const width = Math.min(ctx.cols,60);
-    const {lines} = article.viewport({width,height:4,profile:{encoding:'utf8',width:'grapheme'}});
+    const {lines} = article.viewport({width,height:4,profile:{encoding:ctx.encoding,width:'grapheme'}});
     const title = text('reader.position',{index:String(index+1),total:String(posts.length),title:posts[index].title});
     const body = lines.map(row=>row.text).join('\n');
     if (plain) return h('column',{language},

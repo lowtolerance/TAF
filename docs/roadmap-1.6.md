@@ -165,6 +165,9 @@ M2 is next after M1 review. Physical terminals and touch devices, full downstrea
 **Exit:** Adversarial cross-tenant, symlink/path, fork/CPU/memory/output, stale revocation, cancelled builds and crash tests, native Windows/Linux; matched 200-caller diagnostics, no lost input or unbounded growth.
 
 ### W10 — Ecosystem and release qualification (#63)
+
+**Client compatibility, in progress.** [W10.1 source inventory](w10-ecosystem.md) and [W10.2–3 registry and negotiation](client-negotiation.md) start from M2 `7b631dd`. PR #71 adds [W10.4 rendering](bitmap.md), [W10.5 input](input-1.6.md) and [W10.6 media negotiation](audio.md#negotiated-media-in-16). See [W10.7 adaptive output](client-negotiation.md#w107-adaptive-output). [W10.8 Bitmap](bitmap.md) integrates #72. [W10.8 diagnostics](client-negotiation.md#w108-client-diagnostics) covers both negotiated sessions and Bitmap. [W10.9 adoption](w10-ecosystem.md#w109-adoption-in-taf) covers bundled applications. Keep standalone repository upgrades and physical qualification open. Coordinate with #70 for audio and #69 for isolated hosts. The existing release checks below still apply.
+
 **Milestone:** M4 · Release candidate
 
 **Baseline:** Reuse npm run verify, installed SDK checks, W12 soak scripts, #43/#45 reference program (different pins), existing 1.4/1.5 clients and rollback workloads.
@@ -187,3 +190,21 @@ On a disposable test Nightline host, a developer with an explicitly scoped trust
 ## Tracking and change control
 
 The W1–W10 issues above are the workstream trackers. Milestone grouping M1–M4 is maintained here and in [GitHub umbrella issue #67](https://github.com/lowtolerance/TAF/issues/67). Native GitHub milestone objects require a signed-in milestone-management surface; track work in issues until available. Do not mark a workstream complete based only on prior PR descriptions. Each PR must cite issue, dependencies, exact base/head pins, compatible public API and client fallback, regression evidence and risk; documentation and tests are part of the same change. No release, version bump, tag, production access, main merge or 1.5 modification from this roadmap.
+
+
+## W10.6 draft review
+
+The 27 December pass covered 41 open draft titles and reviewed the relevant
+media lines. PR #71 takes the native backend and Studio bridge from #70
+at `961ccce8698f4e1e24aea24aebde2336e611b460`. The existing 1.6 base
+already contains the core audio contract and optional engine work from
+#15, #44, #46 and #47, and the fixed-tick cue integration in #66.
+Reuse those paths for host adapters. Keep live PCM streaming local to
+capable backends. The native endpoint negotiates a narrower bank.
+
+The #36 discovery ideas and #53 bitmap encoders already inform W10.
+Review #72 at `4943bf75` separately for a JSX Bitmap and unchanged-frame
+suppression. Its session ownership and encoder edits overlap W10.4.
+The offline page build (#68) has its own browser activation boundary.
+Keep the isolated Studio host (#69) independent and qualify worker
+descriptors against its limits before enabling that workflow there.
