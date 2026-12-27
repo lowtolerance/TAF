@@ -29,6 +29,7 @@ jobs:
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: node scripts/isolation/check-cell.mjs --hosted
       - run: node scripts/isolation/check-operator.mjs
+      - run: node scripts/isolation/check-handoff.mjs
       - run: npm cache add typescript@5.9.3 --ignore-scripts --cache "${{ runner.temp }}/studio-cache"
       - run: node scripts/studio-isolated.mjs check
         env:
