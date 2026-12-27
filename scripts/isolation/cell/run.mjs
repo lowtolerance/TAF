@@ -4,7 +4,7 @@ import {connect} from 'node:net';
 import {spawnSync} from 'node:child_process';
 import {once} from 'node:events';
 
-const {sentinel,port}=JSON.parse(readFileSync('control.json','utf8'));
+const {sentinel,port,fixture}=JSON.parse(readFileSync('control.json','utf8'));
 function denied(code,fn) {
   try { fn(); } catch (error) {
     if (['EACCES','EPERM','ENOENT','EROFS'].includes(error.code)) return;
@@ -38,6 +38,6 @@ try {
   const {default:app}=await import('./app.mjs');
   for (const profile of ['ansi','web']) {
     const report=await captureApp(app,{profile,cols:40,rows:14,steps:[{key:'enter'}]});
-    if (!report.text.includes('Isolation OK')) process.exit(42);
+    if (fixture && !report.text.includes('Isolation OK')) process.exit(42);
   }
 } catch { process.exit(41); }

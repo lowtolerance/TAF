@@ -65,15 +65,50 @@ public static class Container {
     // Node initializes USER32 even on noninteractive service runners.
     // Never grant the container access to the operator's desktop.
     static IntPtr station,desktop;
+    [DllImport("advapi32.dll",SetLastError=true)]
+    static extern bool OpenProcessToken(IntPtr process,uint access,out IntPtr token);
+    [DllImport("advapi32.dll",SetLastError=true)]
+    static extern bool GetTokenInformation(IntPtr token,int type,IntPtr data,int size,out int used);
+    [DllImport("kernel32.dll",SetLastError=true)]
+    static extern uint ResumeThread(IntPtr thread);
+
+    // Verify the effective token before the first instruction of the child.
+    static void VerifyToken(IntPtr process) {
+        IntPtr token;
+        Require(OpenProcessToken(process,8,out token));
+        var data=Marshal.AllocHGlobal(4096);
+        try {
+            const int IsAppContainer=29,CapabilitiesInfo=30,ContainerSid=31;
+            int used;
+            Require(GetTokenInformation(token,IsAppContainer,data,4096,out used));
+            if (Marshal.ReadInt32(data)!=1) throw new InvalidOperationException("Not an AppContainer");
+            Require(GetTokenInformation(token,CapabilitiesInfo,data,4096,out used));
+            if (Marshal.ReadInt32(data)!=0) throw new InvalidOperationException("Unexpected capability");
+            Require(GetTokenInformation(token,ContainerSid,data,4096,out used));
+            if (!new SecurityIdentifier(sid).Equals(new SecurityIdentifier(Marshal.ReadIntPtr(data))))
+                throw new InvalidOperationException("Wrong AppContainer identity");
+        } finally {
+            Marshal.FreeHGlobal(data);
+            CloseHandle(token);
+        }
+    }
     static void CreatePrivateDesktop() {
         var security=new Security { Length=Marshal.SizeOf(typeof(Security)) };
         using var identity=WindowsIdentity.GetCurrent();
-        string acl="D:P(A;;GA;;;"+identity.User.Value+")(A;;GA;;;"+new SecurityIdentifier(sid).Value+")S:(ML;;NW;;;LW)";
+        // Match Windows low-integrity USER32 access on these two new,
+        // noninteractive objects only. The files retain a per-profile ACL.
+        string Acl(string mask) => "D:P(A;;GA;;;SY)(A;;GA;;;"+identity.User.Value+
+            ")(A;;GA;;;"+new SecurityIdentifier(sid).Value+")(A;;GA;;;RC)"+
+            "(A;;"+mask+";;;AC)(A;;"+mask+";;;S-1-15-2-2)S:(ML;;NW;;;LW)";
+        string acl=Acl("0x20327");
         Require(ConvertStringSecurityDescriptorToSecurityDescriptorW(acl,1,out security.Descriptor,IntPtr.Zero));
         try {
             var previous=GetProcessWindowStation();
             station=CreateWindowStationW(name,1,0xf037f,ref security);
             Require(station!=IntPtr.Zero);
+            LocalFree(security.Descriptor);
+            security.Descriptor=IntPtr.Zero;
+            Require(ConvertStringSecurityDescriptorToSecurityDescriptorW(Acl("0xf00ff"),1,out security.Descriptor,IntPtr.Zero));
             Require(SetProcessWindowStation(station));
             try {
                 desktop=CreateDesktopW("Default",IntPtr.Zero,IntPtr.Zero,0,0xf01ff,ref security);
@@ -115,10 +150,12 @@ public static class Container {
             string exe=System.IO.Path.Combine(root,"node.exe");
             ProcessInfo info;
             try {
-            Require(CreateProcessW(exe,new StringBuilder("\""+exe+"\" --max-old-space-size=192 run.mjs"),
-                IntPtr.Zero,IntPtr.Zero,false,0x08080000,IntPtr.Zero,root,ref startup,out info));
+                Require(CreateProcessW(exe,new StringBuilder("\""+exe+"\" --preserve-symlinks --preserve-symlinks-main --max-old-space-size=192 run.mjs"),
+                    IntPtr.Zero,IntPtr.Zero,false,0x08080004,IntPtr.Zero,root,ref startup,out info));
             } finally { Marshal.FreeHGlobal(startup.Desktop); }
             try {
+                VerifyToken(info.Process);
+                Require(ResumeThread(info.Thread)==1);
                 uint wait=WaitForSingleObject(info.Process,timeout);
                 if (wait==258) {
                     Require(TerminateProcess(info.Process,124));
@@ -129,6 +166,10 @@ public static class Container {
                 uint code;
                 Require(GetExitCodeProcess(info.Process,out code));
                 return code;
+            } catch {
+                TerminateProcess(info.Process,125);
+                WaitForSingleObject(info.Process,5000);
+                throw;
             } finally { CloseHandle(info.Thread); CloseHandle(info.Process); }
         } finally {
             if (initialized) DeleteProcThreadAttributeList(list);

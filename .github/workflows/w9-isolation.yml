@@ -22,6 +22,8 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
       - run: node scripts/isolation/check-cell.mjs
+      - shell: bash
+        run: node scripts/isolation/check-cell.mjs --stdin < scripts/isolation/cell/sample.mjs
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npm cache add typescript@5.9.3 --ignore-scripts --cache "${{ runner.temp }}/studio-cache"
       - run: node scripts/studio-isolated.mjs check

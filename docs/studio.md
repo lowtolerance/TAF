@@ -256,3 +256,21 @@ Select `plain`, `ansi` (default) or `modern`. The launcher stops on setup errors
 The check reads back kernel policy, fills the process budget with short-lived children, runs the synthetic Studio lifecycle and two 200-caller queue rounds, then verifies that a stray child disappeared. The gallery shares the capped service during this stress check. When two compilers run under the cap, each replay group releases one viewer per turn to leave more time for input. Compare separately with the paired benchmark outside the cap. Do not size a production host from these timings.
 
 **Trusted projects only.** A resource cap cannot protect secrets from same-account code. Linux still exposes readable system paths and local sockets. Windows keeps the account's access rights. Use a disposable host. Keep arbitrary caller execution disabled pending independent confinement and broker review.
+
+### Single-module confinement check
+
+Run `node scripts/isolation/check-cell.mjs` from a reviewed checkout on a disposable Windows Server 2025 x64 or Ubuntu 26.04 x64 runner with Node 24 or 26. Windows needs PowerShell 7, AppContainer and nested Job Object support. Linux needs gcc, a non-root operator with preauthorized systemd-run access, unified cgroups, PID namespaces and seccomp. Do not grant callers administrator or sudo rights. The runner never falls back to ordinary Studio if setup fails.
+
+The command starts a fresh sandbox for each synthetic module. Before import it checks for a leaked environment marker, attempts to read and overwrite another project's disposable file, tries to modify the staged SDK tree, connects to a host loopback listener and attempts to create a process. The supervisor checks the listener and files independently. The normal sample must render through ANSI and web capture. Separate fixtures exit with a known error, exhaust the wall clock and repeat the normal capture after teardown.
+
+| Control | Windows | Linux x86-64 |
+|---|---|---|
+| Identity | Fresh AppContainer, token checked before resume, private desktop | Dynamic user, private PID and IPC namespaces |
+| Files | Read and execute access on a disposable SDK and module copy | Private root with read-only SDK and runtime libraries |
+| Network | No token capabilities | Private network and socket syscall filter |
+| Processes | Child creation restricted, existing Studio Job Object | Seccomp permits threads and denies forks, 24 tasks, 512 MiB |
+| Deadline | Supervisor terminates the process | systemd terminates the control group |
+
+For a disposable lab check, pipe one UTF-8 JavaScript module to `node scripts/isolation/check-cell.mjs --stdin`. The limit is 128 KiB. Export a default TAF application that accepts Enter. No checkout paths, dependency installs, live input, developer credentials, signing keys or approval endpoints are provided. Output stays inside the sandbox. A module can exit early and choose its own status. Never promote a module based on this result.
+
+This narrow check is separate from the trusted editor and host. Windows system resources accessible to applications and private profile storage remain available. Linux exposes runtime libraries and private kernel interfaces. The checks do not certify arbitrary native code, disk exhaustion resistance, every network route, or isolation of the full compiler, live preview and review workflow. Keep untrusted callers out of those paths until an independent review covers them.
