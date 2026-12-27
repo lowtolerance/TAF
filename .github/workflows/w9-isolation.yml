@@ -22,9 +22,18 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
       - if: runner.os == 'Windows'
-        run: docker pull mcr.microsoft.com/windows/nanoserver:ltsc2025
+        shell: pwsh
+        run: |
+          $hypervisor = Get-Service vmms -ErrorAction SilentlyContinue
+          if ($hypervisor -and $hypervisor.Status -eq 'Running') {
+            'TAF_CELL_HYPERV=1' >> $env:GITHUB_ENV
+            'Using Hyper-V for all Windows fixtures'
+          } else {
+            Write-Warning 'Hyper-V service unavailable. Only synthetic process isolation will be tested.'
+          }
+          docker pull mcr.microsoft.com/windows/nanoserver:ltsc2025
       - run: node scripts/isolation/check-cell.mjs
-      - if: runner.os == 'Linux'
+      - if: runner.os == 'Linux' || env.TAF_CELL_HYPERV == '1'
         shell: bash
         run: node scripts/isolation/check-cell.mjs --stdin < scripts/isolation/cell/sample.mjs
       - run: npm ci --ignore-scripts --no-audit --no-fund

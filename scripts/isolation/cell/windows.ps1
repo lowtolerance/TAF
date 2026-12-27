@@ -11,11 +11,15 @@ $image='mcr.microsoft.com/windows/nanoserver:ltsc2025'
 $id=Invoke-Engine image inspect --format '{{.Id}}' $image
 if ($id -notmatch '^sha256:[a-f0-9]{64}$') { throw 'Preload the Windows base image' }
 # A shared kernel is suitable only for reviewed synthetic CI fixtures.
-$isolation=if ($ExternalModule) { 'hyperv' } else { 'process' }
+$isolation=if ($ExternalModule -or $env:TAF_CELL_HYPERV -eq '1') { 'hyperv' } else { 'process' }
 & gcc.exe -O2 -static -Wall -Wextra -Werror (Join-Path $PSScriptRoot 'windows.c') -o (Join-Path $Stage 'guard.exe')
 if ($LASTEXITCODE) { throw 'Cannot build the Windows guard' }
-& "$env:SystemRoot\System32\icacls.exe" $Stage /grant '*S-1-5-93-2-2:(OI)(CI)(RX)' /Q
-if ($LASTEXITCODE) { throw 'Cannot grant ContainerUser read-only access' }
+# Process isolation maps users differently across hosts. Only reviewed
+# fixtures can take this path. Hyper-V maps the mount as host SYSTEM.
+if ($isolation -eq 'process') {
+  & "$env:SystemRoot\System32\icacls.exe" $Stage /grant '*S-1-5-11:(OI)(CI)(RX)' /Q
+  if ($LASTEXITCODE) { throw 'Cannot grant read-only fixture access' }
+}
 $arguments=@('create',"--isolation=$isolation",'--network=none','--user=ContainerUser',
   '--memory=1536m','--cpu-count=2','--log-driver=none','--workdir=C:\sdk',
   '--mount',"type=bind,source=$Stage,target=C:\sdk,readonly",'--entrypoint=C:\sdk\guard.exe',$id)
@@ -27,7 +31,7 @@ try {
   if ($config.HostConfig.NetworkMode -ne 'none' -or $config.HostConfig.Isolation -ne $isolation -or
       $config.Config.User -ne 'ContainerUser' -or $config.Mounts.Count -ne 1 -or
       $config.Mounts[0].RW -ne $false -or $config.Mounts[0].Destination -ne 'C:\sdk') {
-    throw 'Unexpected Windows sandbox policy'
+    throw "Unexpected Windows sandbox policy (network $($config.HostConfig.NetworkMode), isolation $($config.HostConfig.Isolation), user $($config.Config.User), mounts $($config.Mounts.Count), target $($config.Mounts[0].Destination), RW $($config.Mounts[0].RW))"
   }
   Write-Output "Image $id, isolation $isolation, network disabled, one read-only mount"
   Invoke-Engine start $container | Out-Null
