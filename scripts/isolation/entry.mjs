@@ -8,9 +8,10 @@ import {createServer} from 'node:net';
 import {once} from 'node:events';
 
 const windows=process.platform==='win32', mode=process.argv[2];
+let cgroup;
 if (!windows) {
   const group=readFileSync('/proc/self/cgroup','utf8');
-  const path=join('/sys/fs/cgroup',group.match(/^0::(.+)$/m)[1]);
+  const path=cgroup=join('/sys/fs/cgroup',group.match(/^0::(.+)$/m)[1]);
   const limit=name=>readFileSync(join(path,name),'utf8').trim();
   assert.equal(limit('memory.max'),'1610612736');
   assert.equal(limit('memory.swap.max'),'0');
@@ -33,7 +34,11 @@ try {
     npm_config_cache:join(dir,'cache'),npm_config_offline:'true'});
   cpSync(join(cache,'_cacache'),join(dir,'cache','_cacache'),{recursive:true});
   if (mode==='check') {
+    const {checkAdmission}=await import('./pressure.mjs');
+    await checkAdmission(cgroup);
     await import('../check-m3-studio.mjs');
+    execFileSync(process.execPath,['--expose-gc','scripts/bench-w9-studio.mjs','queue','--rounds=2'],
+      {stdio:'inherit',timeout:180000,killSignal:'SIGKILL'});
     // Leave a bounded stray descendant for the external supervisor test.
     const child=spawn(process.execPath,['-e','console.log("ready"); setTimeout(()=>{},30000)'],
       {stdio:['ignore','pipe','ignore']});

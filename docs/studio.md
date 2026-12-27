@@ -220,3 +220,39 @@ node --expose-gc scripts/bench-w9-studio.mjs queue --rounds=3
 The comparison runs three alternating pairs per mode. Each process serves 100 ANSI and 100 web gallery callers plus two developer leases. The modes keep the leases idle, send a live key 50 ms after each acknowledged frame, qualify one TSX project, or do both. Omit `--matrix` for the combined case. `--quick` uses one pair. The harness verifies 1,700 measured input samples, 1,900 flushes, cleanup, live cue order and identical qualification archives. It prints the p95 and p99 of caller maxima, counts over 500 ms, event-loop delay and separate live and compiler measurements. Timing varies by runner. This synthetic comparison excludes transport latency, physical clients and dedicated soaks.
 
 The six-round check reopens the same two projects in one process. The queue check adds two compiler projects. To compare with the earlier scheduling policy, run the same queue command on `b4b71e07038c7af2236cd5c3ed3952b5355140ab` with its own locked dependencies. Three qualifications compete for two active slots while a fourth developer drives the live view alongside the 200 gallery callers. Each round must release both queues, worker ports and grant listeners, and produce the same bundle. Check retained heap after garbage collection and resident memory separately. A few clean rounds cannot establish long-term memory stability.
+
+### OS limits for a disposable Studio session
+
+Use a reviewed checkout with dependencies installed, a dedicated unprivileged test account, and an empty, dedicated npm cache outside the checkout. Keep credentials, unrelated workspaces and operator signing keys off this account. Run one launcher per trusted developer. All previews, builds and nested tests share that launcher's budget. Ordinary Studio commands and in-process embedding do not enter these limits.
+
+On Linux use systemd, unified cgroup v2 with CPU, memory and PID controllers, a stock Node distribution with bundled npm, and an operator authorized to start transient services. Run as a non-root user with an existing sudo authorization. Do not grant callers sudo access. Use paths without whitespace, colon or percent characters.
+
+```sh
+export TAF_STUDIO_CACHE="$(mktemp -d)"
+npm cache add typescript@5.9.3 --ignore-scripts --cache "$TAF_STUDIO_CACHE"
+node scripts/studio-isolated.mjs check
+node scripts/studio-isolated.mjs ansi
+```
+
+On Windows use PowerShell 7, Node with bundled npm and a host that permits nested Job Objects and CPU rate control.
+
+```powershell
+$env:TAF_STUDIO_CACHE = Join-Path $env:TEMP ([guid]::NewGuid().ToString())
+npm cache add typescript@5.9.3 --ignore-scripts --cache "$env:TAF_STUDIO_CACHE"
+node scripts/studio-isolated.mjs check
+node scripts/studio-isolated.mjs ansi
+```
+
+Select `plain`, `ansi` (default) or `modern`. The launcher stops on setup errors. Use the Node command so Windows creates a dedicated supervisor. The launcher copies the prewarmed cache for each session. Remove the dedicated seed cache when finished.
+
+| Boundary | Linux transient service | Windows Job Object |
+|---|---|---|
+| Memory | 1536 MiB, swap disabled | 1536 MiB job commit |
+| CPU | One logical CPU worth of time | 50% hard rate |
+| Admission | 128 tasks including threads | 16 processes including supervisor |
+| Cleanup | Entire control group on exit, one-hour service limit | Kill members when supervisor handle closes |
+| Ambient access | Read-only checkout, masked homes, private tmp and network, Unix sockets allowed | Account filesystem and network permissions still apply |
+
+The check reads back kernel policy, fills the process budget with short-lived children, runs the synthetic Studio lifecycle and two 200-caller queue rounds, then verifies that a stray child disappeared. The gallery shares the capped service during this stress check. Compare separately with the paired benchmark outside the cap. Do not size a production host from these timings.
+
+**Trusted projects only.** A resource cap cannot protect secrets from same-account code. Linux still exposes readable system paths and local sockets. Windows keeps the account's access rights. Use a disposable host. Keep arbitrary caller execution disabled pending independent confinement and broker review.
