@@ -1,3 +1,4 @@
+import {clientDiagnostics} from '@lowtolerance/taf/term/client';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {setImmediate as turn} from 'node:timers/promises';
@@ -83,7 +84,7 @@ test('layout, focus, keys and descriptions belong to the ordinary Surface',async
 
 test('a granted full screen gets exact pixels in one packet, with no half blocks',async t=>{
   const frame = {width:1,height:2,pitch:2,pixels:Uint16Array.of(red,0,blue)};
-  const app = await mount(t,()=>h(Bitmap,{frame}));
+  const app = await mount(t,()=>h(Bitmap,{frame}),{session:{diagnostics:true}});
   const out = app.take();
   assert.match(out,/^\x1b\[0m\x1b\[\?25l\x1b\[2J\x1b7\x1b\[[0-9;]+H\x1b_Ga=T/);
   assert.doesNotMatch(out,block);
@@ -91,6 +92,9 @@ test('a granted full screen gets exact pixels in one packet, with no half blocks
   assert.match(app.session.screen.ch.join(''),block,'the text fallback stays current');
   await app.redraw();
   assert.equal(app.take(),'','an unchanged image costs no bytes');
+  const stats = clientDiagnostics(app.session).counters;
+  assert.equal(stats.bitmapFrames,1);
+  assert.equal(stats.bitmapReuses,1);
   frame.pixels[2] = white;
   await app.redraw();
   const next = app.take();
@@ -265,7 +269,8 @@ test('negotiated Bitmap retires and restores identical pixels on live grant chan
 });
 
 test('a small per-caller link budget keeps Bitmap in text',async t=>{
-  const app = await mount(t,()=>h(Bitmap,{frame:solid(8,8,red)}),{session:{linkBytesPerSecond:128}});
+  const app = await mount(t,()=>h(Bitmap,{frame:solid(8,8,red)}),{session:{diagnostics:true,linkBytesPerSecond:128}});
+  assert.equal(clientDiagnostics(app.session).counters.bitmapFallbacks,1);
   const text = app.take();
   assert.doesNotMatch(text,image);
   assert.match(text,block);

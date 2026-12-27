@@ -117,3 +117,43 @@ because serialization belongs to the host. This is a soft rendering target.
 Direct flushes, input feedback, text, transfers, audio and cleanup controls
 are not rate limited. Hosts requiring a hard wire cap must enforce it at
 the transport and supply accurate write and drain signals.
+
+## W10.8 client diagnostics
+
+Run `taf studio --client-report` or `taf start src/app.js --client-report`
+for a single JSON snapshot on standard error after terminal teardown.
+The flag alone sends no queries. Add `--detect` for negotiated evidence, or
+use `--profile ansi` or `--plain` separately for a traditional baseline.
+
+For live host monitoring, sample the same session from an existing monitoring
+loop. No extra reader, subscription, background timer or history is installed.
+
+```js
+import {clientDiagnostics} from '@lowtolerance/taf/term/client';
+import {TerminalSession} from '@lowtolerance/taf/session';
+
+const session = new TerminalSession(transport,{diagnostics:true});
+const snapshot = () => clientDiagnostics(session,services.audio);
+```
+
+Pass the relevant host audio service if available. Omission reports silent
+capabilities. Apps and their children use capabilitiesFor instead. The
+diagnostic API rejects app views. Keep snapshots private to the host.
+Schema 1 excludes addresses, version banners, environment strings, keystrokes,
+screen content, sound identifiers and raw replies. It includes a normalized
+client ID, so prefer aggregated counts for fleet monitoring.
+
+- `negotiation` records status, outbound detection bytes and elapsed milliseconds,
+  excluding separate audio setup. Passive paths issue zero query bytes.
+- `observed` holds normalized evidence, including partial timeout replies.
+  Missing means unknown. Observations never authorize features.
+- `effective` reports session settings and the preferred currently writable
+  automatic graphics protocol. An individual view may request less or fall
+  back on size. `reasons` lists applicable conditions, not a unique root cause.
+- `counters` is null unless diagnostics were enabled at construction.
+  It includes local input-to-flush timings, queue pressure and drain delays.
+  A slow drain takes at least 80 ms. Frame bytes count accepted byte frames,
+  excluding separate controls, transfers and cell snapshots. Bitmap frames
+  count accepted native packets. Reuses and fallbacks count unchanged native
+  presentations and rejected component presentations respectively. These
+  counters measure host behavior, not remote display latency.

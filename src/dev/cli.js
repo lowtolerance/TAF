@@ -15,7 +15,7 @@ import { TerminalSession, Disconnected } from '../session/index.js';
 import { stdioTransport } from '../transport/stdio.js';
 
 const usage = `TAF ${manifest.version}
-  taf studio [directory [--trust-project] [--write]] [--profile ansi|modern] [--detect] [--mouse sgr|legacy|none] [--plain] [--syncterm-audio] [--syncterm-cache]
+  taf studio [directory [--trust-project] [--write]] [--profile ansi|modern] [--detect] [--mouse sgr|legacy|none] [--plain] [--syncterm-audio] [--syncterm-cache] [--client-report]
   taf studio --web [--port 3000] [--size COLSxROWS]   (bundled samples only)
   taf studio DIRECTORY --web --trust-project [--port 3000] [--size COLSxROWS]
   taf create <new-directory> [--template basic|jsx|tsx|horizon|reader]
@@ -34,7 +34,7 @@ const usage = `TAF ${manifest.version}
   taf registry --help
   taf locale check BASE.json TARGET.json --locale es
   taf locale pseudo BASE.json
-  taf start|run [entry] [--profile ansi|modern] [--export name] [--detect] [--mouse sgr|legacy|none] [--inspect] [--debug] [--locale TAG] [--plain] [--audio | --syncterm-audio] [--syncterm-cache]
+  taf start|run [entry] [--profile ansi|modern] [--export name] [--detect] [--mouse sgr|legacy|none] [--inspect] [--debug] [--locale TAG] [--plain] [--audio | --syncterm-audio] [--syncterm-cache] [--client-report]
   taf dev [entry] [--export name] [--size COLSxROWS] [--port 3000] [--host 127.0.0.1] [--hot|--no-watch] [--inspect] [--debug] [--reader] [--locale TAG] [--audio]
   taf dev --examples [--size COLSxROWS] [--inspect] [--debug] [--reader] [--locale TAG]
   taf sqlite [database.sqlite] [--csv new-file.csv]
@@ -69,7 +69,7 @@ async function main() {
     help:{type:'boolean',short:'h'},version:{type:'boolean',short:'v'},
     profile:{type:'string'},examples:{type:'boolean'},template:{type:'string'},export:{type:'string'},
     'trust-project':{type:'boolean'},write:{type:'boolean'},hot:{type:'boolean'},web:{type:'boolean'},mouse:{type:'string'},csv:{type:'string'},
-    'syncterm-cache':{type:'boolean'},'syncterm-audio':{type:'boolean'},detect:{type:'boolean'},audio:{type:'boolean'},reader:{type:'boolean'},plain:{type:'boolean'},locale:{type:'string',multiple:true},
+    'client-report':{type:'boolean'},'syncterm-cache':{type:'boolean'},'syncterm-audio':{type:'boolean'},detect:{type:'boolean'},audio:{type:'boolean'},reader:{type:'boolean'},plain:{type:'boolean'},locale:{type:'string',multiple:true},
     size:{type:'string'},port:{type:'string'},host:{type:'string'},'no-watch':{type:'boolean'},inspect:{type:'boolean'},debug:{type:'boolean'},
   }});
   const studio = verb==='studio';
@@ -77,11 +77,12 @@ async function main() {
   if (flags.version) return console.log(manifest.version);
   if (flags.help || !command) return console.log(usage);
   if (studio) {
-    const allowed = flags.web ? ['web','size','port','trust-project'] : ['trust-project','write','mouse','profile','plain','detect','syncterm-audio','syncterm-cache'];
+    const allowed = flags.web ? ['web','size','port','trust-project'] : ['trust-project','write','mouse','profile','plain','detect','syncterm-audio','syncterm-cache','client-report'];
     if (Object.keys(flags).some(k=>!allowed.includes(k)) || (flags.web && arg!==undefined && !flags['trust-project']) ||
         ((flags.write || flags['trust-project']) && !arg) || arg==='')
       throw Error('Use taf studio --web for samples, taf studio DIRECTORY --web --trust-project for a trusted preview or taf studio DIRECTORY [--trust-project] [--write] in a terminal.');
   } else if (flags['trust-project'] || flags.write) throw Error(usage);
+  if (flags['client-report'] && command !== 'start') throw Error('Use --client-report with terminal Studio or start.');
   if (flags.detect && (command !== 'start' || flags.profile || flags.plain))
     throw Error('Use --detect in a terminal without --plain or a forced profile.');
   if (flags.profile !== undefined && (command!=='start' || !['ansi','modern'].includes(flags.profile))) throw Error(usage);
@@ -153,6 +154,7 @@ async function main() {
     if (flags.plain) services.plain = true;
     if (flags.csv) services.download=(_,csv)=>writeFileSync(flags.csv,csv,{flag:'wx',mode:0o600});
     let native, report, terminal, session, debug, tools;
+    const reporter = flags['client-report'] && await import('../term/client.js');
     if (flags.debug) tools = await import('./debug.js');
     try {
       const detector = flags.detect && await import('../term/client.js');
@@ -161,7 +163,7 @@ async function main() {
         kittyGraphics:true,sixel:true,keyboard:true,mouse:!flags.mouse,pixelMouse:!flags.mouse,
       }});
       const graphics = detector && await import('../term/bitmap.js');
-      session = new TerminalSession(terminal,{bitmap:graphics ? caps=>graphics.bitmapSurface(caps,'auto') : undefined,mouse:flags.mouse,plain:flags.plain});
+      session = new TerminalSession(terminal,{diagnostics:!!reporter,bitmap:graphics ? caps=>graphics.bitmapSurface(caps,'auto') : undefined,mouse:flags.mouse,plain:flags.plain});
       if (nativeAudio) {
         const {createSyncTermAudio}=await import('../transport/syncterm-audio.js');
         const media = detector && await import('../term/media.js');
@@ -198,9 +200,11 @@ async function main() {
     }
     catch (error) { if (!(error instanceof Disconnected)) throw error; }
     finally {
+      const snapshot = reporter && session && reporter.clientDiagnostics(session,native ?? speakers?.service);
       native?.dispose();
       terminal?.close();
       await speakers?.close();
+      if (snapshot) console.error(JSON.stringify(snapshot));
       if (debug) {
         session.close();
         debug.close();

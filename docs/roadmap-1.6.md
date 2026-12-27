@@ -166,7 +166,7 @@ M2 is next after M1 review. Physical terminals and touch devices, full downstrea
 
 ### W10 — Ecosystem and release qualification (#63)
 
-**Client compatibility, in progress.** [W10.1 source inventory](w10-ecosystem.md) and [W10.2–3 registry and negotiation](client-negotiation.md) start from M2 `7b631dd`. PR #71 adds [W10.4 rendering](bitmap.md), [W10.5 input](input-1.6.md) and [W10.6 media negotiation](audio.md#negotiated-media-in-16). See [W10.7 adaptive output](client-negotiation.md#w107-adaptive-output). [W10.8 Bitmap](bitmap.md) integrates #72. Keep follow-up diagnostics, adoption and physical qualification open. Coordinate with #70 for audio and #69 for isolated hosts. The existing release checks below still apply.
+**Client compatibility, in progress.** [W10.1 source inventory](w10-ecosystem.md) and [W10.2–3 registry and negotiation](client-negotiation.md) start from M2 `7b631dd`. PR #71 adds [W10.4 rendering](bitmap.md), [W10.5 input](input-1.6.md) and [W10.6 media negotiation](audio.md#negotiated-media-in-16). See [W10.7 adaptive output](client-negotiation.md#w107-adaptive-output). [W10.8 Bitmap](bitmap.md) integrates #72. [W10.8 diagnostics](client-negotiation.md#w108-client-diagnostics) covers both negotiated sessions and Bitmap. Keep adoption and physical qualification open. Coordinate with #70 for audio and #69 for isolated hosts. The existing release checks below still apply.
 
 **Milestone:** M4 · Release candidate
 

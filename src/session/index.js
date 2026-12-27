@@ -2,8 +2,8 @@ import { linkBudget } from './link.js';
 import { audioPort } from './audio-port.js';
 import { keyPhases } from './key-phases.js';
 import { character } from './character.js';
-import { presentation, inputHandoffs } from './presentation.js';
 import { bitmapOutput } from './bitmap.js';
+import { diagnosticSources, presentation, inputHandoffs } from './presentation.js';
 import { plainOutput } from './plain.js';
 import { isPointerMove, mouseInput } from './mouse.js';
 import { createEventDecoder } from '../term/events.js';
@@ -45,6 +45,7 @@ export class TerminalSession {
   #closed = false;
   #maxKeys;
   #stats;
+  #traffic;
   #arrivals;
   #oldest;
   #output;
@@ -110,6 +111,7 @@ export class TerminalSession {
       this.#stats = {queueHighWater:0, overflows:0, blockedWrites:0, deferredFlushes:0,
         flushes:0, inputSamples:0, lastInputToFlushMs:0, maxInputToFlushMs:0};
       this.#arrivals = new WeakMap();
+      this.#traffic = {frames:0,bitmapFrames:0,bitmapReuses:0,bitmapFallbacks:0,frameBytes:0,drains:0,maxDrainMs:0,slowDrains:0};
     }
     this.#beforeClose = beforeClose;
     this.screen = new Screen(cols, rows);
@@ -148,6 +150,10 @@ export class TerminalSession {
     }
     this.#output = output;
     presentation.set(this,output);
+    diagnosticSources.set(this,{
+      transport, pointer:!mouse ? 'none' : transport.cells ? 'cells' : pixels ? 'pixel' : mouse,
+      traffic:this.#traffic,
+    });
 
     if (transport.cells) {
       if (phases) output.keyPhases=keyPhases(this.#queue);
@@ -220,7 +226,14 @@ export class TerminalSession {
     this.#listen('drain', () => {
       if (this.#blocked === undefined) return;
       this.#clock.clearTimeout(this.#blocked);
-      link.drain(performance.now() - this.#blockedAt);
+      const elapsed = performance.now() - this.#blockedAt;
+      link.drain(elapsed);
+      if (this.#traffic) {
+        const stats = this.#traffic;
+        stats.drains++;
+        if (elapsed >= 80) stats.slowDrains++;
+        stats.maxDrainMs = Math.max(stats.maxDrainMs,Math.round(elapsed));
+      }
       this.#blocked = undefined;
       if (this.#controlBytes) {
         const controls = Buffer.concat(this.#controls, this.#controlBytes);
@@ -459,10 +472,15 @@ export class TerminalSession {
     if (this.#image) {
       const image = this.#image;
       this.#image = undefined;
+      const before = this.#traffic?.bitmapFrames;
       const result = this.#bitmap?.(image);
       if (this.closed) return;
       if (result === undefined && this.#blocked !== undefined) this.#image = image;
       shown = result === true;
+      if (this.#traffic) {
+        if (shown && before === this.#traffic.bitmapFrames) this.#traffic.bitmapReuses++;
+        if (result === false) this.#traffic.bitmapFallbacks++;
+      }
       if (shown) this.#cursorHidden = true;
       // A rejected image falls back to text. Its cleanup can fill the writer.
       else if (this.#blocked !== undefined) {
@@ -519,7 +537,7 @@ export class TerminalSession {
     // Keep the 1 MiB payload allowance plus the original cursor/control envelope.
     if (!(bytes instanceof Uint8Array) || !bytes.length || bytes.length > 1024*1024 + 128 ||
         bytes.length > this.#link.bitmapBytes || !this.bitmapReady) return false;
-    this.#send(bytes,true);
+    this.#send(bytes,'bitmap');
     return !this.closed;
   }
 
@@ -527,7 +545,14 @@ export class TerminalSession {
     try {
       this.#output.debug?.write(output);
       const blocked = this.#transport.write(output) === false;
-      if (frame) this.#link.frame(output.byteLength,!blocked);
+      if (frame) {
+        this.#link.frame(output.byteLength,!blocked);
+        if (this.#traffic) {
+          this.#traffic.frames++;
+          this.#traffic.frameBytes += output.byteLength ?? 0;
+          if (frame === 'bitmap') this.#traffic.bitmapFrames++;
+        }
+      }
       if (blocked && !this.closed) {
         this.#blockedAt = performance.now();
         this.#output.debug?.pressure('blockedWrites');

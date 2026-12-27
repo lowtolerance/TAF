@@ -6,7 +6,7 @@ import {TerminalSession} from '@lowtolerance/taf/session';
 import {runApp} from '@lowtolerance/taf/runtime';
 import {capsForTerm, makeCaps} from '@lowtolerance/taf/term/caps';
 import {graphicsMode} from '@lowtolerance/taf/term/bitmap';
-import {clients, identifyClient, clientCaps, detectClient, inspectClient, capabilitiesFor} from '@lowtolerance/taf/term/client';
+import {clients, identifyClient, clientDiagnostics, clientCaps, detectClient, inspectClient, capabilitiesFor} from '@lowtolerance/taf/term/client';
 
 const da = '\x1b[?62;4;22c', ct = '\x1b[=67;84;101;114;109;1;331c';
 const win = '\x1b[?61;4;6;7;14;21;22;23;24;28;32;42c';
@@ -273,4 +273,92 @@ test('missing and unreasonable geometry keep Sixel disabled, caller color choice
     assert.equal(graphicsMode(await p,'auto'),'text');
     t.close();
   }
+});
+
+test('host report separates observed features from grants and keeps private state out',async t=>{
+  const wire=memory('ms-terminal');
+  wire.remote='private-address';
+  const pending=detectClient(wire,{timeoutMs:2000});
+  await turn();
+  let bytes=take(wire).length;
+  wire.send(win);
+  await turn();
+  bytes+=take(wire).length;
+  wire.send(cell+mouse+win+'private-input');
+  await pending;
+  const session=new TerminalSession(wire,{mouse:false});
+  t.after(()=>session.close());
+  const report=clientDiagnostics(session);
+  assert.equal(report.negotiation.queryBytes,bytes);
+  assert.equal(report.negotiation.status,'complete');
+  assert.equal(report.client.id,'windows-terminal');
+  assert.equal(report.observed.sixel,true);
+  assert.equal(report.effective.graphics,'text');
+  assert.ok(report.reasons.includes('bitmap-unavailable'));
+  assert.ok(report.reasons.includes('pointer-disabled'));
+  assert.equal(report.counters,null);
+  assert.doesNotMatch(JSON.stringify(report),/private-|u001b|version/);
+  assert.equal(take(wire),'');
+  assert.equal((await session.key()).ch,'p');
+  await runApp(session,async ui=>{
+    assert.throws(()=>clientDiagnostics(ui),TypeError);
+    await ui.push(child=>assert.throws(()=>clientDiagnostics(child),TypeError));
+  });
+});
+
+test('passive reports stay silent and frozen on classic, plain and cell hosts',t=>{
+  for(const mode of ['ansi','plain','cells']) {
+    const wire=memory('SyncTERM',{cells:mode==='cells'});
+    const s=new TerminalSession(wire,{plain:mode==='plain',diagnostics:true});
+    t.after(()=>s.close());
+    const report=clientDiagnostics(s);
+    assert.equal(report.negotiation.queryBytes,0);
+    assert.equal(report.negotiation.status,'passive');
+    assert.ok(report.reasons.includes(mode==='ansi'?'classic':mode));
+    assert.equal(wire.take().length,0);
+    for(const value of Object.values(report)) if(typeof value==='object') assert.ok(Object.isFrozen(value));
+    wire.resize(92,33);
+    assert.equal(report.effective.cols,80);
+    assert.equal(clientDiagnostics(s).effective.cols,92);
+    s.close();
+    assert.equal(clientDiagnostics(s).state,'closed');
+    assert.equal(clientDiagnostics(s).effective.maxFPS,0);
+  }
+});
+
+test('diagnostic counters distinguish blocked frames, coalescing and drain recovery',t=>{
+  const wire=memory('xterm-kitty',{capacity:1,caps:makeCaps('modern',{kittyGraphics:true})});
+  const s=new TerminalSession(wire,{diagnostics:true});
+  t.after(()=>s.close());
+  let time=1;
+  t.mock.method(performance,'now',()=>time);
+  assert.ok(s.tryBitmap(Buffer.from('synthetic')));
+  const first=clientDiagnostics(s);
+  assert.equal(first.effective.linkQuality,'blocked');
+  s.flush();
+  time+=320;
+  wire.take();wire.take();
+  const last=clientDiagnostics(s);
+  assert.equal(first.counters.drains,0);
+  assert.equal(last.counters.bitmapFrames,1);
+  assert.equal(last.counters.frames,2);
+  assert.ok(last.counters.frameBytes>9);
+  assert.equal(last.counters.slowDrains,1);
+  assert.equal(last.counters.maxDrainMs,320);
+  assert.equal(last.counters.deferredFlushes,1);
+  assert.equal(last.effective.linkQuality,'slow');
+  assert.equal(last.effective.graphics,'text');
+});
+
+test('unanswered probe is explicit and diagnostics never restart negotiation',async t=>{
+  const wire=memory();
+  await detectClient(wire,{timeoutMs:15});
+  const sent=take(wire);
+  const s=new TerminalSession(wire);
+  t.after(()=>s.close());
+  const report=clientDiagnostics(s);
+  assert.ok(report.reasons.includes('timeout'));
+  assert.equal(report.negotiation.queryBytes,sent.length);
+  assert.ok(report.negotiation.elapsedMs>=0);
+  assert.equal(take(wire),'');
 });

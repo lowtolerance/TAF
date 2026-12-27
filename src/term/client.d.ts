@@ -80,3 +80,21 @@ export interface ViewCapabilities {
 }
 /** Read a fresh snapshot on resize. Does not expose endpoint identity or services. */
 export function capabilitiesFor(view: AppView | TerminalSession): ViewCapabilities;
+
+export interface ClientDiagnostics {
+  readonly schema: 1;
+  readonly state: 'open' | 'transfer' | 'closed';
+  readonly client: Pick<ClientIdentity,'id'|'family'|'source'>;
+  readonly negotiation: Readonly<{status:ClientReport['status'];queryBytes:number;elapsedMs:number}>;
+  readonly observed: ClientFeatures;
+  readonly effective: ViewCapabilities & {
+    readonly pointerMode: 'cells'|'none'|'sgr'|'pixel'|'legacy';
+    readonly graphics: import('./bitmap.js').GraphicsMode;
+  };
+  readonly reasons: readonly string[];
+  readonly counters: null | Readonly<NonNullable<TerminalSession['diagnostics']> & {
+    frames:number;bitmapFrames:number;bitmapReuses:number;bitmapFallbacks:number;frameBytes:number;drains:number;slowDrains:number;maxDrainMs:number;
+  }>;
+}
+/** Host only. Pass the applicable audio service to include its capabilities. */
+export function clientDiagnostics(session:TerminalSession,audio?:import('../services/audio.js').Audio):ClientDiagnostics;

@@ -1,12 +1,14 @@
+import { graphicsMode } from './bitmap.js';
 import { audioState } from '../services/audio-state.js';
 import { makeCaps } from './caps.js';
 import { identifyClient, identities, identity } from './registry.js';
 import { filterReplies, probe } from './probe.js';
-import { inputHandoffs, presentation } from '../session/presentation.js';
+import { diagnosticSources, inputHandoffs, presentation } from '../session/presentation.js';
 
 export { clients, identifyClient } from './registry.js';
 
 const reports = new WeakMap();
+const timings = new WeakMap();
 const empty = Object.freeze({});
 const choices = {color:[16,256,'truecolor'], encoding:['cp437','utf8'], mouse:['none','sgr','legacy']};
 
@@ -75,6 +77,8 @@ export async function detectClient(t, {timeoutMs = 400, allow = {}, choices:pref
   preferences = {...preferences};
   clientCaps(t.caps,preferences);
   const initial = inspectClient(t);
+  const started = performance.now();
+  let queryBytes = 0;
   const skip = plain || t.kind === 'web' || (t.kind === 'stdio' && !t.interactive) ||
     ['mux','basic','virtual'].includes(initial.client.family);
   return new Promise((resolvePromise,reject) => {
@@ -116,6 +120,7 @@ export async function detectClient(t, {timeoutMs = 400, allow = {}, choices:pref
       try { t.caps = resolve(t.caps,report,allow,preferences); }
       catch (error) { reject(error); t.close(); return; }
       reports.set(t,report);
+      timings.set(t,{queryBytes,elapsedMs:Math.round(performance.now()-started)});
       resolvePromise(t.caps);
     }
     function drain() {
@@ -131,6 +136,7 @@ export async function detectClient(t, {timeoutMs = 400, allow = {}, choices:pref
       queueMicrotask(() => {
         if (t.closed || blocked || report || !pending) return;
         const bytes = Buffer.from(pending.query);
+        queryBytes += bytes.length;
         pending.arm();
         pending = undefined;
         blocked = true;
@@ -177,5 +183,40 @@ export function capabilitiesFor(ui) {
     audio:audioState(output.plain ? undefined : ui.services?.audio),
     plain:output.plain,reducedMotion:!!output.reduced,pointer:!!output.mouse,
     keyPhases:!!output.keyPhases,cells:output.cells,
+  });
+}
+
+// Copy only bounded, normalized evidence. AppViews share presentation metadata
+// but never own a diagnostic source. Reading a report has no transport effects.
+export function clientDiagnostics(session,audio) {
+  const source = diagnosticSources.get(session);
+  if (!source) throw TypeError('Expected a host terminal session');
+  const {transport,pointer,traffic} = source;
+  const {client,status,features} = inspectClient(transport);
+  const output = presentation.get(session);
+  const view = capabilitiesFor(session);
+  const state = session.closed ? 'closed' : session.transferring ? 'transfer' : 'open';
+  const reasons = [];
+  if (state !== 'open') reasons.push(state);
+  if (status !== 'complete') reasons.push(status);
+  if (view.plain) reasons.push('plain');
+  if (view.cells) reasons.push('cells');
+  else if (view.encoding === 'cp437' || view.color === 16) reasons.push('classic');
+  if (client.family === 'mux') reasons.push('multiplexer');
+  if (view.linkQuality !== 'normal' && state === 'open') reasons.push(view.linkQuality);
+  const graphics = state === 'open' && session.bitmapReady ? graphicsMode(output.graphics(),'auto') : 'text';
+  if (graphics === 'text' && (features.kittyGraphics || features.sixel)) reasons.push('bitmap-unavailable');
+  if (!view.keyPhases && features.kittyKeyboardFlags !== undefined) reasons.push('key-phases-unavailable');
+  if (pointer === 'none' && (features.sgrMouse || features.mouse)) reasons.push('pointer-disabled');
+  return Object.freeze({
+    schema:1,state,
+    client:Object.freeze({id:client.id,family:client.family,source:client.source}),
+    negotiation:Object.freeze({status,...(timings.get(transport) ?? {queryBytes:0,elapsedMs:0})}),
+    observed:Object.freeze({...features}),
+    effective:Object.freeze({...view,pointerMode:pointer,graphics,
+      maxFPS:state === 'open' ? view.maxFPS : 0,
+      audio:audioState(view.plain ? undefined : audio)}),
+    reasons:Object.freeze(reasons),
+    counters:traffic ? Object.freeze({...session.diagnostics,...traffic}) : null,
   });
 }
