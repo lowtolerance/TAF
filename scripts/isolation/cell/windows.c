@@ -2,29 +2,25 @@
 // loading JS. The external supervisor also bounds container lifetime.
 #define _WIN32_WINNT 0x0A00
 #include <windows.h>
-#ifndef PROC_THREAD_ATTRIBUTE_CHILD_PROCESS_POLICY
-#define PROC_THREAD_ATTRIBUTE_CHILD_PROCESS_POLICY 0x2000E
-#endif
 
 int main(int argc, char **argv) {
     (void)argv;
-    STARTUPINFOEXW startup={0};
+    STARTUPINFOW startup={0};
     PROCESS_INFORMATION child={0};
-    SIZE_T bytes=0;
-    DWORD policy=1; // PROCESS_CREATION_CHILD_PROCESS_RESTRICTED
-    startup.StartupInfo.cb=sizeof(startup);
-    InitializeProcThreadAttributeList(NULL,1,0,&bytes);
-    startup.lpAttributeList=HeapAlloc(GetProcessHeap(),0,bytes);
-    if (!startup.lpAttributeList ||
-        !InitializeProcThreadAttributeList(startup.lpAttributeList,1,0,&bytes) ||
-        !UpdateProcThreadAttribute(startup.lpAttributeList,0,
-            PROC_THREAD_ATTRIBUTE_CHILD_PROCESS_POLICY,&policy,sizeof(policy),NULL,NULL)) return 61;
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits={0};
+    limits.BasicLimitInformation.LimitFlags=JOB_OBJECT_LIMIT_ACTIVE_PROCESS|JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+    limits.BasicLimitInformation.ActiveProcessLimit=1;
+    HANDLE job=CreateJobObjectW(NULL,NULL);
+    if (!job || !SetInformationJobObject(job,JobObjectExtendedLimitInformation,&limits,sizeof(limits))) return 61;
+    startup.cb=sizeof(startup);
     WCHAR command[]=L"C:\\sdk\\node.exe --max-old-space-size=192 run.mjs";
     if (!CreateProcessW(L"C:\\sdk\\node.exe",command,NULL,NULL,FALSE,
-            EXTENDED_STARTUPINFO_PRESENT|CREATE_NO_WINDOW,NULL,L"C:\\sdk",
-            &startup.StartupInfo,&child)) return 62;
-    DeleteProcThreadAttributeList(startup.lpAttributeList);
-    HeapFree(GetProcessHeap(),0,startup.lpAttributeList);
+            CREATE_SUSPENDED,NULL,L"C:\\sdk",
+            &startup,&child)) return 62;
+    if (!AssignProcessToJobObject(job,child.hProcess) || ResumeThread(child.hThread)!=1) {
+        TerminateProcess(child.hProcess,66);
+        return 66;
+    }
     CloseHandle(child.hThread);
     DWORD result=63;
     DWORD wait=WaitForSingleObject(child.hProcess,argc>1?2000:15000);
@@ -36,5 +32,6 @@ int main(int argc, char **argv) {
         if (result==124) result=65;
     }
     CloseHandle(child.hProcess);
+    CloseHandle(job);
     return (int)result;
 }
