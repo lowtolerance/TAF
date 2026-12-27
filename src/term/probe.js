@@ -1,0 +1,136 @@
+import { randomInt } from 'node:crypto';
+import { identity, versionIdentity } from './registry.js';
+
+const DA = '\x1b[c';
+const modern = '\x1b[>0q\x1b[16t\x1b[?u\x1b[?1006$p\x1b[?2004$p\x1b[?2026$p';
+const modes = {1006:'sgrMouse',2004:'bracketedPaste',2026:'synchronizedOutput'};
+
+// No cursor reports, DSR, visible characters, mode changes, clipboard or audio.
+// Each batch ends in DA1. Only ask CTerm questions after its signature.
+export function probe(initial, graphics, send, finish) {
+  const features = {};
+  let client = initial, stage, id, live = true;
+  function ask(next,query) {
+    stage = undefined;
+    send(query,() => { stage = next; });
+  }
+  function consume(seq) {
+    if (!stage) return false;
+    let m;
+    if ((m = /^\x1b\[=67;84;101;114;109;(\d{1,5});(\d{1,5})c$/.exec(seq))) {
+      if (!live) { stage = undefined; return true; }
+      if (stage === 'identify') {
+        client = identity('syncterm','cterm');
+        features.ctermRevision = m[1]+'.'+m[2];
+        ask('cterm','\x1b[<0c'+DA);
+      } else if (stage === 'cterm') finish();
+      return true;
+    }
+    if ((m = /^\x1b\[\?(\d{1,5}(?:;\d{1,5}){0,40})c$/.exec(seq))) {
+      if (!live) { stage = undefined; return true; }
+      if (stage !== 'identify') { finish(); return true; }
+      const [model,...options] = m[1].split(';').map(Number);
+      // In a VT100 reply 4 means a different feature.
+      if (model >= 61 && model <= 65) features.sixel = options.includes(4);
+      if (client.family === 'classic' || (model < 61 && client.family !== 'modern' && client.id !== 'xterm')) {
+        finish();
+        return true;
+      }
+      let batch = modern;
+      if (graphics) {
+        id = randomInt(1,0x7fffffff);
+        batch += '\x1b_Gi='+id+',s=1,v=1,a=q,t=d,f=24;AAAA\x1b\\';
+      }
+      ask('modern',batch+DA);
+      return true;
+    }
+    if (stage === 'cterm') {
+      if (!(m = /^\x1b\[<0((?:;\d{1,4}){0,32})c$/.exec(seq))) return false;
+      if (live) {
+        const codes = m[1].split(';').map(Number);
+        for (const [i,key] of ['fonts','brightBackground','palette','sixel','selectFont',
+          'extendedPalette','mouse','physicalKeys','gamepad'].entries()) features[key] = codes.includes(i+1);
+      }
+      return true;
+    }
+    if (stage === 'identify') return false;
+    if ((m = /^\x1bP>\|([ -~]{1,96})\x1b\\$/.exec(seq))) {
+      if (live) client = versionIdentity(m[1]) ?? client;
+    } else if ((m = /^\x1b\[6;(\d{1,5});(\d{1,5})t$/.exec(seq))) {
+      const height = Number(m[1]), width = Number(m[2]);
+      if (live && height && width && height <= 512 && width <= 512)
+        Object.assign(features,{cellWidth:width,cellHeight:height});
+    } else if ((m = /^\x1b\[\?(\d{1,5})u$/.exec(seq))) {
+      if (live) features.kittyKeyboardFlags = Number(m[1]);
+    } else if ((m = /^\x1b\[\?(1006|2004|2026);([0-4])\$y$/.exec(seq))) {
+      if (live) features[modes[m[1]]] = ['1','2','3'].includes(m[2]);
+    } else if (id && (m = /^\x1b_Gi=(\d{1,10});([ -~]{1,96})\x1b\\$/.exec(seq)) && m[1] === String(id)) {
+      if (live) features.kittyGraphics = m[2] === 'OK';
+    } else return false;
+    return true;
+  }
+  return {
+    consume, start:() => ask('identify',DA),
+    stop(status) {
+      live = false;
+      if (status === 'complete') stage = undefined;
+      return Object.freeze({client,status,features:Object.freeze(features)});
+    },
+  };
+}
+
+// Latin-1 is a reversible byte mapping. Only retain one possible reply across
+// reads. Preserve paste bodies and unrelated CSI, SS3, APC and DCS traffic.
+export function filterReplies(consume, output) {
+  let tail = '', string, paste = false, timer, grace, attached = false, done = false;
+  function clear() { clearTimeout(timer); timer = undefined; }
+  function emit(text) { if (text) output(string ? text : Buffer.from(text,'latin1')); }
+  function flush() { const old = tail; tail = ''; emit(old); }
+  function arm() {
+    if (attached && tail && !timer) timer = setTimeout(() => { clear(); flush(); },100);
+  }
+  function end() {
+    clear();
+    clearTimeout(grace);
+    done = true;
+    flush();
+  }
+  function write(chunk) {
+    if (done) return output(chunk);
+    if (tail && string !== (typeof chunk === 'string')) { clear(); flush(); }
+    string = typeof chunk === 'string';
+    const text = tail + (string ? chunk : Buffer.from(chunk).toString('latin1'));
+    tail = '';
+    let pos = 0, begin = 0;
+    while ((pos = text.indexOf('\x1b',pos)) >= 0) {
+      const fragment = text.slice(pos,pos+256);
+      const seq = /^(?:\x1b\[[0-?]*[ -/]*[@-~]|\x1b(?:P>\||_G)[ -~]*\x1b\\)/.exec(fragment)?.[0];
+      if (seq) {
+        if (seq === '\x1b[201~') paste = false;
+        else if (seq === '\x1b[200~') paste = true;
+        else if (!paste && consume(seq)) {
+          emit(text.slice(begin,pos));
+          begin = pos + seq.length;
+        }
+        pos += seq.length;
+      } else if (fragment.length < 256 &&
+          /^(?:\x1b|\x1b\[[0-?]*[ -/]*|\x1b(?:P>?|_|(?:P>\||_G)[ -~]*\x1b?))$/.test(fragment)) {
+        tail = fragment;
+        break;
+      } else pos++;
+      clear();
+    }
+    emit(text.slice(begin,text.length-tail.length));
+    arm();
+  }
+  return {
+    write,
+    attach() {
+      attached = true;
+      grace = setTimeout(end,250);
+      arm();
+    },
+    end,
+    reset() { tail = ''; end(); },
+  };
+}

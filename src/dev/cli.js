@@ -14,7 +14,7 @@ import { TerminalSession, Disconnected } from '../session/index.js';
 import { stdioTransport } from '../transport/stdio.js';
 
 const usage = `TAF ${manifest.version}
-  taf studio [directory [--trust-project] [--write]] [--profile ansi|modern] [--mouse sgr|legacy|none] [--plain]
+  taf studio [directory [--trust-project] [--write]] [--profile ansi|modern] [--detect] [--mouse sgr|legacy|none] [--plain]
   taf studio --web [--port 3000] [--size COLSxROWS]   (bundled samples only)
   taf studio DIRECTORY --web --trust-project [--port 3000] [--size COLSxROWS]
   taf create <new-directory> [--template basic|jsx|tsx|horizon|reader]
@@ -33,7 +33,7 @@ const usage = `TAF ${manifest.version}
   taf registry --help
   taf locale check BASE.json TARGET.json --locale es
   taf locale pseudo BASE.json
-  taf start|run [entry] [--profile ansi|modern] [--export name] [--mouse sgr|legacy|none] [--inspect] [--debug] [--locale TAG] [--plain] [--audio]
+  taf start|run [entry] [--profile ansi|modern] [--export name] [--detect] [--mouse sgr|legacy|none] [--inspect] [--debug] [--locale TAG] [--plain] [--audio]
   taf dev [entry] [--export name] [--size COLSxROWS] [--port 3000] [--host 127.0.0.1] [--hot|--no-watch] [--inspect] [--debug] [--reader] [--locale TAG] [--audio]
   taf dev --examples [--size COLSxROWS] [--inspect] [--debug] [--reader] [--locale TAG]
   taf sqlite [database.sqlite] [--csv new-file.csv]
@@ -68,7 +68,7 @@ async function main() {
     help:{type:'boolean',short:'h'},version:{type:'boolean',short:'v'},
     profile:{type:'string'},examples:{type:'boolean'},template:{type:'string'},export:{type:'string'},
     'trust-project':{type:'boolean'},write:{type:'boolean'},hot:{type:'boolean'},web:{type:'boolean'},mouse:{type:'string'},csv:{type:'string'},
-    audio:{type:'boolean'},reader:{type:'boolean'},plain:{type:'boolean'},locale:{type:'string',multiple:true},
+    detect:{type:'boolean'},audio:{type:'boolean'},reader:{type:'boolean'},plain:{type:'boolean'},locale:{type:'string',multiple:true},
     size:{type:'string'},port:{type:'string'},host:{type:'string'},'no-watch':{type:'boolean'},inspect:{type:'boolean'},debug:{type:'boolean'},
   }});
   const studio = verb==='studio';
@@ -76,11 +76,13 @@ async function main() {
   if (flags.version) return console.log(manifest.version);
   if (flags.help || !command) return console.log(usage);
   if (studio) {
-    const allowed = flags.web ? ['web','size','port','trust-project'] : ['trust-project','write','mouse','profile','plain'];
+    const allowed = flags.web ? ['web','size','port','trust-project'] : ['trust-project','write','mouse','profile','plain','detect'];
     if (Object.keys(flags).some(k=>!allowed.includes(k)) || (flags.web && arg!==undefined && !flags['trust-project']) ||
         ((flags.write || flags['trust-project']) && !arg) || arg==='')
       throw Error('Use taf studio --web for samples, taf studio DIRECTORY --web --trust-project for a trusted preview or taf studio DIRECTORY [--trust-project] [--write] in a terminal.');
   } else if (flags['trust-project'] || flags.write) throw Error(usage);
+  if (flags.detect && (command !== 'start' || flags.profile || flags.plain))
+    throw Error('Use --detect in a terminal without --plain or a forced profile.');
   if (flags.profile !== undefined && (command!=='start' || !['ansi','modern'].includes(flags.profile))) throw Error(usage);
   if (flags.hot && (command!=='dev' || flags.examples || flags['no-watch'] || flags.host==='0.0.0.0'))
     throw Error('Use --hot on loopback with a watched single project. See taf dev --help.');
@@ -147,7 +149,9 @@ async function main() {
     let report, terminal, session, debug, tools;
     if (flags.debug) tools = await import('./debug.js');
     try {
+      const detector = flags.detect && await import('../term/client.js');
       terminal = stdioTransport({alternateScreen:!flags.plain,caps:flags.profile && makeCaps(flags.profile)});
+      if (detector) await detector.detectClient(terminal);
       session = new TerminalSession(terminal,{mouse:flags.mouse,plain:flags.plain});
       if (tools) debug = tools.debugSession(session);
       if (flags.inspect || flags.debug) report = inspectSession(session);

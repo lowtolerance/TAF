@@ -165,6 +165,9 @@ M2 is next after M1 review. Physical terminals and touch devices, full downstrea
 **Exit:** Adversarial cross-tenant, symlink/path, fork/CPU/memory/output, stale revocation, cancelled builds and crash tests, native Windows/Linux; matched 200-caller diagnostics, no lost input or unbounded growth.
 
 ### W10 — Ecosystem and release qualification (#63)
+
+**Client compatibility, in progress.** [W10.1 source inventory](w10-ecosystem.md) and [W10.2–3 registry and negotiation](client-negotiation.md) start from M2 `7b631dd`. Keep W10.4–10 graphics, keyboard, audio, link adaptation, diagnostics, adoption and physical qualification open. Coordinate with #70 for audio and #69 for isolated hosts. The existing release checks below still apply.
+
 **Milestone:** M4 · Release candidate
 
 **Baseline:** Reuse npm run verify, installed SDK checks, W12 soak scripts, #43/#45 reference program (different pins), existing 1.4/1.5 clients and rollback workloads.

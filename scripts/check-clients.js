@@ -13,6 +13,7 @@ import { WebSocketServer, WebSocket } from 'ws';
 import { confirm, createElement as h, runView } from '@lowtolerance/taf';
 import { runApp } from '@lowtolerance/taf/runtime';
 import { TerminalSession, Disconnected } from '@lowtolerance/taf/session';
+import { detectClient, inspectClient } from '@lowtolerance/taf/term/client';
 import { decodeCP437 } from '@lowtolerance/taf/term/cp437';
 import { sshTransport } from '@lowtolerance/taf/transport/ssh';
 import { telnetTransport, TelnetParser } from '@lowtolerance/taf/transport/telnet';
@@ -333,4 +334,76 @@ test('Telnet over TCP negotiates CP437 and NAWS and carries legacy mouse reports
   await term.exercise(d => socket.write(d), size, true);
   await closed;
   await term.checkExit();
+});
+
+test('SSH PTY negotiates with xterm.js before session start without painting the screen', {timeout:15000}, async t => {
+  const result = Promise.withResolvers();
+  const dial = await sshClients(t,{authenticate:()=>true},async transport => {
+    try {
+      const caps = await detectClient(transport,{allow:{mouse:true},timeoutMs:2000});
+      const session = new TerminalSession(transport);
+      const key = await session.key(2000);
+      result.resolve({report:inspectClient(transport),key,mouse:caps.mouse});
+      session.close();
+    } catch (err) { result.reject(err); }
+  });
+  const client = dial({username:'reader',password:'synthetic'});
+  const closed = once(client,'close');
+  await once(client,'ready');
+  const stream = await new Promise((resolve,reject) => {
+    client.shell({term:'xterm-256color',cols:80,rows:25},(err,s)=>err?reject(err):resolve(s));
+  });
+  const emulator = new xterm.Terminal({cols:80,rows:25,allowProposedApi:true});
+  t.after(()=>emulator.dispose());
+  emulator.onData(bytes=>stream.write(bytes));
+  stream.on('data',bytes=>emulator.write(bytes));
+  stream.write('é');
+  const {report,key,mouse} = await result.promise;
+  await closed;
+  assert.equal(report.status,'complete');
+  assert.equal(report.features.sgrMouse,true);
+  assert.equal(mouse,'sgr');
+  assert.equal(key.ch,'é');
+  await new Promise(resolve=>emulator.write('',resolve));
+  for (let i=0;i<25;i++) assert.equal(emulator.buffer.active.getLine(i).translateToString(true),'');
+});
+
+test('Telnet TTYPE, early CP437 and a split CTerm transcript share one input path', {timeout:15000}, async t => {
+  const result = Promise.withResolvers();
+  const port = await listen(t,tcpServer(socket=>telnetTransport(socket,{allowPlaintext:true},async transport=>{
+    try {
+      await detectClient(transport,{timeoutMs:2000});
+      const session = new TerminalSession(transport);
+      result.resolve({report:inspectClient(transport),key:await session.key(2000),cols:session.cols});
+      session.close();
+    } catch (err) { result.reject(err); }
+  })));
+  const socket = connect(port,host);
+  t.after(()=>socket.destroy());
+  const ct = '\x1b[=67;84;101;114;109;1;331c';
+  let batch = '';
+  const parser = new TelnetParser({
+    option(cmd,opt) {
+      if (cmd===253 && opt===31) socket.write(Buffer.from([130,255,250,31,0,88,0,25,255,240]));
+      if (cmd===253 && opt===24) socket.write(Buffer.from([255,251,24]));
+    },
+    subneg(bytes) {
+      if (bytes[0]===24) socket.write(Buffer.from([255,250,24,0,...Buffer.from('ANSI'),255,240]));
+    },
+    data(bytes) {
+      batch += bytes.toString('latin1');
+      if (!batch.endsWith('\x1b[c')) return;
+      if (batch.includes('<0c')) socket.write('\x1b[<0;4;7c');
+      socket.write(ct.slice(0,6));
+      socket.write(ct.slice(6));
+      batch = '';
+    },
+  });
+  socket.on('data',chunk=>parser.feed(chunk));
+  const {report,key,cols} = await result.promise;
+  assert.equal(report.status,'complete');
+  assert.equal(report.client.id,'syncterm');
+  assert.equal(report.features.sixel,true);
+  assert.equal(cols,88);
+  assert.equal(key.ch,'é');
 });

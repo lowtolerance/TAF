@@ -2,3 +2,6 @@
 // into AppView, and third-party ViewHosts need no additional methods.
 export const presentation = new WeakMap();
 export const activeMotion = new WeakMap();
+
+// Optional pre-session negotiation hands input to the one existing decoder.
+export const inputHandoffs = new WeakMap();

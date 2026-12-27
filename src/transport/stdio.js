@@ -1,4 +1,5 @@
 import { EventEmitter } from 'node:events';
+import { identities, identifyClient } from '../term/registry.js';
 import { makeCaps } from '../term/caps.js';
 
 // Call only when the host owns these streams. No global process handlers.
@@ -16,6 +17,12 @@ export function stdioTransport({input = process.stdin, output = process.stdout, 
     write(bytes) { return !t.closed && output.write(bytes); },
     close,
   });
+  if (!caps) {
+    const client = identifyClient(process.env.TERM,process.env);
+    if (client.family === 'classic') t.caps = makeCaps('ansi');
+    identities.set(t.caps,client);
+  }
+  t.interactive = !!(input.isTTY && output.isTTY && alternateScreen);
   const wasRaw = !!input.isRaw;
   const wasFlowing = input.readableFlowing === true;
   function size() {

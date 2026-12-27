@@ -1,6 +1,6 @@
 import { keyPhases } from './key-phases.js';
 import { character } from './character.js';
-import { presentation } from './presentation.js';
+import { presentation, inputHandoffs } from './presentation.js';
 import { plainOutput } from './plain.js';
 import { isPointerMove, mouseInput } from './mouse.js';
 import { createEventDecoder } from '../term/events.js';
@@ -47,6 +47,8 @@ export class TerminalSession {
   constructor(transport, {clock = globalThis, maxKeys = 1024, diagnostics = false, beforeClose,
     onSemantics, plain = false, keyPhases:phases = false, createDecoder = createKeyDecoder,
     mouse = transport.cells || createDecoder !== createKeyDecoder ? false : transport.caps?.mouse ?? false} = {}) {
+    const handoff = inputHandoffs.get(transport);
+    if (handoff && !handoff.ready) throw Error('Await terminal negotiation before opening a session');
     const {cols, rows} = transport;
     if (!validSize(cols, rows)) throw new RangeError('Invalid terminal dimensions');
     if (!Number.isSafeInteger(maxKeys) || maxKeys < 1) throw new RangeError('Invalid input capacity');
@@ -79,7 +81,7 @@ export class TerminalSession {
     this.screen = new Screen(cols, rows);
     const output = {
       encoding:transport.caps?.encoding==='cp437' ? 'cp437' : 'utf8',
-      plain,
+      plain, cells:!!transport.cells, color:plain ? 0 : transport.caps?.color ?? 'truecolor',
       resetReader:plain ? () => this.#plain.clear() : undefined,
       onSemantics:plain ? items => { this.#plain.capture(items); onSemantics?.(items); } : onSemantics,
       blocked:() => this.#blocked !== undefined,
@@ -162,6 +164,7 @@ export class TerminalSession {
       }
     });
     this.#listen('close', () => this.#finish());
+    if (handoff) this.#decoder = handoff.claim(this.#decoder);
   }
 
   get diagnostics() { return this.#stats && {...this.#stats, queueDepth:this.#queue.length}; }

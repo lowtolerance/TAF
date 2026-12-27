@@ -1,6 +1,7 @@
 // Terminal capability profiles: encoding, color depth, quirks.
 // The screen renderer asks this module how to express a style for a given client.
 
+import { identities, identifyClient } from './registry.js';
 import { indexedRGB } from './palette.js';
 import { encodeCP437, decodeCP437 } from './cp437.js';
 
@@ -22,24 +23,27 @@ export function makeCaps(base = 'ansi', overrides = {}) {
   return caps;
 }
 
-// Terminal types that mean "classic ANSI-BBS client": CP437 + 16 colors.
-const CLASSIC = /^(ansi|ansi-bbs|pcansi|scoansi|syncterm|netrunner|qodem|cterm|bbs)/i;
-
 /**
  * Pick a profile from what SSH/Telnet tell us about the client.
  * term: TERM / TTYPE string; env: {COLORTERM, LANG, LC_ALL} where available.
  */
 export function capsForTerm(term = '', env = {}) {
   const t = String(term).toLowerCase();
-  if (!t || CLASSIC.test(t)) return makeCaps('ansi', { term: t || 'unknown' });
+  const client = identifyClient(t,env);
+  function profile(base, options) {
+    const caps = makeCaps(base,options);
+    identities.set(caps,client);
+    return caps;
+  }
+  if (!t || client.family === 'classic') return profile('ansi', { term: t || 'unknown' });
   const colorterm = String(env.COLORTERM || '').toLowerCase();
-  const color = colorterm.includes('truecolor') || colorterm.includes('24bit') || /direct|truecolor/.test(t)
+  const color = client.family === 'modern' || colorterm.includes('truecolor') || colorterm.includes('24bit') || /direct|truecolor/.test(t)
     ? 'truecolor'
     : t.includes('256') ? 256 : 16;
   const locale = String(env.LC_ALL || env.LANG || '');
   // Explicitly non-UTF-8 locale -> play it safe with CP437.
   const utf8 = !locale || /utf-?8/i.test(locale);
-  return makeCaps(utf8 ? 'modern' : 'ansi', { term: t, color, boldBright: !utf8 });
+  return profile(utf8 ? 'modern' : 'ansi', { term: t, color, boldBright: !utf8 });
 }
 
 // Standard VGA-ish 16-color palette, used to downgrade RGB colors.

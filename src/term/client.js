@@ -1,0 +1,167 @@
+import { makeCaps } from './caps.js';
+import { identifyClient, identities, identity } from './registry.js';
+import { filterReplies, probe } from './probe.js';
+import { inputHandoffs, presentation } from '../session/presentation.js';
+
+export { clients, identifyClient } from './registry.js';
+
+const reports = new WeakMap();
+const empty = Object.freeze({});
+const choices = {color:[16,256,'truecolor'], encoding:['cp437','utf8'], mouse:['none','sgr','legacy']};
+
+export function inspectClient(t) {
+  if (reports.has(t)) return reports.get(t);
+  const client = t.cells ? identity('cells','transport') : t.kind === 'web' ? identity('web','transport')
+    : identities.get(t.caps) ?? identifyClient(t.caps?.term);
+  return Object.freeze({client,status:'passive',features:empty});
+}
+
+// Saved text preferences never create an input or graphics grant.
+export function clientCaps(base, preferences = {}) {
+  for (const [key,value] of Object.entries(preferences)) {
+    if (!Object.hasOwn(choices,key) || !choices[key].includes(value)) throw RangeError('Invalid client choice '+key);
+  }
+  const encoding = preferences.encoding ?? base.encoding;
+  const classic = encoding === 'cp437';
+  const changed = encoding !== base.encoding;
+  const next = makeCaps(changed ? (classic ? 'ansi' : 'modern') : base.name, {
+    ...base,
+    ...(changed ? {encoding,name:classic ? 'ansi' : 'modern',boldBright:classic,avoidLastCell:classic} : {}),
+    color:preferences.color ?? base.color,
+  });
+  if (preferences.mouse) next.mouse = preferences.mouse === base.mouse ? base.mouse : 'none';
+  if (identities.has(base)) identities.set(next,identities.get(base));
+  return next;
+}
+
+function resolve(caps, report, allow, preferences) {
+  const {client,features:f} = report;
+  if (report.status !== 'complete') return clientCaps(caps,preferences);
+  const next = {...caps};
+  if (client.source === 'xtversion' && client.family === 'modern' && caps.encoding === 'utf8')
+    next.color = 'truecolor';
+  if (f.extendedPalette && next.color === 16) next.color = 256;
+  if (allow.mouse && f.sgrMouse && next.mouse !== 'none') next.mouse = 'sgr';
+  const result = clientCaps(next,preferences);
+  if (result.encoding !== 'cp437' && result.color !== 16 && client.family !== 'mux') {
+    if (allow.kittyGraphics && f.kittyGraphics) result.kittyGraphics = true;
+    if (allow.sixel && f.sixel && f.cellWidth && f.cellHeight)
+      Object.assign(result,{sixel:true,cellWidth:f.cellWidth,cellHeight:f.cellHeight});
+  }
+  identities.set(result,client);
+  return result;
+}
+
+// Called synchronously at the top of onConnect. Until TerminalSession claims
+// this handoff, the same listener holds typeahead even after the promise settles.
+export async function detectClient(t, {timeoutMs = 400, allow = {}, choices:preferences = {}, plain = false} = {}) {
+  if (t.cells || !t.caps || t.closed) throw TypeError('Expected an open byte transport');
+  if (t.listenerCount?.('data') || inputHandoffs.has(t) || reports.has(t)) throw Error('Client input already in use');
+  if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 2000) throw RangeError('Invalid negotiation timeout');
+  if (typeof plain !== 'boolean' || Object.entries(allow).some(([k,v]) =>
+    !['mouse','sixel','kittyGraphics'].includes(k) || typeof v !== 'boolean')) throw TypeError('Invalid negotiation options');
+  allow = {...allow};
+  preferences = {...preferences};
+  clientCaps(t.caps,preferences);
+  const initial = inspectClient(t);
+  const skip = plain || t.kind === 'web' || (t.kind === 'stdio' && !t.interactive) ||
+    ['mux','basic','virtual'].includes(initial.client.family);
+  return new Promise((resolvePromise,reject) => {
+    let held = [], bytes = 0, received = 0, decoder, timer, blocked = false, pending, report;
+    const protocol = probe(initial.client,allow.kittyGraphics,send,() => finish('complete'));
+    const filter = skip ? undefined : filterReplies(protocol.consume,output);
+    function output(chunk) {
+      if (t.closed) return;
+      if (decoder) return decoder.write(chunk);
+      bytes += Buffer.byteLength(chunk);
+      if (bytes > 4096) return t.close();
+      held.push(chunk);
+    }
+    function data(chunk) {
+      if (t.closed) return;
+      received += Buffer.byteLength(chunk);
+      if (received > 16384) return t.close();
+      if (filter) filter.write(chunk);
+      else output(chunk);
+    }
+    function detach() {
+      clearTimeout(timer);
+      t.off('data',data);
+      t.off('close',close);
+      t.off('drain',drain);
+      inputHandoffs.delete(t);
+    }
+    function close() {
+      detach();
+      filter?.reset();
+      held = [];
+      reject(Error('Disconnected during terminal negotiation'));
+    }
+    function finish(status) {
+      if (t.closed) return;
+      report ??= skip ? initial : protocol.stop(status);
+      if (blocked) return;
+      clearTimeout(timer);
+      try { t.caps = resolve(t.caps,report,allow,preferences); }
+      catch (error) { reject(error); t.close(); return; }
+      reports.set(t,report);
+      resolvePromise(t.caps);
+    }
+    function drain() {
+      if (!blocked) return;
+      blocked = false;
+      if (report) return finish(report.status);
+      if (pending) send(pending.query,pending.arm);
+    }
+    function send(query,arm) {
+      pending = {query,arm};
+      // A response may arrive synchronously inside a write. Wait until we
+      // know whether that write accepted the last byte of its output budget.
+      queueMicrotask(() => {
+        if (t.closed || blocked || report || !pending) return;
+        const bytes = Buffer.from(pending.query);
+        pending.arm();
+        pending = undefined;
+        blocked = true;
+        try { if (t.write(bytes) !== false) drain(); }
+        catch { t.close(); }
+      });
+    }
+    inputHandoffs.set(t,{
+      get ready() { return !!report && !blocked; },
+      claim(target) {
+        detach();
+        decoder = target;
+        for (const chunk of held) {
+          if (t.closed) break;
+          decoder.write(chunk);
+        }
+        held = [];
+        if (!filter || report.status !== 'timeout' || t.closed) {
+          filter?.end();
+          return decoder;
+        }
+        filter.attach();
+        return {write:filter.write,reset() { filter.reset(); decoder.reset(); }};
+      },
+    });
+    t.on('data',data);
+    t.on('close',close);
+    t.on('drain',drain);
+    if (skip) return finish('passive');
+    timer = setTimeout(() => blocked ? t.close() : finish('timeout'),timeoutMs);
+    protocol.start();
+  });
+}
+
+// An application gets only the effective view. No raw replies, environment,
+// identity, remote address, terminal controls or grants from parent apps.
+export function capabilitiesFor(ui) {
+  const output = presentation.get(ui);
+  if (!output) throw TypeError('Expected a TAF session or app view');
+  return Object.freeze({
+    cols:ui.cols,rows:ui.rows,encoding:output.encoding,color:output.color,
+    plain:output.plain,reducedMotion:!!output.reduced,pointer:!!output.mouse,
+    keyPhases:!!output.keyPhases,cells:output.cells,
+  });
+}

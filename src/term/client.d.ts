@@ -1,0 +1,69 @@
+import type { Capabilities, Profile } from './caps.js';
+import type { BitmapCapabilities } from './bitmap.js';
+import type { ByteTransport, TerminalSession, Transport } from '../session/index.js';
+import type { AppView } from '../runtime/index.js';
+
+export interface ClientDefinition {
+  readonly id: string;
+  readonly name: string;
+  readonly family: 'classic' | 'modern' | 'vt' | 'mux' | 'basic' | 'virtual' | 'unknown';
+  readonly pattern?: RegExp;
+}
+export interface ClientIdentity extends Omit<ClientDefinition,'pattern'> {
+  readonly source: 'term' | 'environment' | 'transport' | 'fallback' | 'cterm' | 'xtversion';
+  readonly version?: string;
+}
+export const clients: readonly ClientDefinition[];
+export function identifyClient(term?: string, env?: Record<string,string | undefined>): ClientIdentity;
+
+/** Missing fields mean unknown. An affirmative answer never authorizes an operation. */
+export interface ClientFeatures {
+  readonly sixel?: boolean;
+  readonly cellWidth?: number;
+  readonly cellHeight?: number;
+  readonly kittyGraphics?: boolean;
+  readonly kittyKeyboardFlags?: number;
+  readonly sgrMouse?: boolean;
+  readonly bracketedPaste?: boolean;
+  readonly synchronizedOutput?: boolean;
+  readonly ctermRevision?: string;
+  readonly fonts?: boolean;
+  readonly brightBackground?: boolean;
+  readonly palette?: boolean;
+  readonly selectFont?: boolean;
+  readonly extendedPalette?: boolean;
+  readonly mouse?: boolean;
+  readonly physicalKeys?: boolean;
+  readonly gamepad?: boolean;
+}
+export interface ClientReport {
+  readonly client: ClientIdentity;
+  readonly features: ClientFeatures;
+  readonly status: 'passive' | 'timeout' | 'complete';
+}
+export type ClientChoices = Partial<Pick<Profile,'color' | 'encoding' | 'mouse'>>;
+export type ClientCaps = Capabilities & BitmapCapabilities;
+export interface DetectionOptions {
+  timeoutMs?: number;
+  plain?: boolean;
+  choices?: ClientChoices;
+  /** Explicit host permissions. Kitty also permits sending the APC query. */
+  allow?: {mouse?: boolean; sixel?: boolean; kittyGraphics?: boolean};
+}
+export function clientCaps(base: ClientCaps, choices?: ClientChoices): ClientCaps;
+export function inspectClient(transport: Transport): ClientReport;
+/** Call once at connect, before constructing TerminalSession. Close on failure. */
+export function detectClient(transport: ByteTransport, options?: DetectionOptions): Promise<ClientCaps>;
+export interface ViewCapabilities {
+  readonly cols: number;
+  readonly rows: number;
+  readonly encoding: Profile['encoding'];
+  readonly color: 0 | Profile['color'];
+  readonly plain: boolean;
+  readonly reducedMotion: boolean;
+  readonly pointer: boolean;
+  readonly keyPhases: boolean;
+  readonly cells: boolean;
+}
+/** Read a fresh snapshot on resize. Does not expose endpoint identity or services. */
+export function capabilitiesFor(view: AppView | TerminalSession): ViewCapabilities;

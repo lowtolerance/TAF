@@ -54,6 +54,7 @@ function capabilities() {
       mouse:{enum:['none','sgr','legacy'],description:'Mouse reporting needs a separate host grant.'},
     },['name','encoding','color','boldBright','avoidLastCell']),structuredClone(Object.values(PROFILES))),
     description:'Serializable Profile fields. makeCaps adds the live encoder and decoder.',
+    'x-taf-negotiation':{module:'@lowtolerance/taf/term/client',host:'detectClient',view:'capabilitiesFor',default:'passive'},
     'x-taf-profiles':Object.keys(PROFILES),'x-taf-default':'ansi',
     // Separate host assertions. These do not extend the serializable Profile.
     'x-taf-bitmap':{
