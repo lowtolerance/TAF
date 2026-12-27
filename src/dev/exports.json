@@ -719,7 +719,7 @@
     "Destination":{"category":"type","kind":"interface","spans":[[87,215,2]]},
     "Navigation":{"category":"type","kind":"interface","spans":[[216,530,7]]},
     "canonicalPath":{"category":"value","kind":"function","spans":[[531,587,16]]},
-    "createNavigation":{"category":"value","kind":"function","spans":[[588,1040,17]]}
+    "createNavigation":{"category":"value","kind":"function","spans":[[588,1308,17]]}
   }},
   "@lowtolerance/taf/ui/semantics":{"declaration":"src/ui/semantics.d.ts","exports":{
     "SemanticItem":{"category":"type","kind":"interface","spans":[[0,413,1]]},
