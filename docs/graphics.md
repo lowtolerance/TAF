@@ -59,4 +59,4 @@ node src/dev/cli.js capture examples/light-table/app.js --profile ansi --size 80
 node src/dev/cli.js capture examples/light-table/app.js --profile web --size 40x14 --reduced-motion --inspect --json
 ```
 
-[Fullscreen Sixel and Kitty](bitmap.md) are explicit host presentation options for capable byte clients. They reserve the display and return to the shared text screen before ordinary overlays. They cannot interleave arbitrary bitmaps and text layers. Rotation, general resampling, programmable filters and concurrent bitmap admission need separate engineering and measurement.
+[Bitmap](bitmap.md) draws an RGB565 image as half blocks in any layout. A host can grant a caller Sixel or Kitty pixels for a full-screen image. Pixels reserve the display and return to the shared text screen before ordinary overlays. They cannot interleave arbitrary bitmaps and text layers. Rotation, general resampling, programmable filters and concurrent bitmap admission need separate engineering and measurement.

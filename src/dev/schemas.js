@@ -60,6 +60,7 @@ function capabilities() {
       module:'@lowtolerance/taf/term/bitmap',capabilities:'BitmapCapabilities',
       default:'text',requests:['text','auto','kitty','sixel'],exclusive:true,
       requires:{kitty:['kittyGraphics'],sixel:['sixel','cellWidth','cellHeight']},
+      optional:{sixel:{sixelColors:{minimum:2,maximum:256,default:256}}},
       fallback:['plain','cells','cp437','16-color'],
     },
   };
