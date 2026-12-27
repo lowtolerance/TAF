@@ -1,47 +1,8 @@
-import { Button, Column, Container, FocusScope } from '@lowtolerance/taf';
-import { strWidth } from '@lowtolerance/taf/term/width';
+import { Column, CommandBar } from '@lowtolerance/taf';
 import { SplitPane } from './split.js';
 
-// A button paints "[ " and " ]". Match the core widget's display metric.
-// Keep registry order in the view and focus order, even for priority actions.
-const width = label => strWidth(label) + 4;
-
-export function ActionStrip({id, commands, keep = [], onMore, moreLabel = 'More', disabled, w, x, y}) {
-  if (typeof id !== 'string' || !id || id.startsWith('@') ||
-      typeof commands?.list !== 'function' || typeof commands.invoke !== 'function' ||
-      !Array.isArray(keep) || typeof onMore !== 'function' ||
-      typeof moreLabel !== 'string' || !moreLabel.trim() || moreLabel.length > 128)
-    throw TypeError('Expected an action strip id, commands, priority ids, More label and onMore');
-  const entries = commands.list();
-  const pinned = new Set(keep);
-  return <Container w={w} h={1} x={x} y={y} disabled={disabled}>
-    {({cols}) => {
-      const all = entries.reduce((n,entry) => n + width(entry.label),0) <= cols;
-      const more = width(moreLabel) <= cols ? moreLabel : '+';
-      let free = cols - (all ? 0 : width(more));
-      const visible = new Set();
-      for (const priority of [true,false]) {
-        for (const entry of entries) {
-          if (pinned.has(entry.id) !== priority) continue;
-          const cells = width(entry.label);
-          if (cells > free) continue;
-          free -= cells;
-          visible.add(entry.id);
-        }
-      }
-      // The first fallback stop opens the full list and performs no command.
-      // Keeping hidden buttons mounted lets the core restore focus after a
-      // transient resize. Revoked commands leave the tree entirely.
-      return <FocusScope id={id} as="row" arrows="horizontal" h={1} w={cols}>
-        <Button id={id+'/more'} hidden={all || cols < width(more)}
-          accessibleLabel={moreLabel} onActivate={() => onMore()}>{more}</Button>
-        {entries.map(entry => <Button key={entry.id} id={id+'/'+entry.id}
-          hidden={!visible.has(entry.id)} onActivate={async () => { await commands.invoke(entry.id); }}>
-          {entry.label}
-        </Button>)}
-      </FocusScope>;
-    }}
-  </Container>;
+export function ActionStrip(props) {
+  return CommandBar({...props,showKeys:false});
 }
 
 const positive = n => Number.isSafeInteger(n) && n > 0;

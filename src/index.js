@@ -25,3 +25,4 @@ export * from './ui/animation.js';
 export * from './ui/frames.js';
 export * from './ui/particles.js';
 export { matchesSize, defaultBreakpoints } from './ui/responsive.js';
+export * from './ui/declarative.js';

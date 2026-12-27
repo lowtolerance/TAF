@@ -208,3 +208,7 @@ suppression. Its session ownership and encoder edits overlap W10.4.
 The offline page build (#68) has its own browser activation boundary.
 Keep the isolated Studio host (#69) independent and qualify worker
 descriptors against its limits before enabling that workflow there.
+
+## C1 and C2 declarative components
+
+[Audit, contracts and Studio sample](declarative.md) cover ScrollView, RichText, CommandBar and Dialog on the separate 1.6 feature branch.

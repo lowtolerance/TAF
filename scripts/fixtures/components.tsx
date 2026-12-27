@@ -136,3 +136,17 @@ links.draw(screen,<Link id="manual" navigation={navigation} to="/read/Manual"
 await links.dispatch({name:'enter'});
 if (navigation.current?.path!=='/read/manual') throw Error('Packed link did not navigate');
 links.dispose();
+
+import {ScrollView, RichText, CommandBar, Dialog, createScrollReader} from '@lowtolerance/taf';
+import {createCommands} from '@lowtolerance/taf/ui/commands';
+const log = createScrollReader('packed reader');
+const commands = createCommands([{id:'app.help',label:'Help',key:'h',run(){}}]);
+const widgets = createView();
+widgets.draw(screen,<layer w={40} h={4}>
+  <RichText w={40} h={1} format="markdown">**Dispatch**</RichText>
+  <ScrollView id="log" reader={log} y={1} w={40} h={2} scrollbar />
+  <CommandBar id="cmd" commands={commands} y={3} w={40} onMore={()=>{}} />
+  <Dialog id="help" open={false} title="Help" onDismiss={()=>{}} />
+</layer>);
+if (!screen.ch.join('').includes('packed reader')) throw Error('Packed reader failed');
+widgets.dispose();

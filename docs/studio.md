@@ -159,3 +159,7 @@ C changes colors, H toggles a text overlay and Q returns to Studio.
 The simulator and web gallery use cells. Run `npm run studio -- --detect`
 to allow negotiated Kitty or Sixel output in the fullscreen demo. Default
 terminal sessions keep text. A visible overlay restores the shared Screen.
+
+### Harbor Dispatch
+
+Press G four times from Light Table to explore the [declarative component sample](declarative.md). Send H to open Help, Escape to return, L to follow and A to append.
