@@ -211,8 +211,9 @@ git worktree add --detach ../studio-w7 be32bb475766d1be8395f1ad1815ea18cc1544b5
 npm ci --prefix ../studio-w7 --ignore-scripts
 node scripts/compare-w9-studio.mjs ../studio-w7 --matrix
 node --expose-gc scripts/bench-w9-studio.mjs both --rounds=6
+node --expose-gc scripts/bench-w9-studio.mjs queue --rounds=3
 ```
 
 The comparison runs three alternating pairs per mode. Each process serves 100 ANSI and 100 web gallery callers plus two developer leases. The modes keep the leases idle, send a live key 50 ms after each acknowledged frame, qualify one TSX project, or do both. Omit `--matrix` for the combined case. `--quick` uses one pair. The harness verifies 1,700 measured input samples, 1,900 flushes, cleanup, live cue order and identical qualification archives. It prints the p95 and p99 of caller maxima, counts over 500 ms, event-loop delay and separate live and compiler measurements. Timing varies by runner. This synthetic comparison excludes transport latency, physical clients and dedicated soaks.
 
-The last command reopens the same two projects for six rounds in one process. Each round must release both queues, worker ports and grant listeners, and produce the same bundle. Check retained heap after garbage collection and resident memory separately. A few clean rounds cannot establish long-term memory stability.
+The six-round check reopens the same two projects in one process. The queue check adds two compiler projects. Three qualifications compete for two active slots while a fourth developer drives the live view alongside the 200 gallery callers. Each round must release both queues, worker ports and grant listeners, and produce the same bundle. Check retained heap after garbage collection and resident memory separately. A few clean rounds cannot establish long-term memory stability.

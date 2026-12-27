@@ -26,13 +26,13 @@ export function playbackClock(host = {now:()=>performance.now(),setTimeout,clear
     }
     schedule();
   }
-  function speed(value) {
+  function speed(value,reason='pause') {
     const time = host.now();
     base += (time-wall)*rate;
     wall = time;
     const pausing = rate !== 0 && value === 0;
     rate = value;
-    if (pausing) for (const reset of pauses) reset();
+    if (pausing) for (const reset of [...pauses]) reset(reason);
     schedule();
   }
   return {
@@ -51,14 +51,15 @@ export function playbackClock(host = {now:()=>performance.now(),setTimeout,clear
     },
     speed,
     advance(ms) {
-      speed(0);
+      // A direct step consumes the elapsed interval in one bounded wake.
+      speed(0,'step');
       if (ms===undefined) base = timers.size ? Math.min(base+1000,Math.max(base,next())) : base+16;
       else base += ms;
       wake();
     },
     close() {
       closed = true;
-      for (const reset of pauses) reset();
+      for (const reset of pauses) reset('close');
       pauses.clear();
       timers.clear();
       schedule();

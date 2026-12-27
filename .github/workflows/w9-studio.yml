@@ -35,3 +35,5 @@ jobs:
         run: node scripts/compare-w9-studio.mjs .reference-w9 --matrix
       - name: Reopen both projects for six rounds on one host
         run: node --expose-gc scripts/bench-w9-studio.mjs both --rounds=6
+      - name: Exercise two compiler slots, a queued project and live input
+        run: node --expose-gc scripts/bench-w9-studio.mjs queue --rounds=3

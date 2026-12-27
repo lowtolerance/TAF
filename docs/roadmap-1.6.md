@@ -180,7 +180,18 @@ The host is a test fixture. W9 #65 still blocks arbitrary caller execution. No n
 
 **W9 trusted host progress.** [PR #69](https://github.com/lowtolerance/TAF/pull/69) releases up to four waiting viewers per replay group each turn, gives jobs and previews separate queues, checks queued and running grants, and filters hosted worker environments. The follow-up tests also check cursor isolation, combined log limits, an occupied worker, abrupt exit and reuse of both queues. [Studio budgets and reproduction](studio.md#trusted-host-budgets) document the limits and matched W7 baseline. Test with `npm run verify` and `node scripts/compare-w9-studio.mjs ../studio-w7 --matrix`. See [#65](https://github.com/lowtolerance/TAF/issues/65) for exact runs. Keep arbitrary caller execution disabled. Hard process-tree quotas, filesystem and network confinement, independent hostile-code validation, and dedicated sustained-load evidence remain open.
 
-[Initial paired comparison](https://github.com/lowtolerance/TAF/actions/runs/52107321590) of `be32bb475766d1be8395f1ad1815ea18cc1544b5` and `e7d77ce990cdce7ed8e2273badba5262c036f130` on Linux x64 showed that the median p95 of caller maxima in three combined pairs fell from 202 to 145 ms on Node 24.24.0 and 283 to 187 ms on Node 26.15.0. Median batch duration rose about 5% on both. Each process served 100 ANSI and 100 web gallery callers alongside a live developer and one qualifying a project. Each run delivered 1,700 measured inputs and 1,900 flushes without overflows. Use `node --expose-gc scripts/bench-w9-studio.mjs both --rounds=6` for the subsequent reuse check. The [native comparison jobs](https://github.com/lowtolerance/TAF/pull/69/checks) record the exact head, OS and Node version for each run, including Windows.
+[Paired comparison](https://github.com/lowtolerance/TAF/actions/runs/52107835397) of `be32bb475766d1be8395f1ad1815ea18cc1544b5` and `2f27071d0ee383ad2e46327f1d010afcc1580983` used 100 ANSI and 100 web callers alongside one live developer and one qualifying a project. Each result is the median of three alternating pairs on a shared x64 runner. P95 uses each caller's slowest measured input. A separate four-setting Linux experiment held the rest of W9 fixed and attributed most of the latency reduction to the smaller redraw batches.
+
+| Runner | P95 before → after (ms) | Total gallery time before → after (ms) |
+|---|---:|---:|
+| Linux, Node 24.24.0 | 205 → 149 | 1,408 → 1,491 |
+| Linux, Node 26.15.0 | 248 → 150 | 1,582 → 1,676 |
+| Windows, Node 24.24.0 | 228 → 161 | 1,556 → 1,553 |
+| Windows, Node 26.15.1 | 322 → 217 | 2,154 → 2,318 |
+
+Each run recorded 1,700 inputs and 1,900 flushes without overflows. The longest input on the candidate across all four modes was 280 ms. Use `node --expose-gc scripts/bench-w9-studio.mjs both --rounds=6` to check reuse. An additional 24 rounds on Linux Node 24.24.0 left zero worker ports, with retained JS heap at 14.31 MiB after the first round and 14.30 MiB after the last.
+
+A separate Windows Chrome run on that revision exposed an overdue tick applied to the first step after pausing. The follow-up settles due ticks at the pause boundary and adds `node --expose-gc scripts/bench-w9-studio.mjs queue --rounds=3` for three simultaneous qualification requests. See [#65](https://github.com/lowtolerance/TAF/issues/65) for the subsequent head and multi-compiler results.
 
 ### W10 — Ecosystem and release qualification (#63)
 **Milestone:** M4 · Release candidate
