@@ -30,3 +30,4 @@ export * from './ui/workspace.js';
 export * from './ui/visualizations.js';
 export * from './ui/social.js';
 export * from './ui/game.js';
+export * from './ui/history.js';

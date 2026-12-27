@@ -100,6 +100,7 @@ function browser(t,options={}) {
   class Context {
     state = 'running';
     sampleRate = 48000;
+    currentTime = 3;
     constructor() { contexts.push(this); }
     resume() { return options.resume?.(); }
     createBuffer(_,length) {
@@ -110,7 +111,7 @@ function browser(t,options={}) {
     createBufferSource() {
       return {
         connect(gain) { this.gain = gain; },
-        start() { options.start?.(); started.push(this); },
+        start(when) { options.start?.(); this.when = when; started.push(this); },
         stop() { this.stopped = true; },
         disconnect() { this.disconnected = true; },
       };
@@ -249,4 +250,35 @@ test('HTTP preview grants are per worker, scoped to a generation and separate fr
   await a.send(revoke);
   await a.send(key);
   assert.match((await a.next()).ch.join(''),/^silent 1/);
+});
+
+test('preview spends queued time once and schedules all four buffers on the tab clock',async t=>{
+  let now = 10;
+  t.mock.method(performance,'now',()=>now);
+  const {sound,click,started} = browser(t);
+  const batches = [];
+  const host = previewAudio(batch=>batches.push(batch));
+  t.after(host.dispose);
+  await click();
+  host.configure(grant);
+  await Promise.resolve();
+  const deliver = ()=>{ const batch = batches.shift(); for (const m of batch.messages) sound.receive({...m,nonce:batch.nonce}); };
+  deliver();
+  for (const delayMs of [-1,NaN,1001,'7']) sound.receive({...start,delayMs});
+  assert.equal(started.length,0);
+  const expired = host.service.play('hat',{delayMs:1,maxLateMs:2});
+  const handles = Object.keys(cues).map(id=>host.service.play(id,{delayMs:12,maxLateMs:5}));
+  now += 5;
+  host.drain();
+  await Promise.resolve();
+  deliver();
+  assert.equal(expired.active,false);
+  assert.deepEqual(started.map(s=>s.when),[3.007,3.007,3.007,3.007]);
+  handles[0].stop();
+  host.drain();
+  await Promise.resolve();
+  deliver();
+  assert.ok(started[0].stopped);
+  sound.mute();
+  assert.ok(started.every(s=>s.stopped));
 });

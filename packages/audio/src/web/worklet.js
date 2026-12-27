@@ -7,7 +7,7 @@ class Engine extends AudioWorkletProcessor {
     this.port.onmessage = ({data:m}) => {
       if (m.op === 'close') { this.closed = true; return; }
       try {
-        this.engine.receive(m);
+        this.engine.receive(m,currentFrame);
         if (m.op === 'push') this.port.postMessage({op:'drain'});
       } catch (error) { this.port.postMessage({op:'error',message:String(error?.message)}); }
     };

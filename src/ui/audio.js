@@ -17,12 +17,12 @@ function checkState(state) {
     throw TypeError('Expected playing, paused or stopped');
 }
 
-function useOwnedCue(asset, {state = 'playing', channel, revision}, invalidate) {
+function useOwnedCue(asset, {state = 'playing', channel, revision, delayMs = 0}, invalidate) {
   checkState(state);
   const audio = useAudio();
   // A new owner has no stale handle during render. A rejected layout leaves
   // the committed owner alone. Stop the old cue before a replacement starts.
-  const owner = useMemo(() => ({}),[audio,asset,channel,revision,state === 'stopped']);
+  const owner = useMemo(() => ({}),[audio,asset,channel,revision,delayMs,state === 'stopped']);
   useEffect(() => () => owner.cue?.stop(),[owner]);
   useEffect(() => {
     if (state === 'stopped') return;
@@ -30,7 +30,7 @@ function useOwnedCue(asset, {state = 'playing', channel, revision}, invalidate) 
       if (!owner.cue) return; // Mounting paused must make no sound.
       owner.cue.pause();
     } else if (owner.cue) owner.cue.resume();
-    else owner.cue = audio.play(asset,{channel});
+    else owner.cue = audio.play(asset,delayMs === 0 ? {channel} : {channel,delayMs});
     invalidate?.();
   },[owner,state]);
   return owner.cue;

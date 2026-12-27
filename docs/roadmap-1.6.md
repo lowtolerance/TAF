@@ -290,3 +290,12 @@ descriptors against its limits before enabling that workflow there.
 ## C6 games and cutscenes
 
 [GameViewport, GameHUD, DialogueBox and Cutscene](declarative.md#c6-games-and-cutscenes) reuse tilemaps, Meter, RichText and timeline playback. Studio includes a keyboard-playable docking example.
+
+
+## Creative input and editing
+
+Stepdeck exercises [scheduled cues](audio.md), [bounded undo, public
+snapshots and gamepad bindings](editing.md), [app touch controls](touch.md)
+and [opt-in MIDI](midi.md). The game and cutscene example also maps a
+standard controller and touch keys. Physical device checks remain separate
+from synthetic browser and audio-clock tests.

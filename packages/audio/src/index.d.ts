@@ -51,7 +51,11 @@ export interface Bank<Id extends string = string> {
   /** Native projects report lane numbers 1 through 8 for active hits. */
   position(id:string,seconds:number):Position|null;
 }
-export interface PlayOptions { channel?:Channel; gain?:number; pan?:number; speed?:number }
+export interface PlayOptions {
+  channel?:Channel; gain?:number; pan?:number; speed?:number;
+  /** Relative start delay in milliseconds, from 0 through 1000. */
+  delayMs?:number;
+}
 export interface EngineCue extends Cue {
   readonly elapsed:number;
   /** Where a module is, for visuals that follow the music. Otherwise null. */
@@ -65,7 +69,7 @@ export interface Stream { readonly active:boolean; push(samples:Int16Array,rate:
 export interface EngineAudio extends Audio {
   level(channel:Channel):number;
   /** Transient voices never steal another voice or restart on a later grant. */
-  play(id:string,options?:PlayOptions & {transient?:boolean}):EngineCue;
+  play(id:string,options?:PlayOptions & {transient?:boolean;maxLateMs?:number}):EngineCue;
   /** Plays on this machine or in a page. Silent for a remote caller, since no audio crosses the wire. */
   stream(options?:{channel?:Channel; gain?:number}):Stream;
 }
@@ -77,7 +81,8 @@ export interface HostOptions { bank?:Bank; limit?:number; allow?:readonly Channe
 export interface Sink {
   readonly latencyMs?:number;
   readonly blocked?:boolean;
-  start(voice:number,asset:string,options:{channel:Channel; level:number; transient?:boolean; gain?:number; pan?:number; speed?:number; at?:number}):void;
+  /** Reserve the voice immediately. Start after delayMs or seek by at seconds. */
+  start(voice:number,asset:string,options:PlayOptions & {channel:Channel; level:number; transient?:boolean; at?:number; maxLateMs?:number}):void;
   clear?():void; ended?(voice:number):void;
   stop(voice:number,immediate?:boolean):void; pause(voice:number):void; resume(voice:number):void; level(voice:number,level:number):void;
   adjust?(voice:number,change:{gain?:number; pan?:number}):void;

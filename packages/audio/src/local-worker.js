@@ -57,7 +57,11 @@ function finish(message) {
 port.on('message',m => {
   if (closed) return;
   if (m.op === 'close') return finish();
-  if (m.op === 'start') mixer.start(m.voice,m.asset,m.options);
+  if (m.op === 'start') {
+    const remaining = m.due === undefined ? 0 : m.due-performance.now();
+    if (remaining >= -(m.options.maxLateMs ?? Infinity))
+      mixer.start(m.voice,m.asset,{...m.options,delayMs:Math.max(0,remaining)});
+  }
   else if (m.op === 'open') mixer.open(m.voice,m.options);
   else if (m.op === 'push') mixer.push(m.voice,m.samples,m.rate);
   else if (m.op === 'adjust') mixer.adjust(m.voice,m.change);

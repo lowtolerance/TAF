@@ -221,3 +221,21 @@ test('prepared backgrounds detach from their source and match the clipped writer
   draw(grid,h('surface',{x:-1,frame:prepareFrame(wide)}));
   assert.equal(grid.ch.join(''),'  ');
 });
+
+test('timeline offsets use the marker time and cancellation reaches pending audio',()=>{
+  const events = [], screen = new Screen(12,1);
+  let now = 0;
+  const view = createView({now:()=>now});
+  const audio = createAudio({granted:true,consent:true,assets:['hat'],effects:true,adapter:{
+    scheduled:true,start(token,id,end,options){events.push(options.delayMs);},stop(){events.push('stop');},
+  }});
+  const mapping = delayMs=>[{...cues[0],delayMs}];
+  for (const invalid of [-1,1001,NaN]) assert.throws(()=>view.motion.play(spec,{audio,cues:mapping(invalid)}),/cue/);
+  const player = view.motion.play(spec,{audio,cues:mapping(27)});
+  view.draw(screen,ship);
+  now = 120;
+  view.draw(screen,ship);
+  player.pause();
+  assert.deepEqual(events,[7,'stop']);
+  view.dispose();
+});

@@ -46,8 +46,25 @@ Modules and FM songs default to music. Synths and samples default to effects. Se
 
 - `createRemoteAudio({bank, send})` sends one batch at a time. Call `drain()` after delivery. Call `configure({enabled, nonce})` on authenticated changes of consent with increasing positive integers. Send controls only to that caller. Provide a separate asset endpoint scoped to the visit and current consent. The loopback development preview implements this pattern. It uses AudioWorklet where available with an in-page mixer fallback.
 - `createLocalAudio({bank})` starts a mixer worker for explicitly local use. Linux supports PipeWire, PulseAudio, ALSA, SoX or FFplay. macOS can use SoX or FFplay. Windows uses PowerShell and waveOut. The optional `player` override is a trusted host setting. Never derive a command or arguments from caller input.
-- `createPageAudio({bank})` from `@lowtolerance/taf-audio/web/page` is for a bundled page running the app itself. Call `start()` from a gesture. A local or in-page service can also use `stream()` for interleaved stereo Int16 samples. Remote sessions cannot open a live stream.
+- `createPageAudio({bank})` from `@lowtolerance/taf-audio/web/page` is for a bundled page running the app itself. Call `start()` from every gesture, since a phone can ignore the first. Only a host that sets `playbackSession:true` explicitly requests playback through Silent mode. Ordinary exports follow the device setting. A local or in-page service can also use `stream()` for interleaved stereo Int16 samples. Remote sessions cannot open a live stream.
 - `render` returns stereo Float32 arrays. `renderWav` returns a WAV byte array. Neither requires speakers.
+
+## Scheduled starts in 1.6
+
+`service.play('click', {delayMs:7})` reserves a voice now and waits 7 ms
+before the first sample. Delays accept fractions and range from 0 to 1000 ms.
+An optional `maxLateMs` bounds extra waiting after the target, in the same
+range. Stopping a waiting voice discards it without a fade. Pausing freezes
+its countdown. Offline events add `delayMs` to their `at` time in seconds.
+
+The worklet computes the remaining frames against the receiving context's
+clock. The mixer splits blocks at each onset, including fades and ducking.
+The in-page fallback can only change samples outside its submitted buffers.
+Local workers account for message delay and still have mixer and device
+latency. Remote batches subtract time in the sender's queue. Network transit
+is unknown. Custom `createSession` sinks receive the remaining `delayMs`
+with `start` and must honor it and cancel pending starts on `stop`. All
+paths share the existing voice limits and consent rules.
 
 ## Inspect and render
 

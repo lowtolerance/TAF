@@ -17,6 +17,8 @@ const assets = new Map([
   ['/', ['text/html','index.html']], ['/client.js',['text/javascript','client.js']],
   ['/style.css',['text/css','style.css']],
   ['/percussion.js',['text/javascript','percussion.js']],
+  ['/gamepad.js',['text/javascript','gamepad.js']],
+  ['/touch.js',['text/javascript','touch.js']],
   ['/responsive.js',['text/javascript','responsive.js']],
   ['/painter.js',['text/javascript','painter.js']],
 ]);
@@ -60,6 +62,13 @@ export function cleanInput(data, drag = false) {
       Number.isSafeInteger(data.nonce) && data.nonce > 0)
     return {type:'audio',enabled:data.enabled,nonce:data.nonce};
   if (data?.type === 'export') return {type:'export'};
+  if (data?.type === 'touch') {
+    const {id,phase,col,row}=data.event ?? {};
+    if ((id===0 || id===1) && ['down','move','up','cancel'].includes(phase) &&
+        Number.isInteger(col) && col>=0 && col<maxCols && Number.isInteger(row) && row>=0 && row<maxRows)
+      return {type:'touch',event:{id,phase,col,row}};
+    return null;
+  }
   if (data?.type === 'mouse') {
     const event = normalizePointer(data.event,maxCols,maxRows,drag);
     return event ? {type:'mouse',event} : null;
@@ -142,7 +151,7 @@ export async function startServer({apps, project, host='127.0.0.1', port=3000, w
 
   function connect(res, app, cols, rows, reduced) {
     const id = randomUUID();
-    let worker, pulse, uploading, pointerRevision, pointerDrag, updating, generation = 0;
+    let worker, pulse, uploading, multiTouch, pointerRevision, pointerDrag, updating, generation = 0;
     const drains = new Map();
     let available = false, nonce = 0, enabled = false, serial = 0;
     const requests = new Map();
@@ -197,6 +206,7 @@ export async function startServer({apps, project, host='127.0.0.1', port=3000, w
     function promote(current,revision,frame,soundReady) {
       stop();
       worker = current;
+      multiTouch = false;
       uploading = false;
       pointerRevision = undefined;
       send({type:'ready',id,revision,generation:++generation});
@@ -235,6 +245,7 @@ export async function startServer({apps, project, host='127.0.0.1', port=3000, w
         send(data);
         if (data.type !== 'frame') { updating?.exited(); return stop(); }
         pointerRevision = data.cols === cols && data.rows === rows ? data.pointerRevision : undefined;
+        multiTouch = data.multiTouch===true && data.cols===cols && data.rows===rows;
         pointerDrag = data.pointerDrag;
         acknowledge(current,'drain',16);
       }
@@ -267,7 +278,9 @@ export async function startServer({apps, project, host='127.0.0.1', port=3000, w
         if (data.type === 'mouse' && (data.event.revision !== pointerRevision ||
             (!pointerDrag && ['move','cancel'].includes(data.event.action)) ||
             data.event.col >= cols || data.event.row >= rows)) return false;
+        if (data.type==='touch' && (!multiTouch || data.event.col>=cols || data.event.row>=rows)) return false;
         if (data.type === 'resize') {
+          multiTouch = false;
           pointerRevision = undefined;
           ({cols,rows} = data);
         }

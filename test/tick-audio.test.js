@@ -149,3 +149,24 @@ test('invalid mappings, failed updates and exit never dispatch pending cues',asy
     assert.deepEqual(events,[]);
   }
 });
+
+test('delay is relative to the tick, with per-hit overrides and a separate late budget',async()=>{
+  const requests=[];
+  const {audio}=host({scheduled:true,latencyMs:5,start(_,id,end,options){requests.push(options);}});
+  let sound;
+  const report=await captureApp(app({cues:[{name:'hit',asset:'test',delayMs:57,maxLateMs:10}],
+    update(dt,n,actions,ctx) {
+      sound=ctx.simulation.audio;
+      assert.equal(sound.cue('hit',{delayMs:Infinity}),false);
+      sound.cue('hit',n===3 ? {delayMs:7.5} : undefined);
+      if (n===2) sound.cue('hit',{delayMs:48});
+    }}),{services:{audio},steps:[{advance:150}]});
+  // The oldest hit is already 43 ms late. The middle one has 7 ms left.
+  assert.deepEqual(requests,[
+    {channel:'effects',level:1,delayMs:7,maxLateMs:5},
+    {channel:'effects',level:1,delayMs:0,maxLateMs:3},
+    {channel:'effects',level:1,delayMs:7.5,maxLateMs:5},
+  ]);
+  assert.deepEqual(sound.stats(),{started:3,dropped:4,maxLagMs:7});
+  assertCleanCapture(report);
+});

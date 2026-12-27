@@ -38,6 +38,8 @@ The 1.4 snapshot brings the JSX-first starter, components and tooling from Track
 
 **Start with the 1.4 JSX field guide.** Run `npm ci` and `npm run kit:web` in the checkout or use `npm run kit` for a terminal. Expand Components, open a chapter and drag the divider. Tab and the arrow keys work too. The [guide source](packages/kit/example/app.jsx) composes four controls from the [optional kit](packages/kit/README.md). To start your own app, run `npm run create -- ../my-app --template jsx`.
 
+**Edit and perform in 1.6.** Stepdeck demonstrates [undo, public snapshots and controller input](docs/editing.md), [scheduled sound](docs/audio.md), [two-finger controls](docs/touch.md) and [optional MIDI input](docs/midi.md). For a standalone test, run `node scripts/check-stepdeck.mjs /path/to/browser-tools /tmp/Stepdeck.html` with Playwright Core and Chrome available. MIDI and snapshot sharing require the exported page.
+
 **Build with JSX.** Try [Stepdeck](examples/stepdeck/app.jsx) with `npm run stepdeck:web` or `npm run stepdeck`. Switch on **Sound** in the browser preview if you want to hear the beat. Choose **Play**, then click any pad or use arrows and Enter. A single JSX surface covers all 64 pads. Open the [walkthrough](docs/development.md#stepdeck) to see how to build a reusable grid, call a child app and inspect frame timing.
 
 **Try the mouse.** Run `npm run dev` and open **Checklist**, or try `npm run checklist` in a mouse-capable terminal. Scroll over the tasks, click Delete, then click Cancel. Tab, arrows, Enter and Escape still work. For maps and game boards, [pick any cell with one JSX surface](docs/views.md#pick-a-surface-cell). See [enabling mouse input](docs/widgets.md#enable-mouse-input) for terminal profiles and custom hosts.

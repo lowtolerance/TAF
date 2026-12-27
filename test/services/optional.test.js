@@ -60,3 +60,44 @@ test('channels share a pool, pause is idempotent and muted channels release voic
   a.dispose();
   assert.deepEqual(calls,[['music',0.3],'pause',0.5,'resume','stop',['effects',1],'stop']);
 });
+
+test('delayed legacy starts share the voice cap and can be paused, dropped or cancelled',t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  let now = 0;
+  t.mock.method(performance,'now',()=>now);
+  const advance = ms=>{ now += ms; t.mock.timers.tick(ms); };
+  const events = [], controller = new AbortController();
+  const adapter = {
+    start(token,id,end,options){ events.push(options); },
+    setLevel(){ events.push('level'); },
+    stop(){ events.push('stop'); },
+  };
+  const audio = createAudio({granted:true,consent:true,effects:true,assets:['hit'],limit:1,
+    adapter,signal:controller.signal});
+  const play = (delayMs=7,maxLateMs)=>audio.play('hit',{delayMs,maxLateMs});
+  for (const bad of [-1,1001,NaN,Infinity,'7',null]) assert.equal(play(bad).active,false);
+  const cue = play();
+  assert.equal(cue.active,true);
+  assert.equal(play().active,false);
+  advance(3);
+  cue.pause();
+  audio.setLevel('effects',.5);
+  advance(100);
+  cue.resume();
+  advance(3);
+  assert.deepEqual(events,[]);
+  advance(1);
+  cue.stop();
+  assert.deepEqual(events,[{channel:'effects',level:.5},'stop']);
+  const late = play(7,1);
+  advance(10);
+  assert.equal(late.active,false);
+  play().stop();
+  play();
+  audio.mute();
+  audio.mute(false);
+  play();
+  controller.abort();
+  advance(100);
+  assert.equal(events.length,2,'pending starts never reached the adapter');
+});

@@ -1,4 +1,6 @@
+import { bindGamepad } from './gamepad.js';
 import { inputQueue, frameScheduler, bindMouse, actionKeys, maxCols, maxRows } from './responsive.js';
+import { touchKeys, rowKey, keyPad, bindTouch } from './touch.js';
 import { paintCells } from './painter.js';
 import { bindSound } from './percussion.js';
 const $ = id => document.getElementById(id);
@@ -530,17 +532,22 @@ const visibleFrame = () => {
     return painted;
 };
 const resetMouse = bindMouse(canvas, visibleFrame, input);
+let controller;
 const physical = actionKeys(visibleFrame,input);
+const pad = keyPad(physical,input,focusTerminal);
+const cancelTouches = bindTouch(canvas,visibleFrame,input);
+const cancel = ()=>{ pad.reset(); physical.cancel(); cancelTouches(); };
 document.addEventListener('keyup',physical.up);
-window.addEventListener('blur',physical.cancel);
-canvas.addEventListener('blur',physical.cancel);
-$('mobile').addEventListener('blur',physical.cancel);
-document.addEventListener('visibilitychange',()=>{ if (document.hidden) physical.cancel(); });
+window.addEventListener('blur',cancel);
+window.addEventListener('pagehide',cancel);
+canvas.addEventListener('blur',cancel);
+$('mobile').addEventListener('blur',cancel);
+document.addEventListener('visibilitychange',()=>{ if (document.hidden) cancel(); });
 function key(name) {
   if (name.startsWith('ctrl-')) return {name:name.slice(5),ctrl:true};
   return [...name].length === 1 ? {name:'char',ch:name} : {name};
 }
-function controls(app) {
+function controls(app,custom) {
   const box = $('controls');
   box.replaceChildren();
   const layout = app.path==='examples/studio/app.js' ? 'studio' :
@@ -551,7 +558,8 @@ function controls(app) {
     : reloadHint;
   $("glyphOpen").hidden=layout!=="studio";
   $("fxOpen").hidden=layout!=="studio";
-  const bindings=shortcuts[layout].slice();
+  box.classList.toggle('custom',!!custom);
+  const bindings=custom?.map(({label,key})=>[label,key]) ?? (shortcuts[layout] ?? shortcuts.code).slice();
   if (database() && matchMedia('(pointer: coarse)').matches)
     bindings.push(['↑','up'],['↓','down'],['←','left'],['→','right'],['Enter','enter'],['Tab','tab']);
   for (const [label,name,hint] of bindings) {
@@ -567,7 +575,8 @@ function controls(app) {
       }
       button.append(description);
     }
-    button.onclick = () => { input({type:'keys',keys:[key(name)]}); canvas.focus({preventScroll:true}); };
+    button.dataset.tafKey=name;
+    pad.bind(button,custom ? rowKey(name) : key(name));
     box.append(button);
   }
   if (matchMedia('(pointer: coarse)').matches) {
@@ -592,13 +601,16 @@ function size() {
 }
 
 function start() {
+  controller?.close();
   connection?.close();
-  let reloadRevision = 0;
+  let reloadRevision = 0, firstFrame = true;
   if (config.hot) reloadStatus();
   sound.reset();
   $('sound').hidden=database();
   resetMouse();
+  pad.reset();
   physical.reset();
+  cancelTouches();
   session = frame = painted = undefined;
   const app = config.apps[current];
   document.body.classList.toggle('database',database());
@@ -618,6 +630,7 @@ function start() {
   const source = connection = new EventSource('/events?'+query);
   source.onerror = () => {
     if (source !== connection) return;
+    controller?.close();
     if (config.hot) { reloadRevision = 0; reloadStatus(); }
     session = undefined;
     sound.reset();
@@ -633,9 +646,13 @@ function start() {
       reloadRevision = data.revision;
       reloadStatus(data);
     } else if (data.type === 'ready') {
+      controller?.close();
       const swap = config.hot && session?.id === data.id && frame;
       resetMouse();
+      pad.reset();
       physical.reset();
+      cancelTouches();
+      firstFrame = true;
       frame = painted = undefined;
       playback = undefined;
       sound.reset(!database() && !config.audio);
@@ -665,6 +682,12 @@ function start() {
         input({type:'resize',...dimensions});
         return;
       }
+      if (firstFrame) {
+        firstFrame = false;
+        canvas.classList.toggle('multiTouch',data.multiTouch===true);
+        controls(app,touchKeys(data.touchKeys));
+        controller=bindGamepad(canvas,data.gamepad,physical,visibleFrame);
+      }
       $('notice').hidden = true;
       $('capture').disabled = false;
       frame = data;
@@ -688,6 +711,7 @@ function start() {
       link.click();
       setTimeout(()=>URL.revokeObjectURL(link.href),10000);
     } else if (data.type === 'failure' || data.type === 'exit') {
+      controller?.close();
       if (config.hot) reloadStatus();
       sound.reset();
       if (data.type==='failure') show('App error',data.message,'error');
@@ -702,7 +726,10 @@ function resize() {
   const next = size();
   if (next.cols !== dimensions.cols || next.rows !== dimensions.rows) {
     resetMouse();
+    pad.reset();
     physical.reset();
+    cancelTouches();
+    controller?.reset();
     dimensions = next;
     input({type:'resize',...next});
   }
