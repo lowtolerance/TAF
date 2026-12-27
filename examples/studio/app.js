@@ -130,13 +130,13 @@ function edit(ui, project, name, source, location, changed) {
 }
 // One clock and one child for the whole run, including inspection and steps.
 // The footer stays visible even on a narrow terminal without a side panel.
-async function play(ui, project, still, interval) {
+async function play(ui, project, still, interval, openAudio) {
     let report, frame, current, closed = false, failure, warning = '';
     let controls = false, quote = false, paused = false, speed = 1, offset = 0;
     let section = 'stats', pinned;
     const dock = () => ui.cols >= 64 && (pinned ?? ui.cols >= 112) ? Math.min(38, ui.cols - (ui.cols >= 112 ? 80 : 40)) : 0;
     const size = () => ({ cols: Math.max(20, Math.min(240, ui.cols - dock())), rows: Math.max(8, Math.min(80, ui.rows - 1)) });
-    const session = await project.live({ ...size(), clock: true, debug: true, signal: ui.signal, reducedMotion: still,
+    const session = await project.live({ ...size(), ...(openAudio ? { openAudio } : {}), clock: true, debug: true, signal: ui.signal, reducedMotion: still,
         onFrame(next) {
             frame = previewFrame(next);
             report = next;
@@ -363,7 +363,7 @@ async function studio(ui, project) {
                 return;
             }
             if (key === 'l') {
-                state.lastLive = await ui.push(child => play(child, project, state.reduced || reduced(ctx), state.interval));
+                state.lastLive = await ui.push(child => play(child, project, state.reduced || reduced(ctx), state.interval, ui.services.previewAudio));
                 switchTo(2);
                 state.notice = 'Live session stopped. Inspecting last frame.';
                 return;

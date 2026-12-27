@@ -159,6 +159,21 @@ async function main() {
           : (await import(pathToFileURL(entry).href)).sounds;
         native=await createSyncTermAudio(session,{granted:true,consent:true,sounds});
         services.audio=native;
+        if (studio && native.supported) {
+          // Live previews borrow the terminal. Keep the Tools tone available
+          // after teardown without granting the worker any host handles.
+          services.audio={play:()=>native.play('studio.test')};
+          services.previewAudio=async bank=>{
+            native.dispose();
+            native=await createSyncTermAudio(session,{granted:true,consent:true,
+              sounds:{...sounds,...Object.fromEntries(Object.entries(bank).filter(([id])=>id!=='studio.test').slice(0,127))}});
+            const owner=native;
+            return {...owner,dispose(){
+              owner.stopAll();
+              for (const channel of ['music','effects','ambience']) owner.setLevel(channel,1);
+            }};
+          };
+        }
       }
       if (tools) debug = tools.debugSession(session);
       if (flags.inspect || flags.debug) report = inspectSession(session);

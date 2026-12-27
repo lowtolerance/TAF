@@ -85,7 +85,11 @@ On a SyncTERM connection with Audio APC support, run
 `taf studio --profile ansi --syncterm-audio`. Open **6 Tools** and select
 **Y Test audio**. A short 660 Hz tone should sound. “Sent” means the host
 queued a command. Check actual audibility on the client. This checks the
-Studio terminal itself. Captured projects and worker previews stay isolated.
+Studio terminal itself. In a trusted project, press **L** for live audio.
+The worker sends bounded descriptors from the project’s sounds export and
+cue IDs to the host. It receives no terminal handle. Pausing or stepping
+silences active voices. Restart a cue after resuming. Captures remain silent.
+Older pinned SDKs can fall back to silent live preview.
 
 Use `taf start app.js --profile ansi --syncterm-audio` with an ordinary
 export such as `export const sounds = {ping:{synth:{wave:'sine',freq:880}}}`.
@@ -105,10 +109,32 @@ A libsndfile feature reply identifies the audio protocol even when the
 decoder is absent. PCM16 WAV requires a separate positive format reply
 (CTerm 1.331+). The default timeout is 750 ms. No response means silence.
 Only canonical mono/stereo PCM16 WAV files up to 8192 bytes at 8–48 kHz
-are sent inline. Sine, square and saw use native synthesis with rounded
+use the cache by default. Sine, square and saw use native synthesis with rounded
 frequency and combined envelope duration up to five seconds. Complex
 modulation and envelope shape are omitted. Gain is limited to unity.
 The host estimates completion from duration. Pause stops the cue.
 Effects and ambience share four voices. New cues drop during backpressure.
-No tracker playback, persistent cache, streaming or music channel here.
+
+### Native tracker playback
+
+In the checkout, run `node src/dev/cli.js start packages/audio/examples/soundcheck/app.js --profile ansi --syncterm-audio`.
+Press **P** to play the channel probe and **S** to stop. A normal tracker
+cue uses `{module:bytes,loop:true}` and the music channel. Use binary MOD,
+S3M or XM with a recognized signature up to 45,000 bytes. The terminal
+needs a positive module report. TAF-Tracker JSON and streaming PCM are
+unsupported. Reserve channel 0 exclusively for the app. One track owns
+the FIFO. An idle report ends playback or restarts a loop. Repeats can
+have a gap. Pause stops playback and a new play starts at the beginning.
+
+**Cache consent.** Enabling this backend permits persistent storage in
+SyncTERM’s cache for this BBS. Only supply assets approved for copying
+to the caller’s device. The host can pass `cache:false` for inline WAV
+and synth only. Queries list exact content-derived filenames. A matching
+CTerm checksum avoids retransmission. Misses and stale entries are stored
+on first playback. Storage is assumed after a successful write to the
+transport and checked again on the next attachment. No other files are
+listed or deleted. The per-bank budget is 16 files and 128 KiB before
+base64 encoding. Large uploads can delay display on slow connections.
+The default negotiation limit applies separately to features and listings.
+
 See the [CTerm audio APC reference](https://syncterm.bbsdev.net/cterm.html).

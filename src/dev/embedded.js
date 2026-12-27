@@ -8,13 +8,13 @@ import {cleanInput} from './server.js';
 // Adapt the browser preview's existing worker, input validation and drain
 // protocol. The host gets a cell stream without opening an HTTP listener.
 export async function openPreviewSession(options) {
-  const names = ['directory','entry','exportName','cols','rows','reducedMotion','inspect','debug','clock','onFrame','signal'];
+  const names = ['directory','entry','exportName','cols','rows','reducedMotion','inspect','debug','clock','onFrame','signal','openAudio'];
   if (!options || typeof options!=='object' || ![Object.prototype,null].includes(Object.getPrototypeOf(options)) ||
       Reflect.ownKeys(options).some(k=>!names.includes(k)))
     throw new ProjectError('TAF_OPTIONS','Expected embedded preview options.');
   const {directory=process.cwd(),entry,exportName='default',cols=80,rows=25,
-    reducedMotion=false,inspect=false,debug=false,clock=false,onFrame,signal} = options;
-  if (typeof onFrame!=='function' || !cleanInput({type:'resize',cols,rows}) ||
+    reducedMotion=false,inspect=false,debug=false,clock=false,onFrame,signal,openAudio} = options;
+  if ((openAudio!==undefined && typeof openAudio!=='function') || typeof onFrame!=='function' || !cleanInput({type:'resize',cols,rows}) ||
       ![inspect,debug,clock,reducedMotion].every(v=>typeof v==='boolean') ||
       [directory,exportName,...(entry===undefined ? [] : [entry])].some(v=>typeof v!=='string' || !v || v.includes('\0')) ||
        (signal!==undefined && !(signal instanceof AbortSignal)))
@@ -27,10 +27,13 @@ export async function openPreviewSession(options) {
     if (!local.openPreviewSession) throw new ProjectError('TAF_ENTRY','Install a project SDK with embedded preview support.');
     return local.openPreviewSession({...options,entry:file});
   }
+  const bridge=openAudio && (await import('./embedded-audio.js')).audioBridge;
+  signal?.throwIfAborted();
   const worker = new Worker(new URL('./worker.js',import.meta.url),{
-    workerData:{app:{entry:file,exportName},embedded:true,cols,rows,debug,clock,inspect:inspect||debug,reduced:reducedMotion},
+    workerData:{app:{entry:file,exportName},embedded:true,liveAudio:!!bridge,cols,rows,debug,clock,inspect:inspect||debug,reduced:reducedMotion},
     execArgv:[],stdout:true,stderr:true,
   });
+  const audio=bridge?.(worker,openAudio);
   worker.stdout.resume();
   worker.stderr.resume();
 
@@ -49,6 +52,7 @@ export async function openPreviewSession(options) {
   function stop(error) {
     if (closed) return;
     closed = true;
+    audio?.close();
     if (error) result = {error:String(error).slice(0,1000)};
     clearTimeout(timeout);
     signal?.removeEventListener('abort',abort);
@@ -100,10 +104,14 @@ export async function openPreviewSession(options) {
   }
   const session = Object.freeze({
     speed(rate) {
-      return clock && [0,0.1,0.25,0.5,1].includes(rate) && post({type:'speed',rate});
+      const ok=clock && [0,0.1,0.25,0.5,1].includes(rate) && post({type:'speed',rate});
+      if (ok) audio?.pause(rate===0);
+      return ok;
     },
     advance(ms) {
-      return clock && (ms===undefined || (Number.isInteger(ms) && ms>=1 && ms<=1000)) && post({type:'advance',ms});
+      const ok=clock && (ms===undefined || (Number.isInteger(ms) && ms>=1 && ms<=1000)) && post({type:'advance',ms});
+      if (ok) audio?.pause(true);
+      return ok;
     },
     key(input) {
       const message = cleanInput(input?.name==='paste' ? {type:'paste',text:input.text} : {type:'keys',keys:[input]});
@@ -135,6 +143,10 @@ export async function openPreviewSession(options) {
   });
   worker.on('message',async message=>{
     if (closed || !message) return;
+    if (audio && ['audioBank','cue'].includes(message.type)) {
+      try { await audio.receive(message); } catch { stop('Preview audio failed.'); }
+      return;
+    }
     if (message.type==='ack') { if (pending) pending--; return; }
     if (message.type==='failure' || message.type==='exit') {
       ending = message;

@@ -370,6 +370,9 @@
     "StdioOptions":{"category":"type","kind":"typealias","spans":[[224,637,6]]},
     "stdioTransport":{"category":"value","kind":"function","spans":[[639,769,16]]}
   }},
+  "@lowtolerance/taf/transport/syncterm-audio":{"declaration":"src/transport/syncterm-audio.d.ts","exports":{
+    "createSyncTermAudio":{"category":"value","kind":"function","spans":[[108,492,6]]}
+  }},
   "@lowtolerance/taf/transport/telnet":{"declaration":"src/transport/telnet.d.ts","exports":{
     "TelnetParser":{"category":"value","kind":"class","spans":[[142,353,5]]},
     "escapeIAC":{"category":"value","kind":"function","spans":[[355,425,14]]},
@@ -801,7 +804,7 @@
     "DebugReport":{"category":"type","kind":"interface","spans":[[761,1638,16,"src/dev/debug.d.ts"]]},
     "Diagnostic":{"category":"type","kind":"interface","spans":[[387,488,10]]},
     "PreviewSession":{"category":"type","kind":"interface","spans":[[545,1545,16,"src/dev/embedded.d.ts"]]},
-    "PreviewSessionOptions":{"category":"type","kind":"interface","spans":[[1546,2146,34,"src/dev/embedded.d.ts"]]},
+    "PreviewSessionOptions":{"category":"type","kind":"interface","spans":[[1546,2314,34,"src/dev/embedded.d.ts"]]},
     "PreviewSnapshot":{"category":"type","kind":"interface","spans":[[310,473,8,"src/dev/embedded.d.ts"]]},
     "ProjectCaptureOptions":{"category":"type","kind":"typealias","spans":[[1712,2007,32]]},
     "ProjectError":{"category":"value","kind":"class","spans":[[489,789,11]]},
@@ -817,7 +820,7 @@
     "captureProject":{"category":"value","kind":"function","spans":[[2008,2267,41]]},
     "debugSession":{"category":"value","kind":"function","spans":[[2131,2369,39,"src/dev/debug.d.ts"]]},
     "formatDebug":{"category":"value","kind":"function","spans":[[2370,2425,42,"src/dev/debug.d.ts"]]},
-    "openPreviewSession":{"category":"value","kind":"function","spans":[[2147,2397,52,"src/dev/embedded.d.ts"]]},
+    "openPreviewSession":{"category":"value","kind":"function","spans":[[2315,2565,54,"src/dev/embedded.d.ts"]]},
     "openProjectSources":{"category":"value","kind":"function","spans":[[597,799,18,"src/dev/sources.d.ts"]]},
     "packageProject":{"category":"value","kind":"function","spans":[[1162,1325,21]]},
     "previewProject":{"category":"value","kind":"function","spans":[[1326,1684,24]]},
