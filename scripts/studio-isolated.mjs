@@ -10,7 +10,7 @@ const launch={
 }[process.platform];
 if (!launch) throw Error('Studio isolation requires Windows or Linux');
 const check=mode==='check';
-const result=spawnSync(launch[0],[...launch.slice(1),mode],{
+const result=spawnSync(launch[0],[...launch.slice(1),...(process.platform==='win32'?['-Mode',mode,'-Node',process.execPath]:[mode])],{
   cwd:fileURLToPath(new URL('../',import.meta.url)),encoding:'utf8',
   stdio:check?['ignore','pipe','inherit']:'inherit',
 });

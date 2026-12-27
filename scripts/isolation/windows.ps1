@@ -1,10 +1,9 @@
 # Invoke only in a fresh pwsh -File process. The Job Object lasts until
 # this supervisor exits. Never assign the interactive operator shell.
-param([ValidateSet('ansi','modern','plain','check')][string]$Mode='ansi')
+param([ValidateSet('ansi','modern','plain','check')][string]$Mode='ansi',[Parameter(Mandatory)][string]$Node)
 $ErrorActionPreference='Stop'
 if (!([Environment]::GetCommandLineArgs() -contains "-File") -or !$IsWindows -or !$PSCommandPath -or $MyInvocation.InvocationName -eq '.') { throw 'Use pwsh -File on Windows.' }
 if (!(Test-Path -LiteralPath "$env:TAF_STUDIO_CACHE\_cacache")) { throw 'Set TAF_STUDIO_CACHE to a dedicated prewarmed cache.' }
-$node=(Get-Command node.exe -CommandType Application).Source
 Set-Location -LiteralPath (Join-Path $PSScriptRoot '../..')
 Add-Type -Path (Join-Path $PSScriptRoot 'StudioJob.cs')
 [StudioJob]::Enter()
@@ -17,6 +16,8 @@ foreach ($key in [Environment]::GetEnvironmentVariables().Keys) {
   [Environment]::SetEnvironmentVariable($key,$null,'Process')
 }
 $env:SystemRoot=$root
+$env:ComSpec="$root\System32\cmd.exe"
+$env:PATHEXT=".COM;.EXE;.BAT;.CMD"
 $env:PATH="$(Split-Path $node);$root\System32"
 $env:TEMP=$temp
 $env:TMP=$temp
