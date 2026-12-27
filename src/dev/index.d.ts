@@ -14,7 +14,7 @@ export class ProjectError extends Error {
   readonly diagnostics:Diagnostic[];
   readonly evidence?:{stage?:QualificationStage;completed?:QualificationStage[];step?:number;diff?:object;debug?:DebugReport};
 }
-export function scaffold(folder:string,template?:'basic'|'reader'|'horizon'|'jsx'|'tsx'):string;
+export function scaffold(folder:string,template?:'basic'|'reader'|'horizon'|'jsx'|'tsx',options?:{offline?:boolean}):string;
 export function validateProject(options?:ProjectOptions & {file?:string; target?:Target}):AppManifest;
 export function buildProject(options?:ProjectOptions):BuildReport;
 export function testProject(options?:ProjectOptions):{build:BuildReport; passed:boolean; output:string};

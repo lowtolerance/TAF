@@ -31,7 +31,8 @@ export default function app(ui) {
 
 // Pack the actual installed framework. The starter can be moved, archived
 // and installed offline independently of the checkout or a registry release.
-export function scaffold(folder, template = 'basic') {
+export function scaffold(folder, template = 'basic', {offline=false}={}) {
+  if (typeof offline!=='boolean') throw TypeError('Expected a boolean offline policy.');
   if (!['basic','horizon','jsx','tsx','reader'].includes(template)) throw new Error('Choose basic, horizon, jsx, tsx or reader');
   if (!folder) throw new Error('Provide a new directory, for example taf create my-app');
   const dir = resolve(folder);
@@ -43,7 +44,7 @@ export function scaffold(folder, template = 'basic') {
     mkdirSync(vendor);
     const [pkg] = JSON.parse(npm(root,['pack','--offline','--json','--pack-destination',vendor]));
     writeStarter(stage,name,template,pkg.filename);
-    npm(stage, ['install','--package-lock','--include=dev',['jsx','tsx'].includes(template) ? '--prefer-offline' : '--offline']);
+    npm(stage, ['install','--package-lock','--include=dev',!offline && ['jsx','tsx'].includes(template) ? '--prefer-offline' : '--offline']);
     if (existsSync(dir)) throw new Error('Directory appeared during creation: ' + dir);
     renameSync(stage,dir);
     return dir;

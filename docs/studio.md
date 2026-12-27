@@ -150,3 +150,36 @@ try {
 Run `npm run check:sdk` for the installed repair exercise. `npm run bench:studio` runs 200 concurrent simulated Studio callers through the sample stepper, inspector, resize, exit and disconnect paths. It excludes simultaneous live workers, compiler jobs, physical devices and network latency.
 
 Run `node --expose-gc scripts/bench-studio.mjs --diagnose` to separate input-to-flush delays by action and terminal profile. Event-loop stalls are measured independently so a delay before input dispatch stays visible. For the same comparison as M1 CI, install dependencies in both checkouts and run `node scripts/compare-m1-studio.mjs PATH_TO_BASELINE` from the candidate. The baseline is TAF commit `3d09f0ffe2abd425fd40b9142cf26212cf44b504`. Each pair uses fresh processes on the same runner. The script alternates execution order and preserves all three pairs in the log.
+
+## Trusted Studio host for 1.6
+
+The [disposable host](../examples/studio/host.js) lets a trusted developer edit a private project, run its tests, inspect a live preview and submit the verified archive to a separate reviewer. All data disappears when the host shuts down. This is a development rehearsal for a Nightline-style host. There is no connection to Nightline or a public catalog.
+
+**Only grant access to someone you would let run Node on this machine.** Use a segregated test account without credentials or sensitive files. Editing source gives the developer code execution. Tests can start processes. Capture and live preview workers have the host's privileges, environment and working directory. The controls below constrain the Studio interface and cooperating tools. OS isolation of arbitrary caller code is still open under W9. Keep the normal browser gallery and untrusted callers outside this workflow.
+
+### Try it in a terminal
+
+From a verified repository checkout, run `npm ci --ignore-scripts`. Run `npm run check:sdk` once to exercise the installed starter and populate the npm cache for the pinned compiler. Provisioning uses `scaffold(folder,'tsx',{offline:true})`. A missing cache entry fails startup. No session can install dependencies.
+
+```sh
+npm run studio:host -- --profile ansi
+npm run studio:host -- --plain
+```
+
+1. Studio creates a disposable Set List project. Choose `src/cues.ts`, press Enter and change Intro to Harbor. Press F2, then Esc. The test checks Verse, so leave that cue in place. Edit `assets/help.md` the same way.
+2. Press **2** for the preview. **Enter** advances the cue. **L** opens the live app. Use **Ctrl+G**, **P**, **5**, **period** to pause, inspect and step. Press **Q** in live tools to return.
+3. Press **6** to see the tools. **B** builds, **T** tests and **K** runs qualification and creates a private package. Confirm with Tab and Enter. Esc or Ctrl+G cancels a running tool. A failed build preserves the source. Enter on a compiler diagnostic jumps back to its location.
+4. After qualification, inspect the digest. **S** opens a separate confirmation for review. The default choice cancels. Tab and Enter submit the checked bytes. Saving, disconnecting or submitting invalidates that qualification. To revise a submitted version, update the version in `taf.json` and qualify again.
+5. This terminal demo has no approval grant. Quit to discard the entire rehearsal. To exercise a separate reviewer, a second caller and cleanup in a controlled fixture, run `npm run check:studio-host`. The focused tests in `test/reference/studio-*.test.js` also exercise signed upgrades and rollback.
+
+### Bind an authenticated test caller
+
+An operator constructs `createStudioHost({projects, authorize, limits})` before accepting connections. Each reviewed project has `{tenant,user,app,reviewer,trusted:true}`. Use different authenticated users for author and reviewer. The host permits one project per user and one owner per app in each tenant, with up to eight projects. The first open creates private source files from the offline starter. Saved revisions survive reconnects for the lifetime of the host.
+
+Pass `host.studio({tenant,user,app,signal})` directly to `runApp` or `ui.push`. Resolve these fields from authenticated host state. Abort the grant signal on withdrawal or identity change. The public `scopeApplication(app,signal)` runtime adapter binds each invocation to that grant, including an idle editor or child prompt. A parent retains its session. Always await `host.close()` on shutdown. The lower-level `host.open(caller)` lease is for host adapters and must be closed in a finally block.
+
+- Return exactly `true` synchronously from `authorize({tenant,user,app,action,sha256})` for each allowed operation. Developer actions are `provision`, `open`, `read`, `save`, `validate`, `capture`, `live`, `build`, `test`, `qualify` and `submit`. Authorize the reviewer separately for `list`, `plan` and `approve`. Check `launch` for the intended recipient and digest. Deny other operations. No caller supplies a host path, role, signing key, dependency set or launch binding.
+- Only the app source, cue list, checks, one help asset and manifest are editable. Keep the assigned ID, the symbolic entry and zero grants. The SDK's optional `openProjectSources({directory,writable:true,assets})` accepts up to 16 named existing UTF-8 files under `assets/` with .md, .txt or .json extensions. It applies the same 64 KiB, link, control character and revision checks as the source editor. Reopen a stale file to compare before retrying.
+- One live session or tool operation can own each project. Build, test and qualification default to two active jobs, eight waiting and 60 seconds per running job. The queue checks authorization before starting. The worker has a 256 MiB V8 old-space limit, a filtered environment and a 256 KiB report cap. Cancellation targets a POSIX process group or Windows process tree. These limits do not cover all native allocations or independently detached descendants.
+- Qualification reuses the SDK's build, tests, reduced-motion ANSI and web captures, and deterministic archive checks. The host verifies the digest, holds a single private copy and rechecks the source revisions on submission. The [review broker](../examples/studio/review.js) accepts eight distinct versions up to 1 MiB each. It signs a private index with an ephemeral key. A signature expires after one hour.
+- Keep `host.review(owner)` strictly on the operator side. Select a digest from `submissions()`, request `plan(sha256)` and independently check the files, permissions, proof and content against a reviewed build. Supply the current review ID to `approve(sha256,reviewId)` only after an explicit decision. An older version requires a fresh rollback plan. Installation alone cannot start code. Use `launch(caller,binding,ui.push)` with a separately reviewed function, matching entry, version and digest. The fixture recreates the candidate from known source and runs only that independent build. See [publisher trust](security.md).

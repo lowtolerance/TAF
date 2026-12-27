@@ -79,7 +79,21 @@ node scripts/compare-m1-studio.mjs .reference-baseline
 
 Use Soundings `7880585f19b65f1186fab2500a36e345702a4148`, TAF-Retro `694e328e3d938c157be699e21c1ceaafaabe2cc1` and the comparison revision above with its own dependencies installed. Standalone diagnostics use `node --expose-gc scripts/bench-studio.mjs --diagnose`.
 
-M2 is next after M1 review. Physical terminals and touch devices, full downstream migrations, dedicated mixed-host qualification and the 12-hour soak remain unrun here. No release, promotion or deployment is implied.
+Physical terminals and touch devices, full downstream migrations, dedicated mixed-host qualification and the 12-hour soak remain unrun here. No release, promotion or deployment is implied.
+
+## M2 implementation evidence
+
+The [reference matrix](https://github.com/lowtolerance/TAF/actions/runs/52093439229) and [verification matrix](https://github.com/lowtolerance/TAF/actions/runs/52093439234) passed on `7b631dd3814134a596499f5f88ad80b92198575e` in #66. All four Windows/Linux Node 24/26 reference jobs passed 43 focused checks. The eight verification jobs included Node 22.5.0 and 22.x. The unrelated 1.3 release archive job did not apply.
+
+- W3 #58 added [tilemaps and sprites](sprites.md). The 48 synthetic frames in `scripts/check-m2-media.mjs` produced 20,241 bytes on ANSI and 34,361 on modern text for both pinned adapters. Retro produced 85,334 Sixel bytes and 102,980 Kitty bytes. All four jobs agreed on sizes and verified blocked writer cleanup. See the job logs for CPU times. These are adapter tests with synthetic data.
+- W4 #61 added [optional tick cues](tick-audio.md). Tests cover silent clients, timing, interruption, voice limits and adapter failure. Physical graphics terminals and audio devices remain unverified.
+- W5 #60 added [scoped exchanges](exchanges.md) and the opt-in kit controls from #54. A separate Linux x64 Node 24.24.0 check used the reviewed Deck format module at Nightline `ca8781554c24445bb1cda3e036e92f698cc79d36` with `TAF_NIGHTLINE_DECK` and `node --test test/intents/exchanges.test.js`. All five checks passed, including CP437 and cell preview with private notes removed. No downstream install or service was involved.
+
+## M3 trusted development
+
+W7 #64 uses the [disposable Studio host](studio.md#trusted-studio-host-for-16) with operator-approved developers, the existing TSX starter and one scoped text asset. Run `npm run verify` including `npm run check:studio-host`. The rehearsal uses two synthetic callers, a separate reviewer, an independently reproduced archive and a matching trusted function. Approval and launch are separate actions. Queue and cancellation tests also cover nested test runner cleanup. See the feature PR for exact head evidence and limitations.
+
+The host is a test fixture. W9 #65 still blocks arbitrary caller execution. No network-facing Studio editor, durable hosted storage, live signing service or production Nightline integration is enabled. W8 #62 remains an optional, separate experiment. M4 still requires mixed workloads, physical clients, dedicated soak and release review.
 
 ## W1–W10 workstream ledger
 

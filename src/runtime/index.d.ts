@@ -152,3 +152,6 @@ export function createUpdateManager(options?:{
   sourceBytes?:number;
   onEvent?(event:Readonly<{name:string; type:'staged'|'discarded'|'published'|'rolledBack'|'fenced'|'invalid'|'migrated'|'rejected'; from:number; to:number}>):void;
 }):UpdateManager;
+
+/** Bind a host lifetime to a new runApp or ui.push entry, including nested apps. */
+export function scopeApplication<R,S extends object = {}>(app: Application<R,S>,signal: AbortSignal): Application<R,S>;
