@@ -24,6 +24,7 @@ try {
   writeFileSync(entry,`
     import {createElement as h,runView} from '@lowtolerance/taf';
     export const multiTouch=true;
+    export const gamepad={left:'left',south:'space'};
     export const touchKeys=[{key:'left',label:'Move'},{key:'space',label:'Fire'}];
     export default async function app(ui) {
       let invalidate,last='ready';
@@ -60,6 +61,10 @@ try {
         throw Error(host+' missing '+text+' in '+(await page.locator(screen).textContent())+' '+errors.join(' '),{cause});
       }
     };
+    await page.addInitScript(()=>{
+      window.controller={connected:true,index:0,mapping:'standard',axes:[0,0,0,0],buttons:[]};
+      Object.defineProperty(navigator,'getGamepads',{value:()=>[window.controller]});
+    });
     await page.goto(url);
     await see('- - ready');
     const cdp=await page.context().newCDPSession(page);
@@ -83,6 +88,16 @@ try {
     await see('left - ready');
     await page.keyboard.up('ArrowLeft');
     await see('- - ready');
+    // A controller and a finger can own separate actions. Unplugging the
+    // controller must not release the finger or leave its own action held.
+    await page.evaluate(()=>{window.controller.axes[0]=-0.8;});
+    await see('left - ready');
+    await gesture('Start',fire);
+    await see('left fire ready');
+    await page.evaluate(()=>{window.controller.connected=false;});
+    await see('- fire ready');
+    await gesture('End');
+    await see('- - ready');
     const grid=page.locator('canvas[data-taf=screen],canvas#screen');
     await grid.scrollIntoViewIfNeeded();
     const {x,y,width,height}=await grid.boundingBox();
@@ -99,7 +114,7 @@ try {
     await see('up 0 ');
     assert.deepEqual(errors,[]);
     await page.close();
-    console.log('Passed touch chords, independent keyboard holds and two canvas contacts on '+host);
+    console.log('Passed touch chords, mixed keyboard and controller holds, unplug and two canvas contacts on '+host);
   }
 } finally {
   await browser?.close();

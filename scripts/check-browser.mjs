@@ -672,3 +672,12 @@ try {
   await workspace?.close();
   await studio?.close();
 }
+
+// Run each standalone export and preview check in its own process. Pass
+// only the Playwright install path, never an optional demo output filename.
+for (const name of ['touch','midi','stepdeck']) {
+  const child=spawn(process.execPath,[resolve(root,'scripts/check-'+name+'.mjs'),process.argv[2]||'.'],
+    {stdio:'inherit'});
+  const [code,signal]=await once(child,'close');
+  assert.equal(code,0,'Browser check '+name+' exited with '+(signal||code));
+}
