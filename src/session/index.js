@@ -119,6 +119,7 @@ export class TerminalSession {
       encoding:transport.caps?.encoding==='cp437' ? 'cp437' : 'utf8',
       plain, cells:!!transport.cells, color:plain ? 0 : transport.caps?.color ?? 'truecolor',
       clientReport:handoff?.report,
+      dragCapable:mouse==='sgr' || (transport.cells && mouse===true && transport.caps?.drag !== false),
       bitmapBudget:()=>link.bitmapBytes,
       graphics:() => {
         const {kittyGraphics,sixel,cellWidth,cellHeight,encoding,color} = transport.caps ?? {};

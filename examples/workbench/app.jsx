@@ -143,7 +143,7 @@ export function Workbench({cols, rows, exit, clock = liveClock, locale, plain = 
 
 export default function workbench(ui, clock) {
   return runView(ui, ctx => <Workbench clock={clock} cols={ctx.cols} rows={ctx.rows} exit={ctx.exit}
-    locale={ui.services.locale} plain={ui.services.plain === true} />, {
+    locale={ui.services.locale} plain={ui.capabilities?.plain || ui.services.plain === true} />, {
     pointer:true, theme:themes.ocean,
     onKey({key}, {exit}) { if (key.name === 'escape') exit(); },
   });

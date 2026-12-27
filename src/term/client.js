@@ -1,4 +1,6 @@
-import { graphicsMode } from './bitmap.js';
+import {TerminalSession} from '../session/index.js';
+import {viewCapabilities} from '../session/capabilities.js';
+import { bitmapSurface, graphicsMode } from './bitmap.js';
 import { audioState } from '../services/audio-state.js';
 import { makeCaps } from './caps.js';
 import { identifyClient, identities, identity } from './registry.js';
@@ -175,15 +177,7 @@ export async function detectClient(t, {timeoutMs = 400, allow = {}, choices:pref
 // An application gets only the effective view. No raw replies, environment,
 // identity, remote address, terminal controls or grants from parent apps.
 export function capabilitiesFor(ui) {
-  const output = presentation.get(ui);
-  if (!output) throw TypeError('Expected a TAF session or app view');
-  return Object.freeze({
-    cols:ui.cols,rows:ui.rows,encoding:output.encoding,color:output.color,
-    linkQuality:output.quality(),maxFPS:output.blocked() || output.plain ? 0 : output.fps(),
-    audio:audioState(output.plain ? undefined : ui.services?.audio),
-    plain:output.plain,reducedMotion:!!output.reduced,pointer:!!output.mouse,
-    keyPhases:!!output.keyPhases,cells:output.cells,
-  });
+  return viewCapabilities(ui);
 }
 
 // Copy only bounded, normalized evidence. AppViews share presentation metadata
@@ -219,4 +213,18 @@ export function clientDiagnostics(session,audio) {
     reasons:Object.freeze(reasons),
     counters:traffic ? Object.freeze({...session.diagnostics,...traffic}) : null,
   });
+}
+
+// Local interactive hosts only. Register the single reader before yielding.
+export async function openLocalSession(terminal,{detect=false,...options}={}) {
+  if (terminal?.kind !== 'stdio') throw TypeError('Expected a local stdio transport');
+  if (detect) {
+    if (detect !== true || options.plain || options.bitmap) throw Error('Choose detection or a forced presentation.');
+    const mouse = options.mouse === undefined;
+    await detectClient(terminal,{allow:{
+      kittyGraphics:true,sixel:true,keyboard:true,mouse,pixelMouse:mouse,
+    }});
+    options.bitmap = caps=>bitmapSurface(caps,'auto');
+  }
+  return new TerminalSession(terminal,options);
 }

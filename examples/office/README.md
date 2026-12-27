@@ -30,7 +30,7 @@ Press **Ctrl+K** and type what you want. Every command is in that list, with its
 | Ctrl+N, F6 | Start page, next open file |
 | Ctrl+B, Ctrl+T, Ctrl+E, Ctrl+L | Bold, italic, code, link. Terminals send Ctrl+I as Tab |
 
-Copied text also goes to the system clipboard in terminals that support OSC 52. To paste from another program, use your terminal's paste shortcut.
+Office keeps copied text in the session by default. Use `npm run office -- --clipboard` to allow OSC 52 writes of up to 48,000 UTF-8 bytes while the terminal is writable. The independent `--detect` option negotiates terminal capabilities without granting access to the system clipboard. To paste from another program, use your terminal's paste shortcut.
 
 ## Move work between editors
 

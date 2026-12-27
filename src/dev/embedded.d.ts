@@ -40,6 +40,8 @@ export interface PreviewSessionOptions {
   cols?:number;
   rows?:number;
   reducedMotion?:boolean;
+  /** Effective limits of the enclosing display. No wire capabilities or services. */
+  display?:{encoding:'cp437'|'utf8';color:16|256|'truecolor';pointer:boolean;drag:boolean;maxFPS:number};
   /** Enable playback controls for framework input waits and view animation.
    * Does not change native timers, explicit application clocks or diagnostics. */
   clock?:boolean;

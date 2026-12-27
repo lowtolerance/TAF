@@ -96,7 +96,7 @@ export function mouseInput(session, {protocol, pixels, enqueue, read, transport}
       flush(next, {drag = defaultDrag} = {}) {
         check();
         if (!Number.isSafeInteger(next) || next < 0) throw RangeError('Invalid layout revision');
-        const requested = drag === true && (sgr || transport.cells) ? motion : clicks;
+        const requested = drag === true && (sgr || (transport.cells && transport.caps?.drag !== false)) ? motion : clicks;
         if (layout !== next || mode !== requested) {
           invalidate();
           layout = next;

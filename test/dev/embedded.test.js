@@ -199,3 +199,31 @@ test('preview supports cancellation before, during and after the first frame',as
   assert.equal(getEventListeners(running.signal,'abort').length,0);
   assert.equal(session.key({name:'enter'}),false);
 });
+
+test('embedded apps inherit bounded display facts without inheriting host services',async t=>{
+  const project=fixture(t,`export default async ui=>{
+    const {encoding,color,pointer,drag,maxFPS,keyPhases,audio}=ui.capabilities;
+    ui.screen.put(0,0,[encoding,color,pointer,drag,maxFPS,keyPhases,audio.supported].join('/'));
+    ui.flush();
+    await ui.key();
+  }`);
+  const display={encoding:'cp437',color:16,pointer:false,drag:false,maxFPS:5};
+  const {first,session}=await observe(t,{...project,display});
+  assert.match(text(first),/^cp437\/16\/false\/false\/5\/false\/false/);
+  assert.equal(first.frame.pointerRevision,undefined);
+  assert.equal(session.click(0,0,undefined),false);
+  assert.equal(session.wheel(0,0,1,undefined),false);
+  assert.equal(session.key({name:'escape'}),true);
+  for (const bad of [{encoding:'raw'},{color:0},{maxFPS:0},{maxFPS:61},{drag:true}])
+    await assert.rejects(openPreviewSession({...project,display:{...display,...bad},onFrame(){}}),{code:'TAF_OPTIONS'});
+});
+
+test('a click-only enclosing terminal cannot acquire drag through a preview',async t=>{
+  const display={encoding:'utf8',color:256,pointer:true,drag:false,maxFPS:10};
+  const {first,session}=await observe(t,{...light,display,reducedMotion:false,
+    directory:fileURLToPath(new URL('../../examples/harbor/',import.meta.url)),cols:80,rows:25});
+  assert.ok(first.frame.pointerRevision);
+  assert.equal(first.frame.pointerDrag,undefined);
+  assert.doesNotMatch(text(first),/Drag  Seek/);
+  assert.equal(session.key({name:'char',ch:'q'}),true);
+});

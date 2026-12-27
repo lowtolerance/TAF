@@ -11,7 +11,8 @@ import { loadApp } from './load.js';
 import { formatInspection, inspectSession } from './inspect.js';
 import { startServer } from './server.js';
 import { runApp } from '../runtime/index.js';
-import { TerminalSession, Disconnected } from '../session/index.js';
+import { openLocalSession } from '../term/client.js';
+import { Disconnected } from '../session/index.js';
 import { stdioTransport } from '../transport/stdio.js';
 
 const usage = `TAF ${manifest.version}
@@ -37,7 +38,7 @@ const usage = `TAF ${manifest.version}
   taf start|run [entry] [--profile ansi|modern] [--export name] [--detect] [--mouse sgr|legacy|none] [--inspect] [--debug] [--locale TAG] [--plain] [--audio | --syncterm-audio] [--syncterm-cache] [--client-report]
   taf dev [entry] [--export name] [--size COLSxROWS] [--port 3000] [--host 127.0.0.1] [--hot|--no-watch] [--inspect] [--debug] [--reader] [--locale TAG] [--audio]
   taf dev --examples [--size COLSxROWS] [--inspect] [--debug] [--reader] [--locale TAG]
-  taf sqlite [database.sqlite] [--csv new-file.csv]
+  taf sqlite [database.sqlite] [--csv new-file.csv] [--detect] [--client-report]
   taf sqlite [database.sqlite] --web [--port 3000]
 
 An entry exports a TAF application function as default. Only run trusted projects.
@@ -82,8 +83,9 @@ async function main() {
         ((flags.write || flags['trust-project']) && !arg) || arg==='')
       throw Error('Use taf studio --web for samples, taf studio DIRECTORY --web --trust-project for a trusted preview or taf studio DIRECTORY [--trust-project] [--write] in a terminal.');
   } else if (flags['trust-project'] || flags.write) throw Error(usage);
-  if (flags['client-report'] && command !== 'start') throw Error('Use --client-report with terminal Studio or start.');
-  if (flags.detect && (command !== 'start' || flags.profile || flags.plain))
+  const localTerminal = command==='start' || (command==='sqlite' && !flags.web);
+  if (flags['client-report'] && !localTerminal) throw Error('Use --client-report with terminal Studio, SQLite or start.');
+  if (flags.detect && (!localTerminal || flags.profile || flags.plain))
     throw Error('Use --detect in a terminal without --plain or a forced profile.');
   if (flags.profile !== undefined && (command!=='start' || !['ansi','modern'].includes(flags.profile))) throw Error(usage);
   if (flags.hot && (command!=='dev' || flags.examples || flags['no-watch'] || flags.host==='0.0.0.0'))
@@ -157,16 +159,11 @@ async function main() {
     const reporter = flags['client-report'] && await import('../term/client.js');
     if (flags.debug) tools = await import('./debug.js');
     try {
-      const detector = flags.detect && await import('../term/client.js');
       terminal = stdioTransport({alternateScreen:!flags.plain,caps:flags.profile && makeCaps(flags.profile)});
-      if (detector) await detector.detectClient(terminal,{allow:{
-        kittyGraphics:true,sixel:true,keyboard:true,mouse:!flags.mouse,pixelMouse:!flags.mouse,
-      }});
-      const graphics = detector && await import('../term/bitmap.js');
-      session = new TerminalSession(terminal,{diagnostics:!!reporter,bitmap:graphics ? caps=>graphics.bitmapSurface(caps,'auto') : undefined,mouse:flags.mouse,plain:flags.plain});
+      session = await openLocalSession(terminal,{detect:flags.detect,diagnostics:!!reporter,mouse:flags.mouse,plain:flags.plain});
       if (nativeAudio) {
         const {createSyncTermAudio}=await import('../transport/syncterm-audio.js');
-        const media = detector && await import('../term/media.js');
+        const media = flags.detect && await import('../term/media.js');
         async function open(options) {
           if (!media) return createSyncTermAudio(session,options);
           const result=await media.negotiateMedia(session,{

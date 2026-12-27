@@ -31,14 +31,14 @@ function snapshot(catalog, id, notice, inventory) {
   }
 }
 
-function details(record, width, t) {
+function details(record, width, t, encoding) {
   if (!record) return [];
   const {manifest:m,grants,sha256} = record;
   const lines = [];
   function field(label, value) {
     const text = label+'  '+value;
     let line = '', cells = 0;
-    for (const run of measure(text,{width:'grapheme',encoding:'utf8'})) {
+    for (const run of measure(text,{width:'grapheme',encoding})) {
       if (cells+run.cells > width) {
         lines.push(line);
         line = '';
@@ -107,10 +107,11 @@ function Catalog({ui,...props}) {
     setChoice({...choice,...update,revision});
     return preferences && revision === undefined ? 'local' : undefined;
   }
+  const simple = ui.capabilities?.plain || choice.plain;
   return <LocaleProvider value={locale}>
-    <Container center={!choice.plain} w={Math.min(props.cols,96)} h={Math.min(props.rows,26)}
-      breakpoints={choice.plain ? single : panels}>
-      <CatalogView {...props} ui={ui} plain={choice.plain} change={change} />
+    <Container center={!simple} w={Math.min(props.cols,96)} h={Math.min(props.rows,26)}
+      breakpoints={simple ? single : panels}>
+      <CatalogView {...props} ui={ui} plain={simple} change={change} />
     </Container>
   </LocaleProvider>;
 }
@@ -118,7 +119,7 @@ function Catalog({ui,...props}) {
 const single = {ready:{minCols:40,minRows:16}, labels:{minCols:52}};
 const panels = {...single, dual:{minCols:76,minRows:18}};
 
-function CatalogView({ui, catalog, initial, exit, plain, change, demo}) {
+function CatalogView({ui, encoding, catalog, initial, exit, plain, change, demo}) {
   const locale = useLocale();
   const t = (key,values) => locale.text('catalog.'+key,values);
   const [state, setState] = useState(initial);
@@ -131,7 +132,7 @@ function CatalogView({ui, catalog, initial, exit, plain, change, demo}) {
   const body = h - (plain ? 4 : wide ? 7 : 5);
   const width = plain ? w : wide ? w-40 : w-2;
   const height = Math.max(1,body - (wide ? 1 : 5));
-  const lines = useMemo(() => details(record,Math.max(32,width),t), [record,width,locale]);
+  const lines = useMemo(() => details(record,Math.max(32,width),t,encoding), [record,width,locale,encoding]);
   const pages = Math.max(1,Math.ceil(lines.length/height));
   const shown = Math.min(page,pages-1);
   const turn = delta => setPage((shown+delta+pages)%pages);
@@ -141,7 +142,9 @@ function CatalogView({ui, catalog, initial, exit, plain, change, demo}) {
     setPage(0);
   }
   const refresh = () => select(apps[selected]?.id,'refreshed');
+  const forced = ui.capabilities?.plain === true;
   function switchLayout(switchLanguage = false) {
+    if (forced && !switchLanguage) return;
     const message = change(switchLanguage);
     if (record || message) setState({...state,notice:message});
     setPage(0);
@@ -201,7 +204,7 @@ function CatalogView({ui, catalog, initial, exit, plain, change, demo}) {
         </FocusScope>
         <FocusScope as="row" arrows="horizontal" id="tools" h={1} gap={1}>
           <Button id="refresh" accessibleLabel={t('refresh')} onActivate={refresh}>{active.includes('labels') ? t('refresh') : 'R'}</Button>
-          <Button id="layout" onActivate={() => switchLayout()}>{t(plain ? 'panel' : 'plain')}</Button>
+          <Button id="layout" disabled={forced} onActivate={() => switchLayout()}>{t(plain ? 'panel' : 'plain')}</Button>
           <Button id="language" accessibleLabel={t('language')} onActivate={() => switchLayout(true)}>{t('switch')}</Button>
           <Button id="quit" onActivate={() => exit()}>{t('quit')}</Button>
           <Text hidden responsive={{labels:{hidden:false}}} fg={11}>Esc</Text>
@@ -220,8 +223,8 @@ export function catalogApp(ui, catalog) {
 // A host-supplied catalog is solely responsible for all child grants.
 function runCatalog(ui, catalog, demo) {
   const initial = snapshot(catalog);
-  return runView(ui, ({cols,rows,exit}) =>
-    <Catalog demo={demo} ui={ui} catalog={catalog} initial={initial} cols={cols} rows={rows} exit={exit} />, {
+  return runView(ui, ({cols,rows,exit,encoding}) =>
+    <Catalog encoding={encoding} demo={demo} ui={ui} catalog={catalog} initial={initial} cols={cols} rows={rows} exit={exit} />, {
     pointer:true, theme:themes.ocean,
     onKey({key}, {exit}) { if (key.name === 'escape') exit(); },
   });

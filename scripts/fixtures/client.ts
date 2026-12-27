@@ -11,7 +11,10 @@ export async function caller(transport:ByteTransport) {
   const session = new TerminalSession(transport);
   adaptiveDisplay(session,{request:'auto',maxBitmapBytes:4096}).release();
   const media = await negotiateMedia(session,{graphics:'auto',cacheConsent:false});
-  const view = await runApp(session, ui => capabilitiesFor(ui),{audio:media.audio});
+  const view = await runApp(session, ui => {
+    const drag:boolean = ui.capabilities.drag;
+    return drag ? ui.capabilities : capabilitiesFor(ui);
+  },{audio:media.audio});
   const effects:boolean = view.audio.effects;
   media.dispose();
   // @ts-expect-error Applications do not get the host's raw identification report.

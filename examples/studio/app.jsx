@@ -182,7 +182,10 @@ async function play(ui,project,still,interval,openAudio) {
   let section='stats', pinned;
   const dock=()=>ui.cols>=64 && (pinned ?? ui.cols>=112) ? Math.min(38,ui.cols-(ui.cols>=112?80:40)) : 0;
   const size=()=>({cols:Math.max(20,Math.min(240,ui.cols-dock())),rows:Math.max(8,Math.min(80,ui.rows-1))});
-  const session=await project.live({...size(),...(openAudio?{openAudio}:{}),clock:true,debug:true,signal:ui.signal,reducedMotion:still,
+  const caps=ui.capabilities;
+  const display=caps && {encoding:caps.encoding,color:caps.color || 16,pointer:caps.pointer,
+    drag:caps.drag,maxFPS:Math.min(60,caps.maxFPS || 1)};
+  const session=await project.live({...size(),...(display?{display}:{}),...(openAudio?{openAudio}:{}),clock:true,debug:true,signal:ui.signal,reducedMotion:still || !!caps?.plain,
     onFrame(next) {
       frame=previewFrame(next);
       report=next;
@@ -250,7 +253,7 @@ async function play(ui,project,still,interval,openAudio) {
       const label=controls?'F8 App':'F8 Tools';
       const info=quote?' Next key goes to app':warning ||
         (controls?' '+rate+'  '+hint:' LIVE  '+rate+stats+'  '+project.name+'  Ctrl+G tools');
-      const lines=side?inspectionLines(report,section,side-2,true):[];
+      const lines=side?inspectionLines(report,section,side-2,true,ctx.encoding):[];
       offset=Math.min(offset,Math.max(0,lines.length-h+1));
       const token=source.pointerRevision;
       return <Layer w={ctx.cols} h={ctx.rows}>
@@ -502,8 +505,8 @@ async function studio(ui,project) {
       const report=state.lastLive?.report ?? state.report;
       const split=(!page && !mini && report && w>=80) ? 42 : 0;
       const width=w-split-2;
-      const lines=page ? page.lines.slice(0,512).flatMap(line=>[...wrap(String(line).slice(0,1024),width)]) :
-        inspectionLines(report,['tree','trace','stats'][tab-2],width);
+      const lines=page ? page.lines.slice(0,512).flatMap(line=>[...wrap(String(line).slice(0,1024),width,ctx.encoding)]) :
+        inspectionLines(report,['tree','trace','stats'][tab-2],width,false,ctx.encoding);
       const heading=page?.title ?? titles[tab]+(state.lastLive?' / live':'');
       range=Math.max(0,lines.length-h+1);
       height=h-1;

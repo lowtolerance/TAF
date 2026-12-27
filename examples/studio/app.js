@@ -136,7 +136,10 @@ async function play(ui, project, still, interval, openAudio) {
     let section = 'stats', pinned;
     const dock = () => ui.cols >= 64 && (pinned ?? ui.cols >= 112) ? Math.min(38, ui.cols - (ui.cols >= 112 ? 80 : 40)) : 0;
     const size = () => ({ cols: Math.max(20, Math.min(240, ui.cols - dock())), rows: Math.max(8, Math.min(80, ui.rows - 1)) });
-    const session = await project.live({ ...size(), ...(openAudio ? { openAudio } : {}), clock: true, debug: true, signal: ui.signal, reducedMotion: still,
+    const caps = ui.capabilities;
+    const display = caps && { encoding: caps.encoding, color: caps.color || 16, pointer: caps.pointer,
+        drag: caps.drag, maxFPS: Math.min(60, caps.maxFPS || 1) };
+    const session = await project.live({ ...size(), ...(display ? { display } : {}), ...(openAudio ? { openAudio } : {}), clock: true, debug: true, signal: ui.signal, reducedMotion: still || !!caps?.plain,
         onFrame(next) {
             frame = previewFrame(next);
             report = next;
@@ -229,7 +232,7 @@ async function play(ui, project, still, interval, openAudio) {
             const label = controls ? 'F8 App' : 'F8 Tools';
             const info = quote ? ' Next key goes to app' : warning ||
                 (controls ? ' ' + rate + '  ' + hint : ' LIVE  ' + rate + stats + '  ' + project.name + '  Ctrl+G tools');
-            const lines = side ? inspectionLines(report, section, side - 2, true) : [];
+            const lines = side ? inspectionLines(report, section, side - 2, true, ctx.encoding) : [];
             offset = Math.min(offset, Math.max(0, lines.length - h + 1));
             const token = source.pointerRevision;
             return _jsxs(Layer, { w: ctx.cols, h: ctx.rows, children: [_jsx(Picture, { report: report, frame: frame, w: w, h: h, input: input, click: e => accepted(session.click(e.col, e.row, token, e)), wheel: e => accepted(session.wheel?.(e.col, e.row, e.deltaRows, token, e)), drag: source.pointerDrag && session.drag ? e => { accepted(session.drag(e, token)); } : undefined }), side > 0 && _jsx(Layer, { x: w + 1, w: side - 2, h: h, children: _jsx(Lines, { lines: lines, w: side - 2, h: h, offset: offset, heading: 'LIVE / ' + section, scroll: delta => { offset = Math.max(0, offset + delta); return true; } }) }), _jsxs(Row, { y: h, h: 1, children: [_jsx(Button, { id: "tools", w: 12, onActivate: toggle, children: label }), _jsx(Status, { grow: 1, fg: warning ? gold : controls ? violet : sea, overflow: "clip", children: info })] })] });
@@ -497,8 +500,8 @@ async function studio(ui, project) {
             const report = state.lastLive?.report ?? state.report;
             const split = (!page && !mini && report && w >= 80) ? 42 : 0;
             const width = w - split - 2;
-            const lines = page ? page.lines.slice(0, 512).flatMap(line => [...wrap(String(line).slice(0, 1024), width)]) :
-                inspectionLines(report, ['tree', 'trace', 'stats'][tab - 2], width);
+            const lines = page ? page.lines.slice(0, 512).flatMap(line => [...wrap(String(line).slice(0, 1024), width, ctx.encoding)]) :
+                inspectionLines(report, ['tree', 'trace', 'stats'][tab - 2], width, false, ctx.encoding);
             const heading = page?.title ?? titles[tab] + (state.lastLive ? ' / live' : '');
             range = Math.max(0, lines.length - h + 1);
             height = h - 1;

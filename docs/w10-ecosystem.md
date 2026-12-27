@@ -4,7 +4,25 @@
 
 [Terminal negotiation](client-negotiation.md) belongs at the physical connection. Pass effective display facts through embedded boundaries. Keep simulation, browser delivery, service permissions and raw traffic separate. The priority is to replace color-based keyboard switches in the game hosts, followed by graphics selection and vendored launcher updates. This is a source audit. No downstream package, door or installation changed.
 
-## Bundled examples, launchers and packages
+## W10.9 adoption in TAF
+
+The following changes apply to the SDK and applications in this repository.
+The standalone repositories below still need their own SDK upgrades and tests.
+
+| Boundary | Effective behavior |
+| --- | --- |
+| Terminal startup | Studio, start/run, SQLite, Office, Bitmap, Signal Atlas (both versions), Checklist, Logbook and TinyCode use openLocalSession. Detection is opt-in. Explicit mouse choices take precedence. Office requires a separate --clipboard grant for OSC 52. |
+| Every runApp view | ui.capabilities exposes an immutable snapshot on each read, including current size, frame budget, link pressure, encoding, color, pointer, drag, key phases and scoped audio. Nested apps do not inherit audio services. No terminal identity or probe replies cross this boundary. |
+| Reader, Catalog and Workbench | Honor plain output independently of app preferences. Reader and Catalog use the negotiated encoding to measure lines. The kit workspace already supplies the view encoding to DocumentView. |
+| Studio | Inspection and report wrapping follow the display encoding. Trusted live previews receive only encoding, color, click/drag limits and a frame ceiling sampled at launch. The cell writer still adapts independently. Recorded preview profiles remain selectable. Older peers may use the legacy preview path. |
+| Night Harbor and Stepdeck | Show applicable keyboard and seek instructions. Skip muted or blocked Stepdeck cues without stopping the sequencer. Other motion and fixed-step apps inherit the session scheduler. |
+
+Run `node --test test/term/ecosystem.test.js test/term/adoption.test.js test/dev/embedded.test.js`.
+The gallery plus seven additional entries exercise ANSI, modern and web captures.
+SQLite runs only where Node exposes database authorization. These are headless
+startup and cleanup checks. Physical client display and playback remain separate.
+
+## Original bundled inventory
 
 Source inventory at `7b631dd3814134a596499f5f88ad80b92198575e`. The gallery in `src/dev/project.js` lists 13 entries. Additional examples and package demos exercise separate paths. Physical client qualification remains separate.
 

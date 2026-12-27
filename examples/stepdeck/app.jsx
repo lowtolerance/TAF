@@ -56,7 +56,9 @@ export default async function stepdeck(ui) {
   let slot = 0, col = 0, row = 0, bpm = 104, head = -1, showStats = false;
   const current = () => bank[slot];
   function cue(r) {
-    if (muted[r]) return;
+    const caps = ui.capabilities;
+    if (muted[r] || caps?.plain || caps?.linkQuality==='blocked' ||
+        caps?.audio.blocked || caps?.audio.muted) return;
     for (const handle of voices.keys()) if (!handle.active) voices.delete(handle);
     const handle = ui.services?.audio?.play(sounds[r]);
     if (handle?.active) voices.set(handle, r);
@@ -110,7 +112,8 @@ export default async function stepdeck(ui) {
     const data = showStats && stats.snapshot();
     const footer = data
       ? 'Frames ' + data.frames + '  p95 ' + data.p95Ms.toFixed(1) + 'ms  Banks ' + data.completed
-      : 'Arrows + Enter   P Play   F2 Bank';
+      : 'Arrows + Enter   P Play   F2 Bank' +
+        (width>=48 && !ui.services?.audio ? '   SILENT' : '');
     return <box center kind="double" title="STEPDECK  /  16" w={width+2} h={y+8} fg={11}>
       <text x={0} y={0} w={5} h={1} fg={8}>{number(slot)}</text>
       <input id="name" x={6} y={0} w={17} h={1} fg={15} maxLength={16} value={current().name}

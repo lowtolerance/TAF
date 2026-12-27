@@ -157,3 +157,32 @@ client ID, so prefer aggregated counts for fleet monitoring.
   count accepted native packets. Reuses and fallbacks count unchanged native
   presentations and rejected component presentations respectively. These
   counters measure host behavior, not remote display latency.
+
+## W10.9 application integration
+
+For local stdio owned by the host, use the shared launcher. Its optional
+detection enables confirmed keyboard, pointer and bitmap protocols. It does
+not enable audio or clipboard access. Remote transports should use the
+policy-controlled connection callback above instead.
+
+```js
+import {stdioTransport} from '@lowtolerance/taf/transport/stdio';
+import {openLocalSession} from '@lowtolerance/taf/term/client';
+import {runApp} from '@lowtolerance/taf/runtime';
+
+const terminal = stdioTransport();
+try {
+  const session = await openLocalSession(terminal,{detect:process.argv.includes('--detect')});
+  await runApp(session,app);
+} finally {
+  terminal.close();
+}
+```
+
+Inside a running application, read `ui.capabilities` when rendering or handling
+an event. It returns the same effective fields as `capabilitiesFor(ui)`.
+Re-read after resize or backpressure. Keep keyboard controls when pointer is
+false. Check drag separately for click-only clients. Use `ctx.encoding` for
+text measurement and the existing animation scheduler for paced output.
+The [adoption inventory](w10-ecosystem.md#w109-adoption-in-taf) lists the
+bundled applications and tests.

@@ -83,11 +83,11 @@ function* stats({debug,inspector,diagnostics,profile,lifecycle}) {
 
 // Use TAF's display substitutions for controls and keep graphemes together.
 // Prefer a word boundary, but always make progress on long identifiers.
-export function* wrap(text,width) {
+export function* wrap(text,width,encoding='utf8') {
   if (!Number.isSafeInteger(width) || width<1) return;
   const margin = Math.min(text.match(/^ */)[0].length,Math.max(0,width-8));
   const indent = ' '.repeat(margin);
-  const runs = measure(text.trimStart(),{encoding:'utf8',width:'grapheme'});
+  const runs = measure(text.trimStart(),{encoding,width:'grapheme'});
   for (let start=0; start<runs.length;) {
     let end=start, left=width-margin, space=-1;
     while (end<runs.length && runs[end].cells<=left) {
@@ -107,12 +107,12 @@ export function* wrap(text,width) {
   }
 }
 
-export function inspectionLines(capture,section,width=80,latest=false) {
+export function inspectionLines(capture,section,width=80,latest=false,encoding='utf8') {
   const rows = !capture ? ['Run a preview to inspect it.'] : section==='tree' ? tree(capture) :
     !capture.debug ? ['Run with debugging enabled.'] : section==='trace' ? trace(capture,width,latest) : stats(capture);
   const lines = [];
   for (const row of rows) {
-    for (const line of wrap(row,width)) {
+    for (const line of wrap(row,width,encoding)) {
       if (lines.length===512) {
         lines[511] = '... more omitted'.slice(0,width);
         return lines;
