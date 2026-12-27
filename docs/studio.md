@@ -337,4 +337,4 @@ Use **C** to switch rendered profiles. Press **N** to replay the current keyboar
 
 Hosted live previews now receive the same encoding, palette, pointer, drag and frame rate limits as local previews. The hosted boundary still withholds the local audio callback. The simulated client remains a separate choice from the host display.
 
-Studio, `taf dev --examples` and `taf api --example` share the [sample list](../examples/studio/samples.js). The game sample routes arrow and WASD input through the action map. Clicks use GameViewport picking. Movement remains turn-based and ignores key releases.
+Studio, `taf dev --examples` and `taf api --example` share the [sample list](../src/dev/samples.js). The game sample routes arrow and WASD input through the action map. Clicks use GameViewport picking. Movement remains turn-based and ignores key releases.

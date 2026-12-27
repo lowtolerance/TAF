@@ -7,7 +7,7 @@ import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {buildPage,scaffold} from '../src/dev/index.js';
-import {samples} from '../examples/studio/samples.js';
+import {samples} from '../src/dev/samples.js';
 import {root} from '../src/dev/project.js';
 
 const load = createRequire(resolve(process.argv[2] || '.','package.json'));

@@ -1,4 +1,4 @@
-import {samples} from '../../examples/studio/samples.js';
+import {samples} from './samples.js';
 import { ProjectError } from './compiler.js';
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';

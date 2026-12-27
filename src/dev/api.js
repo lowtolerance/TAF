@@ -1,4 +1,4 @@
-import {samples} from '../../examples/studio/samples.js';
+import {samples} from './samples.js';
 import {existsSync,readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {PROFILES} from '../term/caps.js';
@@ -20,7 +20,7 @@ const topics = {
   SQLite:['database','table'], Horizon:['surface','responsive'], 'Signal Atlas':['keyboard','state'],
   Logbook:['editor','form'], Checklist:['list','focus'], Office:['documents','editor'],
   Stepdeck:['presentation','navigation'], Catalog:['localization','launch','accessibility'],
-  ...Object.fromEntries(samples.map(([name,,tags])=>[name,tags])),
+  ...Object.fromEntries(samples.map(([name,,tags])=>[name,[...tags,'studio-sample']])),
   TinyCode:['surface','graphics'],
   'TAF Studio':['developer','editor','graphics','inspection','testing'],
 };

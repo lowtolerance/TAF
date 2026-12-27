@@ -33,3 +33,17 @@ test('Studio reads plain output without replacing the interactive capture',async
     assert.match(back.text,/Web RGB/);
   }
 });
+
+test('the isolated SDK loads developer services without any example sources',async t=>{
+  const {cpSync,mkdtempSync,rmSync}=await import('node:fs');
+  const {join}=await import('node:path');
+  const {tmpdir}=await import('node:os');
+  const {pathToFileURL}=await import('node:url');
+  const dir=mkdtempSync(join(tmpdir(),'taf-core-only-'));
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  for (const file of ['src','package.json'])
+    cpSync(new URL('../../'+file,import.meta.url),join(dir,file),{recursive:true});
+  const sdk=await import(pathToFileURL(join(dir,'src/dev/index.js')).href);
+  assert.equal(typeof sdk.openPreviewSession,'function');
+  assert.ok(sdk.apiIndex().discovery.examples.includes('Game and cutscene'));
+});
