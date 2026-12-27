@@ -75,7 +75,8 @@ export function actionKeys(visible,send) {
 
 // Use the grid actually visible on the canvas. A newer snapshot may be
 // waiting for requestAnimationFrame, or the server may have restarted.
-export function bindMouse(canvas, visible, send) {
+// Pass a signal to remove every listener when a page closes its session.
+export function bindMouse(canvas, visible, send, {signal} = {}) {
   let held;
   // Invert paint's rounded device-pixel boundaries, including fractional
   // zoom. A click on the last pixel of one cell must not reach its neighbor.
@@ -102,7 +103,8 @@ export function bindMouse(canvas, visible, send) {
       send({type:'mouse',event:{...held.last,action:'cancel',revision:frame.pointerRevision}});
     reset();
   }
-  canvas.addEventListener('pointerdown',e => {
+  const listen = (target,type,listener,options) => target.addEventListener(type,listener,signal ? {...options,signal} : options);
+  listen(canvas,'pointerdown',e => {
     if (!e.isPrimary || e.button !== 0) return;
     if (held && held.id !== e.pointerId) return;
     if (held) cancel();
@@ -114,7 +116,7 @@ export function bindMouse(canvas, visible, send) {
     held = {id:e.pointerId,drag:visible()?.pointerDrag,last:event};
     send({type:'mouse',event});
   });
-  canvas.addEventListener('pointermove',e => {
+  listen(canvas,'pointermove',e => {
     if (!held?.drag || held.id !== e.pointerId || !visible()?.pointerDrag) return;
     if (!(e.buttons & 1)) return cancel();
     const event = report(e,'move');
@@ -122,7 +124,7 @@ export function bindMouse(canvas, visible, send) {
     held.last = event;
     send({type:'mouse',event});
   });
-  canvas.addEventListener('pointerup',e => {
+  listen(canvas,'pointerup',e => {
     if (!held || held.id !== e.pointerId) return;
     // Use the visible frame for each report. Only the widget router can
     // determine whether a neighboring animation preserved the held part.
@@ -132,11 +134,11 @@ export function bindMouse(canvas, visible, send) {
     send({type:'mouse',event});
   });
   for (const name of ['pointercancel','lostpointercapture']) {
-    canvas.addEventListener(name,e => { if (held?.id === e.pointerId) cancel(); });
+    listen(canvas,name,e => { if (held?.id === e.pointerId) cancel(); });
   }
-  canvas.addEventListener('blur',cancel);
-  canvas.ownerDocument?.defaultView?.addEventListener('blur',cancel);
-  canvas.addEventListener('wheel',e => {
+  listen(canvas,'blur',cancel);
+  if (canvas.ownerDocument?.defaultView) listen(canvas.ownerDocument.defaultView,'blur',cancel);
+  listen(canvas,'wheel',e => {
     if (!e.deltaY || e.ctrlKey) return; // Leave browser zoom alone.
     const event = report(e,'wheel');
     if (!event) return;
