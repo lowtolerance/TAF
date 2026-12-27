@@ -23,11 +23,12 @@ test('the gallery ships Studio using public SDK and app modules only',()=>{
   const [item]=apiSpec({example:'TAF Studio'}).examples;
   assert.equal(item.path,'examples/studio/app.jsx');
   const modules=apiIndex().modules.map(m=>m.specifier);
-  for (const name of ['app.jsx','app.js','preview.js','project.js','inspect.js']) {
+  const helpers=['preview.js','project.js','inspect.js','scheduling.js'];
+  for (const name of ['app.jsx','app.js',...helpers]) {
     const code=readFileSync(new URL('../../examples/studio/'+name,import.meta.url),'utf8');
     for (const [,specifier] of code.matchAll(/from ['"]([^'"]+)['"]/g))
       assert.ok(modules.includes(specifier) || specifier.startsWith('node:') ||
-        ['./project.js','./preview.js','./inspect.js'].includes(specifier),specifier);
+        helpers.some(file=>specifier==='./'+file),specifier);
     assert.doesNotMatch(code,/\.\.\/src\/|@lowtolerance\/taf\/src\//);
   }
   for (const symbol of ['openPreviewSession','captureProject','openProjectSources'])

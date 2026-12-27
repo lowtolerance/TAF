@@ -79,7 +79,21 @@ node scripts/compare-m1-studio.mjs .reference-baseline
 
 Use Soundings `7880585f19b65f1186fab2500a36e345702a4148`, TAF-Retro `694e328e3d938c157be699e21c1ceaafaabe2cc1` and the comparison revision above with its own dependencies installed. Standalone diagnostics use `node --expose-gc scripts/bench-studio.mjs --diagnose`.
 
-M2 is next after M1 review. Physical terminals and touch devices, full downstream migrations, dedicated mixed-host qualification and the 12-hour soak remain unrun here. No release, promotion or deployment is implied.
+Physical terminals and touch devices, full downstream migrations, dedicated mixed-host qualification and the 12-hour soak remain unrun here. No release, promotion or deployment is implied.
+
+## M2 implementation evidence
+
+The [reference matrix](https://github.com/lowtolerance/TAF/actions/runs/52093439229) and [verification matrix](https://github.com/lowtolerance/TAF/actions/runs/52093439234) passed on `7b631dd3814134a596499f5f88ad80b92198575e` in #66. All four Windows/Linux Node 24/26 reference jobs passed 43 focused checks. The eight verification jobs included Node 22.5.0 and 22.x. The unrelated 1.3 release archive job did not apply.
+
+- W3 #58 added [tilemaps and sprites](sprites.md). The 48 synthetic frames in `scripts/check-m2-media.mjs` produced 20,241 bytes on ANSI and 34,361 on modern text for both pinned adapters. Retro produced 85,334 Sixel bytes and 102,980 Kitty bytes. All four jobs agreed on sizes and verified blocked writer cleanup. See the job logs for CPU times. These are adapter tests with synthetic data.
+- W4 #61 added [optional tick cues](tick-audio.md). Tests cover silent clients, timing, interruption, voice limits and adapter failure. Physical graphics terminals and audio devices remain unverified.
+- W5 #60 added [scoped exchanges](exchanges.md) and the opt-in kit controls from #54. A separate Linux x64 Node 24.24.0 check used the reviewed Deck format module at Nightline `ca8781554c24445bb1cda3e036e92f698cc79d36` with `TAF_NIGHTLINE_DECK` and `node --test test/intents/exchanges.test.js`. All five checks passed, including CP437 and cell preview with private notes removed. No downstream install or service was involved.
+
+## M3 trusted development
+
+W7 #64 uses the [disposable Studio host](studio.md#trusted-studio-host-for-16) with operator-approved developers, the existing TSX starter and one scoped text asset. Run `npm run verify` including `npm run check:studio-host`. The rehearsal uses two synthetic callers, a separate reviewer, an independently reproduced archive and a matching trusted function. Approval and launch are separate actions. Queue and cancellation tests also cover nested test runner cleanup. See the feature PR for exact head evidence and limitations.
+
+The host is a test fixture. W9 #65 still blocks arbitrary caller execution. No network-facing Studio editor, durable hosted storage, live signing service or production Nightline integration is enabled. W8 #62 remains an optional, separate experiment. M4 still requires mixed workloads, physical clients, dedicated soak and release review.
 
 ## W1–W10 workstream ledger
 
@@ -163,6 +177,29 @@ M2 is next after M1 review. Physical terminals and touch devices, full downstrea
 **Work:** Begin threat model and resource budgeting before W1/W7; fair per-caller scheduling, hard OS-enforced quotas, private workspaces, restricted network/filesystem/process privileges, secret broker and fail-closed teardown. Trusted-only feature can ship; untrusted execution stays disabled until verified.
 
 **Exit:** Adversarial cross-tenant, symlink/path, fork/CPU/memory/output, stale revocation, cancelled builds and crash tests, native Windows/Linux; matched 200-caller diagnostics, no lost input or unbounded growth.
+
+**W9 trusted host progress.** [PR #69](https://github.com/lowtolerance/TAF/pull/69) releases up to four waiting viewers per replay group each turn (two during parallel compilation, one under the isolated launcher during parallel compilation), gives jobs and previews separate queues, checks queued and running grants, and filters hosted worker environments. The follow-up tests also check cursor isolation, combined log limits, an occupied worker, abrupt exit and reuse of both queues. [Studio budgets and reproduction](studio.md#trusted-host-budgets) document the limits and matched W7 baseline. Test with `npm run verify` and `node scripts/compare-w9-studio.mjs ../studio-w7 --matrix`. See [#65](https://github.com/lowtolerance/TAF/issues/65) for exact runs. Keep arbitrary caller execution disabled. The [isolated Studio launcher](studio.md#os-limits-for-a-disposable-studio-session) applies process-tree quotas per trusted session. Run `node scripts/studio-isolated.mjs check` on both platforms. Windows account access, residual Linux read and socket access, independent hostile-code validation and dedicated sustained-load evidence remain open.
+
+[Single-module confinement](studio.md#single-module-confinement-check) runs separately from trusted editing. Use `node scripts/isolation/check-cell.mjs` on Windows and Linux with Node 24 and 26. The supervisor denies direct access to the other synthetic project and the host listener. Keep the hosted trust gate closed pending independent validation. Track native run IDs and remaining limits on [#65](https://github.com/lowtolerance/TAF/issues/65).
+
+**Dynamic handoff.** [Third-party intake](studio.md#third-party-project-intake) freezes a bounded source and archive proposal, runs a clean rebuild and a separate isolated qualification, and requires explicit reviewer endorsement before signing. Installation uses a separate review ID. No launch binding is created. Run `node scripts/isolation/check-handoff.mjs` on both platforms. See [#65](https://github.com/lowtolerance/TAF/issues/65) for revision-specific evidence.
+
+**Hosted validation.** The [separate author and operator tests](studio.md#hosted-workflow-qualification) exercise the editor, TSX compiler, nested tests, previews, package digest, signed registry, approval and withdrawal. Compare the two pinned rebuilds on Windows and Linux. This gate covers a fixed reviewed project only. Live third-party submissions remain disabled. See [#65](https://github.com/lowtolerance/TAF/issues/65) for native results.
+
+**W9 qualification record.** [Sandbox and resource tests](https://github.com/lowtolerance/TAF/actions/runs/52116782609), [verification](https://github.com/lowtolerance/TAF/actions/runs/52116782632) and [paired comparisons](https://github.com/lowtolerance/TAF/actions/runs/52116783151) passed at `9197fce0be4cee63f26465619c7ff50fc3d0fea0`. Windows Server 2025 used Hyper-V with Server Core and Node 24.24.0 / 26.15.1. Ubuntu 26.04 used systemd, seccomp and Node 24.24.0 / 26.15.0. Run `node scripts/isolation/check-cell.mjs` and pipe the bundled sample module to the same command with `--stdin`. Both platforms denied the host file, checkout mutation, loopback connection and child launch. Capture, deliberate exit, deadline and recovery passed. The separate trusted `node scripts/studio-isolated.mjs check` recorded 13,600 inputs with a 455 ms worst case and no delays above 500 ms. The follow-up adds link, memory pressure and output checks. No destructive OS memory exhaustion, physical-client run, dedicated soak or independent assessment of hostile code in the hosted editor was performed.
+
+[Paired comparison](https://github.com/lowtolerance/TAF/actions/runs/52107835397) of `be32bb475766d1be8395f1ad1815ea18cc1544b5` and `2f27071d0ee383ad2e46327f1d010afcc1580983` used 100 ANSI and 100 web callers alongside one live developer and one qualifying a project. Each result is the median of three alternating pairs on a shared x64 runner. P95 uses each caller's slowest measured input. A separate four-setting Linux experiment held the rest of W9 fixed and attributed most of the latency reduction to the smaller redraw batches.
+
+| Runner | P95 before → after (ms) | Total gallery time before → after (ms) |
+|---|---:|---:|
+| Linux, Node 24.24.0 | 205 → 149 | 1,408 → 1,491 |
+| Linux, Node 26.15.0 | 248 → 150 | 1,582 → 1,676 |
+| Windows, Node 24.24.0 | 228 → 161 | 1,556 → 1,553 |
+| Windows, Node 26.15.1 | 322 → 217 | 2,154 → 2,318 |
+
+Each run recorded 1,700 inputs and 1,900 flushes without overflows. The longest input on the candidate across all four modes was 280 ms. Use `node --expose-gc scripts/bench-w9-studio.mjs both --rounds=6` to check reuse. An additional 24 rounds on Linux Node 24.24.0 left zero worker ports, with retained JS heap at 14.31 MiB after the first round and 14.30 MiB after the last.
+
+A separate Windows Chrome run on that revision exposed an overdue tick applied to the first step after pausing. The follow-up settles due ticks at the pause boundary and adds `node --expose-gc scripts/bench-w9-studio.mjs queue --rounds=3` for three simultaneous qualification requests. On `b4b71e07038c7af2236cd5c3ed3952b5355140ab`, the [first Windows Node 24.24.0 queue run](https://github.com/lowtolerance/TAF/actions/runs/52108823795) had six inputs above 500 ms, peaking at 595 ms. A controlled Linux Node 24.24.0 replay with two logical CPUs reproduced the contention. The next scheduling change halves redraw batches during concurrent jobs and requests below-normal priority only for disposable build processes. CI replays the same three-project workload against that pinned revision. See [#65](https://github.com/lowtolerance/TAF/issues/65) for the subsequent head and multi-compiler results.
 
 ### W10 — Ecosystem and release qualification (#63)
 **Milestone:** M4 · Release candidate

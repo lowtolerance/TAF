@@ -1,5 +1,5 @@
 import {resolve} from 'node:path';
-import {Worker} from 'node:worker_threads';
+import {projectWorker} from './project-worker.js';
 import {sourceEntry} from './project.js';
 import {projectPeer} from './peer.js';
 import {ProjectError} from './compiler.js';
@@ -8,14 +8,14 @@ import {cleanInput} from './server.js';
 // Adapt the browser preview's existing worker, input validation and drain
 // protocol. The host gets a cell stream without opening an HTTP listener.
 export async function openPreviewSession(options) {
-  const names = ['directory','entry','exportName','cols','rows','reducedMotion','inspect','debug','clock','onFrame','signal'];
+  const names = ['directory','entry','exportName','cols','rows','reducedMotion','inspect','debug','clock','onFrame','signal','hosted'];
   if (!options || typeof options!=='object' || ![Object.prototype,null].includes(Object.getPrototypeOf(options)) ||
       Reflect.ownKeys(options).some(k=>!names.includes(k)))
     throw new ProjectError('TAF_OPTIONS','Expected embedded preview options.');
   const {directory=process.cwd(),entry,exportName='default',cols=80,rows=25,
-    reducedMotion=false,inspect=false,debug=false,clock=false,onFrame,signal} = options;
+    reducedMotion=false,inspect=false,debug=false,clock=false,onFrame,signal,hosted=false} = options;
   if (typeof onFrame!=='function' || !cleanInput({type:'resize',cols,rows}) ||
-      ![inspect,debug,clock,reducedMotion].every(v=>typeof v==='boolean') ||
+      ![inspect,debug,clock,reducedMotion,hosted].every(v=>typeof v==='boolean') ||
       [directory,exportName,...(entry===undefined ? [] : [entry])].some(v=>typeof v!=='string' || !v || v.includes('\0')) ||
        (signal!==undefined && !(signal instanceof AbortSignal)))
     throw new ProjectError('TAF_OPTIONS','Choose a preview of 20x8 to 240x80 and supply an onFrame callback.');
@@ -25,14 +25,12 @@ export async function openPreviewSession(options) {
   if (peer) {
     const local = await import(peer);
     if (!local.openPreviewSession) throw new ProjectError('TAF_ENTRY','Install a project SDK with embedded preview support.');
-    return local.openPreviewSession({...options,entry:file});
+    signal?.throwIfAborted();
+    return local.openPreviewSession({...options,entry:file,...(hosted && {hosted})});
   }
-  const worker = new Worker(new URL('./worker.js',import.meta.url),{
-    workerData:{app:{entry:file,exportName},embedded:true,cols,rows,debug,clock,inspect:inspect||debug,reduced:reducedMotion},
-    execArgv:[],stdout:true,stderr:true,
-  });
-  worker.stdout.resume();
-  worker.stderr.resume();
+  const worker = projectWorker(new URL('./worker.js',import.meta.url),{
+    app:{entry:file,exportName},embedded:true,cols,rows,debug,clock,inspect:inspect||debug,reduced:reducedMotion,
+  },hosted,stop);
 
   const ready = Promise.withResolvers(), done = Promise.withResolvers();
   let closed = false, started = false, result = {}, retire, pending = 0;

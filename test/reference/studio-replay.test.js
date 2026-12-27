@@ -17,6 +17,15 @@ test('concurrent bundled demonstrations share only immutable prepared frames',as
     }
     assert.ok(Object.isFrozen(first.frame) && Object.isFrozen(first.frame.ch));
     assert.notEqual(first.report,second.report);
+    assert.deepEqual(first.report,second.report);
+    const x=second.report.frame.cursor.x;
+    first.report.frame.cursor.x++;
+    assert.equal(second.report.frame.cursor.x,x);
+    for (const plane of ['fg','bg','at']) {
+      const initial=second.report.frame[plane][0];
+      first.report.frame[plane][0]=initial+1;
+      assert.equal(second.report.frame[plane][0],initial);
+    }
     first.report.frame.ch[0]='!';
     first.report.debug.events.length=0;
     assert.notEqual(second.report.frame.ch[0],'!');
@@ -55,4 +64,18 @@ test('a cancelled gallery caller cannot cancel peers or install a late frame',as
   assert.equal(a.frame,undefined);
   assertCleanCapture(b.report);
   assert.match(b.report.text,/Night +\/ +Summit/);
+});
+
+test('Studio yields after four shared draws and rechecks cancelled viewers before delivery',async()=>{
+  const views=Array.from({length:9},()=>sample());
+  const stop=new AbortController();
+  const settled=[];
+  const runs=views.map((view,i)=>simulate(view,{},i===4 ? stop.signal : undefined).then(()=>settled.push(i)));
+  const cancelled=assert.rejects(runs[4],{name:'AbortError'});
+  await runs[3];
+  assert.deepEqual(settled,[0,1,2,3]);
+  stop.abort();
+  await Promise.all([...runs.slice(0,4),cancelled,...runs.slice(5)]);
+  assert.equal(views[4].report,undefined);
+  assert.deepEqual(settled,[0,1,2,3,5,6,7,8]);
 });

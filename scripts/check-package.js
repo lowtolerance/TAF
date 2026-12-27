@@ -20,8 +20,8 @@ try {
   const files = new Set(pkg.files.map(entry => entry.path));
   for (const name of ['docs/fixed-step.md','docs/input-1.6.md','docs/sprites.md','docs/tick-audio.md','docs/exchanges.md','src/ui/tilemap.js','src/ui/tilemap.d.ts','src/game/tick-audio.js','src/game/view-loop.js','src/ui/actions.js','LICENSE','CHANGELOG.md','docs/release.md','docs/live.md','src/runtime/live.js','src/runtime/process.js','src/runtime/process.d.ts','docs/foundations.md','docs/panels.md','src/jsx-runtime.d.ts','src/jsx-dev-runtime.d.ts','src/index.d.ts',
       'docs/studio.md','examples/studio/app.js','examples/studio/app.jsx','examples/studio/project.js',
-      'examples/studio/preview.js','examples/studio/inspect.js','src/dev/embedded.js','src/dev/embedded.d.ts',
-      'src/dev/sources.js','src/dev/sources.d.ts',
+      ...['host','jobs','job-worker','review','preview','previews','admission','scheduling','inspect'].map(name=>'examples/studio/'+name+'.js'),'src/dev/embedded.js','src/dev/embedded.d.ts',
+      'src/dev/sources.js','src/dev/sources.d.ts','src/dev/project-worker.js',
       'docs/graphics.md','docs/bitmap.md','examples/light-table/app.js','examples/light-table/app.jsx',
       ...['ui/brushes','ui/composite','term/bitmap'].flatMap(path=>['src/'+path+'.js','src/'+path+'.d.ts']),
       'docs/agents.md','src/dev/api.d.ts','src/dev/capture.js','src/dev/checks.js','src/dev/qualify.js',

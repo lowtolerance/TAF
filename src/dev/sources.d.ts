@@ -6,7 +6,7 @@ export interface ProjectSource {
 }
 
 export interface ProjectSources {
-  /** Sorted portable paths under src plus known root configuration and documentation. */
+  /** Sorted portable paths under src plus known root configuration and documentation, plus explicitly selected text assets. */
   list():string[];
   /** Reads up to 64 KiB of editor-compatible UTF-8. */
   read(path:string):ProjectSource;
@@ -15,4 +15,9 @@ export interface ProjectSources {
 }
 
 /** Local development in a trusted checkout. Read-only unless writable is explicitly true. */
-export function openProjectSources(options?:{directory?:string;writable?:boolean}):Readonly<ProjectSources>;
+export function openProjectSources(options?:{
+  directory?:string;
+  writable?:boolean;
+  /** Up to 16 existing .txt, .md or .json paths under assets/. No directory discovery. */
+  assets?:readonly string[];
+}):Readonly<ProjectSources>;

@@ -150,3 +150,33 @@ test('source scan budget counts ignored files without exposing a partial list',t
   for (let i=0;i<1024;i++) write('src/.ignored'+i,'');
   assert.throws(()=>open().list(),issue('TAF_SOURCE_LIMIT'));
 });
+
+test('an explicit text asset grant is narrow, revision checked and independent of the input list',t=>{
+  const {path,write,open,directory}=workspace(t);
+  const name='assets/help.txt', other='assets/other.md';
+  mkdirSync(path('assets'));
+  write(name,'Notes\n');
+  write(other,'Unselected');
+  assert.throws(()=>open().read(name),issue());
+  const assets=[name];
+  const editor=openProjectSources({directory,writable:true,assets});
+  assets.push(other);
+  assert.deepEqual(editor.list(),[name,file]);
+  assert.throws(()=>editor.read(other),issue());
+  const before=editor.read(name);
+  editor.save(name,{...before,text:'Edited'});
+  assert.throws(()=>editor.save(name,before),issue('TAF_SOURCE_STALE'));
+  for (const bad of ['README.md','assets/../help.txt','assets//other.md','assets/.env.json','assets/key.js',
+    'assets/private-key.txt','assets/CON.txt','assets/x.png',null]) {
+    assert.throws(()=>openProjectSources({directory,assets:[bad]}),issue());
+  }
+  for (const invalid of [[name,name],new Array(1),Array.from({length:17},(_,i)=>'assets/'+i+'.txt')])
+    assert.throws(()=>openProjectSources({directory,assets:invalid}),issue());
+  linkSync(path(name),path('alias'));
+  assert.throws(()=>editor.list(),issue());
+  assert.throws(()=>editor.read(name),issue());
+  rmSync(path('alias'));
+  renameSync(path('assets'),path('replaced'));
+  symlinkSync(path('replaced'),path('assets'),'junction');
+  assert.throws(()=>editor.save(name,before),issue());
+});

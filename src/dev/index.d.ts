@@ -14,7 +14,7 @@ export class ProjectError extends Error {
   readonly diagnostics:Diagnostic[];
   readonly evidence?:{stage?:QualificationStage;completed?:QualificationStage[];step?:number;diff?:object;debug?:DebugReport};
 }
-export function scaffold(folder:string,template?:'basic'|'reader'|'horizon'|'jsx'|'tsx'):string;
+export function scaffold(folder:string,template?:'basic'|'reader'|'horizon'|'jsx'|'tsx',options?:{offline?:boolean}):string;
 export function validateProject(options?:ProjectOptions & {file?:string; target?:Target}):AppManifest;
 export function buildProject(options?:ProjectOptions):BuildReport;
 export function testProject(options?:ProjectOptions):{build:BuildReport; passed:boolean; output:string};
@@ -34,6 +34,9 @@ export type ProjectCaptureOptions = ProjectOptions & Pick<CaptureOptions,
 > & {
   entry?:string;
   exportName?:string;
+  /** Filter the worker environment and request V8 heap limits for trusted
+   * hosted projects. The process working directory and OS privileges are shared. */
+  hosted?:boolean;
   signal?:typeof globalThis extends {AbortSignal:{prototype:infer S}} ? S : never;
 };
 /** Run a trusted project entry in a fresh, disposable worker. Defaults to web

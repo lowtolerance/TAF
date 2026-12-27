@@ -11,6 +11,7 @@ import {MemoryTransport} from '@lowtolerance/taf/transport/memory';
 import {TerminalSession} from '@lowtolerance/taf/session';
 import {presentation} from '../../src/session/presentation.js';
 import {createTestClock} from '@lowtolerance/taf/testing';
+import {viewLoop} from '../../src/game/view-loop.js';
 import {playbackClock} from '../../src/dev/playback-clock.js';
 
 test('slow motion scales existing deadlines and never polls a paused or idle view',()=>{
@@ -184,11 +185,9 @@ test('paused Pulse Lab shows the last step when its Studio host drains',async t=
     },
   });
   t.after(()=>{hold.resolve();return live.close();});
-  // A busy host can deliver the initial pause after a timer is already due.
-  // Advance through that deadline and observe an input sent while paused
-  // before measuring the ping against three exact hundred-millisecond steps.
+  // Match Studio's explicit pause, with no warm-up step to drain late ticks.
   const ready=once(frames,'ready',{signal});
-  assert.equal(live.advance(50),true);
+  assert.equal(live.speed(0),true);
   assert.equal(live.key({name:'char',ch:'b'}),true);
   await ready;
   const held=once(frames,'held',{signal});
@@ -203,4 +202,52 @@ test('paused Pulse Lab shows the last step when its Studio host drains',async t=
   assert.equal(live.speed(1),true);
   const [tick,age]=await resumed;
   assert.ok(tick>start+6 && age>300);
+});
+
+test('a delayed alarm cannot add an overdue tick to input entered after Studio pauses',()=>{
+  for (const lag of [0,49.9,50,57,104]) {
+    const wall=createTestClock();
+    let delayMs=0;
+    // Simulate a pause message arriving before the already due wall alarm.
+    const timers=playbackClock({...wall,now:()=>wall.now()+delayMs});
+    const actions=[];
+    const loop=viewLoop({tickRate:20,maxFPS:20,update(dt,tick,items) {
+      if (items.length) actions.push([tick,...items]);
+    }},{timers,now:timers.now,paint(){},fail(error){throw error;}});
+    loop.start();
+    wall.advance(50);
+    delayMs=lag;
+    timers.speed(0);
+    const start=loop.controls.tick;
+    assert.equal(wall.pending,0);
+    assert.ok(loop.controls.enqueue('ping'));
+    wall.advance(1000);
+    timers.advance(100);
+    assert.equal(loop.controls.tick-start,2,'paused ping, late by '+lag+' ms');
+    assert.equal(start,1+Math.floor(lag/50));
+    assert.deepEqual(actions,[[start+1,'ping']]);
+    assert.equal(loop.controls.dropped,0);
+    loop.close();
+    timers.close();
+    assert.equal(wall.pending,0);
+  }
+});
+
+test('Studio keeps one catch-up budget for a direct step and does no work on shutdown',()=>{
+  const wall=createTestClock();
+  let lag=0;
+  const timers=playbackClock({...wall,now:()=>wall.now()+lag});
+  const loop=viewLoop({tickRate:20,maxSteps:2,update(){}},
+    {timers,now:timers.now,paint(){},fail(error){throw error;}});
+  loop.start();
+  lag=150;
+  timers.advance(100);
+  assert.equal(loop.controls.tick,2);
+  assert.equal(loop.controls.dropped,3);
+  timers.speed(1);
+  lag+=150;
+  timers.close();
+  assert.equal(loop.controls.tick,2);
+  assert.equal(wall.pending,0);
+  loop.close();
 });
