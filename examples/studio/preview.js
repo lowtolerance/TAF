@@ -34,8 +34,48 @@ export function settings(state) {
 // a self-contained example can be compared with identical synthetic input.
 export async function simulate(state,change,signal) {
   const next = {...state,...change};
-  if (next.steps.length>32) throw Error('32 steps reached. Press R to restart.');
+  if (next.steps.length>256) throw Error('256 steps reached. Press R to restart.');
   const report = await next.project.capture({...settings(next),signal});
   const frame = previewFrame(report);
-  Object.assign(state,change,{report,frame,panX:0,panY:0});
+  Object.assign(state,change,{report,frame});
+}
+
+// Keep the escape hatch reachable on a keyboard without function keys.
+// The command layer can quote either reserved key back to the application.
+export const studioKey = key=>key.name==='f8' || (key.ctrl && key.name==='g');
+
+export function inputStep(key) {
+  if (key.name==='paste') return {text:key.text};
+  if (key.name==='char') return {key:key.ch===' '?'space':key.ch};
+  return {key:(key.ctrl?'ctrl-':key.shift?'shift-':'')+key.name};
+}
+
+const intervals = [1,10,16,33,50,100,250,500,1000];
+export function adjustStep(ms,key) {
+  const i=intervals.indexOf(ms);
+  return intervals[Math.min(intervals.length-1,Math.max(0,i+(key===']'?1:-1)))];
+}
+
+export function describeStep(step) {
+  if (!step) return '';
+  if (step.advance==='frame') return 'frame';
+  if (step.advance) return '+'+step.advance+'ms';
+  if (step.key && step.key.length>1) return step.key;
+  return step.key?'char':Object.keys(step)[0];
+}
+
+// Only commit complete gestures. Bounds checks run again when the script
+// is replayed on another profile. Thin long paths without losing endpoints.
+export function captureDrag(path,e,frame) {
+  const {startCol,startRow,col,row,previousCol,previousRow}=e;
+  if (!path) {
+    if (previousCol!==startCol || previousRow!==startRow) return;
+    path=[[startCol,startRow]];
+  }
+  if (path[0][0]!==startCol || path[0][1]!==startRow ||
+      path.at(-1)[0]!==previousCol || path.at(-1)[1]!==previousRow ||
+      col<0 || row<0 || col>=frame.cols || row>=frame.rows) return;
+  if (path.length===64) path=path.filter((_,i)=>i===0 || i%2===1);
+  path.push([col,row]);
+  return path;
 }

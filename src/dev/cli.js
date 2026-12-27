@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { parseArgs } from 'node:util';
-import { basename, relative, resolve } from 'node:path';
+import { basename, relative, resolve, sep } from 'node:path';
 import { projectCLI } from './peer.js';
 import { makeCaps } from '../term/caps.js';
 import { existsSync, realpathSync, statSync, writeFileSync } from 'node:fs';
@@ -16,6 +16,7 @@ import { stdioTransport } from '../transport/stdio.js';
 const usage = `TAF ${manifest.version}
   taf studio [directory [--trust-project] [--write]] [--profile ansi|modern] [--mouse sgr|legacy|none] [--plain]
   taf studio --web [--port 3000] [--size COLSxROWS]   (bundled samples only)
+  taf studio DIRECTORY --web --trust-project [--port 3000] [--size COLSxROWS]
   taf create <new-directory> [--template basic|jsx|tsx|horizon|reader]
   taf check|validate [taf.json] [--target 1.3.0|1.4.0] [--json]
   taf api [--all | --module SPECIFIER [--symbol NAME] | --component NAME |
@@ -25,7 +26,7 @@ const usage = `TAF ${manifest.version}
               [--replay FILE] [--asset assets/file ...] [--json]
   taf package [--target 1.3.0|1.4.0] [--asset assets/file ...] [--json]
   taf capture [entry] [--profile ansi|modern|web] [--size COLSxROWS] [--plain] [--inspect] [--debug] [--json]
-      Ordered input: --key enter --click COL,ROW --tap COL,ROW --resize COLSxROWS --text TEXT --advance MS
+      Ordered input: --key enter --click COL,ROW --tap COL,ROW --resize COLSxROWS --text TEXT --advance MS|frame
       Record synthetic inputs and frames: [--seed N] [--reduced-motion] [--record NEW.json]
       Verify saved inputs and frames: --replay FILE.json [--inspect] [--debug] [--json]
   taf packages --help
@@ -40,7 +41,8 @@ const usage = `TAF ${manifest.version}
 
 An entry exports a TAF application function as default. Only run trusted projects.
 Studio opens local sources read-only. --write grants source saves. --trust-project
-allows code execution, including builds, tests and local archives with your OS permissions.
+allows code execution with your OS permissions. Web Studio opens one trusted project on
+loopback for browsing, validation and previews. Saves, builds, tests and archives require terminal Studio.
 --debug adds bounded diagnostics for synthetic sessions. Browser debugging requires loopback.
 --audio enables app sounds via @lowtolerance/taf-audio. With start, this uses local speakers.`;
 
@@ -74,10 +76,10 @@ async function main() {
   if (flags.version) return console.log(manifest.version);
   if (flags.help || !command) return console.log(usage);
   if (studio) {
-    const allowed = flags.web ? ['web','size','port'] : ['trust-project','write','mouse','profile','plain'];
-    if (Object.keys(flags).some(k=>!allowed.includes(k)) || (flags.web && arg!==undefined) ||
+    const allowed = flags.web ? ['web','size','port','trust-project'] : ['trust-project','write','mouse','profile','plain'];
+    if (Object.keys(flags).some(k=>!allowed.includes(k)) || (flags.web && arg!==undefined && !flags['trust-project']) ||
         ((flags.write || flags['trust-project']) && !arg) || arg==='')
-      throw Error('Use taf studio --web for samples or taf studio DIRECTORY [--trust-project] [--write] in a terminal.');
+      throw Error('Use taf studio --web for samples, taf studio DIRECTORY --web --trust-project for a trusted preview or taf studio DIRECTORY [--trust-project] [--write] in a terminal.');
   } else if (flags['trust-project'] || flags.write) throw Error(usage);
   if (flags.profile !== undefined && (command!=='start' || !['ansi','modern'].includes(flags.profile))) throw Error(usage);
   if (flags.hot && (command!=='dev' || flags.examples || flags['no-watch'] || flags.host==='0.0.0.0'))
@@ -167,8 +169,20 @@ async function main() {
     }
     return;
   }
+  let studioDirectory;
+  if (studio && flags.web && arg) {
+    // Only this CLI invocation can select a project. Reject linked roots and
+    // entries before listening. Nested preview workers inherit the project cwd.
+    const {openProjectSources} = await import('./sources.js');
+    const names = openProjectSources({directory:arg}).list();
+    if (!names.includes(relative(arg,sourceEntry(arg)).split(sep).join('/')))
+      throw Error('Web Studio requires an ordinary src/app entry in the trusted project.');
+    studioDirectory = realpathSync(arg);
+    process.chdir(studioDirectory);
+  }
   const watch=!studio && !sqlite && !flags['no-watch'];
   const server = await startServer({
+    studioDirectory,
     audio:flags.audio ? await browserAudio(entry) : undefined,
     apps:flags.examples ? gallery : [app],
     debug:flags.debug, hot:flags.hot, host:flags.host, port:Number(flags.port ?? 3000), watch, inspect:flags.inspect, size:flags.size,
@@ -176,6 +190,7 @@ async function main() {
     allowedHost:process.env.CODEX_PREVIEW_HOST,
   });
   console.log('TAF '+manifest.version+'   '+server.url);
+  if (studioDirectory) console.warn('Trusted Web Studio. Local previews run with your OS permissions. Keep this URL private.');
   console.log(flags.hot ? 'Staging checked edits. Compatible views keep their state.' : watch ? 'Watching source files. Each save restarts the app.' : 'Live reload is off.');
   if (flags.host === '0.0.0.0') console.warn('Listening on all interfaces. Use a trusted network only.');
   for (const event of ['SIGTERM','SIGINT']) process.once(event,() => server.close());

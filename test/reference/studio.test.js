@@ -85,8 +85,8 @@ test('sample navigation, API lookup, timeline stepping, undo and tests stay call
   const lookup=await see(studio,['a','enter'],{cols:40,rows:12});
   assert.match(lookup.text,/Props/);
   assert.match((await see(studio,['g','g','6','enter'])).text,/web +Tab, resize and cleanup passed/);
-  assert.match((await see(studio,['l','escape'])).text,/Components \/ live/);
-  assert.match((await see(studio,['l'])).text,/Esc stops/);
+  assert.match((await see(studio,['l','f8','q'])).text,/Components \/ live/);
+  assert.match((await see(studio,['l'])).text,/F8 Tools/);
 });
 
 function workspace(t) {

@@ -52,7 +52,8 @@ function projectRequest(input) {
     const geometry = {cols,rows,cells:profile==='web'};
     for (const step of steps) {
       validateStep(step,geometry);
-      if ((step.click || step.tap) && (mouse===false || plain)) throw TypeError('Pointer input requires a mouse-enabled capture.');
+      if ((step.click || step.tap || step.drag || step.wheel) && (mouse===false || plain))
+        throw TypeError('Pointer input requires a mouse-enabled capture.');
       if (step.resize) [geometry.cols,geometry.rows] = step.resize;
     }
   } catch (error) { throw new ProjectError('TAF_OPTIONS',error.message); }
@@ -83,7 +84,7 @@ export async function capture(entry,flags,tokens,directory=process.cwd(),baselin
   const steps = tokens.filter(t=>t.kind==='option' &&
     ['key','text','resize','click','tap','advance'].includes(t.name)).map(({name,value})=>({
       [name]:name==='resize' ? pair(value,'x') : (name==='click'||name==='tap') ? pair(value,',')
-        : name==='advance' ? Number(value) : value,
+        : name==='advance' && value!=='frame' ? Number(value) : value,
     }));
   const [cols,rows] = pair(flags.size ?? '80x25','x');
   const options = {cols,rows,profile:flags.profile ?? (flags.plain?'ansi':'web'),steps,plain:flags.plain,inspect:flags.inspect,

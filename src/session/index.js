@@ -246,17 +246,20 @@ export class TerminalSession {
       return Promise.reject(new RangeError('Invalid input timeout'));
     }
     if (this.#queue.length) return Promise.resolve(this.#deliver(this.#queue.shift()));
+    // Preview time may stop. Only input waits and view paints follow it.
+    // The transport's blocked-write safety timeout stays on the host clock.
+    const clock = this.#output.viewClock ?? this.#clock;
     return new Promise((resolve,reject) => {
       let timer;
       const cancel = () => finish(reject, signal.reason);
       const finish = (settle, value) => {
         this.#pending = undefined;
-        if (timer !== undefined) this.#clock.clearTimeout(timer);
+        if (timer !== undefined) clock.clearTimeout(timer);
         signal?.removeEventListener('abort',cancel);
         settle(value);
       };
       this.#pending = {resolve: key => finish(resolve,key), reject: err => finish(reject,err)};
-      if (ms !== undefined) timer = this.#clock.setTimeout(() => finish(resolve,null), ms);
+      if (ms !== undefined) timer = clock.setTimeout(() => finish(resolve,null), ms);
       signal?.addEventListener('abort',cancel,{once:true});
     });
   }

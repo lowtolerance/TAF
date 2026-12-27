@@ -26,9 +26,13 @@ export type CaptureStep =
   | {text: string}
   | {resize: readonly [cols: number, rows: number]}
   | {click: readonly [col: number, row: number]}
+  /** One primary gesture. 2–64 in-bounds cells, press first and release last. */
+  | {drag: readonly (readonly [col: number, row: number])[]}
+  | {wheel: readonly [col: number, row: number, deltaRows: -1 | 1]}
   /** Web only. Normalized primary touch press/release in cell coordinates. */
   | {tap: readonly [col: number, row: number]}
-  | {advance: number};
+  /** Whole milliseconds, or step to the next framework timer with createTestClock(). */
+  | {advance: number | 'frame'};
 export interface CaptureOptions {
   /** web uses cell frames. ansi and modern use the byte decoder and renderer. */
   profile?: ProfileName;

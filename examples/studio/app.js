@@ -5,7 +5,7 @@ import { apiIndex, apiSpec } from '@lowtolerance/taf/dev';
 import { pad } from '@lowtolerance/taf/term/width';
 import { hex } from '@lowtolerance/taf/term/screen';
 import { referenceProject, localProject } from './project.js';
-import { previewFrame, profiles, profileLabel, settings, simulate, sizes } from './preview.js';
+import { adjustStep, captureDrag, describeStep, inputStep, studioKey, previewFrame, profiles, profileLabel, settings, simulate, sizes } from './preview.js';
 import { inspectionLines, wrap } from './inspect.js';
 const ink = hex('0c1424'), paper = hex('e6edf8'), sea = hex('61e5cb'), soft = hex('a6b7d2');
 const rail = hex('1a2942'), gold = hex('ffc275'), violet = hex('c6abff');
@@ -22,9 +22,13 @@ const keys = [
     '4  Follow input through routing, effects and frames.',
     '5  Inspect frame cost, budgets and transport counters.',
     '6  Run project tools. A opens the component reference.',
-    'L  Launch a live cell session. Esc stops it. Other keys go to the app.',
+    'I  Send keys to Preview, including arrows, Space, Tab and Esc. F8 or Ctrl+G releases the keyboard.',
+    'L  Launch Live. Esc belongs to the app. F8 or Ctrl+G toggles tools. In tools, Q stops and K sends the next key literally.',
+    'Live tools: P pauses or resumes. Comma steps to the next timer. S cycles 0.5x, 0.25x, 0.1x and 1x.',
+    'Live tools: 3 Tree, 4 Trace, 5 Stats, arrows scroll, 0 hides the dock. A narrow screen keeps the live counters.',
+    'Comma steps a frame, period advances time in Preview or Live tools. [ and ] choose 1 to 1000 ms. Click, drag or scroll inside the app.',
     'C  Cycle web, ANSI16/CP437 and modern. Z changes the simulated size. M toggles reduced motion.',
-    'R  Restart at step zero. Period advances one second. U undoes a step. Each step reruns the app.',
+    'R  Restart at step zero. U undoes a step. Each step reruns the app.',
     'F  Expand the captured frame. Arrows pan. Esc returns.',
     'G  Next bundled sample. E opens the selected file.',
     'V  Validate. B builds. T tests. K qualifies and packages a local archive.',
@@ -47,11 +51,11 @@ function Lines({ lines, w, h, heading, offset, scroll }) {
 function visibleOffset(pan, size, available) {
     return Math.max(0, Math.min(pan, size - available));
 }
-function Picture({ report, frame, w, h, panX = 0, panY = 0, click }) {
+function Picture({ report, frame, w, h, panX = 0, panY = 0, click, wheel, drag, input }) {
     const x = frame.cols > w ? -visibleOffset(panX, frame.cols, w) : Math.floor((w - frame.cols) / 2);
     const y = frame.rows > h ? -visibleOffset(panY, frame.rows, h) : Math.floor((h - frame.rows) / 2);
     const describe = () => report.semantics.map(v => (v.focused ? 'Focus ' : '') + (v.masked ? 'Protected field' : v.label)).join(' / ').slice(0, 512) || 'App preview';
-    return _jsx(Layer, { w: w, h: h, children: _jsx(Surface, { id: "picture", x: x, y: y, w: frame.cols, h: frame.rows, frame: frame, describe: describe, autoFocus: !!click, focusable: !!click, pointerEvents: click ? 'auto' : 'none', onPointer: click ? e => e.action === 'click' && click(e.col, e.row) : undefined }) });
+    return _jsx(Layer, { w: w, h: h, children: _jsx(Surface, { id: "picture", x: x, y: y, w: frame.cols, h: frame.rows, frame: frame, describe: describe, autoFocus: !!click, focusable: !!click, pointerEvents: click ? 'auto' : 'none', onKeyCapture: input, onDrag: drag, onPointer: click ? e => e.action === 'click' ? click(e) : wheel?.(e) : undefined }) });
 }
 function Source({ state, w, h, select, open }) {
     const { project, file, source } = state;
@@ -61,14 +65,15 @@ function Source({ state, w, h, select, open }) {
                 _jsx(List, { id: "files", autoFocus: true, accessibleLabel: "Project files", w: split, y: 1, h: h - 1, items: project.files, selected: file, onChange: ({ value }) => select(value), onActivate: () => open() }) :
                 _jsx(Text, { y: 1, children: "No project files found" }), wide && _jsxs(Layer, { x: split + 1, w: w - split - 1, h: h, children: [_jsx(Text, { fg: sea, w: w - split - 1, overflow: "ellipsis", children: fileName(state) ?? 'No file' }), text.map((line, i) => _jsxs(Row, { y: i + 1, h: 1, children: [_jsx(Text, { w: 5, fg: soft, children: String(i + 1).padStart(3) + '  ' }), _jsx(Text, { grow: 1, overflow: "clip", fg: line.startsWith('import') ? violet : line.trimStart().startsWith('//') ? sea : paper, children: line })] }, i))] })] });
 }
-function Deck({ ctx, state, w, h, act }) {
+function Deck({ ctx, state, w, h, act, pointer }) {
     const { project, report, frame, steps } = state;
     const { cols, rows, profile } = settings(state);
     const wide = !compact(ctx), side = wide ? Math.min(31, Math.floor(w / 3)) : 0;
-    const controls = [['l', 'Live app'], ['enter', 'Enter'], ['j', 'Tab'], ['.', '+1 second'], ['c', 'Profile'], ['z', 'Size'], ['m', 'Motion'], ['r', 'Reset']];
+    const controls = [['i', 'Send keys'], ['l', 'Live app'], ['.', '+' + state.interval + ' ms'], [',', 'Next frame'], ['[', 'Smaller step'], [']', 'Larger step'],
+        ['enter', 'Enter'], ['j', 'Tab'], ['c', 'Profile'], ['z', 'Size'], ['m', 'Motion'], ['r', 'Reset']];
     const last = steps.at(-1);
     const heading = profileLabel[profile] + '  ' + cols + 'x' + rows;
-    return _jsxs(Layer, { w: w, h: h, children: [wide && _jsxs(Panel, { w: side, h: h, title: " Simulator ", kind: "single", children: [_jsx(Text, { x: 1, fg: sea, children: heading }), _jsx(Text, { x: 1, y: 1, fg: soft, children: state.reduced ? 'Reduced motion' : 'Full motion' }), _jsx(Text, { x: 1, y: 2, fg: gold, children: 'Step ' + steps.length + (last ? '  /  ' + (last.key ?? (last.click ? 'click' : '+1s')) : '') }), controls.map(([key, name], i) => _jsx(Button, { id: 'cmd-' + key, x: 1, y: 4 + i, w: side - 4, h: 1, onActivate: () => act(key), children: (key === 'enter' ? '' : key.toUpperCase() + '  ') + name }, key)), project.samples && h >= 16 && _jsx(Button, { id: "sample", x: 1, y: h - 4, w: side - 4, onActivate: () => act('g'), children: "G  Sample" })] }), _jsxs(Layer, { x: side, w: w - side, h: h, children: [frame ? _jsx(Picture, { ...state, w: w - side, h: h, click: (col, row) => act('click', { click: [col, row] }) }) :
+    return _jsxs(Layer, { w: w, h: h, children: [wide && _jsxs(Panel, { w: side, h: h, title: " Simulator ", kind: "single", children: [_jsx(Text, { x: 1, fg: sea, children: heading }), _jsx(Text, { x: 1, y: 1, fg: soft, children: state.reduced ? 'Reduced motion' : 'Full motion' }), _jsx(Text, { x: 1, y: 2, fg: gold, children: 'Step ' + steps.length + (last ? '  /  ' + describeStep(last) : '') }), controls.slice(0, h - 6).map(([key, name], i) => _jsx(Button, { id: 'cmd-' + key, x: 1, y: 4 + i, w: side - 4, h: 1, onActivate: () => act(key), children: (key === 'enter' ? '' : key.toUpperCase() + '  ') + name }, key)), project.samples && h >= 20 && _jsx(Button, { id: "sample", x: 1, y: h - 4, w: side - 4, onActivate: () => act('g'), children: "G  Sample" })] }), _jsxs(Layer, { x: side, w: w - side, h: h, children: [frame ? _jsx(Picture, { ...state, w: w - side, h: h, ...pointer }) :
                         _jsx(Text, { w: w - side, center: true, align: "center", children: project.capture ? 'Press R to capture' : 'Reopen with --trust-project to run' }), wide && report && h >= frame.rows + 4 &&
                         _jsx(Text, { w: w - side, y: h - 1, fg: soft, align: "center", children: report.inspector?.summary ?? 'Captured frame' })] })] });
 }
@@ -123,32 +128,112 @@ function edit(ui, project, name, source, location, changed) {
                 save();
         } });
 }
-// The live app has its own caller and clock. Its view receives input only
-// while this child owns the keyboard. Escape always belongs to Studio.
-async function play(ui, project, still) {
-    let report, frame, current, closed = false;
-    const size = () => ({ cols: Math.max(20, Math.min(240, ui.cols)), rows: Math.max(8, Math.min(80, ui.rows - 1)) });
-    const session = await project.live({ ...size(), debug: true, signal: ui.signal, reducedMotion: still,
+// One clock and one child for the whole run, including inspection and steps.
+// The footer stays visible even on a narrow terminal without a side panel.
+async function play(ui, project, still, interval) {
+    let report, frame, current, closed = false, failure, warning = '';
+    let controls = false, quote = false, paused = false, speed = 1, offset = 0;
+    let section = 'stats', pinned;
+    const dock = () => ui.cols >= 64 && (pinned ?? ui.cols >= 112) ? Math.min(38, ui.cols - (ui.cols >= 112 ? 80 : 40)) : 0;
+    const size = () => ({ cols: Math.max(20, Math.min(240, ui.cols - dock())), rows: Math.max(8, Math.min(80, ui.rows - 1)) });
+    const session = await project.live({ ...size(), clock: true, debug: true, signal: ui.signal, reducedMotion: still,
         onFrame(next) {
             frame = previewFrame(next);
             report = next;
             current?.invalidate();
         } });
-    let failure;
     session.finished.then(({ error }) => { failure = error; closed = true; current?.exit(); });
+    function accepted(ok) {
+        warning = ok ? '' : 'Input rejected or stale';
+        return ok;
+    }
+    function resize() {
+        const { cols, rows } = size();
+        accepted(session.resize(cols, rows));
+    }
+    function toggle() {
+        controls = !controls;
+        quote = false;
+        warning = '';
+        current.focus('picture');
+    }
+    function input(e) {
+        e.preventDefault();
+        const { key } = e;
+        if (studioKey(key) && !quote)
+            return toggle();
+        if (!controls || quote) {
+            quote = false;
+            accepted(session.key(key));
+            return;
+        }
+        const k = key.ch?.toLowerCase() ?? key.name;
+        warning = '';
+        if (k === 'q')
+            return current.exit();
+        if (k === 'escape')
+            return toggle();
+        if (k === 'k') {
+            quote = true;
+            return;
+        }
+        if (['3', '4', '5', '0'].includes(k)) {
+            const before = dock();
+            pinned = k !== '0';
+            if (pinned)
+                section = ({ 3: 'tree', 4: 'trace', 5: 'stats' })[k];
+            offset = 0;
+            if (before !== dock())
+                resize();
+            if (pinned && !dock())
+                warning = 'Dock needs 64 columns';
+            return;
+        }
+        if (k === 'up' || k === 'down') {
+            offset = Math.max(0, offset + (k === 'up' ? -1 : 1));
+            return;
+        }
+        if (k === '[' || k === ']') {
+            interval = adjustStep(interval, k);
+            return;
+        }
+        if (!session.speed) {
+            warning = 'Clock needs the 1.6 SDK';
+            return;
+        }
+        if (k === 'p' && accepted(session.speed(paused ? speed : 0)))
+            paused = !paused;
+        if (k === 's') {
+            const next = ({ 1: 0.5, 0.5: 0.25, 0.25: 0.1, 0.1: 1 })[speed];
+            if (accepted(session.speed(next))) {
+                speed = next;
+                paused = false;
+            }
+        }
+        if ((k === '.' || k === ',') && accepted(session.advance(k === '.' ? interval : undefined)))
+            paused = true;
+    }
     try {
         await runView(ui, ctx => {
             current = ctx;
             if (closed)
                 ctx.exit();
-            return _jsxs(Layer, { w: ctx.cols, h: ctx.rows, onKeyCapture: e => {
-                    e.preventDefault();
-                    if (e.key.name === 'escape')
-                        ctx.exit();
-                    else
-                        session.key(e.key);
-                }, children: [_jsx(Picture, { report: report, frame: frame, w: ctx.cols, h: Math.max(1, ctx.rows - 1), click: (x, y) => session.click(x, y, report.frame.pointerRevision) }), _jsx(Status, { w: ctx.cols, y: ctx.rows - 1, overflow: "clip", children: ' LIVE  /  Esc stops  /  ' + project.name })] });
-        }, { theme, pointer: true, onResize() { const { cols, rows } = size(); session.resize(cols, rows); } });
+            if (!ctx.drag)
+                session.cancelDrag?.();
+            const side = dock(), w = ctx.cols - side, h = Math.max(1, ctx.rows - 1);
+            const { debug, frame: source } = report;
+            const rate = paused ? 'Paused' : speed + 'x';
+            const stats = debug ? '  #' + debug.frames + '  ' + debug.frame.durationMs + 'ms  ' + debug.frame.changedCells + ' cells  ' + debug.frame.misses + ' over' : '';
+            const hint = ctx.cols < 72 ? 'Q Stop P , .' + interval + ' [] S' :
+                'Q Stop P ' + (paused ? 'Resume' : 'Pause') + ' , Frame . +' + interval + 'ms [] S Speed 3-5 Dock 0 Hide';
+            const label = controls ? 'F8 App' : 'F8 Tools';
+            const info = quote ? ' Next key goes to app' : warning ||
+                (controls ? ' ' + rate + '  ' + hint : ' LIVE  ' + rate + stats + '  ' + project.name + '  Ctrl+G tools');
+            const lines = side ? inspectionLines(report, section, side - 2, true) : [];
+            offset = Math.min(offset, Math.max(0, lines.length - h + 1));
+            const token = source.pointerRevision;
+            return _jsxs(Layer, { w: ctx.cols, h: ctx.rows, children: [_jsx(Picture, { report: report, frame: frame, w: w, h: h, input: input, click: e => accepted(session.click(e.col, e.row, token, e)), wheel: e => accepted(session.wheel?.(e.col, e.row, e.deltaRows, token, e)), drag: source.pointerDrag && session.drag ? e => { accepted(session.drag(e, token)); } : undefined }), side > 0 && _jsx(Layer, { x: w + 1, w: side - 2, h: h, children: _jsx(Lines, { lines: lines, w: side - 2, h: h, offset: offset, heading: 'LIVE / ' + section, scroll: delta => { offset = Math.max(0, offset + delta); return true; } }) }), _jsxs(Row, { y: h, h: 1, children: [_jsx(Button, { id: "tools", w: 12, onActivate: toggle, children: label }), _jsx(Status, { grow: 1, fg: warning ? gold : controls ? violet : sea, overflow: "clip", children: info })] })] });
+        }, { theme, pointer: true, onResize: resize });
     }
     finally {
         current = undefined;
@@ -193,7 +278,7 @@ function read(state, index) {
     }
 }
 function workspace(project) {
-    const state = { ...blank, project, tab: project.samples ? 1 : 0, offset: 0, profile: 0, size: 0, reduced: false, tool: 0 };
+    const state = { ...blank, project, tab: project.samples ? 1 : 0, offset: 0, profile: 0, size: 0, reduced: false, tool: 0, interval: 100 };
     read(state, 0);
     return state;
 }
@@ -204,6 +289,7 @@ async function studio(ui, project) {
     if (project.samples)
         await simulate(state, {}, ui.signal);
     function switchTo(tab) {
+        state.sending = false;
         state.tab = tab;
         state.offset = 0;
         state.notice = state.sheet = state.expanded = undefined;
@@ -211,6 +297,7 @@ async function studio(ui, project) {
     function sheet(title, lines, jump) {
         state.offset = 0;
         state.expanded = false;
+        state.sending = false;
         state.sheet = { title, lines, jump };
     }
     function scroll(delta) {
@@ -256,7 +343,7 @@ async function studio(ui, project) {
             if (task) {
                 const [label, , ask] = jobs[task];
                 if (!project[task]) {
-                    state.notice = project.samples ? 'Open a local project for this tool.' : 'Reopen with --trust-project to run';
+                    state.notice = project.previewOnly ? 'Build, test and package in the terminal.' : project.samples ? 'Open a local project for this tool.' : 'Reopen with --trust-project to run';
                     return;
                 }
                 if (ask && !project.samples && !await ctx.confirm(ask, { accept: 'Run' }))
@@ -272,9 +359,23 @@ async function studio(ui, project) {
                 return;
             }
             if (key === 'l') {
-                state.lastLive = await ui.push(child => play(child, project, state.reduced || reduced(ctx)));
+                state.lastLive = await ui.push(child => play(child, project, state.reduced || reduced(ctx), state.interval));
                 switchTo(2);
                 state.notice = 'Live session stopped. Inspecting last frame.';
+                return;
+            }
+            if (tab === 1 && key === 'i') {
+                if (!frame || state.report.exited) {
+                    state.notice = 'Press R to start a preview.';
+                    return;
+                }
+                state.sending = true;
+                ctx.focus('picture');
+                return;
+            }
+            if (tab === 1 && (key === '[' || key === ']')) {
+                state.interval = adjustStep(state.interval, key);
+                state.notice = 'Step length ' + state.interval + ' ms';
                 return;
             }
             if (key === 'f' && frame && tab === 1) {
@@ -302,7 +403,8 @@ async function studio(ui, project) {
                 c: { profile: (profile + 1) % profiles.length }, z: { size: (size + 1) % sizes.length },
                 m: { reduced: !state.reduced }, u: { steps: steps.slice(0, -1) }, r: { steps: [] },
                 j: { steps: [...steps, { key: 'tab' }] }, enter: { steps: [...steps, { key: 'enter' }] },
-                '.': { steps: [...steps, { advance: 1000 }] }, click: { steps: [...steps, step] },
+                '.': { steps: [...steps, { advance: state.interval }] }, ',': { steps: [...steps, { advance: 'frame' }] },
+                send: { steps: [...steps, step] },
             };
             if (!Object.hasOwn(action, key))
                 return;
@@ -314,11 +416,14 @@ async function studio(ui, project) {
                 state.notice = 'Host requires reduced motion';
                 return;
             }
-            const expanded = state.expanded;
+            if (key === 'z' || key === 'r')
+                Object.assign(action[key], { panX: 0, panY: 0 });
+            const { expanded, sending } = state;
             await simulate(state, action[key], ui.signal);
             state.lastLive = undefined;
             switchTo(1);
             state.expanded = expanded;
+            state.sending = sending && !state.report.exited;
         }
         catch (error) {
             if (ui.signal?.aborted)
@@ -328,25 +433,55 @@ async function studio(ui, project) {
             sheet(safe(error.code ?? 'Action failed'), problem(error), jump);
         }
     }
+    let path;
+    const pointer = {
+        click: ({ col, row }) => act('send', { click: [col, row] }),
+        wheel: ({ col, row, deltaRows }) => act('send', { wheel: [col, row, deltaRows] }),
+        drag(e) {
+            path = captureDrag(path, e, state.frame);
+            if (!path) {
+                state.notice = 'Drag cancelled outside preview';
+                return;
+            }
+            if (e.action === 'end') {
+                const drag = path;
+                path = undefined;
+                return act('send', { drag });
+            }
+        },
+    };
+    function input(e) {
+        e.preventDefault();
+        if (studioKey(e.key)) {
+            state.sending = false;
+            return;
+        }
+        return act('send', inputStep(e.key));
+    }
     function render(context) {
         ctx = context;
         const { cols: w, rows } = ctx, h = rows - 4;
         const { tab, project, frame, sheet: page } = state;
         const mini = compact(ctx);
-        if (w < 40 || rows < 12)
+        if (w < 40 || rows < 12) {
+            state.sending = false;
             return _jsx(Text, { children: "Resize to 40x12 or Q to quit" });
+        }
         if (reduced(ctx))
             state.reduced = true;
         const select = value => act(String(value + 1));
         const choose = value => { state.notice = ''; read(state, value); };
-        const click = (x, y) => act('click', { click: [x, y] });
+        if (!ctx.drag)
+            path = undefined;
+        if (state.sending && frame)
+            return _jsxs(Layer, { w: w, h: rows, children: [_jsx(Picture, { ...state, w: w, h: rows - 1, ...pointer, input: input }), _jsxs(Row, { y: rows - 1, h: 1, children: [_jsx(Button, { id: "release", w: 14, onActivate: () => { state.sending = false; }, children: "F8 Release" }), _jsx(Status, { grow: 1, overflow: "clip", children: ' APP KEYS  /  Step ' + state.steps.length + '  /  Ctrl+G returns to Studio' })] })] });
         if (state.expanded && frame)
-            return _jsx(Picture, { ...state, w: w, h: rows, click: click });
+            return _jsx(Picture, { ...state, w: w, h: rows, ...pointer });
         const { cols, rows: sy, profile } = settings(state);
         const tools = Object.keys(jobs).filter(job => project[job]);
         const toolNames = [...tools.map(job => jobs[job][0]), 'A  Component reference', '?  Keyboard guide'];
-        const hints = mini ? ['Enter open file', 'Enter  L live  F full', 'Arrows scroll', 'Arrows scroll', 'Arrows scroll', 'Enter run'] :
-            ['Enter open  E editor  2 preview', 'Enter send  J tab  . +1s  C profile  Z size  L live  F full',
+        const hints = mini ? ['Enter open file', 'I keys  L live  . step', 'Arrows scroll', 'Arrows scroll', 'Arrows scroll', 'Enter run'] :
+            ['Enter open  E editor  2 preview', 'I keys  L live  . +' + state.interval + 'ms  [] step  C profile  Z size  F full',
                 'Arrows scroll  2 preview', 'Arrows scroll  End latest', 'Arrows scroll  2 preview', 'Enter run  1 files'];
         let body, status = state.notice, hint = hints[tab];
         if (page || (tab >= 2 && tab <= 4)) {
@@ -368,14 +503,15 @@ async function studio(ui, project) {
             status ||= (project.save ? 'Editable' : 'Read only') + '  /  ' + (fileName(state) ?? 'Empty project');
         }
         else if (tab === 1) {
-            body = _jsx(Deck, { state, ctx, act, w, h });
+            body = _jsx(Deck, { state, ctx, act, w, h, pointer });
             status ||= profileLabel[profile] + '  ' + cols + 'x' + sy + '  /  ' + (state.report?.exited ? 'App exited. R resets' : 'Step ' + state.steps.length)
                 + (state.reduced ? '  /  Still' : '') + (!mini && project.samples ? '  /  G next sample' : '');
         }
         else {
             body = _jsxs(Layer, { w: w, h: h, children: [_jsx(Text, { x: 1, fg: gold, children: "Project tools" }), _jsx(List, { id: "tools", accessibleLabel: "Project tools", autoFocus: true, y: 2, h: toolNames.length, w: w, items: toolNames, selected: state.tool, onChange: ({ value }) => { state.tool = value; }, onActivate: ({ value }) => act(toolNames[value][0].toLowerCase()) }), h > 3 + toolNames.length && _jsx(Text, { x: 1, y: 3 + toolNames.length, w: w - 2, h: h - 3 - toolNames.length, wrap: "word", fg: soft, children: project.samples ? 'Test both ANSI and web. Open a project with taf studio DIR to build and package.' :
-                            project.capture ? 'These actions execute local code. Qualification runs tests and both client checks before creating an archive.' :
-                                'Execution is off. Reopen a trusted checkout with taf studio DIR --trust-project to build, test or package.' })] });
+                            project.previewOnly ? 'Web preview is read-only. Use the terminal for builds, tests and packaging.' :
+                                project.capture ? 'These actions execute local code. Qualification runs tests and both client checks before creating an archive.' :
+                                    'Execution is off. Reopen a trusted checkout with taf studio DIR --trust-project to build, test or package.' })] });
             status ||= 'Local only  /  ' + project.mode;
         }
         return _jsxs(Layer, { w: w, h: rows, children: [_jsx(Header, { ctx: ctx, project: project, title: project.name }), page ? _jsx(Text, { y: 1, fg: sea, children: "Output" }) :
@@ -408,6 +544,8 @@ async function studio(ui, project) {
                 state.expanded = false;
                 return;
             }
+            if (state.tab === 1 && studioKey(key))
+                return act('send', inputStep(key));
             return act(k);
         } });
 }

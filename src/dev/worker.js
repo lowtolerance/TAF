@@ -53,6 +53,9 @@ const transport = Object.assign(new EventEmitter(), {
 const session = new TerminalSession(transport,{
   mouse:true, onSemantics:read || embedded ? snapshot => { items = snapshot; } : undefined,
 });
+const clock = embedded && workerData.clock === true ?
+  (await import('./playback-clock.js')).playbackClock() : undefined;
+if (clock) presentation.get(session).viewClock = clock;
 if (workerData.reduced) presentation.get(session).reduced = true;
 // A candidate must produce a real frame and return control to its input
 // reader. Failed imports, initial renders and immediate exits stay invisible.
@@ -76,6 +79,16 @@ let step = 0;
 const report = workerData.inspect === true ? inspectSession(session,{includeMotion:embedded}) : undefined;
 const send = data => port.postMessage(data);
 let audio = workerData.app.icon === 'database' || workerData.audio ? null : previewAudio(send);
+// The child can repaint between two queued reports. A changed sibling may
+// renew the token while the original surface still owns this exact drag.
+// Retain only its final release/cancel until the new hit map is presented.
+let deferred;
+function finishDrag(event, capture) {
+  const mouse = presentation.get(session).mouse;
+  if (!capture || mouse.capturedDrag!==capture) return;
+  if (!mouse.revision) deferred = {event,capture};
+  else transport.emit('pointer',{...event,revision:mouse.revision});
+}
 port.on('message', message => {
   if (debug && ['keys','paste','mouse','pointer','resize','motion','audio','database','export'].includes(message.type))
     debug.step(++step);
@@ -90,6 +103,11 @@ port.on('message', message => {
     }
   }
   if (embedded && ['keys','paste','mouse','resize'].includes(message.type)) send({type:'ack'});
+  if (clock && (message.type==='speed' || message.type==='advance')) {
+    if (message.type==='speed') clock.speed(message.rate);
+    else clock.advance(message.ms);
+    return send({type:'ack'});
+  }
   if (message.type === 'close') { audio?.dispose(); session.close(); }
   if (message.type === 'motion') report?.control(message);
   if (message.type === 'audio') audio?.configure(message);
@@ -98,16 +116,35 @@ port.on('message', message => {
     send({type:'soundFile',request:message.request,bytes});
   }
   if (message.type === 'audioDrain') audio?.drain();
-  if (message.type === 'drain') transport.emit('drain');
+  if (message.type === 'drain') {
+    transport.emit('drain');
+    if (deferred) {
+      const {event,capture} = deferred;
+      deferred = undefined;
+      finishDrag(event,capture);
+    }
+  }
+  if (deferred && ['resize','keys','paste','mouse','close'].includes(message.type)) deferred = undefined;
   if (message.type === 'resize') transport.emit('resize',message);
   if (message.type === 'keys') for (const key of message.keys) transport.emit('key',key);
-  if (message.type === 'mouse') transport.emit('pointer',message.event);
+  if (message.type === 'mouse') {
+    const {event} = message;
+    const mouse = embedded && message.continuation && presentation.get(session).mouse;
+    if (mouse && mouse.revision!==event.revision) finishDrag(event,mouse.capturedDrag);
+    else transport.emit('pointer',event);
+  }
   if (['paste','pointer','database','export'].includes(message.type)) session.post({...message,name:message.type});
 });
 
 let result;
 try {
-  const app = await loadApp(workerData.app,workerData.files);
+  // The project path comes only from the trusted CLI. Construct a separate
+  // read-only Studio workspace inside each browser session.
+  const app = workerData.studioDirectory
+    ? (await import('../../examples/studio/app.js')).projectStudio({
+      directory:workerData.studioDirectory,trust:true,writable:false,previewOnly:true,
+    })
+    : await loadApp(workerData.app,workerData.files);
   workerData.files = workerData.restore = undefined;
   if (workerData.audio && workerData.app.icon !== 'database') {
     try {
@@ -130,11 +167,12 @@ try {
   result = {type:'exit'};
 } catch (error) {
   if (!(error instanceof Disconnected) || !session.closed)
-    result = {type:'failure',message:String((preview || embedded ? error?.message : error?.stack) ?? error).slice(0,4000)};
+    result = {type:'failure',message:String((preview || embedded || workerData.studioDirectory ? error?.message : error?.stack) ?? error).slice(0,4000)};
 } finally {
   clearTimeout(preparing);
   audio?.dispose();
   session.close();
+  clock?.close();
   debug?.close();
   if (result) port.postMessage(debug ? {...result,debug:debug.snapshot()} : result);
   port.close();
