@@ -16,13 +16,22 @@ export function createNavigation({ authorize, dispatch, limit = 32, signal }) {
   function register({ name, path }) {
     signal?.throwIfAborted();
     if (typeof path !== 'string' || path.length > 512) throw TypeError('Invalid route path');
-    const variable = path.match(/\/:([a-z][a-z0-9_]{0,63})$/i);
-    const base = variable ? path.slice(0, variable.index) : path;
-    if (typeof name !== 'string' || !segment.test(name) || !canonicalPath(base) ||
-        (variable && base === '/') || base !== base.toLowerCase() || routes.has(name) ||
-        [...routes.values()].some(r => r.base === base && !!r.key === !!variable))
-      throw TypeError('Invalid or duplicate route');
-    const route = { name, base, key: variable?.[1] };
+    const parts = path === '/' ? [] : path.slice(1).split('/');
+    const keys = new Set();
+    const tokens = parts.map(part => {
+      if (segment.test(part) && part === part.toLowerCase()) return {literal:part};
+      if (!/^:[a-z][a-z0-9_]{0,63}$/i.test(part) || keys.has(part))
+        throw TypeError('Invalid route segment');
+      keys.add(part);
+      return {key:part.slice(1)};
+    });
+    // Reject ties even when parameter names differ. More specific patterns
+    // (including literal exceptions) always win, regardless of install order.
+    if (!path.startsWith('/') || typeof name !== 'string' || !segment.test(name) || routes.has(name) ||
+        [...routes.values()].some(r => r.tokens.length === tokens.length && r.variables === keys.size &&
+          tokens.every(({literal},i) => !literal || !r.tokens[i].literal || literal === r.tokens[i].literal)))
+      throw TypeError('Invalid or ambiguous route');
+    const route = {name, tokens, variables:keys.size};
     routes.set(name, route);
     return () => { if (routes.get(name) === route) routes.delete(name); };
   }
@@ -30,21 +39,27 @@ export function createNavigation({ authorize, dispatch, limit = 32, signal }) {
     if (signal?.aborted) return null;
     const path = canonicalPath(value);
     if (!path) return null;
-    const cut = path.lastIndexOf('/');
-    for (const dynamic of [false, true]) for (const {name,base,key} of routes.values()) {
-      if (!!key !== dynamic || (key ? path.slice(0,cut) : path) !== base) continue;
-      return Object.freeze({name, path, params:Object.freeze(key ? {[key]:path.slice(cut+1)} : {})});
+    const parts = path === '/' ? [] : path.slice(1).split('/');
+    let winner;
+    for (const route of routes.values()) {
+      if (route.tokens.length !== parts.length || (winner && winner.variables <= route.variables)) continue;
+      if (route.tokens.every(({literal},i) => !literal || literal === parts[i])) winner = route;
     }
-    return null;
+    if (!winner) return null;
+    const params = {};
+    winner.tokens.forEach(({key},i) => { if (key) params[key] = parts[i]; });
+    return Object.freeze({name:winner.name,path,params:Object.freeze(params)});
   }
   function href(name, params = {}) {
     const route = routes.get(name);
     if (signal?.aborted || !route) return null;
-    const {base,key} = route;
-    if (!key) return base;
-    const id = params && Object.getOwnPropertyDescriptor(params,key)?.value;
-    if (typeof id !== 'string' || !segment.test(id)) return null;
-    const path = canonicalPath(base + '/' + id);
+    const parts = [];
+    for (const {key,literal} of route.tokens) {
+      const value = literal ?? (params && Object.getOwnPropertyDescriptor(params,key)?.value);
+      if (typeof value !== 'string' || !segment.test(value)) return null;
+      parts.push(value);
+    }
+    const path = canonicalPath('/' + parts.join('/'));
     return resolve(path)?.name === name ? path : null;
   }
   // An unresolved policy check must not keep a disconnected caller's
@@ -61,7 +76,7 @@ export function createNavigation({ authorize, dispatch, limit = 32, signal }) {
     return entry && routes.get(entry.target.name) === entry.route &&
       resolve(entry.target.path)?.name === entry.target.name;
   }
-  async function visit(value, position) {
+  async function visit(value, position, recordOnly = false) {
     const target = resolve(value);
     if (!target || busy) return false;
     busy = true;
@@ -69,7 +84,7 @@ export function createNavigation({ authorize, dispatch, limit = 32, signal }) {
     const entry = {route,target};
     try {
       if (await allowed(target) !== true || !live(entry)) return false;
-      const result = await dispatch(target);
+      const result = recordOnly ? true : await dispatch(target);
       if ((result !== true && result !== undefined) || !live(entry)) return false;
       if (position != null) index = position;
       else if (history[index]?.route !== route || history[index]?.target.path !== target.path) {
@@ -86,5 +101,9 @@ export function createNavigation({ authorize, dispatch, limit = 32, signal }) {
     return live(entry) ? visit(entry.target.path,i) : false;
   }
   return { register, resolve, href, open:path => visit(path), back:()=>move(index-1),
-    forward:()=>move(index+1), get current(){ return live(history[index]) ? history[index].target : null; } };
+    forward:()=>move(index+1),
+    // Record a screen reached through native controls without launching it twice.
+    record:path=>visit(path,undefined,true),
+    snapshot:()=>Object.freeze({index,paths:Object.freeze(history.map(e=>live(e)?e.target.path:null))}),
+    get current(){ return live(history[index]) ? history[index].target : null; } };
 }

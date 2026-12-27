@@ -54,6 +54,9 @@ export default async function stepdeck(ui) {
   const muted = sounds.map(() => false);
   const voices = new Map();
   let slot = 0, col = 0, row = 0, bpm = 104, head = -1, showStats = false;
+  const path = ui.services?.destination;
+  const linked = typeof path === 'string' && /^\/stepdeck\/pattern\/([1-4])$/.exec(path);
+  if (linked) slot = Number(linked[1])-1;
   const current = () => bank[slot];
   function cue(r) {
     const caps = ui.capabilities;

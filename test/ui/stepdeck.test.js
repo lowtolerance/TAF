@@ -164,3 +164,14 @@ test('sixteenth-note clock skips a stalled interval, wraps, follows tempo and ca
   assert.equal(next,undefined);
   assert.equal(clock.playing,false);
 });
+
+test('direct pattern links select a slot without changing playback or other sessions',async t=>{
+  const one=start(t,{}, {destination:'/stepdeck/pattern/3'});
+  const two=start(t,{}, {destination:'/stepdeck/pattern/5'});
+  await one.wait('Shuffle');
+  await two.wait('Backbeat');
+  one.keys('escape');
+  two.keys('escape');
+  assert.equal((await one.done).slot,2);
+  assert.equal((await two.done).slot,0);
+});

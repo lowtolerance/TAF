@@ -37,7 +37,7 @@ test('static routes take precedence and invalidate shadowed history',async()=>{
   assert.deepEqual(visits.map(v=>v.name),['door','list','door']);
   for (const path of ['/doors/%2e%2e','/a\\b','/a\0','/A#part','/a.b','/😀','/'+'x'.repeat(65),
     '/a'.repeat(257)]) assert.equal(canonicalPath(path),null);
-  for (const path of ['//:id','/doors/:id/sub','/doors/:','/DOORS','/a//b'])
+  for (const path of ['//:id','/doors/:id/:id','/doors/:','/DOORS','/a//b'])
     assert.throws(()=>nav.register({name:'bad',path}),TypeError);
 });
 
