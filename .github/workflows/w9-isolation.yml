@@ -1,0 +1,28 @@
+name: W9 Studio OS limits
+on:
+  pull_request:
+    branches: ['integration/taf-1.6-dev', 'base/taf-1.6-w12']
+permissions:
+  contents: read
+jobs:
+  isolation:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        node: ['24.x', '26.x']
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm cache add typescript@5.9.3 --ignore-scripts --cache "${{ runner.temp }}/studio-cache"
+      - run: node scripts/studio-isolated.mjs check
+        env:
+          TAF_STUDIO_CACHE: ${{ runner.temp }}/studio-cache
