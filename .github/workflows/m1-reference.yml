@@ -1,0 +1,32 @@
+name: M1 reference applications
+on:
+  pull_request:
+    branches: ['base/taf-1.6-w12']
+permissions:
+  contents: read
+jobs:
+  references:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        node: ['24.x', '26.x']
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          repository: lowtolerance/Soundings
+          ref: 7880585f19b65f1186fab2500a36e345702a4148
+          path: .reference-soundings
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run audio:setup
+      - run: node --test test/view-loop.test.js test/fixed-step.test.js test/reference/studio-interactive.test.js test/dev/playback-clock.test.js
+      - run: node scripts/check-m1-soundings.mjs .reference-soundings
