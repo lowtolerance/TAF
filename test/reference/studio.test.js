@@ -180,3 +180,15 @@ test('Studio gallery opens Bitmap fullscreen, shows help and returns to the simu
     assert.match((await see(studio,['g','g','g'],options)).text,/Bitmap Plasma/);
   }
 });
+
+test('linked Studio samples and views stay in the installed gallery',async()=>{
+  for(const profile of ['ansi','web']) {
+    const first=await see(studio,[],{profile,services:{destination:'/studio/project/bitmap/files'}});
+    assert.match(first.text,/Bitmap Plasma/);
+    assert.match(first.text,/bitmap\/app.js/);
+    const second=await see(studio,[],{profile,services:{destination:'/studio/project/light-table/tree'}});
+    assert.match(second.text,/Components/);
+    assert.doesNotMatch(second.text,/Bitmap Plasma/);
+  }
+  await assert.rejects(captureApp(studio,{services:{destination:'/studio/project/unknown'}}),/Studio project unavailable/);
+});

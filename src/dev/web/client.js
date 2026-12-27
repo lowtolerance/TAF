@@ -613,6 +613,7 @@ function start() {
   controls(app);
   dimensions = size();
   const query = new URLSearchParams({app:current,...dimensions});
+  if (config.links?.[location.pathname]===current) query.set('go',location.pathname);
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) query.set('motion','reduced');
   show('Starting app','', 'waiting');
   const source = connection = new EventSource('/events?'+query);
@@ -887,10 +888,25 @@ try {
     document.querySelector('.product').textContent='SQLite Browser';
     $('apps').hidden=true;
   }
+  if (config.links) {
+    current = config.links[location.pathname] ?? 0;
+    window.addEventListener('popstate',event=>{
+      const index = config.links[location.pathname] ?? event.state?.previewApp ?? 0;
+      if (Number.isInteger(index) && config.apps[index]) { current = index; start(); }
+    });
+  }
   config.apps.forEach((app,i) => {
     const tab = document.createElement('button');
     tab.append(icon(app.icon),app.name);
-    tab.onclick = () => { if (current!==i) { current = i; start(); } else canvas.focus(); };
+    tab.onclick = () => {
+      if (current===i) return canvas.focus();
+      if (config.links) {
+        const root = Object.keys(config.links).find(path=>config.links[path]===i);
+        history.pushState({previewApp:i},'',root ?? '/');
+      }
+      current = i;
+      start();
+    };
     $('apps').append(tab);
   });
   start();

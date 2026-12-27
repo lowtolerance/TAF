@@ -158,6 +158,7 @@ try {
     download:(filename,csv)=>port.postMessage({type:'download',filename,csv}),
     opened:(title,error)=>port.postMessage({type:'database',title,error}),
   } : audio ? {audio:audio.service} : {};
+  if (workerData.destination) services.destination = workerData.destination;
   if (workerData.locale) services.locale = workerData.locale;
   await runApp(session,preview ? ui=>{
     preview.root = ui;

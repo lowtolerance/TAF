@@ -1,6 +1,8 @@
 // Generated from studio/app.jsx with npm run build:jsx.
 import { jsx as _jsx, jsxs as _jsxs } from "@lowtolerance/taf/jsx-runtime";
 import { Button, Editor, Layer, List, Panel, Row, Status, Surface, Tabs, Text, createTheme, draw, runView } from '@lowtolerance/taf';
+import { canonicalPath } from '@lowtolerance/taf/ui/routes';
+import { samples } from './samples.js';
 import { apiIndex, apiSpec } from '@lowtolerance/taf/dev';
 import { pad } from '@lowtolerance/taf/term/width';
 import { hex } from '@lowtolerance/taf/term/screen';
@@ -324,7 +326,24 @@ function workspace(project) {
     return state;
 }
 async function studio(ui, project) {
+    const destination = canonicalPath(ui.services?.destination);
+    const link = /^\/studio(?:\/project\/([^/]+))?(?:\/(files|preview|tree|trace|stats|tools))?$/.exec(destination);
+    const id = link?.[1];
+    if (id) {
+        // Select a trusted bundled sample or verify the one project already
+        // bound by the host. A link never becomes a filename or a trust flag.
+        if (project.samples) {
+            const index = samples.findIndex(([, folder]) => folder === id);
+            if (index < 0)
+                throw Error('Studio project unavailable');
+            project = referenceProject(index);
+        }
+        else if (ui.services.projectId !== id)
+            throw Error('Studio project unavailable');
+    }
     const state = workspace(project);
+    if (link?.[2])
+        state.tab = ['files', 'preview', 'tree', 'trace', 'stats', 'tools'].indexOf(link[2]);
     state.reduced = !!ui.reducedMotion;
     let ctx, range = 0, height = 0;
     if (project.samples)

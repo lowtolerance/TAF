@@ -4,6 +4,7 @@ import { jsxs as _jsxs, jsx as _jsx } from "@lowtolerance/taf/jsx-runtime";
 import { runView } from '@lowtolerance/taf';
 import { BOLD, ITALIC, Screen } from '@lowtolerance/taf/term/screen';
 import { strWidth } from '@lowtolerance/taf/term/width';
+import { canonicalPath } from '@lowtolerance/taf/ui/routes';
 import { ask, choose, pick } from './dialogs.js';
 import { bigTextWidth, putBigText } from './bigtext.js';
 import { cut } from './flow.js';
@@ -93,13 +94,15 @@ export default async function office(ui) {
         const path = files.resolve(r.name.trim());
         return attempt(() => add(new Base(app, { name: baseName(path), path, create: true })));
     }
-    async function open(path) {
+    async function open(path, linked = false) {
         const known = docs.find(d => d.path === path);
         if (known)
             return show(known);
         await attempt(async () => {
             const name = baseName(path), kind = kindOf(name) ?? 'write';
             if (!files.exists(path)) {
+                if (linked)
+                    return;
                 if (kind === 'base')
                     return add(new Base(app, { name, path, create: true }));
                 const fresh = await add(new about[kind].make(app, { name, path }));
@@ -654,8 +657,31 @@ export default async function office(ui) {
         }
     }
     try {
-        for (const path of requested)
-            await open(path);
+        // Explicit links take precedence over the host's normal startup list.
+        // Resolve existing opaque IDs in this caller's authorized listing only.
+        const destination = ui.services?.destination;
+        if (destination === undefined || destination === '/office') {
+            for (const path of requested)
+                await open(path);
+        }
+        else {
+            const path = canonicalPath(destination);
+            const id = /^\/office\/document\/([^/]+)$/.exec(path)?.[1];
+            const sample = /^\/office\/(write|grid|deck|base)$/.exec(path)?.[1];
+            if (sample) {
+                await entries().find(item => item.sample && item.kind === sample)?.run();
+            }
+            else if (id && files) {
+                try {
+                    const matches = files.list(files.cwd).filter(f => !f.folder && f.id === id);
+                    if (matches.length === 1)
+                        await open(matches[0].path, true);
+                }
+                catch { /* File access may have changed since navigation. */ }
+            }
+            if (!docs.length)
+                app.say('Document unavailable', true);
+        }
         if (docs.length)
             show(docs[0]);
         await runView(ui, context => {

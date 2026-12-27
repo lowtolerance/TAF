@@ -35,3 +35,27 @@ test('link dispatches once and releases after failure',async()=>{
   assert.equal((await failed.promise).message,'closed');
   assert.ok(await n.open('/'));
 });
+
+test('nested application links, shadowing and native navigation', async () => {
+  const visits = [];
+  const n = createNavigation({authorize:t=>t.params.board !== 'private',dispatch:t=>{visits.push(t.path)}});
+  n.register({name:'thread',path:'/boards/:board/thread/:id'});
+  n.register({name:'post',path:'/boards/:board/thread/:id/post/:post'});
+  n.register({name:'latest',path:'/boards/:board/thread/latest'});
+  assert.throws(()=>n.register({name:'tie',path:'/boards/news/thread/:id'}));
+  assert.throws(()=>n.register({name:'dup',path:'/boards/:id/:id'}));
+  assert.equal(n.href('thread',{board:'x',id:'latest'}),null);
+  assert.equal(n.href('thread',{board:'x',id:'a/b'}),null);
+  assert.equal(n.href('thread',{board:'x',get id(){throw Error()}}),null);
+  const path = n.href('post',{board:'Games',id:'3',post:'7'});
+  assert.equal(path,'/boards/games/thread/3/post/7');
+  assert.deepEqual(n.resolve(path).params,{board:'games',id:'3',post:'7'});
+  assert.ok(await n.record(path));
+  assert.equal(await n.record('/boards/private/thread/3'),false);
+  assert.deepEqual(visits,[]);
+  assert.ok(await n.open('/boards/games/thread/latest'));
+  assert.ok(await n.back());
+  assert.deepEqual(n.snapshot(),{index:0,paths:[path,'/boards/games/thread/latest']});
+  assert.throws(()=>n.snapshot().paths.pop());
+  assert.equal(visits.at(-1),path);
+});
