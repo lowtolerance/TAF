@@ -12,7 +12,7 @@ Read-only GitHub audit: 61 branch names in the branch collection, 30 most recent
 | #51 / integration/taf-1.5-dev | `9c899769368399a6adc4c5f0699ac29a335578b4` | frozen major features; hold promotion; fixes/qualification on its own line only |
 | #50 / feature/taf-1.4-w7 | `7d6d54f601d4d526b7ff8477520d5d38d5a67b5e` | existing 1.4 RC gate, not a substitute 1.6 base |
 | feature/taf-1.6-fixed-step | `7c7cfe3f62d63d54cafe12fd7b05e5407f2fbc01` | one commit ahead of #51, zero behind; three added files |
-| #55 / feature/taf-1.6-studio | `b59fa868410327d243b90f00a9c6f87d74f13b72` | one commit ahead of fixed-step, zero behind; 29 changed files; review independently |
+| #55 / feature/taf-1.6-studio | `b59fa868410327d243b90f00a9c6f87d74f13b72` | one commit ahead of fixed-step, zero behind; 30 changed files; review independently |
 | base/taf-1.6-w12 | `9c899769368399a6adc4c5f0699ac29a335578b4` | immutable comparison snapshot; never merge into it |
 | integration/taf-1.6-dev | initially `b59fa868410327d243b90f00a9c6f87d74f13b72` | provisional stacked development snapshot plus this roadmap; not approval of either experimental slice |
 
@@ -145,4 +145,4 @@ On a disposable test Nightline host, a developer with an explicitly scoped trust
 
 ## Tracking and change control
 
-The W1–W10 issues above are the workstream trackers. Milestone grouping M1–M4 is maintained here and in a GitHub umbrella issue. Native GitHub milestone objects require a signed-in milestone-management surface; track work in issues until available. Do not mark a workstream complete based only on prior PR descriptions. Each PR must cite issue, dependencies, exact base/head pins, compatible public API and client fallback, regression evidence and risk; documentation and tests are part of the same change. No release, version bump, tag, production access, main merge or 1.5 modification from this roadmap.
+The W1–W10 issues above are the workstream trackers. Milestone grouping M1–M4 is maintained here and in [GitHub umbrella issue #67](https://github.com/lowtolerance/TAF/issues/67). Native GitHub milestone objects require a signed-in milestone-management surface; track work in issues until available. Do not mark a workstream complete based only on prior PR descriptions. Each PR must cite issue, dependencies, exact base/head pins, compatible public API and client fallback, regression evidence and risk; documentation and tests are part of the same change. No release, version bump, tag, production access, main merge or 1.5 modification from this roadmap.
