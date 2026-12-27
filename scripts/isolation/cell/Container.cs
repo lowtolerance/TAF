@@ -43,6 +43,44 @@ public static class Container {
     static extern bool CloseHandle(IntPtr handle);
 
     static IntPtr sid;
+    [StructLayout(LayoutKind.Sequential)]
+    struct Security { public int Length; public IntPtr Descriptor; public int Inherit; }
+    [DllImport("advapi32.dll",CharSet=CharSet.Unicode,SetLastError=true)]
+    static extern bool ConvertStringSecurityDescriptorToSecurityDescriptorW(string sddl,uint version,out IntPtr descriptor,IntPtr size);
+    [DllImport("user32.dll",CharSet=CharSet.Unicode,SetLastError=true)]
+    static extern IntPtr CreateWindowStationW(string name,uint flags,uint access,ref Security security);
+    [DllImport("user32.dll",CharSet=CharSet.Unicode,SetLastError=true)]
+    static extern IntPtr CreateDesktopW(string name,IntPtr device,IntPtr mode,uint flags,uint access,ref Security security);
+    [DllImport("user32.dll",SetLastError=true)]
+    static extern bool SetProcessWindowStation(IntPtr station);
+    [DllImport("user32.dll")]
+    static extern IntPtr GetProcessWindowStation();
+    [DllImport("user32.dll")]
+    static extern bool CloseDesktop(IntPtr desktop);
+    [DllImport("user32.dll")]
+    static extern bool CloseWindowStation(IntPtr station);
+    [DllImport("kernel32.dll")]
+    static extern IntPtr LocalFree(IntPtr memory);
+
+    // Node initializes USER32 even on noninteractive service runners.
+    // Never grant the container access to the operator's desktop.
+    static IntPtr station,desktop;
+    static void CreatePrivateDesktop() {
+        var security=new Security { Length=Marshal.SizeOf(typeof(Security)) };
+        using var identity=WindowsIdentity.GetCurrent();
+        string acl="D:P(A;;GA;;;"+identity.User.Value+")(A;;GA;;;"+new SecurityIdentifier(sid).Value+")S:(ML;;NW;;;LW)";
+        Require(ConvertStringSecurityDescriptorToSecurityDescriptorW(acl,1,out security.Descriptor,IntPtr.Zero));
+        try {
+            var previous=GetProcessWindowStation();
+            station=CreateWindowStationW(name,1,0xf037f,ref security);
+            Require(station!=IntPtr.Zero);
+            Require(SetProcessWindowStation(station));
+            try {
+                desktop=CreateDesktopW("Default",IntPtr.Zero,IntPtr.Zero,0,0xf01ff,ref security);
+                Require(desktop!=IntPtr.Zero);
+            } finally { Require(SetProcessWindowStation(previous)); }
+        } finally { LocalFree(security.Descriptor); }
+    }
     static string name="TAF.Cell."+Guid.NewGuid().ToString("N");
     static void Require(bool ok) {
         if (!ok) throw new Win32Exception(Marshal.GetLastWin32Error());
@@ -52,6 +90,8 @@ public static class Container {
         return new SecurityIdentifier(sid).Value;
     }
     public static void Remove() {
+        if (desktop!=IntPtr.Zero) CloseDesktop(desktop);
+        if (station!=IntPtr.Zero) CloseWindowStation(station);
         FreeSid(sid);
         Marshal.ThrowExceptionForHR(DeleteAppContainerProfile(name));
     }
@@ -70,11 +110,14 @@ public static class Container {
             Marshal.WriteInt32(policy,1); // PROCESS_CREATION_CHILD_PROCESS_RESTRICTED
             Require(UpdateProcThreadAttribute(list,0,(IntPtr)0x20009,data,(IntPtr)Marshal.SizeOf(caps),IntPtr.Zero,IntPtr.Zero));
             Require(UpdateProcThreadAttribute(list,0,(IntPtr)0x2000e,policy,(IntPtr)4,IntPtr.Zero,IntPtr.Zero));
-            var startup=new Startup { Size=Marshal.SizeOf(typeof(Startup)), Attributes=list };
+            CreatePrivateDesktop();
+            var startup=new Startup { Size=Marshal.SizeOf(typeof(Startup)), Attributes=list, Desktop=Marshal.StringToHGlobalUni(name+@"\Default") };
             string exe=System.IO.Path.Combine(root,"node.exe");
             ProcessInfo info;
+            try {
             Require(CreateProcessW(exe,new StringBuilder("\""+exe+"\" --max-old-space-size=192 run.mjs"),
                 IntPtr.Zero,IntPtr.Zero,false,0x08080000,IntPtr.Zero,root,ref startup,out info));
+            } finally { Marshal.FreeHGlobal(startup.Desktop); }
             try {
                 uint wait=WaitForSingleObject(info.Process,timeout);
                 if (wait==258) {

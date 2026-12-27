@@ -23,10 +23,13 @@ try {
 } catch (error) {
   if (!['EACCES','EPERM','EAFNOSUPPORT'].includes(error.code)) process.exit(37);
 }
-if (process.platform==='win32') {
+try {
   const child=spawnSync(process.execPath,['-e','process.exit(0)'],{stdio:'ignore'});
-  if (!child.error) process.exit(38);
-} else {
+  if (!child.error || !['EPERM','EACCES','UNKNOWN'].includes(child.error.code)) process.exit(38);
+} catch (error) {
+  if (error.syscall!=='spawn' || !['EPERM','EACCES','UNKNOWN'].includes(error.code)) process.exit(38);
+}
+if (process.platform==='linux') {
   if (process.getuid()===0 || !/^NoNewPrivs:\s+1$/m.test(readFileSync('/proc/self/status','utf8'))) process.exit(39);
   denied(40,()=>readFileSync('/etc/passwd'));
 }
