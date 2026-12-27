@@ -30,7 +30,7 @@ export async function openPreviewSession(options) {
   }
   const worker = projectWorker(new URL('./worker.js',import.meta.url),{
     app:{entry:file,exportName},embedded:true,cols,rows,debug,clock,inspect:inspect||debug,reduced:reducedMotion,
-  },hosted);
+  },hosted,stop);
 
   const ready = Promise.withResolvers(), done = Promise.withResolvers();
   let closed = false, started = false, result = {}, retire, pending = 0;

@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import {getEventListeners} from 'node:events';
-import {mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
+import {existsSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {test} from 'node:test';
+import {setTimeout as delay} from 'node:timers/promises';
+import {createStudioPreviews} from '../../examples/studio/previews.js';
 import {captureProject,openPreviewSession} from '@lowtolerance/taf/dev';
 
 function project(t,source) {
@@ -66,5 +68,67 @@ test('invalid hosted options fail before resolving project source',async()=>{
     const options = {hosted,entry:'missing.js'};
     await assert.rejects(captureProject(options),{code:'TAF_OPTIONS'});
     await assert.rejects(openPreviewSession({...options,onFrame(){}}),{code:'TAF_OPTIONS'});
+  }
+});
+
+test('hosted worker stops after combined log overflow and never forwards the text',async t=>{
+  const options=project(t,`
+    export default async function app() {
+      console.log('x'.repeat(140*1024));
+      console.error('y'.repeat(140*1024));
+      await new Promise(resolve=>setTimeout(resolve,4000));
+    }
+  `);
+  for (const launch of [openPreviewSession,captureProject]) {
+    const config=launch===captureProject ? {} : {onFrame(){}};
+    await assert.rejects(launch({...options,...config,hosted:true}),{
+      code:'TAF_CAPTURE',message:'Hosted preview output exceeded 256 KiB.',
+    });
+  }
+});
+
+test('a busy or abruptly exited preview releases its slot before the next capture',async t=>{
+  const queue=createStudioPreviews({previewConcurrency:1});
+  t.after(()=>queue.close());
+  const signal=new AbortController().signal;
+  const healthy=project(t,`
+    export default async function app(ui) {
+      ui.screen.put(0,0,'recovered');
+      ui.flush();
+      await ui.key();
+    }
+  `);
+  for (const busy of [true,false]) {
+    const options=project(t,`
+      import {writeFileSync} from 'node:fs';
+      export default async function app(ui) {
+        ui.flush();
+        await ui.key();
+        if (!${busy}) process.exit(17);
+        writeFileSync(new URL('./busy',import.meta.url),'started');
+        const until=Date.now()+4000;
+        while (Date.now()<until) {}
+        writeFileSync(new URL('./late',import.meta.url),'late');
+      }
+    `);
+    const grant=new AbortController();
+    const live=await queue.run('a','live',grant.signal,()=>{},cancel=>
+      openPreviewSession({...options,signal:cancel,hosted:true,onFrame(){}}));
+    const next=queue.run('b','capture',signal,()=>{},cancel=>
+      captureProject({...healthy,hosted:true,signal:cancel}));
+    assert.equal(queue.stats().queued,1);
+    assert.equal(live.key({name:'enter'}),true);
+    if (busy) {
+      const started=join(options.directory,'busy'), deadline=Date.now()+10000;
+      while (!existsSync(started) && Date.now()<deadline) await delay(10);
+      grant.abort();
+      assert.ok(existsSync(started));
+    }
+    const result=await live.finished;
+    assert.match(result.error,busy ? /cancel/i : /exited \(17\)/);
+    assert.equal(live.key({name:'enter'}),false);
+    assert.equal(existsSync(join(options.directory,'late')),false);
+    assert.match((await next).text,/recovered/);
+    assert.deepEqual(queue.stats(),{running:0,queued:0,closed:false});
   }
 });

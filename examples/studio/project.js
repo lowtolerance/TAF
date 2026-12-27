@@ -53,8 +53,9 @@ async function gallery(folder,capture,{profile,cols,rows,reducedMotion,steps},si
   // The four cell planes contain only strings and numbers. Copy them in
   // bulk and deep-clone the smaller nested inspector and event records.
   const {ch,fg,bg,at,...geometry}=frame;
-  const cells={...geometry,ch:ch.slice(),fg:fg.slice(),bg:bg.slice(),at:at.slice()};
-  return {frame:value.frame,report:{...structuredClone(metadata),frame:cells}};
+  const report=structuredClone({...metadata,frame:geometry});
+  Object.assign(report.frame,{ch:ch.slice(),fg:fg.slice(),bg:bg.slice(),at:at.slice()});
+  return {frame:value.frame,report};
 }
 
 // The browser gallery gets only bundled examples. No path, command, file

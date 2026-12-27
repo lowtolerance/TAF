@@ -18,6 +18,9 @@ test('concurrent bundled demonstrations share only immutable prepared frames',as
     assert.ok(Object.isFrozen(first.frame) && Object.isFrozen(first.frame.ch));
     assert.notEqual(first.report,second.report);
     assert.deepEqual(first.report,second.report);
+    const x=second.report.frame.cursor.x;
+    first.report.frame.cursor.x++;
+    assert.equal(second.report.frame.cursor.x,x);
     for (const plane of ['fg','bg','at']) {
       const initial=second.report.frame[plane][0];
       first.report.frame[plane][0]=initial+1;

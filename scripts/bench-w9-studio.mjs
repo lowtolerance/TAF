@@ -2,12 +2,19 @@
 // shares its event loop with the real host, including preview frame delivery.
 // Keep the worker open even in idle/compile controls to vary only active work.
 import assert from 'node:assert/strict';
+import {getEventListeners} from 'node:events';
 import {resolve} from 'node:path';
+import {parseArgs} from 'node:util';
 import {setImmediate as turn,setTimeout as wait} from 'node:timers/promises';
 import {pathToFileURL} from 'node:url';
 import {distribution,studioBatch} from './studio-batch.mjs';
 
-const mode=process.argv[2];
+const {values,positionals}=parseArgs({allowPositionals:true,options:{rounds:{type:'string',default:'1'}}});
+assert.equal(positionals.length,1);
+const [mode]=positionals;
+assert.ok(/^[1-9]\d?$/.test(values.rounds));
+const rounds=Number(values.rounds);
+if (rounds>1) assert.ok(global.gc,'Use --expose-gc to compare retained heap across rounds');
 assert.ok(['idle','live','compile','both'].includes(mode));
 const compile=mode==='both' || mode==='compile';
 const interact=mode==='both' || mode==='live';
@@ -29,8 +36,7 @@ async function qualify(project) {
   return {startMs,endMs,elapsedMs:endMs-startMs,bundle:{file,size,sha256}};
 }
 
-async function measure() {
-  const [compiler,preview]=projects.map(owner=>host.open(owner).project);
+async function measure(compiler,preview) {
   let frame,waiting,frames=0,sent=0,running=interact;
   const live=await preview.live({cols:80,rows:25,debug:true,onFrame(report) {
     frame=report;
@@ -92,14 +98,38 @@ async function measure() {
     scheduled:distribution(replies.map(r=>r.ackMs-r.dueMs))}};
 }
 
-let result;
-try { result=await measure(); }
-finally { await host.close(); }
+function sample(closed) {
+  const expected={running:0,queued:0,closed};
+  assert.deepEqual(host.stats(),expected);
+  if (host.previewStats) assert.deepEqual(host.previewStats(),expected);
+  for (const project of projects) assert.equal(getEventListeners(project.signal,'abort').length,0);
+  const workerPorts=process.getActiveResourcesInfo().filter(kind=>kind==='MessagePort').length;
+  assert.equal(workerPorts,0);
+  global.gc?.();
+  const {rss,heapUsed}=process.memoryUsage();
+  return {workerPorts,rss,heapUsed};
+}
+
+// Reopen both projects on one host to exercise queue and lease reuse. Only
+// keep counters, so the probe itself cannot pin a previous round's reports.
+let result,bundle;
+try {
+  for (let round=1;round<=rounds;round++) {
+    const leases=projects.map(owner=>host.open(owner));
+    try { result=await measure(...leases.map(lease=>lease.project)); }
+    finally { await Promise.all(leases.map(lease=>lease.close())); }
+    if (compile) {
+      bundle ??= result.qualification.bundle;
+      assert.deepEqual(result.qualification.bundle,bundle);
+    }
+    if (rounds>1) {
+      await turn();
+      const {gallery,live}=result;
+      console.log(JSON.stringify({round,...sample(false),inputs:gallery.inputSamples,
+        flushes:gallery.flushes,p95CallerMaxMs:gallery.p95CallerMaxMs,
+        maxInputMs:gallery.maxInputToFlushMs,over500ms:gallery.inputs.over500ms,liveKeys:live.sent}));
+    }
+  }
+} finally { await host.close(); }
 await turn();
-assert.deepEqual(host.stats(),{running:0,queued:0,closed:true});
-if (host.previewStats) assert.deepEqual(host.previewStats(),{running:0,queued:0,closed:true});
-const workerPorts=process.getActiveResourcesInfo().filter(kind=>kind==='MessagePort').length;
-assert.equal(workerPorts,0);
-global.gc?.();
-const {rss,heapUsed}=process.memoryUsage();
-console.log(JSON.stringify({...result,closed:{workerPorts,rss,heapUsed}}));
+console.log(JSON.stringify({...result,closed:sample(true)}));

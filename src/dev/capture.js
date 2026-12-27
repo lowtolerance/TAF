@@ -107,20 +107,22 @@ export async function capture(entry,flags,tokens,directory=process.cwd(),baselin
 // Keep app stdout, module state and timers local to each trusted run. A
 // worker is disposable and does not restrict the app's host privileges.
 async function runWorker(workerData,signal,hosted=false) {
-  const worker = projectWorker(new URL('./capture-worker.js',import.meta.url),workerData,hosted);
+  const reply = Promise.withResolvers();
+  const worker = projectWorker(new URL('./capture-worker.js',import.meta.url),workerData,hosted,
+    message=>reply.reject(Error(message)));
   let timeout, cancel;
   try {
-    const result = await new Promise((resolve,reject)=>{
-      timeout = setTimeout(()=>reject(Error('Capture worker timed out. Check startup and input waits.')),15000);
-      worker.once('message',resolve);
-      worker.once('error',reject);
-      worker.once('exit',()=>reject(Error('App exited before producing a capture.')));
-      if (signal) {
-        cancel = ()=>reject(signal.reason);
-        signal.addEventListener('abort',cancel,{once:true});
-        if (signal.aborted) cancel();
-      }
-    });
+    const {resolve,reject} = reply;
+    timeout = setTimeout(()=>reject(Error('Capture worker timed out. Check startup and input waits.')),15000);
+    worker.once('message',resolve);
+    worker.once('error',reject);
+    worker.once('exit',()=>reject(Error('App exited before producing a capture.')));
+    if (signal) {
+      cancel = ()=>reject(signal.reason);
+      signal.addEventListener('abort',cancel,{once:true});
+      if (signal.aborted) cancel();
+    }
+    const result = await reply.promise;
     if (result.failure) {
       const {code,message,...evidence} = result.failure;
       throw Object.assign(new ProjectError(code,message),{evidence});

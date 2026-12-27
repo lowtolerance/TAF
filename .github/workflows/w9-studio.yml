@@ -33,3 +33,5 @@ jobs:
         run: npm cache add typescript@5.9.3 --ignore-scripts --no-audit --no-fund
       - name: Compare idle, live, compile and combined pressure
         run: node scripts/compare-w9-studio.mjs .reference-w9 --matrix
+      - name: Reopen both projects for six rounds on one host
+        run: node --expose-gc scripts/bench-w9-studio.mjs both --rounds=6
