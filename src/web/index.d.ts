@@ -22,6 +22,23 @@ export interface GridOptions {
   /** Defaults to 14. */
   minRows?: number;
 }
+export interface TouchContact {
+  readonly id: 0 | 1;
+  readonly phase: 'down' | 'move' | 'up' | 'cancel';
+  readonly col: number;
+  readonly row: number;
+}
+export interface TouchService {
+  subscribe(listener: (event: TouchContact) => void): () => void;
+}
+export type GamepadButton = 'south'|'east'|'west'|'north'|'leftBumper'|'rightBumper'|'leftTrigger'|'rightTrigger'|
+  'select'|'start'|'leftStick'|'rightStick'|'up'|'down'|'left'|'right';
+export type GamepadMap = Readonly<Partial<Record<GamepadButton,string>>>;
+export interface GamepadInput {
+  /** Current focused controller after its dead zone, without device identifiers. */
+  readonly state?: Readonly<{x:number; y:number; rx:number; ry:number;
+    leftTrigger:number; rightTrigger:number; buttons: readonly GamepadButton[]}>;
+}
 export interface MountOptions<S extends object> extends GridOptions {
   /** Contains elements marked data-taf="screen" (a canvas), "typing" (an input), "reading" and "live". */
   root: PageElement;
@@ -29,7 +46,16 @@ export interface MountOptions<S extends object> extends GridOptions {
   id?: string;
   /** Merged over the page's own services: page, locale, data and audio. */
   services?: S;
+  /** Up to eight application shortcuts. Invalid rows fall back to standard keys. */
+  touchKeys?: readonly {readonly key: string; readonly label: string}[];
+  /** Send two independent contacts to services.touch on the canvas. */
+  multiTouch?: boolean;
+  gamepad?: boolean | GamepadMap;
   audio?: PageAudio;
+  /** Offer the page's explicit MIDI permission control. Defaults to false. */
+  midi?: boolean;
+  /** Expose the public fragment dialog and validated import. Defaults to false. */
+  share?: boolean;
   onExit?(result: unknown): void;
   /** Without a handler the error rejects `done`. */
   onError?(error: Error): void;

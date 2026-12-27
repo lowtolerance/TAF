@@ -2,7 +2,10 @@
 // the app, its TerminalSession and this cell transport share one thread.
 import {EventEmitter} from 'node:events';
 import {actionKeys,bindMouse,frameScheduler,maxCols,maxRows} from '../dev/web/responsive.js';
+import {touchKeys as controls,rowKey,keyPad,touchInput,bindTouch} from '../dev/web/touch.js';
 import {encodeFrame,paintCells} from '../dev/web/painter.js';
+import {bindGamepad} from '../dev/web/gamepad.js';
+import {pageServices} from './page-services.js';
 import {runApp} from '../runtime/index.js';
 import {createSettings} from '../services/settings.js';
 import {TerminalSession} from '../session/index.js';
@@ -58,7 +61,7 @@ function pageSettings(id) {
   return createSettings({adapter,maxBytes:262144}).open({tenant:'page',app:id,user:'visitor',kind:'data'});
 }
 
-export function mount(app,{root,id = 'app',services = {},audio,cellWidth,minCols,minRows,onExit,onError} = {}) {
+export function mount(app,{root,id = 'app',services = {},touchKeys,multiTouch,gamepad,audio,midi=false,share=false,cellWidth,minCols,minRows,onExit,onError} = {}) {
   const document = root.ownerDocument, window = document.defaultView;
   const part = name => root.querySelector('[data-taf='+name+']');
   const canvas = part('screen'), reading = part('reading'), live = part('live'), typing = part('typing');
@@ -66,6 +69,22 @@ export function mount(app,{root,id = 'app',services = {},audio,cellWidth,minCols
   const listeners = new AbortController(), {signal} = listeners;
   const on = (target,type,listener,options) => target.addEventListener(type,listener,{signal,...options});
 
+  const touch = multiTouch===true ? touchInput() : undefined;
+  const row = part('keys'), keys = controls(touchKeys);
+  // Keep the original DOM for a later mount that has no custom row.
+  const original = row && keys ? [...row.children] : undefined;
+  if (original) {
+    const type=original.find(button=>button.dataset.tafKey==='type');
+    row.replaceChildren(...keys.map(({key,label})=>{
+      const button=document.createElement('button');
+      button.type='button';
+      button.dataset.tafKey=key;
+      button.textContent=label;
+      return button;
+    }));
+    if (type) row.append(type);
+    row.classList.add('custom');
+  }
   let frame, painted, paintedDpr, blink = true, paintedBlink, delivered = true, closed = false;
   const box = () => { const {width,height} = canvas.getBoundingClientRect(); return gridSize(width,height,{cellWidth,minCols,minRows}); };
   const wire = Object.assign(new EventEmitter(),{
@@ -73,6 +92,7 @@ export function mount(app,{root,id = 'app',services = {},audio,cellWidth,minCols
     // One frame in flight. The session keeps only the newest while we paint.
     write(next) {
       frame = encodeFrame(next);
+      if (touch) frame.multiTouch = true;
       delivered = false;
       schedule();
       return false;
@@ -114,12 +134,17 @@ export function mount(app,{root,id = 'app',services = {},audio,cellWidth,minCols
   function send(message) {
     if (closed) return;
     if (message.type === 'keys') for (const key of message.keys) wire.emit('key',key);
+    else if (message.type==='touch') touch?.receive(message.event);
     else wire.emit('pointer',message.event);
   }
   const visible = () => painted?.cols === wire.cols && painted.rows === wire.rows ? painted : undefined;
   const physical = actionKeys(visible,send), focus = () => canvas.focus({preventScroll:true});
   on(canvas,'pointerdown',() => { wake(); focus(); },{capture:true});
   bindMouse(canvas,visible,send,{signal});
+  const cancelTouches = touch && bindTouch(canvas,visible,send,{signal});
+  const controller=bindGamepad(canvas,gamepad,physical,visible,{signal});
+  const pad=keyPad(physical,send,()=>{ wake(); focus(); },signal);
+  const cancel=()=>{ pad.reset(); physical.cancel(); cancelTouches?.(); };
   const press = event => {
     const key = browserKey(event);
     if (!key) return;
@@ -130,9 +155,10 @@ export function mount(app,{root,id = 'app',services = {},audio,cellWidth,minCols
   on(canvas,'keydown',press);
   on(typing,'keydown',event => { if (event.key.length > 1) press(event); });
   on(document,'keyup',physical.up);
-  on(canvas,'blur',physical.cancel);
-  on(window,'blur',physical.cancel);
-  on(document,'visibilitychange',() => { if (document.hidden) physical.cancel(); else { painted = undefined; schedule(); } });
+  on(canvas,'blur',cancel);
+  on(window,'blur',cancel);
+  on(window,'pagehide',cancel);
+  on(document,'visibilitychange',() => { if (document.hidden) cancel(); else { painted = undefined; schedule(); } });
   on(document,'paste',event => {
     if (event.target !== canvas && event.target !== typing) return;
     event.preventDefault();
@@ -150,17 +176,17 @@ export function mount(app,{root,id = 'app',services = {},audio,cellWidth,minCols
   on(typing,'compositionend',() => typing.dispatchEvent(new window.Event('input')));
   for (const button of root.querySelectorAll('[data-taf-key]')) {
     const name = button.dataset.tafKey;
-    on(button,'click',() => {
-      wake();
-      if (name === 'type') return typing.focus();
-      send({type:'keys',keys:[name === 'space' ? character(' ') : {name}]});
-    });
+    if (name==='type') on(button,'click',()=>{ wake(); typing.focus(); });
+    else pad.bind(button,rowKey(name));
   }
 
   const observer = new window.ResizeObserver(() => {
     const next = box();
     if (next.cols !== wire.cols || next.rows !== wire.rows) {
+      controller?.reset();
+      pad.reset();
       physical.reset();
+      cancelTouches?.();
       Object.assign(wire,next);
       wire.emit('resize',next);
     }
@@ -176,6 +202,10 @@ export function mount(app,{root,id = 'app',services = {},audio,cellWidth,minCols
     if (closed) return;
     closed = true;
     listeners.abort();
+    pad.reset();
+    physical.reset();
+    touch?.close();
+    if (original) { row.replaceChildren(...original); row.classList.remove('custom'); }
     observer.disconnect();
     clearInterval(timer);
     clearTimeout(spoken);
@@ -190,7 +220,8 @@ export function mount(app,{root,id = 'app',services = {},audio,cellWidth,minCols
     const hint=window.navigator.language.split(/[.@]/,1)[0].replaceAll('_','-');
     locale=Intl.getCanonicalLocales(hint)[0] || locale;
   } catch { /* Unsupported browser hint. */ }
-  const provided = {page:true,locale,data:pageSettings(id),...(audio && {audio:audio.service}),...services};
+  const extras=pageServices({part,window,document,signal,on,id,midi:midi===true,share:share===true,wake,focus});
+  const provided = {page:true,...extras,locale,...(controller && {gamepad:controller.service}),...(touch && {touch:touch.service}),data:pageSettings(id),...(audio && {audio:audio.service}),...services};
   const done = runApp(session,app,provided).then(result => {
     if (closed) return;
     paint();

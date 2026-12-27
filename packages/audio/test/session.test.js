@@ -232,3 +232,47 @@ test('a lost cue backend revokes live streams and rejects delayed errors from ol
   assert.equal(stream.active,false);
   host.service.dispose();
 });
+
+test('the delay reserves one voice and freezes during pause before first playback',t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const {service,grant,tick,take} = setup({limit:1});
+  grant(true);
+  const cue = service.play('hit',{delayMs:90});
+  assert.deepEqual(take(),[['start',1,'hit',{channel:'effects',level:1,delayMs:90}]]);
+  assert.equal(cue.elapsed,0);
+  assert.equal(cue.active,true);
+  for (const delayMs of [-1,1001,NaN,'7']) assert.equal(service.play('hit',{delayMs}).active,false);
+  assert.equal(service.play('long',{transient:true}).active,false);
+  tick(.03);
+  cue.pause();
+  tick(2);
+  t.mock.timers.tick(2000);
+  assert.equal(cue.elapsed,0);
+  cue.resume();
+  tick(.07);
+  t.mock.timers.tick(70);
+  assert.ok(Math.abs(cue.elapsed-.01)<1e-9);
+  assert.equal(cue.active,true);
+  t.mock.timers.tick(100);
+  assert.equal(cue.active,false);
+  service.dispose();
+});
+
+test('a remote cue spends only the remaining delay after drain and discarded hits stay gone',async()=>{
+  let time = 0;
+  const sent = [], host = createRemoteAudio({bank,now:()=>time,send:b=>sent.push(...b.messages)});
+  host.configure({enabled:true,nonce:1});
+  await null;
+  const audio = host.service;
+  audio.play('hit',{delayMs:27,transient:true});
+  audio.play('hit',{delayMs:7,maxLateMs:3,transient:true});
+  audio.play('hit',{delayMs:100,transient:true}).stop();
+  time = .02;
+  host.drain();
+  await null;
+  const starts = sent.filter(m=>m.op==='start');
+  assert.equal(starts.length,1);
+  assert.equal(starts[0].delayMs,7);
+  assert.equal(starts[0].at,undefined);
+  host.dispose();
+});

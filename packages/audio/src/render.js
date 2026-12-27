@@ -18,7 +18,9 @@ export function render(bank, what, {rate = 48000, seconds, tail = 1} = {}) {
   let end = 0;
   for (const event of input) {
     if (!event || !nonnegative(event.at)) throw new RangeError('Expected a nonnegative event time');
-    const {play,at,gain = 1,pan = 0,speed = 1} = event;
+    const {play,delayMs = 0,gain = 1,pan = 0,speed = 1} = event;
+    if (!between(delayMs,0,1000)) throw new RangeError('Invalid render delayMs');
+    const at = event.at+delayMs/1000;
     const asset = bank.get(play);
     if (!asset) throw new TypeError('Unknown render asset');
     const {channel = asset.channel} = event;

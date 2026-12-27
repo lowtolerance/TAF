@@ -32,6 +32,14 @@ export function inputQueue(current, send, failed) {
     } else if (data.type === 'motion' && data.action === 'seek' && tail?.session === session &&
         tail.data.type === 'motion' && tail.data.action === 'seek' && tail.data.token === data.token) {
       tail.data = data;
+    } else if (data.type==='touch' && data.event.phase==='move') {
+      // At most one pending move per slot. Never cross a down, up or resize.
+      for (let i=pending.length-1;i>=0;i--) {
+        const prior=pending[i];
+        if (prior.session!==session || prior.data.type!=='touch' || prior.data.event.phase!=='move') break;
+        if (prior.data.event.id===data.event.id) { pending.splice(i,1); break; }
+      }
+      pending.push({session,data});
     } else if (data.type === 'mouse' && data.event.action === 'move' &&
         sameMove(tail,session,data) && sameMove(pending.at(-2),session,data)) {
       // Keep the first and latest positions so a return to origin still drags.
@@ -68,9 +76,26 @@ export function actionKeys(visible,send) {
     up(event) {
       const press=held.get(event.code);
       held.delete(event.code);
-      if (press && press.actionRevision===visible()?.actionRevision) emit({...press,phase:'release'});
+      if (!press || press.actionRevision!==visible()?.actionRevision) return;
+      // A touch control and a physical key can hold the same logical key.
+      for (const other of held.values()) if (other.actionRevision===press.actionRevision &&
+          other.name===press.name && other.ch?.toLowerCase()===press.ch?.toLowerCase()) return;
+      emit({...press,phase:'release'});
     },
   };
+}
+
+export function cellAt(canvas,event,frame) {
+  // Invert paint's rounded device-pixel boundaries, including fractional
+  // zoom. A click on the last pixel of one cell must not reach its neighbor.
+  function cell(offset, size, pixels, count) {
+    const pixel = Math.floor(offset*pixels/size);
+    return Math.ceil((pixel+0.5)*count/pixels)-1;
+  }
+  const bounds = canvas.getBoundingClientRect();
+  const col = cell(event.clientX-bounds.left,bounds.width,canvas.width,frame.cols);
+  const row = cell(event.clientY-bounds.top,bounds.height,canvas.height,frame.rows);
+  if (col>=0 && col<frame.cols && row>=0 && row<frame.rows) return {col,row};
 }
 
 // Use the grid actually visible on the canvas. A newer snapshot may be
@@ -78,19 +103,12 @@ export function actionKeys(visible,send) {
 // Pass a signal to remove every listener when a page closes its session.
 export function bindMouse(canvas, visible, send, {signal} = {}) {
   let held;
-  // Invert paint's rounded device-pixel boundaries, including fractional
-  // zoom. A click on the last pixel of one cell must not reach its neighbor.
-  function cell(offset, size, pixels, count) {
-    const pixel = Math.floor(offset*pixels/size);
-    return Math.ceil((pixel+0.5)*count/pixels)-1;
-  }
   function report(e, action) {
     const frame = visible();
     if (!frame?.pointerRevision) return;
-    const bounds = canvas.getBoundingClientRect();
-    const col = cell(e.clientX-bounds.left,bounds.width,canvas.width,frame.cols);
-    const row = cell(e.clientY-bounds.top,bounds.height,canvas.height,frame.rows);
-    if (!(col >= 0 && col < frame.cols && row >= 0 && row < frame.rows)) return;
+    const point=cellAt(canvas,e,frame);
+    if (!point) return;
+    const {col,row}=point;
     const wheel = action === 'wheel';
     return {kind:'pointer', action, col, row, revision:frame.pointerRevision,
       button:wheel ? null : 0, deltaRows:wheel ? Math.sign(e.deltaY) : 0,
@@ -105,7 +123,7 @@ export function bindMouse(canvas, visible, send, {signal} = {}) {
   }
   const listen = (target,type,listener,options) => target.addEventListener(type,listener,signal ? {...options,signal} : options);
   listen(canvas,'pointerdown',e => {
-    if (!e.isPrimary || e.button !== 0) return;
+    if (!e.isPrimary || e.button !== 0 || (e.pointerType==='touch' && visible()?.multiTouch)) return;
     if (held && held.id !== e.pointerId) return;
     if (held) cancel();
     const event = report(e,'press');

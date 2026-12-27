@@ -17,6 +17,8 @@ export interface CueOptions {
   /** Defaults to playing. Mounting paused waits for the first play request. */
   state?:AudioState;
   channel?:Channel;
+  /** Milliseconds after commit (0–1000). Changing the delay replaces this cue. */
+  delayMs?:number;
   /** Change this to replay the same asset. */
   revision?:string | number;
 }

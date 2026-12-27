@@ -222,3 +222,18 @@ test('CP437 sessions emit identical bytes with and without a cue, disconnect rel
   assert.deepEqual(events,['effects b','music a','stop a']);
   sibling.stop();
 });
+
+test('a scheduled AudioCue owns its pending start across redraw and replacement',()=>{
+  const events = [], view = createView(), screen = new Screen(40,4);
+  const audio = createAudio({granted:true,consent:true,effects:true,assets:['a'],limit:1,adapter:{
+    scheduled:true,
+    start(token,id,end,options) { events.push(options.delayMs); },
+    stop() { events.push('stop'); },
+  }});
+  const draw = delayMs=>view.draw(screen,provide(audio,jsx(AudioCue,{asset:'a',delayMs})));
+  draw(7);
+  draw(7);
+  draw(7.5);
+  view.dispose();
+  assert.deepEqual(events,[7,'stop',7.5,'stop']);
+});

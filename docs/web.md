@@ -18,7 +18,10 @@ The live preview (`taf dev`) runs the app in a Node worker and sends frames to t
 | Screen | Fills the window at up to 240×80 cells. Small screens shrink the cells to keep 40 columns |
 | Keyboard | All TAF keys, with key release for fixed-step apps. Ctrl+C, V, R, T, W and N, Alt and Command stay with the browser |
 | Pointer | Clicks, drags and wheel steps for apps that set `pointer:true` |
-| Touch | A row of keys, with **Type** to raise the soft keyboard |
+| Touch | [Custom thumb keys and two simultaneous contacts](touch.md), with Type for text |
+| Controller | [Standard gamepad input](editing.md#game-controllers) with per-app bindings and optional analog state |
+| MIDI | [Opt-in MIDI input](midi.md) through an explicit Enable MIDI action |
+| Sharing | [Versioned public snapshots](editing.md#share-a-small-public-snapshot) in the URL fragment |
 | Paste | Text of up to 8,192 characters, delivered as a TAF paste event |
 | Reading | A text description of the view and polite announcements for screen readers |
 | Reduced motion | Follows the browser setting |
@@ -30,6 +33,8 @@ The app receives these in `ui.services`.
 - `data` is a [settings store](foundations.md) in this browser's local storage, up to 256 KiB, kept apart by manifest ID. It lasts for one visit where the browser blocks storage.
 - `locale` is the browser's language.
 - `audio` is present when the engine is installed.
+
+Export `const midi = true` or `const share = true` to request `ui.services.midi` or `ui.services.share` on the standalone page. A caller must still enable MIDI. Use `touchKeys`, `multiTouch` and `gamepad` for the browser controls. The live preview forwards mapped gamepad actions and touch input. The exported page also has local analog state. Keep all of these optional in terminal apps.
 
 ## Limits
 

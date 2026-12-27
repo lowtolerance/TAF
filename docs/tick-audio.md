@@ -60,6 +60,21 @@ export default function counter(ui) {
   greatest projected delay among accepted handles in `maxLagMs`. A
   started handle cannot confirm physical playback.
 
+## Schedule after a tick
+
+Set `delayMs:7` on a mapping or use `ctx.simulation.audio.cue('hit', {delayMs:7})`
+to override one request. Zero is immediate. Finite values through 1000 ms
+are accepted, including fractions. Invalid mappings are rejected before play.
+An invalid override returns false without affecting other pending requests.
+
+The offset starts at the tick, so a wake 5 ms after that tick leaves 2 ms
+to schedule. A wake 10 ms after it is already 3 ms late. The loop adds
+estimated output latency to the lateness, compares it with `maxLateMs` and
+forwards remaining lead and late budget to the audio service. A reserved
+voice counts against `maxVoices` and is stopped on reset. The simulation
+keeps no extra timer or cross-wake queue. The [audio guide](audio.md)
+describes worklet timing and the limits of timer and network delivery.
+
 ## Ownership and replay
 
 Pausing the simulation, suspending the view for a child, pausing Studio,

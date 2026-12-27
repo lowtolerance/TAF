@@ -101,3 +101,27 @@ test('nonfinite float samples cannot contaminate a shared mix',()=>{
   view.setFloat32(44,Infinity,true);
   assert.throws(()=>defineBank({bad:{sample:bytes}}),/floating-point/);
 });
+
+test('delayed PCM, offline events and a paused countdown agree to one frame',()=>{
+  const bank = defineBank({hit:{sample:Uint8Array.of(255,128,128,128),raw:{rate,bits:8}}});
+  const mixer = new Mixer(bank.assets,rate);
+  const block = frames=>{
+    const left = new Float32Array(frames);
+    mixer.render(left,new Float32Array(frames));
+    return left;
+  };
+  const schedule = {delayMs:7.5};
+  mixer.start(1,'hit',schedule);
+  block(100);
+  mixer.pause(1);
+  assert.equal(peak(block(512)),0);
+  mixer.resume(1);
+  assert.equal(block(600).findIndex(x=>x!==0),260+mixer.limiter.size);
+  mixer.start(2,'hit',schedule);
+  block(360);
+  mixer.stop(2);
+  assert.equal(peak(block(256)),0,'a stop on the onset boundary does not fade in a new sound');
+  const event = {at:.01,play:'hit',...schedule};
+  assert.equal(render(bank,[event]).left.findIndex(x=>x!==0),840+mixer.limiter.size);
+  assert.throws(()=>render(bank,[{...event,delayMs:1001}]),/delayMs/);
+});

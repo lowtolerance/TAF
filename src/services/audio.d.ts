@@ -10,7 +10,9 @@ export interface AudioAdapter {
   /** Estimated output delay in milliseconds. Tick cues also honor backpressure. */
   readonly latencyMs?:number;
   readonly blocked?:boolean;
-  start(token:symbol,id:string,ended:()=>void,options:Readonly<{channel:Channel;level:number}>):void;
+  /** True for adapters that schedule and cancel starts themselves. Others use a bounded host timer. */
+  readonly scheduled?:boolean;
+  start(token:symbol,id:string,ended:()=>void,options:Readonly<{channel:Channel;level:number;delayMs?:number;maxLateMs?:number}>):void;
   pause?(token:symbol):void;
   resume?(token:symbol):void;
   setLevel?(token:symbol,level:number):void;
@@ -24,7 +26,8 @@ export interface Audio {
   mute(value?:boolean):void;
   supports(channel:Channel):boolean;
   setLevel(channel:Channel,level:number):boolean;
-  play(id:string,options?:{channel?:Channel;transient?:boolean}):Cue;
+  /** Relative start delay in milliseconds (0–1000). Late budgets apply after the requested delay. */
+  play(id:string,options?:{channel?:Channel;transient?:boolean;delayMs?:number;maxLateMs?:number}):Cue;
   stopAll():void;
   dispose():void;
 }

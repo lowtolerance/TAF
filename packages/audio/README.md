@@ -49,6 +49,23 @@ Modules and FM songs default to music. Synths and samples default to effects. Se
 - `createPageAudio({bank})` from `@lowtolerance/taf-audio/web/page` is for a bundled page running the app itself. Call `start()` from a gesture. A local or in-page service can also use `stream()` for interleaved stereo Int16 samples. Remote sessions cannot open a live stream.
 - `render` returns stereo Float32 arrays. `renderWav` returns a WAV byte array. Neither requires speakers.
 
+## Scheduled starts in 1.6
+
+`service.play('click', {delayMs:7})` reserves a voice now and waits 7 ms
+before the first sample. Delays accept fractions and range from 0 to 1000 ms.
+An optional `maxLateMs` bounds extra waiting after the target, in the same
+range. Stopping a waiting voice discards it without a fade. Pausing freezes
+its countdown. Offline events add `delayMs` to their `at` time in seconds.
+
+The worklet computes the remaining frames against the receiving context's
+clock. The mixer splits blocks at each onset, including fades and ducking.
+The in-page fallback can only change samples outside its submitted buffers.
+Local workers account for message delay and still have mixer and device
+latency. Remote batches subtract time in the sender's queue. Network transit
+is unknown. Custom `createSession` sinks receive the remaining `delayMs`
+with `start` and must honor it and cancel pending starts on `stop`. All
+paths share the existing voice limits and consent rules.
+
 ## Inspect and render
 
 ```sh

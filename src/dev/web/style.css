@@ -283,3 +283,16 @@ body:not(.database) .dbKey { display:none }
   header:has(#fxOpen:not([hidden])) .product, header:has(#fxOpen:not([hidden])) #watch { display:none }
   #glyphOpen,#fxOpen { padding:4px; font-size:12px }
 }
+
+/* Only an explicit canvas grant takes over two-finger gestures. */
+canvas.multiTouch { touch-action:none }
+#controls button { touch-action:none; user-select:none; -webkit-user-select:none }
+#controls button[data-held] kbd { color:#fff; background:var(--violet); border-color:transparent }
+#controls.custom { gap:6px }
+#controls.custom button { min-height:48px; min-width:64px; justify-content:center }
+#controls.custom kbd { padding:10px 12px; max-width:13em; overflow-wrap:anywhere; white-space:normal }
+@media (any-pointer:coarse) {
+  #controls, .database #controls { gap:6px }
+  #controls button, .database #controls button { min-width:48px; min-height:48px; justify-content:center; padding:4px; border:1px solid #dedde9; border-radius:8px; background:#fff }
+  #controls button[data-held] { background:#ece9ff }
+}

@@ -32,14 +32,14 @@ export class Mixer {
     this.limiter = new Limiter(rate);
   }
 
-  start(id, assetId, {channel = 'effects', level = 1, gain = 1, pan = 0, speed = 1, at = 0} = {}) {
+  start(id, assetId, {channel = 'effects', level = 1, gain = 1, pan = 0, speed = 1, at = 0, delayMs = 0} = {}) {
     const asset = this.assets.get(assetId);
-    if (!asset || this.voices.has(id)) return false;
+    if (!asset || this.voices.has(id) || !Number.isFinite(delayMs) || delayMs<0 || delayMs>1000) return false;
     if (this.voices.size >= TAILS) this.#reap();
     const source = new kinds[asset.kind](asset,this.rate,{speed});
     if (at > 0) source.skip(at);
     const fadeIn = at > 0 ? Math.max(asset.fadeIn,.03) : asset.fadeIn;
-    this.#add(id,{source, asset, channel, level, gain, pan, fade:fadeIn ? 0 : 1, step:fadeIn ? 1/(fadeIn*this.rate) : 0});
+    this.#add(id,{source, asset, channel, level, gain, pan, delay:Math.round(delayMs*this.rate/1000), fade:fadeIn ? 0 : 1, step:fadeIn ? 1/(fadeIn*this.rate) : 0});
     return true;
   }
   /** Live sound that arrives in pieces, such as an emulator's. Feed it with `push`. */
@@ -59,18 +59,18 @@ export class Mixer {
   stop(id, seconds) {
     const voice = this.voices.get(id);
     if (!voice || voice.ending) return;
-    if (voice.paused && !voice.fade) { this.voices.delete(id); return; }
+    if (voice.delay !== undefined || (voice.paused && !voice.fade)) { this.voices.delete(id); return; }
     voice.ending = true;
     voice.paused = false;
     voice.step = -1/(Math.max(.006,seconds ?? voice.asset.fadeOut)*this.rate);
   }
   pause(id) {
     const voice = this.voices.get(id);
-    if (voice && !voice.ending) { voice.paused = true; voice.step = -1/(.012*this.rate); }
+    if (voice && !voice.ending) { voice.paused = true; if (voice.delay === undefined) voice.step = -1/(.012*this.rate); }
   }
   resume(id) {
     const voice = this.voices.get(id);
-    if (voice?.paused) { voice.paused = false; voice.step = 1/(.012*this.rate); }
+    if (voice?.paused) { voice.paused = false; if (voice.delay === undefined) voice.step = 1/(.012*this.rate); }
   }
   setLevel(id, level) {
     const voice = this.voices.get(id);
@@ -96,7 +96,15 @@ export class Mixer {
   }
 
   render(outL, outR, length = outL.length) {
-    for (let from = 0; from < length; from += BLOCK) this.#block(outL,outR,from,Math.min(BLOCK,length-from));
+    // Split at each onset so the source, ducks, sends and fades all start on
+    // its frame, including starts in the middle of an AudioWorklet quantum.
+    for (let from = 0; from < length;) {
+      let n = Math.min(BLOCK,length-from);
+      for (const voice of this.voices.values())
+        if (!voice.paused && voice.delay > 0) n = Math.min(n,voice.delay);
+      this.#block(outL,outR,from,n);
+      from += n;
+    }
   }
 
   #block(outL, outR, from, n) {
@@ -105,6 +113,11 @@ export class Mixer {
     space.begin(n);
     for (const bus of Object.values(this.#buses)) { bus.l.fill(0,0,n); bus.r.fill(0,0,n); }
     for (const [id,v] of this.voices) {
+      if (v.delay !== undefined) {
+        if (v.paused) continue;
+        if (v.delay > 0) { v.delay -= n; continue; }
+        v.delay = undefined;
+      }
       if (v.paused && !v.fade) continue;
       left.fill(0,0,n);
       right.fill(0,0,n);

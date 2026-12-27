@@ -1,6 +1,11 @@
 // Generated from game/app.jsx with npm run build:jsx.
 import { jsx as _jsx, jsxs as _jsxs } from "@lowtolerance/taf/jsx-runtime";
 import { Layer, Text, GameViewport, GameHUD, DialogueBox, Cutscene, createTilemap, decodeFrames, runView } from '@lowtolerance/taf';
+export const gamepad = { left: 'left', right: 'right', up: 'up', down: 'down', south: 'enter', east: 'escape', west: 'r' };
+export const touchKeys = [
+    { key: 'left', label: 'Left' }, { key: 'up', label: 'Up' }, { key: 'down', label: 'Down' }, { key: 'right', label: 'Right' },
+    { key: 'enter', label: 'Launch' }, { key: 'r', label: 'Replay' }, { key: 'escape', label: 'Quit' },
+];
 const art = (cols, fg, ...lines) => decodeFrames({ version: 1, kind: 'sprite', cols, rows: 1,
     frames: lines.map(data => ({ data, fg, durationMs: 300 })) });
 const launch = art(22, 14, '[>             ] READY', '[====>         ] POWER', '[=========>    ] POWER', '[==============] GO');

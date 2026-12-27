@@ -61,7 +61,7 @@ export async function buildPage({directory = process.cwd()} = {}) {
     ...(sound ? ["import {createPageAudio} from '@lowtolerance/taf-audio/web/page';","import {defineBank,isBank} from '@lowtolerance/taf-audio/bank';",
       'const {sounds} = app;','const worklet = URL.createObjectURL(new Blob([__TAF_WORKLET__],{type:"text/javascript"}));',
       'const createAudio = () => createPageAudio({worklet,bank:sounds && (isBank(sounds) ? sounds : defineBank(sounds))});'] : []),
-    'start(app.default,{root:document.body,id:'+JSON.stringify(manifest?.id ?? 'app')+(sound ? ',createAudio' : '')+'});',
+    'start(app.default,{root:document.body,gamepad:app.gamepad,touchKeys:app.touchKeys,multiTouch:app.multiTouch===true,midi:app.midi===true,share:app.share===true,id:'+JSON.stringify(manifest?.id ?? 'app')+(sound ? ',createAudio' : '')+'});',
   ].join('\n');
   const stubbed = new Set();
   const shared = {absWorkingDir:directory,bundle:true,write:false,format:'iife',platform:'browser',target:'es2022',charset:'utf8',
