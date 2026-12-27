@@ -1,3 +1,4 @@
+import { audioPort } from './audio-port.js';
 import { keyPhases } from './key-phases.js';
 import { character } from './character.js';
 import { presentation, inputHandoffs } from './presentation.js';
@@ -43,6 +44,23 @@ export class TerminalSession {
   #arrivals;
   #oldest;
   #output;
+  #audio;
+
+  [audioPort](filter) {
+    if (this.#plain || this.#transport.cells || this.closed || this.transferring || this.#audio) return;
+    this.#audio = filter;
+    const write = bytes => {
+      if (this.closed || this.transferring || this.#blocked !== undefined) return false;
+      this.control(bytes);
+      return !this.closed;
+    };
+    const session=this;
+    return {
+      write,
+      get blocked() { return session.#blocked !== undefined || session.transferring; },
+      detach:()=>{ if (this.#audio === filter) this.#audio = undefined; },
+    };
+  }
 
   constructor(transport, {clock = globalThis, maxKeys = 1024, diagnostics = false, beforeClose,
     onSemantics, plain = false, keyPhases:phases = false, createDecoder = createKeyDecoder,
@@ -88,6 +106,7 @@ export class TerminalSession {
     const output = {
       encoding:transport.caps?.encoding==='cp437' ? 'cp437' : 'utf8',
       plain, cells:!!transport.cells, color:plain ? 0 : transport.caps?.color ?? 'truecolor',
+      clientReport:handoff?.report,
       graphics:() => {
         const {kittyGraphics,sixel,cellWidth,cellHeight,encoding,color} = transport.caps ?? {};
         return {kittyGraphics,sixel,cellWidth,cellHeight,encoding,color,plain,cells:!!transport.cells};
@@ -164,7 +183,8 @@ export class TerminalSession {
       this.#listen('data', data => {
         if ((typeof data !== 'string' && !(data instanceof Uint8Array)) || data.length > 65536) return this.close();
         if (this.#mode) return this.#mode.input(data);
-        this.#decoder.write(data);
+        if (this.#audio) this.#audio.input(data, chunk => this.#decoder.write(chunk));
+        else this.#decoder.write(data);
         if (this.closed) this.#decoder.reset(); // overflow in the middle of a paste
       });
     }
@@ -321,6 +341,7 @@ export class TerminalSession {
       raw, backspace, observe, encoding:t.caps.encoding, signal:this.signal,
       blocked:() => this.#blocked !== undefined, send:buf => this.#send(buf), close:err => this.close(err),
     });
+    this.#audio?.suspend();
     // Queue the reset ahead of all raw/binary output, including a blocked writer.
     this.#output.bitmap?.release(this);
     this.#output.keyPhases?.open();

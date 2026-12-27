@@ -56,7 +56,16 @@ export function clientCaps(base: ClientCaps, choices?: ClientChoices): ClientCap
 export function inspectClient(transport: Transport): ClientReport;
 /** Call once at connect, before constructing TerminalSession. Close on failure. */
 export function detectClient(transport: ByteTransport, options?: DetectionOptions): Promise<ClientCaps>;
+export interface AudioState {
+  readonly supported:boolean;
+  readonly effects:boolean;
+  readonly music:boolean;
+  readonly ambience:boolean;
+  readonly blocked:boolean;
+  readonly muted:boolean;
+}
 export interface ViewCapabilities {
+  readonly audio: AudioState;
   readonly cols: number;
   readonly rows: number;
   readonly encoding: Profile['encoding'];

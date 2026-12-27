@@ -112,7 +112,7 @@ export function localProject({directory,trust=false,writable=false,previewOnly=f
           // A pinned older SDK may reject the new option before opening
           // a worker. Never retry an application startup or runtime error.
           if (error.code!=='TAF_OPTIONS' || !options.clock) throw error;
-          const {clock,...compatible}=options;
+          const {clock,openAudio,...compatible}=options;
           return openPreviewSession({...compatible,directory});
         }
       },

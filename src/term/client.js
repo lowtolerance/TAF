@@ -1,3 +1,4 @@
+import { audioState } from '../services/audio-state.js';
 import { makeCaps } from './caps.js';
 import { identifyClient, identities, identity } from './registry.js';
 import { filterReplies, probe } from './probe.js';
@@ -138,6 +139,7 @@ export async function detectClient(t, {timeoutMs = 400, allow = {}, choices:pref
       });
     }
     inputHandoffs.set(t,{
+      get report() { return report; },
       get ready() { return !!report && !blocked; },
       claim(target) {
         detach();
@@ -171,6 +173,7 @@ export function capabilitiesFor(ui) {
   if (!output) throw TypeError('Expected a TAF session or app view');
   return Object.freeze({
     cols:ui.cols,rows:ui.rows,encoding:output.encoding,color:output.color,
+    audio:audioState(output.plain ? undefined : ui.services?.audio),
     plain:output.plain,reducedMotion:!!output.reduced,pointer:!!output.mouse,
     keyPhases:!!output.keyPhases,cells:output.cells,
   });

@@ -176,13 +176,13 @@ function edit(ui,project,name,source,location,changed) {
 
 // One clock and one child for the whole run, including inspection and steps.
 // The footer stays visible even on a narrow terminal without a side panel.
-async function play(ui,project,still,interval) {
+async function play(ui,project,still,interval,openAudio) {
   let report, frame, current, closed=false, failure, warning='';
   let controls=false, quote=false, paused=false, speed=1, offset=0;
   let section='stats', pinned;
   const dock=()=>ui.cols>=64 && (pinned ?? ui.cols>=112) ? Math.min(38,ui.cols-(ui.cols>=112?80:40)) : 0;
   const size=()=>({cols:Math.max(20,Math.min(240,ui.cols-dock())),rows:Math.max(8,Math.min(80,ui.rows-1))});
-  const session=await project.live({...size(),clock:true,debug:true,signal:ui.signal,reducedMotion:still,
+  const session=await project.live({...size(),...(openAudio?{openAudio}:{}),clock:true,debug:true,signal:ui.signal,reducedMotion:still,
     onFrame(next) {
       frame=previewFrame(next);
       report=next;
@@ -346,6 +346,10 @@ async function studio(ui,project) {
     state.notice='';
     try {
       if (key==='q' || key==='escape') return ctx.exit();
+      if (tab===5 && key==='y') {
+        state.notice=ui.services.audio?.play('studio.test').active?'Test tone sent':'Silent / check --syncterm-audio';
+        return;
+      }
       if (key==='a') {
         const components=apiIndex().components.map(c=>c.name);
         const name=await ui.push(child=>runView(child,({cols,rows,exit})=>
@@ -383,7 +387,7 @@ async function studio(ui,project) {
       }
       if (key==='l' && !project.live) { state.notice='Reopen with --trust-project to run';return; }
       if (key==='l') {
-        state.lastLive=await ui.push(child=>play(child,project,state.reduced || reduced(ctx),state.interval));
+        state.lastLive=await ui.push(child=>play(child,project,state.reduced || reduced(ctx),state.interval,ui.services.previewAudio));
         switchTo(2);
         state.notice='Live session stopped. Inspecting last frame.';
         return;
@@ -484,7 +488,7 @@ async function studio(ui,project) {
     if (state.expanded && frame) return <Picture {...state} w={w} h={rows} {...pointer}/>;
     const {cols,rows:sy,profile}=settings(state);
     const tools=Object.keys(jobs).filter(job=>project[job]);
-    const toolNames=[...tools.map(job=>jobs[job][0]),'A  Component reference','?  Keyboard guide'];
+    const toolNames=[...tools.map(job=>jobs[job][0]),'A  Component reference','Y  Test audio','?  Keyboard guide'];
     const hints=mini ? ['Enter open file','I keys  L live  . step','Arrows scroll','Arrows scroll','Arrows scroll','Enter run'] :
       ['Enter open  E editor  2 preview','I keys  L live  . +'+state.interval+'ms  [] step  C profile  Z size  F full',
         'Arrows scroll  2 preview','Arrows scroll  End latest','Arrows scroll  2 preview','Enter run  1 files'];

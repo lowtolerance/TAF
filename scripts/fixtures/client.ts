@@ -1,6 +1,7 @@
 import {clients, clientCaps, identifyClient, inspectClient, detectClient, capabilitiesFor} from '@lowtolerance/taf/term/client';
 import {adaptiveDisplay,graphicsMode} from '@lowtolerance/taf/term/bitmap';
 import {TerminalSession, type ByteTransport} from '@lowtolerance/taf/session';
+import {negotiateMedia} from '@lowtolerance/taf/term/media';
 import {runApp} from '@lowtolerance/taf/runtime';
 
 export async function caller(transport:ByteTransport) {
@@ -9,7 +10,10 @@ export async function caller(transport:ByteTransport) {
   const report = inspectClient(transport);
   const session = new TerminalSession(transport);
   adaptiveDisplay(session,{request:'auto',maxBitmapBytes:4096}).release();
-  const view = await runApp(session, ui => capabilitiesFor(ui));
+  const media = await negotiateMedia(session,{graphics:'auto',cacheConsent:false});
+  const view = await runApp(session, ui => capabilitiesFor(ui),{audio:media.audio});
+  const effects:boolean = view.audio.effects;
+  media.dispose();
   // @ts-expect-error Applications do not get the host's raw identification report.
   void view.client;
   return {mode,view,report,clients,local:identifyClient(process.env.TERM, process.env)};
