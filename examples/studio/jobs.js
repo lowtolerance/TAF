@@ -1,6 +1,7 @@
 // Privileged host adapter for reviewed projects only. Keep owner and directory
 // selection outside Studio. One outstanding request per owner and workspace
 // keeps a fast caller from filling the FIFO or racing two dist/ writers.
+import {trackCompiler} from './scheduling.js';
 import {createAdmission} from './admission.js';
 import {addAbortListener} from 'node:events';
 import {execFile, fork} from 'node:child_process';
@@ -52,6 +53,7 @@ async function execute(job,signal) {
     cwd:directory,env:jobEnv,execArgv:[],
     windowsHide:true,detached:!windows,stdio:['ignore','ignore','ignore','ipc'],
   });
+  trackCompiler(child);
   let failure, stopping, reply;
   const stop = reason=>{
     if (stopping) return;

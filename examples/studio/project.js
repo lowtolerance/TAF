@@ -1,6 +1,7 @@
 // Local Node host. A Studio view receives only the operations selected at
 // startup. Never resolve a project import to browse its sources.
 import {setImmediate as turn} from 'node:timers/promises';
+import {replayBatch} from './scheduling.js';
 import {previewFrame} from './preview.js';
 import {readFileSync} from 'node:fs';
 import {basename,resolve} from 'node:path';
@@ -42,7 +43,7 @@ async function gallery(folder,capture,{profile,cols,rows,reducedMotion,steps},si
   if (group.count>=256) return run({...options,signal});
   // Limit the number of outer Studio draws released in one turn. Independent
   // profile and motion groups can all become ready during the same burst.
-  if (group.count && group.count%4===0)
+  if (group.count && group.count%replayBatch()===0)
     group.work=group.work.then(async value=>{await turn();return value;});
   group.count++;
   const value=await group.work;

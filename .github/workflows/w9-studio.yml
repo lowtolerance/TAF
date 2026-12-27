@@ -35,5 +35,15 @@ jobs:
         run: node scripts/compare-w9-studio.mjs .reference-w9 --matrix
       - name: Reopen both projects for six rounds on one host
         run: node --expose-gc scripts/bench-w9-studio.mjs both --rounds=6
+      - uses: actions/checkout@v6
+        with:
+          ref: b4b71e07038c7af2236cd5c3ed3952b5355140ab
+          path: .reference-queue
+          persist-credentials: false
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: .reference-queue
+      - name: Baseline with two compiler slots and one waiter
+        working-directory: .reference-queue
+        run: node --expose-gc scripts/bench-w9-studio.mjs queue --rounds=3
       - name: Exercise two compiler slots, a queued project and live input
         run: node --expose-gc scripts/bench-w9-studio.mjs queue --rounds=3

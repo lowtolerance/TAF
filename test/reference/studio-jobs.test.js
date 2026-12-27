@@ -5,6 +5,7 @@ import {join} from 'node:path';
 import test from 'node:test';
 import {setTimeout as delay} from 'node:timers/promises';
 import {fileURLToPath} from 'node:url';
+import {replayBatch} from '../../examples/studio/scheduling.js';
 import {createStudioJobs} from '../../examples/studio/jobs.js';
 
 const root=fileURLToPath(new URL('../../',import.meta.url));
@@ -169,4 +170,22 @@ test('Studio periodically withdraws active and queued job grants and reuses the 
   assert.equal(dispatched,false);
   assert.deepEqual(jobs.stats(),{running:0,queued:0,closed:false});
   await assert.rejects(jobs.run('a','build',{directory:base}),{code:'TAF_CONFIG'});
+});
+
+test('Studio paces gallery redraws until simultaneous compiler processes actually close',async t=>{
+  const {jobs,directory}=fixture(t,{concurrency:1});
+  const other=fixture(t,{concurrency:1});
+  assert.equal(replayBatch(),4);
+  const first=new AbortController(), second=new AbortController();
+  const a=assert.rejects(jobs.run('a','build',{directory,signal:first.signal}),{name:'AbortError'});
+  await Promise.resolve();
+  assert.equal(replayBatch(),4);
+  const b=assert.rejects(other.jobs.run('b','build',{directory:other.directory,signal:second.signal}),{name:'AbortError'});
+  await Promise.resolve();
+  assert.equal(replayBatch(),2);
+  first.abort();
+  assert.equal(replayBatch(),2,'a cancelling child still occupies capacity');
+  second.abort();
+  await Promise.all([a,b]);
+  assert.equal(replayBatch(),4);
 });

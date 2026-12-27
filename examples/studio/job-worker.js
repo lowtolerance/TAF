@@ -1,6 +1,15 @@
 // Single-use process. The host selects cwd. No shell, package installation,
 // custom flags, caller identity or signing material is passed to this worker.
+import {constants,getPriority,setPriority} from 'node:os';
 import {buildProject, testProject, qualifyProject, ProjectError} from '@lowtolerance/taf/dev';
+
+// Compilers share CPU with the interactive host. Lower only this disposable
+// process, never raise an inherited priority or change the host. The queue
+// and lifetime limits still apply where the OS declines the scheduling hint.
+try {
+  const background=constants.priority.PRIORITY_BELOW_NORMAL;
+  if (getPriority(0)<background) setPriority(0,background);
+} catch {}
 
 async function run({operation,assets,size}) {
   switch (operation) {
