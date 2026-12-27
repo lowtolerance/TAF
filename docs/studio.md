@@ -70,6 +70,17 @@ Click, drag or turn the wheel over the picture in either mode. Each completed si
 
 Each simulator step replays up to 256 operations from startup with seed 42. Changing the profile or size replays the script with the same absolute coordinates. A failed step keeps the last successful capture. Press **R** after external source changes. Saving in Studio invalidates the capture. Use [checked hot reload](sdk.md#state-preserving-preview) separately for continuous file watching and compatible state transfer.
 
+When several callers request the same Light Table or Night Harbor demonstration
+at once, Studio runs one capture. These demos use the fixed seed and the same
+profile, grid, motion setting and sequence of up to 32 Enter, Tab and time
+steps. Only the immutable prepared image is shared. Each viewer gets a copy
+of the capture, including timing for that single demonstration. Studio removes
+the entry when the capture settles. It yields between batches of eight previews
+and falls back to separate captures beyond 32 simultaneous groups or 256
+viewers per group. Workbench uses wall time and always runs separately.
+Typed text, gestures, local projects, live workers and SDK captures also run
+independently.
+
 ANSI uses the byte path during capture. The projection maps logical glyphs, attributes, palette and the last cell for a classic client. The enclosing terminal can reduce colors further. Use captured wire bytes for protocol comparisons.
 
 ### Live controls
@@ -87,7 +98,7 @@ Press **F8** or **Ctrl+G** for tools. Press again to return keyboard input to th
 | K | Send the next key literally, including F8 or Ctrl+G |
 | Q | Stop this child and inspect its last frame |
 
-Live keeps the same worker across pause, input, step and resume. The clock controls TAF view animations and timed input waits. Native timers, explicit app clocks, network deadlines and diagnostics keep running independently. A frame step advances to the next framework deadline, up to one second, or 16 ms without a pending timer. A static view may have nothing to repaint. A timed step wakes due timers once. Use repeated frame steps to observe intervening paints. Projects pinned to older SDKs need a matching 1.6 development SDK for the new controls and gesture recording.
+Live keeps the same worker across pause, input, step and resume. The clock controls TAF view animations, timed input waits and [fixed-step updates](fixed-step.md). Stats show the last presented tick, skipped steps, queued and rejected commands. Trace identifies the corresponding tick for each frame. Action values and pasted text stay out of diagnostic events. Recorded input and screen captures can still contain sensitive data. Use synthetic input for shared traces. Native timers, explicit app clocks, network deadlines and diagnostics keep running independently. A frame step advances to the next framework deadline, up to one second, or 16 ms without a pending timer. A static view may have nothing to repaint. A timed step wakes due timers once. Use repeated frame steps to observe intervening paints. Projects pinned to older SDKs need a matching 1.6 development SDK for the new controls and gesture recording.
 
 ### Try Pulse Lab
 
@@ -137,3 +148,5 @@ try {
 - Resolve assets relative to the application module. Library calls use the host process working directory for relative filesystem I/O. The trusted terminal CLI switches to the selected project before execution. Keep debug values and rendered cells local to the developer.
 
 Run `npm run check:sdk` for the installed repair exercise. `npm run bench:studio` runs 200 concurrent simulated Studio callers through the sample stepper, inspector, resize, exit and disconnect paths. It excludes simultaneous live workers, compiler jobs, physical devices and network latency.
+
+Run `node --expose-gc scripts/bench-studio.mjs --diagnose` to separate input-to-flush delays by action and terminal profile. Event-loop stalls are measured independently so a delay before input dispatch stays visible. For the same comparison as M1 CI, install dependencies in both checkouts and run `node scripts/compare-m1-studio.mjs PATH_TO_BASELINE` from the candidate. The baseline is TAF commit `3d09f0ffe2abd425fd40b9142cf26212cf44b504`. Each pair uses fresh processes on the same runner. The script alternates execution order and preserves all three pairs in the log.

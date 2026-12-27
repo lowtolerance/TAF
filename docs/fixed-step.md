@@ -54,7 +54,8 @@ update argument for the view context, including exit.
 
 ## W2 input and W6 Studio
 
-Map ordinary key or pointer commands to names containing 1–64 ASCII letters,
+Use [action mappings](input-1.6.md) or map key and pointer commands directly.
+Action names contain 1–64 ASCII letters,
 digits, dots, underscores or hyphens. The next executed tick drains queued
 actions in FIFO order as a frozen array. Actions submitted during an update
 wait for the next tick. A full queue rejects the newest action and increments
@@ -79,3 +80,16 @@ time and preserves immediate turn-based input. Nine seeded runs compare
 game state across three profiles and three wake intervals with a legacy
 baseline. Both builds use this checkout's SDK. The source checkout and
 its dependency pins stay untouched.
+
+
+Run `node scripts/check-m1-retro.mjs PATH` with a trusted checkout of
+lowtolerance/TAF-Retro at `694e328e3d938c157be699e21c1ceaafaabe2cc1`.
+The fixture drives the CHIP-8 button-test cartridge through the same public
+action map and simulation API. A tap becomes a 12-tick pulse in the adapter.
+No release is inferred by the terminal decoder. The fixture compares a
+reference pixel for all 240 ticks against direct core execution.
+
+Run `npm run check:package` for installed JavaScript and strict TypeScript
+consumers, seeded state hashes and replay. Run `npm run check:sdk` for a
+two-caller preview reload. Compatible UI state can transfer between workers.
+Each new worker starts its own simulation clock and action queue.

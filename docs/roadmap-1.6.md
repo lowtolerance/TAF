@@ -40,6 +40,47 @@ Compare [1.5 → fixed step](https://github.com/lowtolerance/TAF/compare/9c89976
 
 No dates promised; phase gates control progress. W1/W2/W6/W9 and W10 are essential; W3/W4/W5 targeted upgrades; W7 trusted-only workflow is required, arbitrary caller execution conditional; W8 is experimental/stretch, not a release blocker unless a stable interface ships. Full physics/scene engine, generalized distributed execution, arbitrary transforms/programmable effects, complete collaborative editor, native TAF terminal, 3D remain 2.0+ proposals. Real-time gameplay is first-class but does not require a full game engine.
 
+## M1 qualification
+
+[PR #66](https://github.com/lowtolerance/TAF/pull/66) develops the runtime on the isolated 1.6 line. The [M1 reference matrix](https://github.com/lowtolerance/TAF/actions/runs/52043186289) passed on implementation `2235747fe2335c7a24cde5d10e2e8c8a132cef02` against the immutable base `9c899769368399a6adc4c5f0699ac29a335578b4`. The [full verification matrix](https://github.com/lowtolerance/TAF/actions/runs/52043186282) covers Node 22.5.0, 22.x, 24.x and 26.x on Linux and Windows. See the PR for the current head and final disposition.
+
+- **W9 initial contract (#65).** Simulation callbacks must be synchronous and run only in trusted apps. Each view owns its clock subscription, queue and cleanup. [Budgets and lifecycle](fixed-step.md) bound catch-up, input, paint requests and teardown. A slow callback can still monopolize a process. Untrusted app execution remains out of scope. OS quotas, adversarial isolation and dedicated fairness checks remain M4 gates.
+- **W1 (#57).** The existing accumulator drives opt-in `runView` updates. It retains fractional time, reports discarded whole steps and leaves `tickMs` views alone. Packed JS and strict TypeScript checks cover Pulse Lab, seeded tick-state hashes and exact replay through the public SDK.
+- **W2 (#59).** [Action maps](input-1.6.md) preserve discrete ANSI/CP437, UTF-8, plain and keyboard-only control. Cell hosts can opt into real key phases and simultaneous holds. Tests cover blur, aliases, stale reports, resize, cancellation, child ownership and Escape. Gamepads remain demand-driven.
+- **W6 (#56).** [Studio](studio.md) connects framework time, stepping, trace ticks and bounded counters. Two-tab reload checks retain compatible UI drafts and reject stale input. Native timers and network deadlines keep running. A Windows Node 24 timeout on the previous revision exposed a queued release lost on redraw. A forced dispatch yield now exercises release, cancellation and replacement surfaces. Only the captured embedded drag can finish across that redraw.
+
+### Reference and replay results
+
+Every reference job passed 50 focused tests and 200 concurrent synthetic Pulse Lab sessions with 100 exits and 100 disconnects. Soundings passed 22 original and 22 adapted tests including loopback Telnet, nine state comparisons and a live Studio worker exercise covering keyboard, drag, pause, step, trace, paste redaction, resume, Escape and ANSI host stop. The Retro adapter matched a direct CHIP-8 core pixel sample at every tick in nine 240-frame runs. Both adapters are test-only. No downstream dependency changed.
+
+The 200-caller Studio benchmark traced delays to concurrent replays of the same bundled scene. Identical simultaneous Light Table and Night Harbor demonstrations can now share one capture. Studio copies the reports, shares only frozen prepared images and yields between groups of eight viewers. Workbench, private text, gestures, local projects and Live sessions remain independent.
+
+These paired x64 runs compare `3d09f0ffe2abd425fd40b9142cf26212cf44b504` → `2235747fe2335c7a24cde5d10e2e8c8a132cef02` on the same hosted runner. Each cell shows milliseconds. The p95 uses each caller's worst input-to-flush time. The table gives medians of three runs for p95, peak event-loop stall and elapsed time. Worst input is the maximum across all three runs.
+
+| OS and Node | Caller p95 | Worst input | Peak stall | Elapsed |
+|---|---:|---:|---:|---:|
+| [Linux 24.24.0](https://github.com/lowtolerance/TAF/actions/runs/52043186289/job/160916503585) | 454.3 → 257.5 | 494.1 → 307.7 | 557.3 → 118.6 | 2673.0 → 1744.0 |
+| [Linux 26.15.0](https://github.com/lowtolerance/TAF/actions/runs/52043186289/job/160916503618) | 428.9 → 268.3 | 444.6 → 301.8 | 532.4 → 123.2 | 2608.0 → 1760.0 |
+| [Windows 24.24.0](https://github.com/lowtolerance/TAF/actions/runs/52043186289/job/160916503341) | 353.0 → 202.9 | 368.5 → 239.3 | 439.6 → 91.2 | 2122.0 → 1404.0 |
+| [Windows 26.15.1](https://github.com/lowtolerance/TAF/actions/runs/52043186289/job/160916503623) | 234.0 → 138.8 | 260.6 → 160.1 | 284.4 → 69.3 | 1437.0 → 924.0 |
+
+Every run reached 200 active callers, returned to zero and recorded 1,700 input samples and 1,900 flushes with zero queue overflows, blocked writes or deferred flushes. This measures synchronized simulated previews with repeated controls in one process. It excludes independent live workers, compile jobs and real network latency. The comparisons do not establish a production latency guarantee.
+
+### Reproduction and remaining gates
+
+Run `npm ci --ignore-scripts` and `npm run audio:setup` in a disposable checkout. Run `npm run verify` for the full suite including `npm run check:package` and `npm run check:sdk`. The [reference workflow](../.github/workflows/m1-reference.yml) pins all test inputs, lists the focused test files and runs the following commands.
+
+```sh
+node scripts/check-m1-pulse.mjs
+node scripts/check-m1-soundings.mjs .reference-soundings
+node scripts/check-m1-retro.mjs .reference-retro
+node scripts/compare-m1-studio.mjs .reference-baseline
+```
+
+Use Soundings `7880585f19b65f1186fab2500a36e345702a4148`, TAF-Retro `694e328e3d938c157be699e21c1ceaafaabe2cc1` and the comparison revision above with its own dependencies installed. Standalone diagnostics use `node --expose-gc scripts/bench-studio.mjs --diagnose`.
+
+M2 is next after M1 review. Physical terminals and touch devices, full downstream migrations, dedicated mixed-host qualification and the 12-hour soak remain unrun here. No release, promotion or deployment is implied.
+
 ## W1–W10 workstream ledger
 
 ### W1 — Real-time application runtime (#57)
