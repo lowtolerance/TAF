@@ -1,6 +1,8 @@
+import {samples} from './samples.js';
 // Local Node host. A Studio view receives only the operations selected at
 // startup. Never resolve a project import to browse its sources.
 import {setImmediate as turn} from 'node:timers/promises';
+import {replayBatch} from './scheduling.js';
 import {previewFrame} from './preview.js';
 import {readFileSync} from 'node:fs';
 import {basename,resolve} from 'node:path';
@@ -11,12 +13,6 @@ import {
 import {assertAccessible,assertCleanCapture,captureApp} from '@lowtolerance/taf/testing';
 
 const target = '1.4.0';
-const samples = [
-  ['Light Table','light-table'],
-  ['Workbench','workbench'],
-  ['Night Harbor','harbor'],
-];
-
 // Replay common demonstration commands once per concurrent group. Only
 // public, deterministic sample inputs can enter this table. Never retain a
 // completed replay or pass the first caller's signal to the shared capture.
@@ -40,16 +36,22 @@ async function gallery(folder,capture,{profile,cols,rows,reducedMotion,steps},si
     pending.set(key,group);
   }
   if (group.count>=256) return run({...options,signal});
-  // Yield between groups of waiting views. Releasing them all from one
-  // promise would put hundreds of outer Studio draws in one microtask turn.
-  if (group.count && group.count%8===0)
+  // Limit the number of outer Studio draws released in one turn. Independent
+  // profile and motion groups can all become ready during the same burst.
+  if (group.count && group.count%replayBatch()===0)
     group.work=group.work.then(async value=>{await turn();return value;});
   group.count++;
   const value=await group.work;
   signal?.throwIfAborted();
   if (group.count===1) return value;
   // prepareFrame returns a frozen frame. Keep the raw capture private.
-  return {frame:value.frame,report:structuredClone(value.report)};
+  const {frame,...metadata}=value.report;
+  // The four cell planes contain only strings and numbers. Copy them in
+  // bulk and deep-clone the smaller nested inspector and event records.
+  const {ch,fg,bg,at,...geometry}=frame;
+  const report=structuredClone({...metadata,frame:geometry});
+  Object.assign(report.frame,{ch:ch.slice(),fg:fg.slice(),bg:bg.slice(),at:at.slice()});
+  return {frame:value.frame,report};
 }
 
 // The browser gallery gets only bundled examples. No path, command, file
@@ -63,9 +65,10 @@ export function referenceProject(index=0) {
     const {default:app} = await import(url);
     return captureApp(app,options);
   };
+  const source = folder==='bitmap' ? 'app.js' : 'app.jsx';
   return {
     name,mode:'Samples',samples:samples.map(([label])=>label),index,
-    files:[folder+'/app.jsx'], read:()=>({text:readFileSync(new URL(url.href+'x'),'utf8').replaceAll('\r\n','\n')}),
+    files:[folder+'/'+source], read:()=>({text:readFileSync(new URL(source,url),'utf8').replaceAll('\r\n','\n')}),
     capture,
     // Workbench uses wall time. Only these deterministic samples opt in.
     ...(['light-table','harbor'].includes(folder) && {
@@ -112,7 +115,7 @@ export function localProject({directory,trust=false,writable=false,previewOnly=f
           // A pinned older SDK may reject the new option before opening
           // a worker. Never retry an application startup or runtime error.
           if (error.code!=='TAF_OPTIONS' || !options.clock) throw error;
-          const {clock,...compatible}=options;
+          const {clock,openAudio,display,...compatible}=options;
           return openPreviewSession({...compatible,directory});
         }
       },

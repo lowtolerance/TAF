@@ -4,6 +4,8 @@ See the [1.2 live update guide](docs/live.md) for opt-in presentation reloads an
 
 Build keyboard-driven terminal applications with optional mouse input in JavaScript. TAF handles ANSI and CP437 rendering, input, resizing, sessions and nested applications. The same app can run on a local terminal, in memory or over a host-provided WebSocket, SSH or Telnet connection.
 
+**TAF 1.6 development** includes [terminal discovery](docs/client-negotiation.md). Try `taf studio --detect` in a terminal or inspect the effective view with `capabilitiesFor(ui)`. Active queries are opt-in.
+
 **Open [TAF Studio](docs/studio.md)** with `npm run studio` or `npm run studio:web` after setup. Step through a sample, inspect its components, follow an input and launch a live preview. Open a local project read-only with `npm run studio -- ../set-list`. Grant source saves and trusted execution separately. Run a trusted project in the loopback browser with `npm run studio -- ../set-list --web --trust-project`. In Live, **F8** opens playback and inspection controls. **Esc** goes to the app.
 
 **Try the Light Table demo** with `npm run light-table:web` or `npm run light-table` after setup. **N** changes the light and **M** switches between walking and a still frame. See [JSX layers, brushes and half-block graphics](docs/graphics.md) and [optional fullscreen Sixel and Kitty output](docs/bitmap.md). Traditional terminals keep the text path.
@@ -15,6 +17,8 @@ The 1.4 snapshot brings the JSX-first starter, components and tooling from Track
 **Resize a live workspace.** After `npm ci`, run `npm run workspace:web` to try [Liner Notes](packages/kit/example/workspace.jsx). Type a draft at 40×14, switch to 80×25 and drag the divider. At 132×43 you can browse other records while editing. [Responsive JSX](docs/responsive.md) covers container queries, breakpoints, wrapping and state. See the [200-caller results](docs/responsive-qualification.md) for the simulated workload and its limits.
 
 **Take the night watch.** After `npm ci`, run `npm run harbor:web` for [Night Harbor](examples/harbor/app.jsx) with the [animation inspector](docs/animation.md). Press **D** for dawn, **P** to pause and the arrow keys to step through the moving beam. Try `npm run harbor` in a terminal or add `-- --plain` for a text session.
+
+**Export a web page.** Run `npx --no-install taf build --web` in a project with esbuild installed. [One HTML file](docs/web.md) runs the app without a server, with keys, touch, saved settings and optional sound.
 
 **Try tracker playback.** After `npm ci`, run `npm run soundcheck:web`, press **P** and enable **Sound**. The four-channel test also runs silently with `npm run soundcheck`. [JSX audio controls](docs/audio.md) work with or without the [optional audio engine](packages/audio/README.md). It plays TAF-Tracker projects, MOD, S3M, XM, samples and synthesized effects.
 

@@ -1,6 +1,10 @@
+import { linkBudget } from './link.js';
+import { controlPort } from './control-port.js';
+import { controlStrings } from '../term/apc.js';
 import { keyPhases } from './key-phases.js';
 import { character } from './character.js';
-import { presentation } from './presentation.js';
+import { bitmapOutput } from './bitmap.js';
+import { diagnosticSources, presentation, inputHandoffs, effectClients, effectMessages } from './presentation.js';
 import { plainOutput } from './plain.js';
 import { isPointerMove, mouseInput } from './mouse.js';
 import { createEventDecoder } from '../term/events.js';
@@ -34,19 +38,47 @@ export class TerminalSession {
   #abort = new AbortController();
   #beforeClose;
   #blocked;
+  #blockedAt;
+  #link;
   #controls = [];
   #controlBytes = 0;
   #dirty = false;
   #closed = false;
   #maxKeys;
   #stats;
+  #traffic;
   #arrivals;
   #oldest;
   #output;
+  #strings;
+  #protocols = new Set();
 
-  constructor(transport, {clock = globalThis, maxKeys = 1024, diagnostics = false, beforeClose,
-    onSemantics, plain = false, keyPhases:phases = false, createDecoder = createKeyDecoder,
+  [controlPort](protocol) {
+    if (!this.#strings || this.closed || this.transferring) return;
+    if ([...this.#protocols].some(p=>p.kind===protocol.kind)) return;
+    this.#protocols.add(protocol);
+    const write = bytes => {
+      if (this.closed || this.transferring || this.#blocked !== undefined) return false;
+      this.control(bytes);
+      return !this.closed;
+    };
+    const session=this;
+    return {
+      write,
+      get blocked() { return session.#blocked !== undefined || session.transferring; },
+      get budget() { return session.#link.bitmapBytes; },
+      detach:()=>this.#protocols.delete(protocol),
+    };
+  }
+
+  #bitmap;
+  #image;
+
+  constructor(transport, {clock = globalThis, maxKeys = 1024, linkBytesPerSecond, diagnostics = false, beforeClose,
+    onSemantics, plain = false, bitmap, keyPhases:phases = false, createDecoder = createKeyDecoder,
     mouse = transport.cells || createDecoder !== createKeyDecoder ? false : transport.caps?.mouse ?? false} = {}) {
+    const handoff = inputHandoffs.get(transport);
+    if (handoff && !handoff.ready) throw Error('Await terminal negotiation before opening a session');
     const {cols, rows} = transport;
     if (!validSize(cols, rows)) throw new RangeError('Invalid terminal dimensions');
     if (!Number.isSafeInteger(maxKeys) || maxKeys < 1) throw new RangeError('Invalid input capacity');
@@ -67,6 +99,15 @@ export class TerminalSession {
       throw TypeError('Invalid session mouse protocol');
     if (mouse && !transport.cells && createDecoder !== createKeyDecoder)
       throw TypeError('Mouse reporting requires the built-in decoder');
+    const enhanced = !plain && !transport.cells && transport.caps.encoding==='utf8' && createDecoder===createKeyDecoder;
+    const kitty = enhanced && transport.caps.kittyKeyboard===true;
+    const dimension = n=>Number.isInteger(n) && n>0 && n<=512;
+    const pixels = enhanced && mouse==='sgr' && transport.caps.pixelMouse===true &&
+      dimension(transport.caps.cellWidth) && dimension(transport.caps.cellHeight)
+      ? {width:transport.caps.cellWidth,height:transport.caps.cellHeight} : undefined;
+    if (transport.cells && linkBytesPerSecond !== undefined)
+      throw TypeError('Byte budgets require a byte transport');
+    const link = this.#link = linkBudget(linkBytesPerSecond);
     this.#transport = transport;
     this.#clock = clock;
     this.#maxKeys = maxKeys;
@@ -74,29 +115,58 @@ export class TerminalSession {
       this.#stats = {queueHighWater:0, overflows:0, blockedWrites:0, deferredFlushes:0,
         flushes:0, inputSamples:0, lastInputToFlushMs:0, maxInputToFlushMs:0};
       this.#arrivals = new WeakMap();
+      this.#traffic = {frames:0,bitmapFrames:0,bitmapReuses:0,bitmapFallbacks:0,frameBytes:0,drains:0,maxDrainMs:0,slowDrains:0};
     }
     this.#beforeClose = beforeClose;
     this.screen = new Screen(cols, rows);
     const output = {
       encoding:transport.caps?.encoding==='cp437' ? 'cp437' : 'utf8',
-      plain,
+      plain, cells:!!transport.cells, color:plain ? 0 : transport.caps?.color ?? 'truecolor',
+      clientReport:handoff?.report,
+      dragCapable:mouse==='sgr' || (transport.cells && mouse===true && transport.caps?.drag !== false),
+      reduced:transport.reducedMotion===true,
+      sendEffect:effectClients.has(transport) ? bytes=>{
+        if (this.closed || plain || this.transferring || this.#blocked!==undefined ||
+            bytes.length>link.bitmapBytes) return false;
+        effectMessages.add(bytes);
+        this.#send(bytes);
+        return !this.closed;
+      } : undefined,
+      bitmapBudget:()=>link.bitmapBytes,
+      graphics:() => {
+        const {kittyGraphics,sixel,cellWidth,cellHeight,encoding,color} = transport.caps ?? {};
+        return {sixelColors:transport.caps?.sixelColors,kittyGraphics:link.bitmapBytes > 0 && kittyGraphics,sixel:link.bitmapBytes > 0 && sixel,cellWidth,cellHeight,encoding,color,plain,cells:!!transport.cells};
+      },
       resetReader:plain ? () => this.#plain.clear() : undefined,
       onSemantics:plain ? items => { this.#plain.capture(items); onSemantics?.(items); } : onSemantics,
       blocked:() => this.#blocked !== undefined,
       // Full snapshots are charged by area. Classic byte clients start slow.
-      fps:() => transport.cells ? Math.max(1,Math.floor(40000/(this.cols*this.rows)))
-        : transport.caps.encoding === 'cp437' ? 5 : 60,
+      quality:() => this.#blocked !== undefined ? 'blocked' : link.quality,
+      fps:() => link.fps(transport.cells ? Math.max(1,Math.floor(40000/(this.cols*this.rows)))
+        : transport.caps.encoding === 'cp437' ? 5 : 60),
     };
     if (mouse) {
       this.#mouse = mouseInput(this, {
-        protocol:mouse, transport,
+        protocol:mouse, pixels, transport,
         enqueue:event => this.#push(event),
         read:(ms, signal) => this.#read(ms, signal),
       });
       output.mouse = this.#mouse;
     }
+    // The host supplies the encoder and its per-caller grant. A text, plain
+    // or cell session keeps no reference to either.
+    if (bitmap !== undefined && typeof bitmap !== 'function' && (typeof bitmap?.present !== 'function' || typeof bitmap.release !== 'function'))
+      throw TypeError('Expected a bitmap surface');
+    if (bitmap && bitmap.mode !== 'text' && !plain && !transport.cells) {
+      this.#bitmap = bitmapOutput(this,bitmap,output);
+      output.showsBitmap = true;
+    }
     this.#output = output;
     presentation.set(this,output);
+    diagnosticSources.set(this,{
+      transport, pointer:!mouse ? 'none' : transport.cells ? 'cells' : pixels ? 'pixel' : mouse,
+      traffic:this.#traffic,
+    });
 
     if (transport.cells) {
       if (phases) output.keyPhases=keyPhases(this.#queue);
@@ -122,15 +192,53 @@ export class TerminalSession {
       });
     } else {
       const options = {encoding:transport.caps.encoding, clock};
-      this.#decoder = mouse ? createEventDecoder(event => {
+      if (kitty) {
+        const off = Buffer.from('\x1b[<u\x1b[?1004l');
+        output.keyPhases = keyPhases(this.#queue,enabled=>{
+          transport.setKeyboardReset?.(enabled ? off : undefined);
+          this.control(enabled ? Buffer.from('\x1b[?1004h\x1b[>31u') : off);
+        });
+        options.keyboard = {
+          get revision() { return output.keyPhases.revision; },
+          receive:({key,phase},actionRevision)=>{
+            if (!actionRevision || actionRevision!==output.keyPhases.revision || phase==='repeat') return;
+            // Modifiers can change between press and release. Release the
+            // original binding even when Shift was pressed in the meantime.
+            if (phase==='release') {
+              const baseKey=key.baseKey;
+              if (key.ctrl && /^[a-z]$/.test(key.name)) key={name:'char',ch:key.name};
+              else if (key.name==='backtab') key={name:'tab'};
+              else key=key.name==='char' ? {name:'char',ch:key.ch} : {name:key.name};
+              if (baseKey) key.baseKey=baseKey;
+            }
+            const input = output.keyPhases.prepare(key,{phase,actionRevision});
+            if (input) this.#push(input);
+          },
+        };
+      }
+      this.#decoder = mouse || kitty ? createEventDecoder(event => {
         if (event.kind === 'key') this.#push(event.key);
         else if (event.kind === 'pointer') this.#mouse.receive(event);
-      }, () => ({cols:this.cols, rows:this.rows, revision:this.#mouse.revision}),
-      {...options,pointer:mouse,drag:mouse === 'sgr'}) : createDecoder(key => this.#push(key), options);
+      }, () => ({cols:this.cols, rows:this.rows, revision:this.#mouse?.revision ?? 0}),
+      {...options,pixels,pointer:mouse || 'none',drag:mouse === 'sgr'}) : createDecoder(key => this.#push(key), options);
+      if (!plain && createDecoder===createKeyDecoder) this.#strings=controlStrings({
+        clock,
+        consume:seq=>{
+          for (const protocol of this.#protocols) if (protocol.consume(seq)) return true;
+          return false;
+        },
+        output:(data,expired)=>{
+          if (this.closed) return;
+          this.#decoder.write(data);
+          if (expired) this.#decoder.expireEscape();
+        },
+        waiting:()=>[...this.#protocols].some(p=>p.waiting),
+      });
       this.#listen('data', data => {
         if ((typeof data !== 'string' && !(data instanceof Uint8Array)) || data.length > 65536) return this.close();
         if (this.#mode) return this.#mode.input(data);
-        this.#decoder.write(data);
+        if (this.#strings) this.#strings.input(data);
+        else this.#decoder.write(data);
         if (this.closed) this.#decoder.reset(); // overflow in the middle of a paste
       });
     }
@@ -146,6 +254,14 @@ export class TerminalSession {
     this.#listen('drain', () => {
       if (this.#blocked === undefined) return;
       this.#clock.clearTimeout(this.#blocked);
+      const elapsed = performance.now() - this.#blockedAt;
+      link.drain(elapsed);
+      if (this.#traffic) {
+        const stats = this.#traffic;
+        stats.drains++;
+        if (elapsed >= 80) stats.slowDrains++;
+        stats.maxDrainMs = Math.max(stats.maxDrainMs,Math.round(elapsed));
+      }
       this.#blocked = undefined;
       if (this.#controlBytes) {
         const controls = Buffer.concat(this.#controls, this.#controlBytes);
@@ -154,7 +270,7 @@ export class TerminalSession {
         if (this.closed || this.#blocked !== undefined) return;
       }
       if (this.#mode) this.#mode.resume();
-      else if (this.#dirty) this.flush();
+      else if (this.#dirty) this.#present();
       if (!this.closed && !output.blocked()) {
         const wake = output.afterDrain;
         output.afterDrain = undefined;
@@ -162,6 +278,7 @@ export class TerminalSession {
       }
     });
     this.#listen('close', () => this.#finish());
+    if (handoff) this.#decoder = handoff.claim(this.#decoder);
   }
 
   get diagnostics() { return this.#stats && {...this.#stats, queueDepth:this.#queue.length}; }
@@ -286,14 +403,18 @@ export class TerminalSession {
       raw, backspace, observe, encoding:t.caps.encoding, signal:this.signal,
       blocked:() => this.#blocked !== undefined, send:buf => this.#send(buf), close:err => this.close(err),
     });
+    for (const protocol of this.#protocols) protocol.suspend?.();
     // Queue the reset ahead of all raw/binary output, including a blocked writer.
     this.#output.bitmap?.release(this);
+    this.#output.keyPhases?.open();
+    this.#image = undefined;
     this.#mouse?.pause();
     this.#plain?.clear();
     this.signal.throwIfAborted();
     this.#mode = mode;
     // A completed raw handoff hides the cursor again, even without a redraw.
     if (raw) this.#cursorHidden = true;
+    this.#strings?.reset();
     this.#decoder.reset();
     const resize = this.#queue.some(k => k.name === 'resize');
     this.#queue.length = 0;
@@ -307,6 +428,7 @@ export class TerminalSession {
     this.#mode = undefined;
     this.#decoder.reset();
     this.screen.invalidate();
+    if (!this.closed) for (const protocol of this.#protocols) protocol.resume?.();
   }
 
   async #transfer(raw,run,backspace,observe) {
@@ -354,9 +476,17 @@ export class TerminalSession {
   }
 
   flush() {
+    // A view leaves at most one image for exactly this flush. Any other
+    // frame on the session, such as a dialog, replaces it with text.
+    this.#image = this.#output.image;
+    this.#output.image = undefined;
+    this.#present();
+  }
+
+  #present() {
     if (this.closed || this.transferring) return;
     // Clear an exclusive image before re-diffing text, including on drain.
-    if (this.#output.bitmap) {
+    if (this.#output.bitmap && !this.#image) {
       this.#output.bitmap.release(this);
       if (this.closed) return;
     }
@@ -367,6 +497,26 @@ export class TerminalSession {
       if (this.#stats) this.#stats.deferredFlushes++;
       this.#dirty = true;
       return;
+    }
+    let shown = false;
+    if (this.#image) {
+      const image = this.#image;
+      this.#image = undefined;
+      const before = this.#traffic?.bitmapFrames;
+      const result = this.#bitmap?.(image);
+      if (this.closed) return;
+      if (result === undefined && this.#blocked !== undefined) this.#image = image;
+      shown = result === true;
+      if (this.#traffic) {
+        if (shown && before === this.#traffic.bitmapFrames) this.#traffic.bitmapReuses++;
+        if (result === false) this.#traffic.bitmapFallbacks++;
+      }
+      if (shown) this.#cursorHidden = true;
+      // A rejected image falls back to text. Its cleanup can fill the writer.
+      else if (this.#blocked !== undefined) {
+        this.#dirty = true;
+        return;
+      }
     }
     if (this.#stats) {
       const stats = this.#stats;
@@ -383,6 +533,8 @@ export class TerminalSession {
     const s = this.screen;
     this.#output.debug?.frame(s);
     const revision = this.#mouse?.present();
+    if (!t.cells) this.#output.keyPhases?.present();
+    if (shown) return;
     let output;
     if (this.#plain) {
       const text = this.#plain.flush();
@@ -400,7 +552,7 @@ export class TerminalSession {
       output = t.caps.encode(text);
       this.#cursorHidden = !s.cursor.visible;
     }
-    this.#send(output);
+    this.#send(output,true);
   }
 
   // Host-only. An encoded frame is either accepted now or dropped entirely.
@@ -408,21 +560,31 @@ export class TerminalSession {
   get bitmapReady() {
     const t = this.#transport;
     return !this.closed && !this.transferring && !this.#plain && !t.cells &&
-      t.caps.encoding !== 'cp437' && t.caps.color !== 16 && this.#blocked === undefined;
+      t.caps.encoding !== 'cp437' && t.caps.color !== 16 && this.#link.bitmapBytes > 0 && this.#blocked === undefined;
   }
 
   tryBitmap(bytes) {
     // Keep the 1 MiB payload allowance plus the original cursor/control envelope.
     if (!(bytes instanceof Uint8Array) || !bytes.length || bytes.length > 1024*1024 + 128 ||
-        !this.bitmapReady) return false;
-    this.#send(bytes);
+        bytes.length > this.#link.bitmapBytes || !this.bitmapReady) return false;
+    this.#send(bytes,'bitmap');
     return !this.closed;
   }
 
-  #send(output) {
+  #send(output,frame=false) {
     try {
       this.#output.debug?.write(output);
-      if (this.#transport.write(output) === false && !this.closed) {
+      const blocked = this.#transport.write(output) === false;
+      if (frame) {
+        this.#link.frame(output.byteLength,!blocked);
+        if (this.#traffic) {
+          this.#traffic.frames++;
+          this.#traffic.frameBytes += output.byteLength ?? 0;
+          if (frame === 'bitmap') this.#traffic.bitmapFrames++;
+        }
+      }
+      if (blocked && !this.closed) {
+        this.#blockedAt = performance.now();
         this.#output.debug?.pressure('blockedWrites');
         if (this.#stats) this.#stats.blockedWrites++;
         this.#blocked = this.#clock.setTimeout(() => this.close(), 5000);
@@ -439,9 +601,11 @@ export class TerminalSession {
     if (this.closed) return;
     this.#closed = true;
     if (this.#output.bitmap) this.#output.bitmap = undefined;
+    this.#image = this.#output.image = undefined;
     this.#output.debug?.shutdown();
     for (const [name,fn] of this.#listeners) this.#transport.off(name,fn);
     this.#listeners.length = 0;
+    this.#strings?.reset();
     this.#decoder?.reset();
     this.#plain?.clear();
     if (this.#blocked !== undefined) this.#clock.clearTimeout(this.#blocked);
@@ -468,6 +632,7 @@ export class TerminalSession {
     if (!this.#transport.closed && !this.transferring && this.#blocked === undefined) {
       this.#output.bitmap?.release(this);
       if (this.closed) return;
+      this.#output.keyPhases?.open();
       this.#mouse?.pause();
       // stdio restores its own cursor when leaving the alternate screen.
       if (this.#cursorHidden && this.#transport.kind !== 'stdio') {

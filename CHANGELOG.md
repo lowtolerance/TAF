@@ -1,5 +1,11 @@
 # TAF changelog
 
+## 1.6.0-dev (unreleased)
+
+- Draw RGB565 images in any view with [`Bitmap`](docs/bitmap.md). Every caller gets half blocks. A host can pass `bitmap: bitmapSurface(caps, 'auto')` to a session so a full-screen image reaches that caller as Kitty or Sixel pixels. Overlays and dialogs return to text. Try `npm run bitmap`.
+- Give Sixel a palette chosen for each image, up to 256 colors, and scale small images to fill the same cells as Kitty. Set `sixelColors` for a terminal with fewer registers.
+- Export an app as one self-contained web page with [`taf build --web`](docs/web.md). The page runs the app without a server and includes keys, touch, pointer, reading text, saved settings and optional sound. Use `mount` from `@lowtolerance/taf/web` to place an app in a page of your own.
+
 ## 1.5.0-dev.1 (unreleased)
 
 - Try [Set List and the developer SDK](docs/sdk.md) with JSX/TSX scaffolding, strict builds, terminal profiles, structured errors, replayable input, frame capture and verified local bundles.

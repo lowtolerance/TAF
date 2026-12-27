@@ -115,6 +115,8 @@ export function editText(node, key) {
   const chars = state.units?.chars ?? [...state.value];
   const length = state.units?.length ?? chars.length;
   const i = state.cursor;
+  if (key.super || key.hyper || key.meta) return false;
+  if ((key.name==='char' || key.name==='text') && key.text) key={name:'paste',text:key.text};
   if (key.ctrl) {
     if (!editor || !['z','y'].includes(key.name)) return false;
     if (props.readOnly) return true;

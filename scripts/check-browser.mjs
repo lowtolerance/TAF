@@ -163,7 +163,33 @@ async function checkStudio(page,wait) {
     await wait(label);
   }
   await wait('TAF STUDIO');
+  await page.locator('#fxOpen').click();
+  await page.locator('#fxKind').selectOption('ring');
+  await page.locator('#fxPlay').click();
+  assert.equal(JSON.parse(await page.locator('#fxWire').textContent()).kind,'ring');
+  assert.match(await page.locator('#fxInfo').textContent(),/85 bytes|Reduced motion/);
+  await page.locator('#fxClose').click();
   await wait('Dawn   /');
+  await page.locator('#glyphOpen').click();
+  for (const height of [8,14,16]) {
+    await page.locator('#glyphFile').setInputFiles({
+      name:'test.bin',mimeType:'application/octet-stream',buffer:Buffer.alloc(256*height),
+    });
+    await page.waitForFunction(h=>document.querySelector('#pixels').children.length===8*h,height);
+    await page.locator('#glyphSlot').selectOption('240');
+    await page.locator('#pixels button').first().click();
+    const save=page.waitForEvent('download');
+    await page.locator('#glyphSave').click();
+    const expected=Buffer.alloc(256*height);
+    expected[240*height]=128;
+    assert.deepEqual(readFileSync(await (await save).path()),expected);
+    await page.locator('#glyphUndo').click();
+    await page.locator('#glyphMode').selectOption('Unsupported');
+    assert.ok(await page.locator('#glyphPreview').isHidden());
+    await page.locator('#glyphMode').selectOption('Inline');
+  }
+  await page.locator('#glyphClose').click();
+  await page.locator('#screen').focus();
   await key('Enter','Night   /');
   await key('c','ANSI16 / CP437');
   await wait('Night   /');

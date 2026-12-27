@@ -136,3 +136,68 @@ links.draw(screen,<Link id="manual" navigation={navigation} to="/read/Manual"
 await links.dispatch({name:'enter'});
 if (navigation.current?.path!=='/read/manual') throw Error('Packed link did not navigate');
 links.dispose();
+
+import {ScrollView, RichText, CommandBar, Dialog, createScrollReader} from '@lowtolerance/taf';
+import {createCommands} from '@lowtolerance/taf/ui/commands';
+const log = createScrollReader('packed reader');
+const commands = createCommands([{id:'app.help',label:'Help',key:'h',run(){}}]);
+const widgets = createView();
+widgets.draw(screen,<layer w={40} h={4}>
+  <RichText w={40} h={1} format="markdown">**Dispatch**</RichText>
+  <ScrollView id="log" reader={log} y={1} w={40} h={2} scrollbar />
+  <CommandBar id="cmd" commands={commands} y={3} w={40} onMore={()=>{}} />
+  <Dialog id="help" open={false} title="Help" onDismiss={()=>{}} />
+</layer>);
+if (!screen.ch.join('').includes('packed reader')) throw Error('Packed reader failed');
+widgets.dispose();
+
+import {AppShell, DataGrid, createDataGrid, TreeView, createTreeView, SplitPane} from '@lowtolerance/taf';
+const harbor = createDataGrid({rowKey:'id',columns:[{key:'name',label:'Name'}],rows:[{id:1,name:'Ferry'}]});
+const ports = createTreeView([{id:'dock',label:'Dock'}]);
+const office = createView();
+office.draw(screen,<AppShell id="office" w={40} h={4} minSide={8} sideWidth={10}
+  onResize={()=>{}} sidebar={bounds=><TreeView {...bounds} id="tree" tree={ports} />}>
+  {bounds=><DataGrid {...bounds} grid={harbor} id="fleet" resizable onSelect={({id})=>{String(id);}} />}
+</AppShell>);
+if (!screen.ch.join('').includes('Ferry')) throw Error('Packed grid missing');
+office.draw(screen,<SplitPane id="horizontal" axis="rows" size={1} w={40} h={4} onResize={()=>{}}>
+  <text>Header</text><text>Footer</text>
+</SplitPane>);
+office.dispose();
+
+import {Chart, Sparkline, Meter, Waveform} from '@lowtolerance/taf';
+const plots = createView();
+const plotScreen = new Screen(60,16);
+plots.draw(plotScreen,<column w={60} h={16}>
+  <Chart type="line" title="Peak" labels={['A','B','C']} series={[{values:[0,null,7]}]} w={60} h={9} />
+  <Sparkline values={[3,2,1]} w={60} />
+  <Meter value={30} max={100} w={60} />
+  <Waveform samples={Float32Array.of(-1,0,1)} w={60} h={5} />
+</column>);
+if (!plotScreen.ch.join('').includes('Peak')) throw Error('Packed chart missing');
+plots.dispose();
+
+import {MessageFeed,PresenceList,NotificationCenter,SpectatorView,createMessageFeed,createNotificationCenter} from '@lowtolerance/taf';
+const messages=createMessageFeed(), inbox=createNotificationCenter({now:()=>1});
+messages.append({user:'Lee',text:'First message'});
+inbox.push({user:'Lee',app:'chat',text:'Hello',expiresAt:10});
+const social=createView();
+social.draw(plotScreen,<column w={60} h={16}>
+  <MessageFeed id="chat" feed={messages} w={60} h={4}/>
+  <PresenceList id="online" source={{snapshot:()=>[{user:'Lee',app:'chat'}]}} w={60} h={3}/>
+  <NotificationCenter id="notices" center={inbox} w={60} h={3}/>
+  <SpectatorView w={60} h={6} view={{read:()=>({mode:'pip',lines:['Public score']})}}/>
+</column>);
+if (!plotScreen.ch.join('').includes('Public score')) throw Error('Packed spectator missing');
+social.dispose();
+
+import {GameViewport,GameHUD,DialogueBox,Cutscene,createTilemap} from '@lowtolerance/taf';
+const level=createTilemap({cols:1,rows:1,width:1,height:1,tiles:sheet.frames});
+const gameView=createView();
+gameView.draw(plotScreen,<layer w={32} h={10}>
+  <GameViewport id="world" map={level} w={20} h={4} accessibleLabel="World" onPick={hit=>{void hit.sprite;}} />
+  <GameHUD y={4} w={30} stats={[{name:'HP',value:9,max:10}]}/>
+  <DialogueBox y={5} w={30} h={3} speaker="Pilot" text="Ready"/>
+  <Cutscene id="intro" y={8} sequence={sheet} accessibleLabel="Launch"/>
+</layer>);
+gameView.dispose();

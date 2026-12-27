@@ -50,7 +50,9 @@ export default async function stepdeck(ui) {
     let slot = 0, col = 0, row = 0, bpm = 104, head = -1, showStats = false;
     const current = () => bank[slot];
     function cue(r) {
-        if (muted[r])
+        const caps = ui.capabilities;
+        if (muted[r] || caps?.plain || caps?.linkQuality === 'blocked' ||
+            caps?.audio.blocked || caps?.audio.muted)
             return;
         for (const handle of voices.keys())
             if (!handle.active)
@@ -117,7 +119,8 @@ export default async function stepdeck(ui) {
         const data = showStats && stats.snapshot();
         const footer = data
             ? 'Frames ' + data.frames + '  p95 ' + data.p95Ms.toFixed(1) + 'ms  Banks ' + data.completed
-            : 'Arrows + Enter   P Play   F2 Bank';
+            : 'Arrows + Enter   P Play   F2 Bank' +
+                (width >= 48 && !ui.services?.audio ? '   SILENT' : '');
         return _jsxs("box", { center: true, kind: "double", title: "STEPDECK  /  16", w: width + 2, h: y + 8, fg: 11, children: [_jsx("text", { x: 0, y: 0, w: 5, h: 1, fg: 8, children: number(slot) }), _jsx("input", { id: "name", x: 6, y: 0, w: 17, h: 1, fg: 15, maxLength: 16, value: current().name, placeholder: "Pattern name", onChange: ({ value }) => { current().name = value; }, onActivate: () => ctx.focus('pads') }), _jsxs("text", { x: width - 8, y: 0, w: 8, h: 1, fg: 14, children: [bpm, " BPM"] }), Array.from({ length: 16 }, (_, c) => _jsx("text", { x: 6 + w * c, y: 2, w: w, h: 1, fg: c === head ? 0 : c % 4 ? 7 : 15, bg: c === head ? 14 : 0, children: (c === head ? '*' : ' ') + (c % 4 ? ' e+a'[c % 4] : c / 4 + 1) })), sounds.map((name, r) => _jsx("text", { x: 0, y: 3 + h * r, h: 1, w: 6, fg: muted[r] ? 8 : colors[r], children: name.toUpperCase() + (muted[r] ? '-' : '') })), _jsx(Pads, { id: "pads", x: 6, y: 3, width: w, height: h, tracks: current().tracks, muted: muted, col: col, row: row, focused: !ctx.focused || ctx.focused === 'pads', onMove: move, onActivate: toggle, onWheel: delta => tempo(-delta) }), _jsx("text", { y: y, w: width, h: 1, fg: colors[row], children: selected }), _jsx("text", { x: width - 12, y: y, w: 12, h: 1, fg: 15, children: head < 0 ? 'STOPPED' : 'PLAYING ' + number(head) }), _jsxs("row", { y: y + 1, h: 1, gap: 1, children: [_jsx("button", { id: "play", fg: 10, onActivate: play, children: clock.playing ? 'Stop' : 'Play' }), _jsx("button", { id: "bank", onActivate: browse, children: "Bank" }), _jsx("button", { id: "slower", onActivate: () => tempo(-1), children: "-" }), _jsx("button", { id: "faster", onActivate: () => tempo(1), children: "+" }), _jsx("button", { id: "mute", onActivate: mute, children: "Mute" })] }), _jsxs("row", { y: y + 3, h: 1, gap: 1, children: [_jsx("button", { id: "clear", fg: 12, onActivate: () => clear(ctx), children: "Clear" }), _jsx("button", { id: "stats", onActivate: () => { showStats = !showStats; }, children: "Stats" }), _jsx("button", { id: "exit", onActivate: () => finish(ctx), children: "Exit" })] }), _jsx("text", { y: y + 5, w: width, h: 1, fg: 7, children: footer })] });
     }
     try {

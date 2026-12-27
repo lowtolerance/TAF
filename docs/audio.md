@@ -78,3 +78,114 @@ Create a separate audio session for each caller and grant only approved IDs and 
 - **Lifetime**. Stop owned cues when leaving a view. Dispose the caller's service on cancellation, transfer or disconnect. Await `close()` on a local player. Pause or stop an app's cues before a nested visit when background playback is unwanted. Only explicitly granted services cross into a child.
 
 See the [engine reference](https://github.com/lowtolerance/TAF/blob/feature/taf-1.4-w7/packages/audio/README.md) for supported files, host adapters and limits. Browser signal measurements and local PCM capture do not verify physical speakers.
+
+## Negotiated media in 1.6
+
+Use `taf studio --detect --syncterm-audio` on an interactive client. This asks
+for playback only after a CTerm identification reply. Add `--syncterm-cache`
+to allow persistent assets and tracker playback. Without that flag this path
+allows inline WAV and synth only. Detection alone never requests sound.
+The explicit, non-detecting mode below retains the original #70 cache defaults.
+
+Use this sequence in the host connection callback. Import the modules before
+accepting input. The initial [terminal handshake](client-negotiation.md) and
+the following sound queries share the session's existing input reader.
+
+```js
+import {detectClient,capabilitiesFor} from '@lowtolerance/taf/term/client';
+import {negotiateMedia} from '@lowtolerance/taf/term/media';
+import {TerminalSession} from '@lowtolerance/taf/session';
+import {runApp} from '@lowtolerance/taf/runtime';
+
+export async function connect(transport,app,policy,sounds) {
+  let session, media;
+  try {
+    await detectClient(transport,{plain:policy.plain,allow:policy.displayGrants});
+    session=new TerminalSession(transport,{plain:policy.plain});
+    media=await negotiateMedia(session,{
+      granted:policy.audio,consent:policy.playbackConsent,
+      cacheConsent:policy.cacheConsent,sounds,graphics:'auto',
+    });
+    await runApp(session,app,{audio:media.audio});
+  } finally {
+    media?.dispose();
+    if (session) session.close();
+    else transport.close();
+  }
+}
+```
+
+`media.snapshot()` reports the host route, effective channels, mute state,
+backpressure, cache permission and preferred graphics path. Graphics and sound
+are independent. The [adaptive display](bitmap.md) still checks frame size
+and writer readiness. Pass the optional `host` field with an approved
+`createAudio` adapter, assets and channels for a local or browser backend.
+It takes precedence and never starts terminal playback on failure. A host must
+supply per-caller permission and playback consent for either route. Dispose on
+withdrawal before opening another bank. A timeout applies per query round.
+A positive report cannot establish audibility.
+
+An app can use `capabilitiesFor(ui).audio.effects` and the corresponding
+`music` and `ambience` fields. Only the supplied service is visible. An
+ungranted child stays silent. Keep the visual and keyboard paths functional
+through mute, pause, disconnect, denied consent and unsupported formats.
+
+## Opt-in SyncTERM terminal playback (1.6)
+
+On a SyncTERM connection with Audio APC support, run
+`taf studio --profile ansi --syncterm-audio`. Open **6 Tools** and select
+**Y Test audio**. A short 660 Hz tone should sound. “Sent” means the host
+queued a command. Check actual audibility on the client. This checks the
+Studio terminal itself. In a trusted project, press **L** for live audio.
+The worker sends bounded descriptors from the project’s sounds export and
+cue IDs to the host. It receives no terminal handle. Pausing or stepping
+silences active voices. Restart a cue after resuming. Captures remain silent.
+Older pinned SDKs can fall back to silent live preview.
+
+Use `taf start app.js --profile ansi --syncterm-audio` with an ordinary
+export such as `export const sounds = {ping:{synth:{wave:'sine',freq:880}}}`.
+Play it through the usual effects channel. The flag explicitly grants this
+session terminal playback. It cannot be combined with local speakers,
+plain mode or web preview. No probing occurs by default.
+
+A BBS host can import `createSyncTermAudio` from
+`@lowtolerance/taf/transport/syncterm-audio`. Only use on an identified
+SyncTERM connection. Before running the app, await
+`createSyncTermAudio(session,{granted,consent,sounds})` with a host-approved
+bank. Pass the returned service as `services.audio` and call its `dispose()`
+in finally before closing the session. Dispose on consent withdrawal.
+Reserve channels 2–5 and slots 242–245. Raw transfers stop playback.
+
+A libsndfile feature reply identifies the audio protocol even when the
+decoder is absent. PCM16 WAV requires a separate positive format reply
+(CTerm 1.331+). The default timeout is 750 ms. No response means silence.
+Only canonical mono/stereo PCM16 WAV files up to 8192 bytes at 8–48 kHz
+use the cache by default. Sine, square and saw use native synthesis with rounded
+frequency and combined envelope duration up to five seconds. Complex
+modulation and envelope shape are omitted. Gain is limited to unity.
+The host estimates completion from duration. Pause stops the cue.
+Effects and ambience share four voices. New cues drop during backpressure.
+
+### Native tracker playback
+
+In the checkout, run `node src/dev/cli.js start packages/audio/examples/soundcheck/app.js --profile ansi --syncterm-audio`.
+Press **P** to play the channel probe and **S** to stop. A normal tracker
+cue uses `{module:bytes,loop:true}` and the music channel. Use binary MOD,
+S3M or XM with a recognized signature up to 45,000 bytes. The terminal
+needs a positive module report. TAF-Tracker JSON and streaming PCM are
+unsupported. Reserve channel 0 exclusively for the app. One track owns
+the FIFO. An idle report ends playback or restarts a loop. Repeats can
+have a gap. Pause stops playback and a new play starts at the beginning.
+
+**Cache consent.** Enabling this backend permits persistent storage in
+SyncTERM’s cache for this BBS. Only supply assets approved for copying
+to the caller’s device. The host can pass `cache:false` for inline WAV
+and synth only. Queries list exact content-derived filenames. A matching
+CTerm checksum avoids retransmission. Misses and stale entries are stored
+on first playback. Storage is assumed after a successful write to the
+transport and checked again on the next attachment. No other files are
+listed or deleted. The per-bank budget is 16 files and 128 KiB before
+base64 encoding. Large uploads can delay display on slow connections.
+The default negotiation limit applies separately to features and listings.
+
+See the [CTerm audio APC reference](https://syncterm.bbsdev.net/cterm.html).

@@ -1,27 +1,30 @@
 #!/usr/bin/env node
+import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { basename, relative, resolve, sep } from 'node:path';
 import { projectCLI } from './peer.js';
 import { makeCaps } from '../term/caps.js';
-import { existsSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { examples, manifest, root, scaffold, sourceEntry } from './project.js';
 import { browserAudio, localAudio } from './audio.js';
 import { loadApp } from './load.js';
 import { formatInspection, inspectSession } from './inspect.js';
 import { startServer } from './server.js';
 import { runApp } from '../runtime/index.js';
-import { TerminalSession, Disconnected } from '../session/index.js';
+import { openLocalSession } from '../term/client.js';
+import { Disconnected } from '../session/index.js';
 import { stdioTransport } from '../transport/stdio.js';
 
 const usage = `TAF ${manifest.version}
-  taf studio [directory [--trust-project] [--write]] [--profile ansi|modern] [--mouse sgr|legacy|none] [--plain]
+  taf studio [directory [--trust-project] [--write]] [--profile ansi|modern] [--detect] [--mouse sgr|legacy|none] [--plain] [--syncterm-audio] [--syncterm-cache] [--client-report]
   taf studio --web [--port 3000] [--size COLSxROWS]   (bundled samples only)
   taf studio DIRECTORY --web --trust-project [--port 3000] [--size COLSxROWS]
   taf create <new-directory> [--template basic|jsx|tsx|horizon|reader]
   taf check|validate [taf.json] [--target 1.3.0|1.4.0] [--json]
   taf api [--all | --module SPECIFIER [--symbol NAME] | --component NAME |
            --schema NAME | --diagnostic CODE | --example NAME] [--json]
-  taf build|test [--json]
+  taf build [--web] [--json]      (--web writes one self-contained page to dist/web/index.html)
+  taf test [--json]
   taf qualify [--target 1.3.0|1.4.0] [--size COLSxROWS] [--key KEY ...]
               [--replay FILE] [--asset assets/file ...] [--json]
   taf package [--target 1.3.0|1.4.0] [--asset assets/file ...] [--json]
@@ -33,10 +36,10 @@ const usage = `TAF ${manifest.version}
   taf registry --help
   taf locale check BASE.json TARGET.json --locale es
   taf locale pseudo BASE.json
-  taf start|run [entry] [--profile ansi|modern] [--export name] [--mouse sgr|legacy|none] [--inspect] [--debug] [--locale TAG] [--plain] [--audio]
+  taf start|run [entry] [--profile ansi|modern] [--export name] [--detect] [--mouse sgr|legacy|none] [--inspect] [--debug] [--locale TAG] [--plain] [--audio | --syncterm-audio] [--syncterm-cache] [--syncterm-font FILE] [--client-report]
   taf dev [entry] [--export name] [--size COLSxROWS] [--port 3000] [--host 127.0.0.1] [--hot|--no-watch] [--inspect] [--debug] [--reader] [--locale TAG] [--audio]
   taf dev --examples [--size COLSxROWS] [--inspect] [--debug] [--reader] [--locale TAG]
-  taf sqlite [database.sqlite] [--csv new-file.csv]
+  taf sqlite [database.sqlite] [--csv new-file.csv] [--detect] [--client-report]
   taf sqlite [database.sqlite] --web [--port 3000]
 
 An entry exports a TAF application function as default. Only run trusted projects.
@@ -68,7 +71,7 @@ async function main() {
     help:{type:'boolean',short:'h'},version:{type:'boolean',short:'v'},
     profile:{type:'string'},examples:{type:'boolean'},template:{type:'string'},export:{type:'string'},
     'trust-project':{type:'boolean'},write:{type:'boolean'},hot:{type:'boolean'},web:{type:'boolean'},mouse:{type:'string'},csv:{type:'string'},
-    audio:{type:'boolean'},reader:{type:'boolean'},plain:{type:'boolean'},locale:{type:'string',multiple:true},
+    'syncterm-font':{type:'string'},'client-report':{type:'boolean'},'syncterm-cache':{type:'boolean'},'syncterm-audio':{type:'boolean'},detect:{type:'boolean'},audio:{type:'boolean'},reader:{type:'boolean'},plain:{type:'boolean'},locale:{type:'string',multiple:true},
     size:{type:'string'},port:{type:'string'},host:{type:'string'},'no-watch':{type:'boolean'},inspect:{type:'boolean'},debug:{type:'boolean'},
   }});
   const studio = verb==='studio';
@@ -76,16 +79,28 @@ async function main() {
   if (flags.version) return console.log(manifest.version);
   if (flags.help || !command) return console.log(usage);
   if (studio) {
-    const allowed = flags.web ? ['web','size','port','trust-project'] : ['trust-project','write','mouse','profile','plain'];
+    const allowed = flags.web ? ['web','size','port','trust-project'] : ['trust-project','write','mouse','profile','plain','detect','syncterm-audio','syncterm-cache','client-report'];
     if (Object.keys(flags).some(k=>!allowed.includes(k)) || (flags.web && arg!==undefined && !flags['trust-project']) ||
         ((flags.write || flags['trust-project']) && !arg) || arg==='')
       throw Error('Use taf studio --web for samples, taf studio DIRECTORY --web --trust-project for a trusted preview or taf studio DIRECTORY [--trust-project] [--write] in a terminal.');
   } else if (flags['trust-project'] || flags.write) throw Error(usage);
+  const localTerminal = command==='start' || (command==='sqlite' && !flags.web);
+  if (flags['client-report'] && !localTerminal) throw Error('Use --client-report with terminal Studio, SQLite or start.');
+  if (flags.detect && (!localTerminal || flags.profile || flags.plain))
+    throw Error('Use --detect in a terminal without --plain or a forced profile.');
   if (flags.profile !== undefined && (command!=='start' || !['ansi','modern'].includes(flags.profile))) throw Error(usage);
   if (flags.hot && (command!=='dev' || flags.examples || flags['no-watch'] || flags.host==='0.0.0.0'))
     throw Error('Use --hot on loopback with a watched single project. See taf dev --help.');
   if (flags.size !== undefined && command !== 'dev') throw Error(usage);
   if ((flags.inspect || flags.debug) && !['dev','start'].includes(command)) throw new Error(usage);
+  const fontFile=flags['syncterm-font'];
+  if (fontFile !== undefined && (command!=='start' || studio || flags.plain || !fontFile || flags.examples))
+    throw Error('Use --syncterm-font FILE with terminal start in ANSI mode.');
+  const nativeAudio=flags['syncterm-audio'];
+  if (flags['syncterm-cache'] && (!flags.detect || !(nativeAudio || fontFile)))
+    throw Error('Use --syncterm-cache with --detect and --syncterm-audio or --syncterm-font.');
+  if (nativeAudio && (command!=='start' || flags.audio || flags.plain || flags.examples))
+    throw Error('Use --syncterm-audio alone with terminal Studio or start in ANSI mode.');
   if (flags.audio && (!['start','dev'].includes(command) || flags.examples || flags.plain))
     throw Error('Use --audio with a single app in dev or start. Plain sessions stay silent.');
   if (flags.reader && command !== 'dev') throw Error(usage);
@@ -144,19 +159,58 @@ async function main() {
     if (locale) services.locale = locale;
     if (flags.plain) services.plain = true;
     if (flags.csv) services.download=(_,csv)=>writeFileSync(flags.csv,csv,{flag:'wx',mode:0o600});
-    let report, terminal, session, debug, tools;
+    let native, font, report, terminal, session, debug, tools;
+    const reporter = flags['client-report'] && await import('../term/client.js');
     if (flags.debug) tools = await import('./debug.js');
     try {
       terminal = stdioTransport({alternateScreen:!flags.plain,caps:flags.profile && makeCaps(flags.profile)});
-      session = new TerminalSession(terminal,{mouse:flags.mouse,plain:flags.plain});
+      session = await openLocalSession(terminal,{detect:flags.detect,diagnostics:!!reporter,mouse:flags.mouse,plain:flags.plain});
+      if (fontFile) {
+        const {createSyncTermFont}=await import('../transport/syncterm-font.js');
+        font=await createSyncTermFont(session,{granted:true,fonts:readFileSync(fontFile),cache:flags['syncterm-cache']===true});
+      }
+      if (nativeAudio) {
+        const {createSyncTermAudio}=await import('../transport/syncterm-audio.js');
+        const media = flags.detect && await import('../term/media.js');
+        async function open(options) {
+          if (!media) return createSyncTermAudio(session,options);
+          const result=await media.negotiateMedia(session,{
+            ...options,cacheConsent:flags['syncterm-cache']===true,
+          });
+          return result.audio;
+        }
+        const sounds=studio ? {'studio.test':{synth:{wave:'sine',freq:660,hold:.12},gain:.5}}
+          : (await import(pathToFileURL(entry).href)).sounds;
+        native=await open({granted:true,consent:true,sounds});
+        services.audio=native;
+        if (studio && native.supported) {
+          // Live previews borrow the terminal. Keep the Tools tone available
+          // after teardown without granting the worker any host handles.
+          services.audio={play:()=>native.play('studio.test')};
+          services.previewAudio=async bank=>{
+            native.dispose();
+            native=await open({granted:true,consent:true,
+              sounds:{...sounds,...Object.fromEntries(Object.entries(bank).filter(([id])=>id!=='studio.test').slice(0,127))}});
+            const owner=native;
+            return {...owner,dispose(){
+              owner.stopAll();
+              for (const channel of ['music','effects','ambience']) owner.setLevel(channel,1);
+            }};
+          };
+        }
+      }
       if (tools) debug = tools.debugSession(session);
       if (flags.inspect || flags.debug) report = inspectSession(session);
       await runApp(session,fn,services);
     }
     catch (error) { if (!(error instanceof Disconnected)) throw error; }
     finally {
+      const snapshot = reporter && session && reporter.clientDiagnostics(session,native ?? speakers?.service);
+      native?.dispose();
+      font?.dispose();
       terminal?.close();
       await speakers?.close();
+      if (snapshot) console.error(JSON.stringify(snapshot));
       if (debug) {
         session.close();
         debug.close();

@@ -72,5 +72,5 @@ function generate(file,records) {
   else if (read(file)!==bytes) throw Error('Outdated '+file+'. Run npm run build:api and review the changes.');
 }
 generate('src/dev/exports.json',exportsIndex());
-generate('src/dev/components.json',componentSchemas());
+generate('src/dev/components.json',componentSchemas(true));
 console.log(check ? 'Verified public API and JSX contracts.' : 'Generated public API and JSX contracts.');

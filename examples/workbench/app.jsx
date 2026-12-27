@@ -6,7 +6,7 @@ import {createLocale} from '@lowtolerance/taf/locale';
 import en from './locales/en.json' with {type:'json'};
 import es from './locales/es.json' with {type:'json'};
 
-const liveClock = {now:() => performance.now(), setInterval, clearInterval};
+const liveClock = {now:() => performance.now(), setInterval:(fn,ms)=>setInterval(fn,ms), clearInterval:id=>clearInterval(id)};
 const Clock = createContext(liveClock);
 
 // Each call owns one stopwatch. An interval requests a fresh reading. The
@@ -143,7 +143,7 @@ export function Workbench({cols, rows, exit, clock = liveClock, locale, plain = 
 
 export default function workbench(ui, clock) {
   return runView(ui, ctx => <Workbench clock={clock} cols={ctx.cols} rows={ctx.rows} exit={ctx.exit}
-    locale={ui.services.locale} plain={ui.services.plain === true} />, {
+    locale={ui.services.locale} plain={ui.capabilities?.plain || ui.services.plain === true} />, {
     pointer:true, theme:themes.ocean,
     onKey({key}, {exit}) { if (key.name === 'escape') exit(); },
   });

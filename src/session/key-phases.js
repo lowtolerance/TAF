@@ -2,7 +2,7 @@ import {report} from '../ui/actions.js';
 
 // Like pointer revisions, a token belongs to one presented input owner.
 // Retire queued reports before an imperative child can read them as keys.
-export function keyPhases(queue) {
+export function keyPhases(queue,toggle) {
   let serial=0, revision, owner;
   function reset() {
     owner?.clear();
@@ -17,6 +17,7 @@ export function keyPhases(queue) {
     present() { if (owner) return revision ??= ++serial; },
     open(controls) {
       reset();
+      if (!!owner !== !!controls) toggle?.(!!controls);
       owner=controls;
     },
     prepare(key,source) {

@@ -7,6 +7,7 @@ export { createDispatchBudget, createAnimationClock, createView, runView, run, c
 export { createSurface } from './ui/composite.js';
 export * from './ui/brushes.js';
 export * from './ui/tilemap.js';
+export { Bitmap } from './ui/bitmap.js';
 export const Layer = 'layer';
 export const Text = 'text', Surface = 'surface';
 export const Stack = 'stack', Container = 'container';
@@ -24,3 +25,8 @@ export * from './ui/animation.js';
 export * from './ui/frames.js';
 export * from './ui/particles.js';
 export { matchesSize, defaultBreakpoints } from './ui/responsive.js';
+export * from './ui/declarative.js';
+export * from './ui/workspace.js';
+export * from './ui/visualizations.js';
+export * from './ui/social.js';
+export * from './ui/game.js';

@@ -14,9 +14,15 @@ export class ProjectError extends Error {
   readonly diagnostics:Diagnostic[];
   readonly evidence?:{stage?:QualificationStage;completed?:QualificationStage[];step?:number;diff?:object;debug?:DebugReport};
 }
-export function scaffold(folder:string,template?:'basic'|'reader'|'horizon'|'jsx'|'tsx'):string;
+export function scaffold(folder:string,template?:'basic'|'reader'|'horizon'|'jsx'|'tsx',options?:{offline?:boolean}):string;
 export function validateProject(options?:ProjectOptions & {file?:string; target?:Target}):AppManifest;
 export function buildProject(options?:ProjectOptions):BuildReport;
+/** Bundle src/app, TAF and any audio engine into one page, using the project's own esbuild. */
+export function buildPage(options?:ProjectOptions):Promise<{build:BuildReport; web:{
+  file:string; bytes:number; audio:boolean;
+  /** Node modules that a package may ask for later. Each call throws in a page. */
+  unavailable:string[];
+}}>;
 export function testProject(options?:ProjectOptions):{build:BuildReport; passed:boolean; output:string};
 export function packageProject(options?:ProjectOptions & {target?:Target; assets?:readonly string[]}):{
   file:string; sha256:string; files:number; size:number;
@@ -34,6 +40,9 @@ export type ProjectCaptureOptions = ProjectOptions & Pick<CaptureOptions,
 > & {
   entry?:string;
   exportName?:string;
+  /** Filter the worker environment and request V8 heap limits for trusted
+   * hosted projects. The process working directory and OS privileges are shared. */
+  hosted?:boolean;
   signal?:typeof globalThis extends {AbortSignal:{prototype:infer S}} ? S : never;
 };
 /** Run a trusted project entry in a fresh, disposable worker. Defaults to web

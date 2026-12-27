@@ -1,3 +1,4 @@
+import {viewCapabilities} from '../session/capabilities.js';
 import { applicationScopes } from './scope.js';
 import { watchService } from '../services/observation.js';
 import { presentation, activeMotion } from '../session/presentation.js';
@@ -29,6 +30,7 @@ export async function runApp(session, app, services = {}) {
     output?.resetReader?.();
     const view = Object.freeze({
       signal, services:Object.freeze({...grants}),
+      get capabilities() { active(); return viewCapabilities(view); },
       get reducedMotion() { return !!output?.reduced; },
       get screen() { active(); return session.screen; },
       get cols() { return session.cols; },
@@ -110,3 +112,14 @@ export async function runApp(session, app, services = {}) {
 
 export { createLiveResource, createLiveApp, readJsonFile, watchJsonFile } from './live.js';
 export { createAppRegistry, createUpdateManager } from './migration.js';
+
+// Return a fresh entry for runApp/ui.push so ending one caller's grant also
+// interrupts nested reads. Never change another binding of the same function.
+export function scopeApplication(app,signal) {
+  if (typeof app!=='function' || !(signal instanceof AbortSignal))
+    throw TypeError('Expected an application and an AbortSignal.');
+  const inherited=applicationScopes.get(app);
+  const scoped=ui=>app(ui);
+  applicationScopes.set(scoped,inherited ? AbortSignal.any([inherited,signal]) : signal);
+  return scoped;
+}

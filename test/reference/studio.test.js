@@ -23,11 +23,12 @@ test('the gallery ships Studio using public SDK and app modules only',()=>{
   const [item]=apiSpec({example:'TAF Studio'}).examples;
   assert.equal(item.path,'examples/studio/app.jsx');
   const modules=apiIndex().modules.map(m=>m.specifier);
-  for (const name of ['app.jsx','app.js','preview.js','project.js','inspect.js']) {
+  const helpers=['samples.js','preview.js','project.js','inspect.js','scheduling.js'];
+  for (const name of ['app.jsx','app.js',...helpers]) {
     const code=readFileSync(new URL('../../examples/studio/'+name,import.meta.url),'utf8');
     for (const [,specifier] of code.matchAll(/from ['"]([^'"]+)['"]/g))
       assert.ok(modules.includes(specifier) || specifier.startsWith('node:') ||
-        ['./project.js','./preview.js','./inspect.js'].includes(specifier),specifier);
+        helpers.some(file=>specifier==='./'+file),specifier);
     assert.doesNotMatch(code,/\.\.\/src\/|@lowtolerance\/taf\/src\//);
   }
   for (const symbol of ['openPreviewSession','captureProject','openProjectSources'])
@@ -169,4 +170,13 @@ test('a paste that would exceed the editor limit is rejected in full',async t=>{
     assert.ok(wire.take().some(frame=>frame.ch.join('').includes('Edit rejected')));
     assert.equal(readFileSync(file,'utf8'),original);
   } finally {session.close();}
+});
+
+test('Studio gallery opens Bitmap fullscreen, shows help and returns to the simulator',async()=>{
+  for (const profile of ['ansi','web']) {
+    const options={profile,reducedMotion:true};
+    assert.match((await see(studio,['p','h'],options)).text,/close help/);
+    assert.match((await see(studio,['p','q'],options)).text,/Dawn +\/ +Summit/);
+    assert.match((await see(studio,['g','g','g'],options)).text,/Bitmap Plasma/);
+  }
 });

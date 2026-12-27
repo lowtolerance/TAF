@@ -11,11 +11,14 @@ import { maxCols, maxRows } from './web/responsive.js';
 import { manifest } from './project.js';
 
 const assets = new Map([
+  ['/effects.js',['text/javascript','../../term/effects.js']], ['/effect-preview.js',['text/javascript','effect-preview.js']],
+  ['/glyph.js',['text/javascript','glyph.js']], ['/cp437.js',['text/javascript','../../term/cp437.js']],
   ['/mark.svg',['image/svg+xml','mark.svg']],
   ['/', ['text/html','index.html']], ['/client.js',['text/javascript','client.js']],
   ['/style.css',['text/css','style.css']],
   ['/percussion.js',['text/javascript','percussion.js']],
   ['/responsive.js',['text/javascript','responsive.js']],
+  ['/painter.js',['text/javascript','painter.js']],
 ]);
 const keyNames = new Set(['enter','tab','backtab','escape','left','right','up','down','pageup',
   'pagedown','home','end','delete','insert','backspace', ...Array.from({length:12}, (_,i) => 'f'+(i+1))]);

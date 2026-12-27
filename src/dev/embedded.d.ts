@@ -32,17 +32,24 @@ export interface PreviewSession {
   close():Promise<void>;
 }
 export interface PreviewSessionOptions {
+  /** Host-owned service for a trusted live preview. Disposed on close. */
+  openAudio?:(sounds:Record<string,unknown>)=>Promise<import('../services/audio.js').Audio>;
   directory?:string;
   entry?:string;
   exportName?:string;
   cols?:number;
   rows?:number;
   reducedMotion?:boolean;
+  /** Effective limits of the enclosing display. No wire capabilities or services. */
+  display?:{encoding:'cp437'|'utf8';color:16|256|'truecolor';pointer:boolean;drag:boolean;maxFPS:number};
   /** Enable playback controls for framework input waits and view animation.
    * Does not change native timers, explicit application clocks or diagnostics. */
   clock?:boolean;
   inspect?:boolean;
   debug?:boolean;
+  /** Filter the worker environment and request V8 heap limits for trusted
+   * hosted projects. The process working directory and OS privileges are shared. */
+  hosted?:boolean;
   signal?:typeof globalThis extends {AbortSignal:{prototype:infer S}} ? S : never;
   /** One detached cell frame at a time. The next draw waits for this callback. */
   onFrame(snapshot:PreviewSnapshot):void | Promise<void>;

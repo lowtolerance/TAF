@@ -89,7 +89,7 @@ function Panorama({width,height,dawn,lightRevision,scene:{night,morning},outgoin
   </>;
 }
 
-function Harbor({ctx,width,height,audio,dawn,lightRevision,revision,act}) {
+function Harbor({ctx,pointer,drag,width,height,audio,dawn,lightRevision,revision,act}) {
   const {motion} = ctx;
   const moving = motion.mode==='full', wide = width>=62;
   const scene = useMemo(()=>scenery(width,height),[width,height]);
@@ -117,8 +117,8 @@ function Harbor({ctx,width,height,audio,dawn,lightRevision,revision,act}) {
       <Panorama {...{width,height,dawn,lightRevision,scene,outgoing}} />
       <surface id="rail" y={height} w={width} h={1} frame={rail[0]} frames={rail}
         onPointer={event=>event.action==='click' ? scrub(event) : false}
-        onDrag={event=>{ if (event.action==='end') scrub(event); }}
-        describe={()=>moving ? 'Twelve-second loop. Click or drag to seek. Left and right step a quarter second.' : 'Still view.'} />
+        onDrag={drag ? event=>{ if (event.action==='end') scrub(event); } : undefined}
+        describe={()=>moving ? 'Twelve-second loop. '+(drag?'Click or drag to seek. ':pointer?'Click to seek. ':'')+'Left and right step a quarter second.' : 'Still view.'} />
     </Timeline>
     <row y={height+1} h={1} justify="center" gap={1}>
       <button id="play" w={11} disabled={!moving} onActivate={()=>act('p')}>{paused ? 'P Play' : 'P Pause'}</button>
@@ -128,7 +128,7 @@ function Harbor({ctx,width,height,audio,dawn,lightRevision,revision,act}) {
       {wide && <button id="quit" onActivate={()=>act('q')}>Q Quit</button>}
     </row>
     {wide ? <text y={height+2} h={1} align="center" fg={7}>
-      {moving ? 'Left / Right  Step     Drag  Seek     Tab / Enter  Select' : 'Still view     D changes the sky     M changes motion'}
+      {moving ? (drag ? 'Left / Right  Step     Drag  Seek     Tab / Enter  Select' : 'Left / Right  Step     Tab / Enter  Select') : 'Still view     D changes the sky     M changes motion'}
     </text> : <row y={height+2} h={1} justify="center" gap={1}>
       <button id="motion" w={13} onActivate={()=>act('m')}>M {motion.mode}</button>
       <button id="quit" onActivate={()=>act('q')}>Q Quit</button>
@@ -163,7 +163,8 @@ export default function harbor(ui,{now,mode='full',onFrame}={}) {
   return runView(ui,ctx=>{
     if (ctx.cols<40 || ctx.rows<14) return <text overflow="clip">Resize to 40x14 or Q to quit</text>;
     const width = Math.min(ctx.cols-2,116), height = Math.min(ctx.rows-6,30);
-    return <Harbor {...{ctx,width,height,dawn,revision,lightRevision}} audio={ui.services?.audio}
+    const caps=ui.capabilities;
+    return <Harbor pointer={caps?.pointer} drag={caps?.drag} {...{ctx,width,height,dawn,revision,lightRevision}} audio={ui.services?.audio}
       act={name=>action(ctx,name)} />;
   }, {
     now,onFrame,motion:{mode,fps:10},pointer:true,theme:themes.ocean,

@@ -43,6 +43,10 @@ function compare(a,b) {
   return a < b ? -1 : 1;
 }
 
+// Only DataGrid owns immutable page arrays. Keep one permutation and its
+// inverse for that page. Ordinary mutable Table rows still sort on each draw.
+const gridOrders = new WeakMap();
+
 // The public index always addresses the source rows. The viewport navigates
 // positions in a private permutation. Unsorted tables read only visible rows.
 function orderRows(node) {
@@ -54,10 +58,21 @@ function orderRows(node) {
     if (!Number.isSafeInteger(column) || !columns[column]?.sortable ||
         !['asc','desc'].includes(direction)) throw new RangeError('Invalid table sort');
     const key = columns[column].key;
-    const values = Array.from(rows,row => cell(row,key));
-    const sign = direction === 'asc' ? 1 : -1;
-    s.order = values.map((_,i) => i).sort((a,b) => sign * compare(values[a],values[b]));
-    s.list.sel = s.order.indexOf(s.sel);
+    const grid = node.props.gridKeys;
+    let cached = grid && gridOrders.get(rows);
+    if (!cached || cached.key!==key || cached.direction!==direction) {
+      const values = Array.from(rows,row => cell(row,key));
+      const sign = direction === 'asc' ? 1 : -1;
+      const order = values.map((_,i) => i).sort((a,b) => sign * compare(values[a],values[b]));
+      cached = {key,direction,order};
+      if (grid) {
+        cached.positions = new Uint32Array(order.length);
+        order.forEach((index,pos)=>{ cached.positions[index]=pos; });
+        gridOrders.set(rows,cached);
+      }
+    }
+    s.order = cached.order;
+    s.list.sel = cached.positions?.[s.sel] ?? s.order.indexOf(s.sel);
   }
   s.list.clamp(rows.length, node.page);
 }
@@ -82,6 +97,13 @@ export function initTable(node, previous) {
 
 export function tableKey(node, {name,ch}) {
   const {state:s, props:{rows}, columns} = node;
+  if (node.props.resizeGridColumn && name==='char' && (ch==='+' || ch==='-')) {
+    const column=columns[s.column];
+    const current=column.size ?? column.width;
+    const width=Math.max(1,Math.min(300,current+(ch==='+' ? 1 : -1)));
+    node.props.resizeGridColumn(s.column,width);
+    return true;
+  }
   if (name === 'left' || name === 'right') {
     s.column = Math.max(0, Math.min(columns.length-1, s.column + (name === 'left' ? -1 : 1)));
     return true;

@@ -1,0 +1,36 @@
+name: W9 Studio OS limits
+on:
+  pull_request:
+    branches: ['integration/taf-1.6-dev', 'base/taf-1.6-w12']
+permissions:
+  contents: read
+jobs:
+  isolation:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        node: ['24.x', '26.x']
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: ${{ matrix.node }}
+      - if: runner.os == 'Windows'
+        run: docker pull mcr.microsoft.com/windows/servercore:ltsc2025
+      - run: node scripts/isolation/check-cell.mjs
+      - shell: bash
+        run: node scripts/isolation/check-cell.mjs --stdin < scripts/isolation/cell/sample.mjs
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: node scripts/isolation/check-cell.mjs --hosted
+      - run: node scripts/isolation/check-operator.mjs
+      - run: node scripts/isolation/check-handoff.mjs
+      - run: npm cache add typescript@5.9.3 --ignore-scripts --cache "${{ runner.temp }}/studio-cache"
+      - run: node scripts/soak-w9.mjs "${{ github.event.pull_request.head.sha }}" "${{ runner.temp }}/w9-rehearsal" --rehearse
+        env:
+          TAF_STUDIO_CACHE: ${{ runner.temp }}/studio-cache

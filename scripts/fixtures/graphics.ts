@@ -1,12 +1,15 @@
 // This consumer is compiled and executed outside the repository from npm pack.
 import assert from 'node:assert/strict';
 import {
-  Layer, Surface, Text, createElement as h, createSurface, drawing, draw, linearGradient,
+  Bitmap, Layer, Surface, Text, runView, createElement as h, createSurface, drawing, draw, linearGradient,
   prepareFrame, subcells, type BlendMode, type LayerProps, type OffscreenSurface,
 } from '@lowtolerance/taf';
 import {Screen, rgb} from '@lowtolerance/taf/term/screen';
 import {makeCaps} from '@lowtolerance/taf/term/caps';
 import {bitmapSurface, graphicsMode, type BitmapFrame} from '@lowtolerance/taf/term/bitmap';
+import {TerminalSession} from '@lowtolerance/taf/session';
+import {runApp} from '@lowtolerance/taf/runtime';
+import {MemoryTransport} from '@lowtolerance/taf/transport/memory';
 import {apiSpec} from '@lowtolerance/taf/dev';
 
 const chart = subcells(28,4,0);
@@ -31,6 +34,13 @@ const frame:BitmapFrame = {width:1,height:1,pixels:Uint16Array.of(65535)};
 assert.equal(graphicsMode({...ansi,sixel:true,cellWidth:8,cellHeight:16},'auto'),'text');
 assert.equal(bitmapSurface({kittyGraphics:true}).draw(frame,80,25),'');
 assert.match(bitmapSurface({kittyGraphics:true},'kitty').draw(frame,80,25),/\x1b_G/);
+for (const [granted,expected] of [[false,/█/],[true,/\x1b_Ga=T/]] as const) {
+  const wire = new MemoryTransport({cols:20,rows:10});
+  const session = new TerminalSession(wire,granted ? {bitmap:bitmapSurface({kittyGraphics:true},'auto')} : {});
+  await runApp(session,ui=>runView(ui,ctx=>{ ctx.exit(); return h(Bitmap,{frame,describe:()=>'White square'}); }));
+  assert.match(wire.take().map(bytes=>Buffer.from(bytes as Uint8Array).toString()).join(''),expected);
+  session.close();
+}
 assert.equal(apiSpec({component:'Layer'}).components[0]!.intrinsic,'layer');
 assert.equal(apiSpec({example:'Light Table'}).examples[0]!.path,'examples/light-table/app.jsx');
 assert.equal(apiSpec({module:'@lowtolerance/taf/term/bitmap',symbol:'bitmapSurface'}).modules.length,1);

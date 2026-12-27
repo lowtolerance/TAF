@@ -1,3 +1,4 @@
+import {samples} from './samples.js';
 import { ProjectError } from './compiler.js';
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -31,7 +32,8 @@ export default function app(ui) {
 
 // Pack the actual installed framework. The starter can be moved, archived
 // and installed offline independently of the checkout or a registry release.
-export function scaffold(folder, template = 'basic') {
+export function scaffold(folder, template = 'basic', {offline=false}={}) {
+  if (typeof offline!=='boolean') throw TypeError('Expected a boolean offline policy.');
   if (!['basic','horizon','jsx','tsx','reader'].includes(template)) throw new Error('Choose basic, horizon, jsx, tsx or reader');
   if (!folder) throw new Error('Provide a new directory, for example taf create my-app');
   const dir = resolve(folder);
@@ -43,7 +45,7 @@ export function scaffold(folder, template = 'basic') {
     mkdirSync(vendor);
     const [pkg] = JSON.parse(npm(root,['pack','--offline','--json','--pack-destination',vendor]));
     writeStarter(stage,name,template,pkg.filename);
-    npm(stage, ['install','--package-lock','--include=dev',['jsx','tsx'].includes(template) ? '--prefer-offline' : '--offline']);
+    npm(stage, ['install','--package-lock','--include=dev',!offline && ['jsx','tsx'].includes(template) ? '--prefer-offline' : '--offline']);
     if (existsSync(dir)) throw new Error('Directory appeared during creation: ' + dir);
     renameSync(stage,dir);
     return dir;
@@ -125,11 +127,9 @@ export const examples = [
   ['Office','office/app.js','default','code'],
   ['Stepdeck','stepdeck/app.js','default','code'],
   ['Catalog','catalog/app.js','default','code'],
-  ['Workbench','workbench/app.js','default','code'],
-  ['Night Harbor','harbor/app.js','default','code'],
   ['TinyCode','tinycode/gallery.js','gallery','code'],
-  ['Light Table','light-table/app.js','default','code'],
   ['TAF Studio','studio/app.js','default','code'],
+  ...samples.map(([name,folder])=>[name,folder+'/app.js','default','code']),
 ].map(([name,path,exportName,icon]) => ({
   name, entry:join(root,'examples',path), path:'examples/'+path, exportName, icon,
 }));

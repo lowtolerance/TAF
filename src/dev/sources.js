@@ -12,11 +12,11 @@ const file = info=>info?.isFile() && info.nlink===1;
 
 // Apply the same allowlist to the navigator and to direct calls. File names
 // are portable project paths. No hidden names, drives, streams or devices.
-function allowed(name) {
+function allowed(name,root='src') {
   if (typeof name!=='string' || name.length>240) return false;
   if (roots.includes(name)) return true;
   const parts = name.split('/');
-  return parts[0]==='src' && parts.length<=10 && parts.every(part=>
+  return parts[0]===root && parts.length<=10 && parts.every(part=>
     /^[\w-][\w.-]*$/.test(part) && !part.endsWith('.') &&
     !/^(?:con|prn|aux|nul|com\d|lpt\d)(?:\.|$)/i.test(part) &&
     !/(?:node_modules|secret|password|credential|passphrase|private[_.-]?key|api[_.-]?key)/i.test(part) &&
@@ -47,9 +47,16 @@ function snapshot(name,mode,bytes,text) {
 
 // For a trusted local checkout. Re-check file identities and revisions, but
 // do not claim to sandbox a process racing directory mutations or running code.
-export function openProjectSources({directory=process.cwd(),writable=false}={}) {
+export function openProjectSources({directory=process.cwd(),writable=false,assets=[]}={}) {
   if (typeof directory!=='string' || !directory.trim() || typeof writable!=='boolean')
     fail('Choose a project directory and an explicit boolean write policy.');
+  // Explicit existing text assets only. Never walk an asset tree or
+  // broaden the default source policy when a project contains assets.
+  if (!Array.isArray(assets) || assets.length>16 ||
+      Array.from(assets).some(name=>!allowed(name,'assets') || !name.startsWith('assets/') ||
+        !/\.(?:md|txt|json)$/i.test(name)) || new Set(assets).size!==assets.length)
+    fail('Select up to 16 distinct text assets under assets/.');
+  const selected = new Set(assets);
   const root = checked(()=>{
     const path = resolve(directory);
     if (!stat(path)?.isDirectory()) fail('Select an ordinary project directory.');
@@ -80,12 +87,16 @@ export function openProjectSources({directory=process.cwd(),writable=false}={}) 
       } finally { handle.closeSync(); }
     }
     if (stat(join(root,'src'))?.isDirectory()) scan('src');
+    for (const name of selected) {
+      load(name);
+      names.push(name);
+    }
     return names.sort();
   }
 
   function load(name) {
     checkRoot();
-    if (!allowed(name) || !(roots.includes(name) || extension.test(name)))
+    if (!selected.has(name) && (!allowed(name) || !(roots.includes(name) || extension.test(name))))
       fail('Choose an existing project source from the file list.');
     let parent = root;
     for (const part of name.split('/').slice(0,-1)) {
