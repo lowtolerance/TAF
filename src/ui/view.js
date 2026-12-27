@@ -13,6 +13,7 @@ import { describeView } from './semantics.js';
 import { viewMotion } from './motion.js';
 import { paint } from './draw.js';
 import { initWidget, widgetKey } from './widgets.js';
+import { exclusiveBitmap } from './bitmap.js';
 import { literal } from './literal.js';
 import { createTheme } from './theme.js';
 
@@ -83,6 +84,7 @@ function buildView({initialFocus, onKey, onResize, onInvalidate, onInspect, onSe
     handoff.capture = () => handoff.save?.(components.tree, mounted, mounted.get(hiddenFocus) ?? active);
   }
   let savedFocus = new Map();
+  let image;
   let marquees, deadline = Infinity;
   const pause = 1000, interval = 150;
 
@@ -252,6 +254,7 @@ function buildView({initialFocus, onKey, onResize, onInvalidate, onInspect, onSe
     };
     const cursor = paint(screen, frame, active, palette, motion.api.mode === 'full' ? marquee : undefined);
     router?.mount(frame.paintNodes ?? frame.nodes,screen,modal);
+    image = output?.showsBitmap && !cursor ? exclusiveBitmap(frame,screen) : undefined;
     marquees = current;
     if (cursor) screen.showCursor(cursor.x, cursor.y);
     else screen.hideCursor();
@@ -377,7 +380,7 @@ function buildView({initialFocus, onKey, onResize, onInvalidate, onInspect, onSe
     mounted.clear();
     savedFocus.clear();
     order = [];
-    active = modal = root = marquees = undefined;
+    active = modal = root = marquees = image = undefined;
     deadline = Infinity;
     try { components.dispose(); }
     finally {
@@ -402,7 +405,7 @@ function buildView({initialFocus, onKey, onResize, onInvalidate, onInspect, onSe
       drag:{get:() => router.drag},
     });
   }
-  return {controller,motion,components};
+  return {controller,motion,components,get image() { return image; }};
 }
 
 /** Per-view elapsed milliseconds for decorative art. Owns no timers or reads. */
@@ -460,7 +463,7 @@ export async function runView(ui, render, options = {}) {
   let done = false, result, wake;
   let dirty = true, tree, animationTimer;
   const invalidate = () => { dirty = true; wake?.(); };
-  const {controller:view,motion,components} = buildView({
+  const built = buildView({
     onInspect:options.onInspect,
     onSemantics:options.onSemantics,
     pointer:options.pointer,
@@ -480,6 +483,7 @@ export async function runView(ui, render, options = {}) {
       return options.onResize?.(context);
     },
   },animation,invalidate,output,handoff,debug);
+  const {controller:view,motion,components} = built;
   let loop, failure;
   const context = {
     get simulation() { return loop?.controls; },
@@ -586,8 +590,11 @@ export async function runView(ui, render, options = {}) {
       }
       output?.debug?.render({durationMs:performance.now()-started,coalesced,yieldDue,simulation:loop?.controls});
       if (!coalesced) {
-        if (pointer) pointer.flush(view.revision, {drag:view.dragEnabled});
-        else ui.flush();
+        if (output?.showsBitmap) output.image = built.image;
+        try {
+          if (pointer) pointer.flush(view.revision, {drag:view.dragEnabled});
+          else ui.flush();
+        } finally { if (output?.showsBitmap) output.image = undefined; }
       }
       options.onFrame?.({durationMs:performance.now()-started, coalesced, yieldDue});
       if (done) break;
@@ -686,7 +693,7 @@ export async function run(render, options) {
   const { stdioTransport } = await import('../transport/stdio.js');
   const terminal = stdioTransport();
   try {
-    return await runApp(new TerminalSession(terminal), ui => runView(ui, render, options));
+    return await runApp(new TerminalSession(terminal,{bitmap:options?.bitmap}), ui => runView(ui, render, options));
   } catch (error) {
     if (!(error instanceof Disconnected)) throw error;
   } finally {

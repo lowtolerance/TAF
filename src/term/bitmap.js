@@ -109,7 +109,7 @@ export function bitmapSurface(caps, request, id = 731) {
     session.control(Buffer.from(cleanup,'ascii'));
   }
 
-  function present(session,frame) {
+  function present(session,frame,{clear=false}={}) {
     const output = presentation.get(session);
     if (!output || !session.bitmapReady || mode === 'text') {
       release(session);
@@ -120,7 +120,8 @@ export function bitmapSurface(caps, request, id = 731) {
         previous.height !== frame?.height)) previous.release(session);
     if (!session.bitmapReady) return false;
     const data = encode(mode,id,cw,ch,frame,session.cols,session.rows);
-    if (!data || !session.tryBitmap(Buffer.from(data,'ascii'))) {
+    const prelude = clear && !output.bitmap ? '\x1b[0m\x1b[?25l\x1b[2J' : '';
+    if (!data || !session.tryBitmap(Buffer.from(prelude+data,'ascii'))) {
       release(session);
       return false;
     }
