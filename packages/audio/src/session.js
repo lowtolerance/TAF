@@ -31,8 +31,11 @@ export function createSession({bank = none, sink, limit = 12, allow = channels, 
     start(token, id, ended, {channel, level}) {
       const cue = asking, voice = {id:++serial,cue,ended,timer:0};
       voices.set(token,voice);
-      cue.begin();
-      send('start',voice.id,id,{channel,level,...cue.options,...cue.elapsed > 0 && {at:cue.elapsed}});
+      const offset = cue.begin();
+      const options = {channel,level,...cue.options};
+      if (offset < 0) options.delayMs = -offset*1000;
+      if (offset > 0) options.at = offset;
+      send('start',voice.id,id,options);
       this.arm(token);
     },
     // Playback ends on this clock. A backend never decides anything for an app.
@@ -45,7 +48,7 @@ export function createSession({bank = none, sink, limit = 12, allow = channels, 
         cue.finish();
         voice.ended();
         if (sink.ended) send('ended',voice.id);
-      },Math.max(0,cue.seconds-cue.elapsed)*1000);
+      },Math.ceil(Math.max(0,cue.seconds-cue.offset)*1000));
       voice.timer.unref?.();
     },
     stop(token) {
@@ -91,20 +94,26 @@ export function createSession({bank = none, sink, limit = 12, allow = channels, 
   }
 
   class Cue {
-    constructor(asset, channel, options, transient) {
+    constructor(asset, channel, options, transient, delayMs) {
       this.asset = asset; this.channel = channel; this.options = options;
       this.kept = !transient && (asset.loop || channel !== 'effects');
       this.seconds = asset.seconds/(options.speed ?? 1);
-      this.before = 0; this.since = null; this.handle = null; this.paused = false; this.done = false; this.born = serial;
+      this.before = -delayMs/1000; this.since = null; this.handle = null; this.paused = false; this.done = false; this.born = serial;
       if (this.kept) this.begin();
     }
+    // Negative offsets represent a reserved voice before its first sample.
+    get offset() { return this.before+(this.since === null ? 0 : now()-this.since); }
     get elapsed() {
-      const seconds = this.before+(this.since === null ? 0 : now()-this.since);
+      const seconds = Math.max(0,this.offset);
       return this.asset.loop ? seconds : Math.min(seconds,this.seconds);
     }
     get active() { return Boolean(this.handle?.active); }
-    begin() { this.since ??= now(); }
-    rest() { if (!this.kept || this.paused) { this.before = this.elapsed; this.since = null; } }
+    begin() {
+      if (this.since !== null) return this.offset;
+      this.since = now();
+      return this.before;
+    }
+    rest() { if (!this.kept || this.paused) { this.before = this.offset; this.since = null; } }
     finish() { this.done = true; this.before = this.seconds; this.since = null; cues.delete(this); }
     sound() {
       if (this.done) return;
@@ -152,16 +161,18 @@ export function createSession({bank = none, sink, limit = 12, allow = channels, 
       return changed;
     },
     level:channel => allow.includes(channel) ? levels[channel] : 0,
-    play(id, {channel, gain, pan, speed, transient = false} = {}) {
+    play(id, {channel, gain, pan, speed, transient = false, delayMs = 0, maxLateMs} = {}) {
       const asset = typeof id === 'string' ? bank.get(id) : undefined;
-      if (disposed || !asset) return quiet;
+      if (disposed || !asset || !Number.isFinite(delayMs) || delayMs<0 || delayMs>1000 ||
+          (maxLateMs!==undefined && (!Number.isFinite(maxLateMs) || maxLateMs<0 || maxLateMs>1000))) return quiet;
       channel ??= asset.channel;
       if (!allow.includes(channel)) return quiet;
       const options = transient ? {transient:true} : {};
+      if (maxLateMs!==undefined) options.maxLateMs = maxLateMs;
       if (gain !== undefined) options.gain = within(gain,0,4,1);
       if (pan !== undefined) options.pan = within(pan,-1,1,0);
       if (speed !== undefined) options.speed = within(speed,.25,4,1);
-      const cue = new Cue(asset,channel,options,transient);
+      const cue = new Cue(asset,channel,options,transient,delayMs);
       if (cue.kept) {
         // A track may finish before the first grant, without a voice timer.
         for (const old of cues)
@@ -181,7 +192,7 @@ export function createSession({bank = none, sink, limit = 12, allow = channels, 
       return Object.freeze({
         get active() { return cue.active; }, get paused() { return cue.paused; }, get elapsed() { return cue.elapsed; },
         get position() {
-          return cue.done || (!cue.asset.loop && cue.elapsed >= cue.seconds)
+          return cue.done || cue.offset<0 || (!cue.asset.loop && cue.elapsed >= cue.seconds)
             ? null : bank.position(id,cue.elapsed*(options.speed ?? 1));
         },
         stop:() => cue.stop(), pause:() => cue.pause(), resume:() => cue.resume(),

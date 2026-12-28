@@ -8,9 +8,12 @@ import { BOLD, Screen } from '@lowtolerance/taf/term/screen';
 import { block } from './markdown.js';
 import { cut, flow } from './flow.js';
 import { Pane } from './pane.js';
+import { Inspector, summarize } from './inspect.js';
 import { Rich } from './rich.js';
 import { literal, parseDelimited, sniff } from './workbook.js';
 
+const editHint = 'Enter saves the field. Esc cancels.';
+const shortName = name => name.slice(0,64).replace(/[\x00-\x1f\x7f-\x9f\ud800-\udfff]/gu,' ');
 const clamp = (n,min,max) => Math.max(min,Math.min(max,n));
 const types = {text:'TEXT',string:'TEXT',number:'REAL',decimal:'REAL',real:'REAL',money:'REAL',integer:'INTEGER',int:'INTEGER',whole:'INTEGER',date:'DATE',yes:'BOOLEAN',boolean:'BOOLEAN',bool:'BOOLEAN'};
 const isNumber = type => /int|real|num|dec|doub|floa|money/i.test(type) || /^bool/i.test(type);
@@ -103,6 +106,8 @@ function connect(source) {
 
 export class Base {
   kind = 'base';
+  inspect = new Inspector(this);
+  summaries = new WeakMap();
   dirty = false; // every change is written at once
   constructor(app, {name = 'Untitled.db', path, setup, create} = {}) {
     Object.assign(this,{app,name,path,mode:'table',focus:'grid',tables:[],pick:0,row:0,col:0,top:0,left:0,filter:'',past:[],future:[],labels:{}});
@@ -195,6 +200,7 @@ export class Base {
     screen.clear({bg:colors.paper});
     const side = this.side = w >= 78 ? 24 : 0, x = side, width = w-side;
     this.h = h;
+    if (!side && this.focus === 'list') this.focus = 'grid';
     if (side) {
       screen.fill(0,0,side,h,' ',{bg:colors.desk});
       screen.put(2,1,'Tables',{fg:colors.dim,bg:colors.desk});
@@ -203,7 +209,8 @@ export class Base {
       this.tables.slice(this.listTop,this.listTop+room).forEach((t,i) => {
         const index = i+this.listTop, on = index === this.pick && this.mode !== 'query', hot = on && this.focus === 'list', bg = hot ? colors.accent : on ? colors.raised : colors.desk;
         screen.fill(1,i+3,side-2,1,' ',{bg});
-        screen.put(2,i+3,t.type === 'view' ? '◇' : '▤',{fg:hot ? colors.onAccent : colors.accent,bg});
+        const symbol = t.type === 'view' ? ['V','◇'] : ['T','▤'];
+        screen.put(2,i+3,symbol[this.app.encoding === 'cp437' ? 0 : 1],{fg:hot ? colors.onAccent : colors.accent,bg});
         screen.put(4,i+3,strWidth(t.name) > side-7 ? cut(t.name,side-7) : t.name,{fg:hot ? colors.onAccent : on ? colors.head : colors.soft,bg,at:on ? BOLD : 0});
       });
       screen.put(2,h-3,'+ New table',{fg:colors.accent,bg:colors.desk});
@@ -271,6 +278,7 @@ export class Base {
   }
   show(value, column) {
     const name = column?.link && value !== null ? this.labels[column.name]?.[String(value)] : undefined;
+    if (this.app.encoding === 'cp437' && /^bool/i.test(column?.type) && (value === 0 || value === 1)) return value ? '[x] yes' : '[ ] no';
     return name ? `${value}  ${name}` : display(value,column).replace(/[\x00-\x09\x0b-\x1f\x7f-\x9f]/g,' ');
   }
   paintEdit(screen, x, y, w, colors) {
@@ -280,7 +288,7 @@ export class Base {
     let from = 0, cx = x+1;
     while (strWidth(chars.slice(from,pos).join('')) > w-3) from++;
     for (let i = from; i <= chars.length && cx < x+w; i++) {
-      const ch = chars[i] === '\n' ? '↵' : chars[i] ?? ' ';
+      const ch = chars[i] === '\n' ? (this.app.encoding === 'cp437' ? '|' : '↵') : chars[i] ?? ' ';
       screen.put(cx,y,ch,{fg:i === pos ? colors.onAccent : colors.head,bg:i === pos ? colors.accent : bg});
       cx += strWidth(ch);
     }
@@ -294,7 +302,7 @@ export class Base {
       const i = k+this.formTop, y = 3+k*2, on = i === this.col, fx = x+3+label, fw = Math.min(64,w-label-6), value = values?.[i];
       screen.put(x+3,y,cut(c.name+' ',label),{fg:on ? colors.accent : colors.soft,bg:colors.paper,at:on ? BOLD : 0});
       screen.fill(fx,y,fw,1,' ',{bg:on ? colors.accent : colors.code});
-      const text = values ? this.show(value,c).replaceAll('\n',' ↵ ') : '';
+      const text = values ? this.show(value,c).replaceAll('\n',this.app.encoding === 'cp437' ? ' | ' : ' ↵ ') : '';
       screen.put(fx+1,y,strWidth(text) > fw-2 ? cut(text,fw-2) : text || (c.needed ? 'required' : ''),{fg:on ? colors.onAccent : text ? colors.ink : colors.dim,bg:on ? colors.accent : colors.code});
       if (on && this.edit) this.paintEdit(screen,fx,y,fw,colors);
       this.fields.push({y,i});
@@ -314,7 +322,12 @@ export class Base {
     return screen;
   }
 
-  begin(text) { this.edit = {chars:[...text],pos:[...text].length}; }
+  begin(text) {
+    // A sorted or filtered row number is not a record identity.
+    const chars = [...text];
+    this.edit = {chars,pos:chars.length,table:this.table.name,column:this.column().name,
+      rowid:this.record()?.id,insert:this.row === this.count};
+  }
   async startEdit(typed) {
     const column = this.column(), record = this.record();
     if (!this.editable) return this.app.say(this.table?.type === 'view' ? 'A view is read only. Edit the tables behind it.' : 'This table has no row numbers, so it can only be read here');
@@ -350,13 +363,19 @@ export class Base {
   async finish() {
     const {edit} = this;
     if (!edit) return true;
+    const column = this.column(), insert = this.row === this.count;
+    if (!this.editable || this.table.name !== edit.table || !column || column.name !== edit.column || column.fixed ||
+        insert !== edit.insert || (!insert && (edit.rowid == null || this.record()?.id !== edit.rowid))) {
+      this.app.say('Field changed. Esc cancels this edit.',true);
+      return false;
+    }
     this.edit = undefined;
-    const done = await this.attempt(() => { const value = parseValue(edit.chars.join(''),this.column()); return this.set(value).then(r => r !== false); });
+    const done = await this.attempt(() => this.set(parseValue(edit.chars.join(''),column)));
     if (!done) this.edit = edit;
-    return done;
+    return done === true;
   }
   async addRecord(start = {}) {
-    if (!this.editable) return this.app.say('Records cannot be added here');
+    if (!this.editable) { this.app.say('Records cannot be added here'); return false; }
     const {table} = this, columns = table.columns.filter(c => !c.fixed);
     const auto = c => c.pk && /^integer$/i.test(c.type), fields = columns.filter(c => !auto(c));
     let values;
@@ -371,8 +390,14 @@ export class Base {
         });
       } catch (error) { return error.message; }
     }});
-    if (!result) return;
-    if (await this.change([{op:'insert',name:table.name,id:table.id,values}])) { this.row = Math.max(0,this.count-1); await this.load(this.row); }
+    if (!result) {
+      if (Object.keys(start).length) this.app.say('Draft kept. Enter retries. Esc cancels.');
+      return false;
+    }
+    if (!(await this.change([{op:'insert',name:table.name,id:table.id,values}]))) return false;
+    this.row = Math.max(0,this.count-1);
+    await this.load(this.row);
+    return true;
   }
   async removeRecord() {
     if (!this.editable || !this.record()) return;
@@ -387,6 +412,8 @@ export class Base {
   }
   async key(key) {
     const {name,ctrl} = key;
+    if (name === 'f3') return this.inspect.toggle();
+    if (this.edit && (name === 'f5' || ctrl && name === 'r')) { this.app.say(editHint); return true; }
     if (name === 'f5' || (ctrl && name === 'r')) { if (this.mode === 'query') { await this.run(); return true; } await this.attempt(() => this.refresh()); this.app.say('Reloaded'); return true; }
     if (name === 'f4') { await this.setMode(this.mode === 'form' ? 'table' : 'form'); return true; }
     if (this.edit) return ctrl ? false : this.editKey(key);
@@ -478,6 +505,7 @@ export class Base {
   }
 
   async pointer(e) {
+    if (this.edit && e.action === 'wheel') return this.app.say(editHint);
     const {col,row} = e;
     if (col < this.side) {
       if (e.action === 'wheel') return;
@@ -550,12 +578,17 @@ export class Base {
     if (this.edit) { await this.editKey({name:'paste',text}); await this.finish(); }
   }
   async search(query) {
+    if (this.edit) { this.app.say(editHint); return editHint; }
     if (this.mode === 'query') return 'Search works in tables';
     this.filter = query;
     await this.attempt(() => this.load(0,true));
     return query ? `${this.count} record${this.count === 1 ? '' : 's'}` : '';
   }
-  step(by) { this.row = clamp(this.row+by,0,Math.max(0,this.count-1)); return `${this.count ? this.row+1 : 0} of ${this.count}`; }
+  step(by) {
+    if (this.edit) return editHint;
+    this.row = clamp(this.row+by,0,Math.max(0,this.count-1));
+    return `${this.count ? this.row+1 : 0} of ${this.count}`;
+  }
   endSearch() { if (this.filter) this.app.say('Showing matches only. Esc shows everything.'); }
 
   async newTable() {
@@ -598,8 +631,9 @@ export class Base {
 
   tools() {
     return [
+      this.inspect.tool(), {gap:true},
       {label:'Table',on:this.mode === 'table',run:() => this.setMode('table')}, {label:'Form',on:this.mode === 'form',run:() => this.setMode('form')}, {label:'SQL',on:this.mode === 'query',run:() => this.setMode('query')}, {gap:true},
-      ...(this.mode === 'query' ? [{label:'▶ Run',accent:true,run:() => this.run()},{label:'Save as view',run:() => this.saveView()}]
+      ...(this.mode === 'query' ? [{label:this.app.encoding === 'cp437' ? '> Run' : '▶ Run',accent:true,run:() => this.run()},{label:'Save as view',run:() => this.saveView()}]
         : [{label:'+ Record',accent:true,run:() => this.addRecord()},{label:'Delete',run:() => this.removeRecord()},{label:'Filter',on:!!this.filter,run:() => this.app.startFind()},{label:'Sort',on:!!this.sort,run:() => this.table && this.sortBy(this.col)}]), {gap:true},
       {label:'Open in Grid',run:() => this.app.toGrid(this)},
     ];
@@ -616,6 +650,8 @@ export class Base {
     return [
       {label:'New record…',words:'add row insert',run:() => this.addRecord()}, {label:'Delete record',words:'remove row',run:() => this.removeRecord()},
       {label:this.mode === 'form' ? 'Table view' : 'Form view',key:'F4',run:() => this.setMode(this.mode === 'form' ? 'table' : 'form')}, {label:'SQL query',run:() => this.setMode('query')},
+      ...this.inspect.commands(),
+      ...(this.tables.length ? [{label:'Switch table or view…',words:'browse open tables',run:() => this.switchTable()}] : []),
       {label:'Run query',key:'F5',run:() => this.run()}, {label:'Save query as a view…',run:() => this.saveView()},
       {label:'New table…',words:'create',run:() => this.newTable()},
       {label:'Import CSV…',words:'csv tsv spreadsheet load',run:() => app.importCsv(this)}, {label:'Open in Grid',words:'spreadsheet export csv',run:() => app.toGrid(this)},
@@ -650,6 +686,40 @@ export class Base {
       })] : []),
       {label:'Reload',key:'F5',words:'refresh',run:() => this.attempt(() => this.refresh())},
     ];
+  }
+  async switchTable() {
+    const item = await this.app.pick({title:'Tables and views',selected:this.pick,
+      items:this.tables.map((t,index) => ({label:shortName(t.name),detail:t.type,index}))});
+    if (item && await this.finish()) {
+      this.focus = 'grid';
+      await this.attempt(() => this.open(item.index));
+    }
+  }
+  inspector(w,h) { return this.inspect.layout(w,h); }
+  describe() {
+    if (this.mode === 'query') {
+      if (this.focus !== 'results' || !this.results?.rows?.length) return 'SQL editor, F5 runs the query';
+      const {columns,col,row,rows} = this.results;
+      return `Query results, ${shortName(columns[col].name)}, row ${row+1} of ${rows.length}`;
+    }
+    if (!this.table) return 'Base, empty database';
+    const where = this.row >= this.count ? 'New record' : `Record ${this.row+1} of ${this.count}`;
+    return `${shortName(this.table.name)}, ${where}, ${shortName(this.column().name)}`;
+  }
+  // Summarize only the page returned by the isolated worker. Never rerun a
+  // query, fetch another page, or commit an edit in response to inspection.
+  summary() {
+    const query = this.mode === 'query', page = query ? this.results : this.page;
+    if (!page?.rows || (!query && !this.table)) return {message:query ? 'Run a query first' : 'Open a table first'};
+    const i = query ? page.col : this.col, column = (query ? page.columns : page.table.columns)[i];
+    const cached = this.summaries.get(page);
+    if (cached?.i === i) return cached.stat;
+    const length = page.rows.length, start = page.offset ?? 0;
+    const scope = query ? `${page.more ? 'First ' : ''}${length} result${length === 1 ? '' : 's'}` :
+      !length ? 'No rows' : `Rows ${start+1}-${start+length} of ${page.count}`;
+    const stat = summarize(page.rows.map(r => r.values[i]),{title:'Field '+shortName(column.name),scope,field:true});
+    this.summaries.set(page,{i,stat});
+    return stat;
   }
   status() {
     if (this.mode === 'query') return this.results?.rows ? `${this.results.rows.length} result${this.results.rows.length === 1 ? '' : 's'}` : 'F5 runs the query';

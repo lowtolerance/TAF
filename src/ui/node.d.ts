@@ -360,7 +360,9 @@ export interface TimelinePlaybackOptions {
     name:string;
     asset:string;
     channel?:Channel;
-    /** Tolerated delay in timeline milliseconds. Default 120, range 0–1000. */
+    /** Milliseconds after the marker or tick (0–1000). */
+    delayMs?:number;
+    /** Tolerated lateness after that offset. Default 120, range 0–1000. */
     maxLateMs?:number;
   }[];
 }

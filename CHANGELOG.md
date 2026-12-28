@@ -1,12 +1,21 @@
 # TAF changelog
 
-## 1.6.0-dev (unreleased)
+## 1.6.0-dev.1 (unreleased)
+
+- Integrate Office and nested links with creative input, scheduled audio, Stepdeck and Studio supervision. Carry forward 1.5 manifest support. Pair Kit guide 0.2.3 with this core.
 
 - Draw RGB565 images in any view with [`Bitmap`](docs/bitmap.md). Every caller gets half blocks. A host can pass `bitmap: bitmapSurface(caps, 'auto')` to a session so a full-screen image reaches that caller as Kitty or Sixel pixels. Overlays and dialogs return to text. Try `npm run bitmap`.
 - Give Sixel a palette chosen for each image, up to 256 colors, and scale small images to fill the same cells as Kitty. Set `sixelColors` for a terminal with fewer registers.
 - Export an app as one self-contained web page with [`taf build --web`](docs/web.md). The page runs the app without a server and includes keys, touch, pointer, reading text, saved settings and optional sound. Use `mount` from `@lowtolerance/taf/web` to place an app in a page of your own.
+- Retry phone audio unlock on finger release. Respect Silent mode by default. Preserve relative cue timing with a fixed main-thread render lead.
+- Set the columns an exported page keeps on a phone with `taf build --web --min-cols 56`.
 
-## 1.5.0-dev.1 (unreleased)
+## 1.5.0-rc.1 (unreleased)
+
+- Combine the 1.3 and 1.4 candidates with 1.5. Keep the stable branch and previous application targets unchanged. See [migration and rollback](docs/release.md).
+- Carry forward localized Kit hints, both JSX transforms, portable client checks and interrupted package rollback. Pair core and Kit 1.5.0-rc.1 with guide 0.2.2 and optional Audio 0.3.0-rc.1.
+- Validate, qualify and review packages with explicit `--target 1.5.0`. Recognize 1.5-only projects in Studio while retaining existing targets.
+- Include signed application review, per-caller admission, routes, read-only document handoffs, composited layers, opt-in bitmaps and TAF Studio. Preserve the blank-cell blend and translated line-break corrections.
 
 - Try [Set List and the developer SDK](docs/sdk.md) with JSX/TSX scaffolding, strict builds, terminal profiles, structured errors, replayable input, frame capture and verified local bundles.
 - Discover explicitly typed public APIs with `taf api --json`. Use the opt-in `/dev` and `/testing` exports from Node. Keep earlier runtime and package target defaults.

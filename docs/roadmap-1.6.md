@@ -2,6 +2,24 @@
 
 **Decision record: 26 December 2026. Development only.** No promotion, package publication, downstream pin changes, production access or deployment is authorized. 1.6 builds on 1.5's developer and graphics foundations, not a replacement runtime.
 
+## R1 development snapshot, 27 December 2026
+
+This separate integration branch is for downstream testing. Keep the source branches, release tags and live installations unchanged. The earlier decision record describes the starting point.
+
+| Source | Head | Intake |
+| --- | --- | --- |
+| #76 | `19802a0a3deeddb1f80399703e3bc551a97a68a5` | Consolidated runtime, Studio, shared sessions, C1–C6, W10 and full Kitty keyboard support |
+| #79 | `22bfa3a6a8e347352fd1ca49df556fcbf699d905` | Windows Studio supervision, plus #77 and #78 mobile export, audio scheduling, touch, controllers, MIDI and editing |
+| #81 | `1a4d8a90b82ab3210de04281604da60d86fdd949` | #80 Office editors and host-checked document destinations |
+| #82 | `4c3d0c973caf085df339184cc404c911f5197dc9` | Nested links and history. Browser workers keep both destination and input services |
+| 1.5 RC | `f954b8e9905c636fff39c18d7634ae928a84a572` | Review from `9c89976` forward. Retain explicit 1.5 target checks, Studio descriptor fallback and soak tooling |
+
+The #76 base already adapts #73 APC and the Kit actions from #54. Replaying either draft would duplicate that work. Keep the earlier prototypes and historical qualification branches separate.
+
+Pin dependents to the full R1 Git commit. Core and Kit use private package version `1.6.0-dev.1`. The Kit guide advances to `0.2.3` to distinguish its digest from the 1.5 guide. Audio keeps its independent `0.3.0-dev.1` version and accepts the new peer. Manifest targets remain separate from package versions. Roll back the complete set of pins together.
+
+Check a clean checkout with `npm ci --ignore-scripts` and `npm run verify`. Confirm plain and CP437 input with `node --test test/term/advanced-input.test.js`, including when advanced hints conflict with the terminal profile. Physical clients, dedicated endurance tests and independent review remain release checks.
+
 ## Audited source and branch policy
 
 Read-only GitHub audit: 61 branch names in the branch collection, 30 most recent open PRs, source tree, 1.5 roadmap, security/intents/Studio documentation, package exports, fixed-step prototype/tests, and the two 1.6 compare deltas. Evidence refers to exact pins, not to future release readiness.
@@ -290,3 +308,12 @@ descriptors against its limits before enabling that workflow there.
 ## C6 games and cutscenes
 
 [GameViewport, GameHUD, DialogueBox and Cutscene](declarative.md#c6-games-and-cutscenes) reuse tilemaps, Meter, RichText and timeline playback. Studio includes a keyboard-playable docking example.
+
+
+## Creative input and editing
+
+Stepdeck exercises [scheduled cues](audio.md), [bounded undo, public
+snapshots and gamepad bindings](editing.md), [app touch controls](touch.md)
+and [opt-in MIDI](midi.md). The game and cutscene example also maps a
+standard controller and touch keys. Physical device checks remain separate
+from synthetic browser and audio-clock tests.

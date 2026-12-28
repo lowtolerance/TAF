@@ -19,8 +19,8 @@ class Node {
   connect() {}
   disconnect() {}
 }
-function environment(t) {
-  const replace = {AudioContext:Context,AudioWorkletNode:Node,document:new EventTarget()};
+function environment(t,extra = {}) {
+  const replace = {AudioContext:Context,AudioWorkletNode:Node,document:new EventTarget(),...extra};
   for (const [key,value] of Object.entries(replace)) {
     const old = Object.getOwnPropertyDescriptor(globalThis,key);
     Object.defineProperty(globalThis,key,{value,configurable:true});
@@ -193,4 +193,129 @@ test('in-page tick delay reflects the browser audio context',async t=>{
   assert.equal(await page.start(),true);
   assert.equal(page.service.latencyMs,30);
   page.close();
+});
+
+test('a 7 ms delay targets the context clock and lands inside a worklet block',async t=>{
+  class TimedContext extends Context { currentTime = 1; sampleRate = 48000; }
+  const bank = defineBank({hit:{sample:Uint8Array.of(255,128,128,128),raw:{rate:48000,bits:8}}});
+  const player = await createPlayer({Context:TimedContext,Node,load:id=>bank.get(id).data});
+  t.after(()=>player.close());
+  player.receive({op:'ready',sounds:bank.describe()});
+  await turn();
+  const hit = {op:'start',asset:'hit',voice:1,channel:'effects',level:1,delayMs:7,maxLateMs:2};
+  for (const delayMs of [NaN,-1,1001,null,'7']) player.receive({...hit,delayMs});
+  assert.equal(player.voices,0);
+  player.receive({...hit,startFrame:1});
+  const [asset,request] = player.node.messages;
+  assert.equal(request.startFrame,48336,'the receiver assigns the target frame');
+  const engine = createEngine(48000);
+  engine.receive(asset);
+  // One quantum elapsed on the port. Only 208 frames of the wait remain.
+  engine.receive(request,48128);
+  const left = new Float32Array(512);
+  engine.mixer.render(left,new Float32Array(512));
+  assert.equal(left.findIndex(x=>x!==0),208+engine.mixer.limiter.size);
+  engine.receive({...request,voice:2},48480);
+  assert.equal(engine.mixer.voices.has(2),false,'a late worklet delivery misses the budget');
+});
+
+test('downloads and pause consume only unpaused audio time before onset',async t=>{
+  let finish;
+  class TimedContext extends Context { currentTime = 1; sampleRate = 48000; }
+  const player = await createPlayer({Context:TimedContext,Node,load:()=>new Promise(r=>{finish=r;})});
+  t.after(()=>player.close());
+  player.receive(ready);
+  player.receive({...start,delayMs:100});
+  player.context.currentTime = 1.03;
+  player.receive({op:'pause',voice:1});
+  finish(new Uint8Array(8));
+  await turn();
+  player.context.currentTime = 2.03;
+  player.receive({op:'resume',voice:1});
+  const message = player.node.messages.at(-1);
+  assert.equal(message.startFrame,100800);
+  assert.equal(message.at,2);
+});
+
+test('a phone that ignores the first gesture starts on a later one, and an explicit playback session is released',async t=>{
+  let gesture = false;
+  class Phone extends Context {
+    state = 'suspended';
+    resume() {
+      if (!gesture) return new Promise(()=>{}); // Safari never settles this one.
+      this.state = 'running';
+      return Promise.resolve();
+    }
+  }
+  const loops = [];
+  class Media {
+    paused = true;
+    constructor() { loops.push(this); }
+    async play() { if (!gesture) throw Error('NotAllowedError'); this.paused = false; }
+    pause() { this.paused = true; }
+  }
+  const audioSession={type:'auto'};
+  environment(t,{AudioContext:Phone,Audio:Media,navigator:{audioSession}});
+  const regular=createPageAudio();
+  const waiting=regular.start();
+  regular.close();
+  assert.equal(await waiting,false);
+  assert.equal(loops.length,0);
+  assert.equal(audioSession.type,'auto');
+  const page = createPageAudio({playbackSession:true,bank:defineBank({hit:{synth:{}}})});
+  const landed = page.start();
+  await turn();
+  assert.equal(page.running,false);
+  gesture = true;
+  const lifted = page.start();
+  assert.equal(await landed,true);
+  assert.equal(await lifted,true);
+  assert.equal(page.running,true);
+  assert.equal(loops.length,1);
+  assert.equal(loops[0].paused,false);
+  assert.equal(audioSession.type,'playback');
+  page.close();
+  assert.equal(loops[0].paused,true);
+  assert.equal(audioSession.type,'auto');
+});
+test('closing settles a page still waiting for its gesture',async t=>{
+  environment(t,{AudioContext:class extends Context { state = 'suspended'; resume() { return new Promise(()=>{}); } }});
+  const page = createPageAudio(), waiting = page.start();
+  page.close();
+  assert.equal(await waiting,false);
+});
+
+test('main-thread output keeps sub-block timing across starts between timer callbacks',async t=>{
+  class Fallback extends Context {
+    sampleRate=48000;
+    currentTime=0;
+    audioWorklet=undefined;
+    frames=new Float32Array(12000);
+    createBuffer(_,n) {
+      const channels=[new Float32Array(n),new Float32Array(n)];
+      return {getChannelData:i=>channels[i]};
+    }
+    createBufferSource() {
+      const {frames,sampleRate}=this;
+      return {connect(){},disconnect(){},start(at){
+        frames.set(this.buffer.getChannelData(0),Math.round(at*sampleRate));
+      }};
+    }
+  }
+  const bank=defineBank({hit:{sample:Uint8Array.of(255,128,128,128),raw:{rate:48000,bits:8}}});
+  const player=await createPlayer({Context:Fallback,Node,load:id=>bank.get(id).data});
+  t.after(()=>player.close());
+  assert.equal(player.worklet,false);
+  player.receive({op:'ready',sounds:bank.describe()});
+  await turn();
+  const hit={op:'start',asset:'hit',channel:'effects',level:1};
+  player.receive({...hit,voice:1});
+  player.receive({...hit,voice:2,delayMs:7,maxLateMs:1});
+  player.context.currentTime=.011;
+  player.receive({...hit,voice:3,delayMs:7.5});
+  player.context.currentTime=.028;
+  player.receive({...hit,voice:4});
+  const onsets=[];
+  player.context.frames.forEach((v,i)=>{if (Math.abs(v)>.01) onsets.push(i);});
+  assert.deepEqual(onsets.map(i=>i-onsets[0]),[0,336,888]);
 });

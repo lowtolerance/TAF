@@ -40,7 +40,7 @@ export type PackageRequest = {readonly policy?:PackagePolicy} & (
 export interface PackagePlan extends PolicyReport {
   readonly schema:1;
   readonly action:PackageRequest['action'];
-  readonly target:'1.3.0'|'1.4.0';
+  readonly target:'1.3.0'|'1.4.0'|'1.5.0';
   /** Identifies the decision for this exact store snapshot. Does not authenticate the operator or publisher. */
   readonly reviewId:string;
   readonly ready:boolean;
@@ -84,4 +84,4 @@ export interface PackageStore {
     authorize?:(id:string)=>ReadonlyMap<string,unknown> | undefined
   ): PackageCatalog<A>;
 }
-export function createPackageStore(directory:string, options?:{target?:'1.3.0'|'1.4.0'}): PackageStore;
+export function createPackageStore(directory:string, options?:{target?:'1.3.0'|'1.4.0'|'1.5.0'}): PackageStore;

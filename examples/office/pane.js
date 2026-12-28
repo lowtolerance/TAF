@@ -25,7 +25,7 @@ export class Pane {
     } else this.scroll = 0;
     const cursor = paintFlow(screen,this.lines,{colors,scroll:this.scroll,x,y,h,
       range:active ? rich.range : undefined,caret:active ? rich.caret : undefined,found,current});
-    if (!cursor || !active) return;
+    if (!cursor || !active || this.app.reference) return;
     for (let r = 0; r < cursor.h; r++) for (let c = 0; c < Math.min(cursor.w,1); c++) {
       if (cursor.y+r < y || cursor.y+r >= y+h) continue;
       const at = screen.get(cursor.x+c,cursor.y+r);
@@ -88,7 +88,8 @@ export class Pane {
     const {rich,area,lines} = this, hit = hitTest(lines,x-area.x,y-area.y+this.scroll);
     if (!hit) return;
     const {line,caret} = hit;
-    if (line.block.type === 'todo' && line.lead && x-area.x >= line.leadX && x-area.x < line.leadX+2) return rich.check(line.b);
+    if (line.block.type === 'todo' && line.lead && y-area.y+this.scroll === line.y &&
+        x-area.x >= line.leadX && x-area.x < line.x) return rich.check(line.b);
     rich.move(caret,shift || this.app.marking);
     this.goal = undefined;
     if (double) rich.selectWord();
@@ -136,16 +137,17 @@ export function textCommands(app, rich) {
 }
 export function textTools(app, rich) {
   if (rich.plain) return [{label:'Plain text',dim:true}];
+  const classic = app.encoding === 'cp437';
   const on = rich.styles(), {type} = rich.block, set = (kind, extra = {}) => () => rich.setType(kind,extra);
   return [
-    {label:styleName(rich.block)+' ▾',hint:'Paragraph style',run:async () => {
+    {label:styleName(rich.block)+(classic ? ' v' : ' ▾'),hint:'Paragraph style',run:async () => {
       const item = await app.pick({title:'Paragraph style',items:styles.map(([label,kind,extra]) => ({label,kind,extra})),
         selected:styles.findIndex(([,kind,extra]) => kind === type && extra.level === rich.block.level)});
       if (item && !(item.kind === type && item.extra.level === rich.block.level)) rich.setType(item.kind,item.extra);
     }}, {gap:true},
     {label:'B',bold:true,on:on & BOLD,run:() => rich.toggle(BOLD)}, {label:'I',italic:true,on:on & ITALIC,run:() => rich.toggle(ITALIC)},
     {label:'<>',on:on & CODE,run:() => rich.toggle(CODE)}, {label:'Link',on:!!rich.linkHere(),run:() => textCommands(app,rich).find(c => c.id === 'link').run()}, {gap:true},
-    {label:'• List',on:type === 'ul',run:set('ul')}, {label:'1. List',on:type === 'ol',run:set('ol',{start:1})}, {label:'□ Tasks',on:type === 'todo',run:set('todo',{checked:false})},
+    {label:'• List',on:type === 'ul',run:set('ul')}, {label:'1. List',on:type === 'ol',run:set('ol',{start:1})}, {label:classic ? '[ ] Tasks' : '□ Tasks',on:type === 'todo',run:set('todo',{checked:false})},
     {label:'Quote',on:type === 'quote',run:set('quote')},
     ...(lists.has(type) ? [{gap:true},{label:'→',run:() => rich.indent(1)},{label:'←',run:() => rich.indent(-1)}] : []),
   ];

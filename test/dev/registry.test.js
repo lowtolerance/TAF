@@ -121,6 +121,16 @@ test('a reviewed registry change uses host policy, shows its origin and reports 
   assert.equal(existsSync(marker),false);
 });
 
+test('a 1.5-only snapshot stays out of older and default compatible results',t=>{
+  const {build,pack,marker} = fixture(t);
+  const {source,pin} = build(origin,[pack('current.tgz',{taf:'^1.5.0'})]);
+  const list = (...args)=>json(true,'list',...source,...pin,'--compatible',...args).releases;
+  assert.deepEqual(list(),[]);
+  assert.deepEqual(list('--target','1.4.0'),[]);
+  assert.equal(list('--target','1.5.0')[0].manifest.id,app);
+  assert.equal(existsSync(marker),false);
+});
+
 test('registry diagnostics reject ambiguous options, terminal controls and arbitrary paths',t=>{
   const {cwd,store,pack,shell,local,build} = fixture(t);
   const {source,pin} = build(origin,[pack('read.tgz')]);
@@ -128,7 +138,7 @@ test('registry diagnostics reject ambiguous options, terminal controls and arbit
   const flags = [...selected,...source,...pin,...local];
   for (const args of [
     ['list'],['list',...source,...source],['list',...source,...pin,...pin],
-    ['list',...source,'--updates'],['list',...source,'--json'],['list',...source,'--target','1.5.0'],
+    ['list',...source,'--updates'],['list',...source,'--json'],['list',...source,'--target','1.6.0'],
     ['list',...source,'--pin',origin+'='+hash+'='],['list',...source,'--revoke',hash,'--revoke',hash],
     ['list',...source,'--grant','audio'],['list','--source','https://private-sentinel.test/file'],
     ['resolve',...flags,'--policy','x'],['plan',app,'--from',origin,...source,...local],

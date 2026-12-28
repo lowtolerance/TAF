@@ -72,7 +72,7 @@ export function pick(ui, colors, { title, items, placeholder = 'Type to search',
                     return;
                 e.preventDefault();
                 e.stopPropagation();
-            }, children: _jsxs(Column, { x: 1, y: 0, w: inner, gap: 1, children: [_jsx(Input, { id: "query", h: 1, value: query, placeholder: placeholder, focusStyle: { fg: colors.head, bg: roles(colors).field.bg }, onChange: e => { query = e.value; at = 0; } }), _jsx("surface", { id: "list", frame: frame, describe: () => list[at]?.label ?? empty, onPointer: e => {
+            }, children: _jsxs(Column, { x: 1, y: 0, w: inner, gap: 1, children: [_jsx(Input, { id: "query", accessibleLabel: placeholder, h: 1, value: query, placeholder: placeholder, focusStyle: { fg: colors.head, bg: roles(colors).field.bg }, onChange: e => { query = e.value; at = 0; } }), _jsx("surface", { id: "list", frame: frame, describe: () => list[at]?.label ?? empty, onPointer: e => {
                             if (e.action === 'wheel') {
                                 at += e.deltaRows;
                                 return;
@@ -105,7 +105,7 @@ export function ask(ui, colors, { title, fields, action = 'OK', check, note }) {
                 e.stopPropagation();
             } }, children: _jsxs(Column, { x: 1, w: width - 4, children: [note && _jsx("text", { h: 2, fg: colors.dim, overflow: "clip", children: fit(note, width - 4) }), list.map(field => [
                         _jsx("text", { h: 1, fg: colors.soft, overflow: "clip", children: field.label }),
-                        _jsx(Input, { id: field.id, h: 1, value: values[field.id], placeholder: field.placeholder ?? '', focusStyle: { fg: colors.head, bg: roles(colors).field.bg }, onChange: e => { values[field.id] = e.value; error = undefined; }, onActivate: () => {
+                        _jsx(Input, { id: field.id, accessibleLabel: field.label, h: 1, value: values[field.id], placeholder: field.placeholder ?? '', focusStyle: { fg: colors.head, bg: roles(colors).field.bg }, onChange: e => { values[field.id] = e.value; error = undefined; }, onActivate: () => {
                                 const next = fields[fields.indexOf(field) + 1];
                                 if (next && list.includes(next))
                                     focus(next.id);

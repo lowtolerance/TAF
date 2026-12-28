@@ -54,7 +54,7 @@ stale and ungranted reports are ignored. Without an advertised revision,
 send ordinary keys. The browser reserves Shift+Esc to leave the terminal.
 Studio retains F8 for the host and forwards ordinary Esc in Live mode.
 
-Pointer and touch input keep the single primary capture and existing
+By default, pointer and touch input keep the single primary capture and existing
 pointer revision. A cancelled drag cannot become a click. Pair a gesture
 with a keyboard command, as in Pulse Lab's arrow and B controls.
 
@@ -95,3 +95,11 @@ A bound base-layout key takes precedence for actions. Editors insert the
 associated printable Unicode string (text) in one edit, including composition
 reports with key code zero. Reports are bounded to 512 bytes. Control text,
 invalid scalars and unsupported private keys are discarded.
+
+## Optional browser inputs
+
+[Touch controls](touch.md) and [controller bindings](editing.md#game-controllers)
+share the physical action reader. Two-finger canvas contacts are a separate
+opt-in for apps that own their own hit testing. [MIDI](midi.md) delivers
+device events through a separately granted service. None of these changes
+enables new escape sequences on a traditional terminal.

@@ -13,7 +13,7 @@ export interface RegistryOptions {
   readonly pins?:Readonly<Record<string,string>>;
   /** Denied archive SHA-256 digests, including installed dependencies. */
   readonly revoked?:readonly string[];
-  readonly target?:'1.3.0'|'1.4.0';
+  readonly target?:'1.3.0'|'1.4.0'|'1.5.0';
   /** Existing or prospective store directory. Required for updates, plan and apply. */
   readonly store?:string;
   /** Operator-owned trust JSON enables verification of each pinned snapshot's .sig.json file. */

@@ -67,6 +67,17 @@ test('builds can overlap and leave no helper process behind',async t=>{
   assert.equal(process.getActiveResourcesInfo().includes('ProcessWrap'),false);
 });
 
+test('a project chooses the columns a phone keeps',async t=>{
+  const directory = project(t), page = async minCols=>readFileSync(join(directory,(await buildPage({directory,minCols})).web.file),'utf8');
+  assert.match(await page(56),/id:"test\.page",minCols:56/);
+  assert.doesNotMatch(await page(),/id:"test\.page",minCols/);
+  for (const minCols of [0,12,56.5,241,'56']) await assert.rejects(buildPage({directory,minCols}),{code:'TAF_OPTIONS'});
+  const cli = join(root,'src/dev/cli.js'), run = (...args)=>spawnSync(process.execPath,[cli,'build',...args],{cwd:directory,encoding:'utf8',timeout:60000});
+  assert.equal(run('--web','--min-cols','56').status,0);
+  assert.equal(run('--min-cols','56').status,1);
+  assert.equal(run('--web','--min-cols','wide').status,1);
+});
+
 test('the project supplies the bundler',async t=>{
   await assert.rejects(buildPage({directory:project(t,{bundler:false})}),{code:'TAF_BUNDLER',message:/npm install -D esbuild/});
 });

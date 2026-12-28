@@ -39,8 +39,18 @@ export function createRemoteAudio({bank, send, limit, allow, now = () => perform
       const old = sent.get(id);
       if (!old) {
         if (v.paused) continue;                 // it starts when it resumes
-        const wait = now()-v.born, at = (v.options.at ?? 0)+(wait > .05 ? wait : 0);
-        messages.push({op:'start',voice:id,asset:v.asset,...v.options,level:v.level,...at > 0 && {at}});
+        const wait = Math.max(0,now()-v.born);
+        const message = {op:'start',voice:id,asset:v.asset,...v.options,level:v.level};
+        if (message.delayMs || message.maxLateMs !== undefined) {
+          // Consume known queue time once. A receiver sets its own audio
+          // clock origin on arrival, without comparing unrelated clocks.
+          const remaining = (message.delayMs ?? 0)-wait*1000;
+          if (remaining < -(message.maxLateMs ?? Infinity)) { live.delete(id); continue; }
+          message.delayMs = Math.max(0,remaining);
+          if (message.maxLateMs !== undefined) message.maxLateMs += Math.min(0,remaining);
+          if (remaining < -50) message.at = (message.at ?? 0)-remaining/1000;
+        } else if (wait > .05) message.at = (message.at ?? 0)+wait;
+        messages.push(message);
       } else {
         const {gain, pan} = v.options;
         if (old.gain !== gain || old.pan !== pan) messages.push({op:'adjust',voice:id,gain:gain ?? 1,pan:pan ?? 0});

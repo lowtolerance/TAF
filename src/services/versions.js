@@ -1,3 +1,7 @@
+// Package stores have a fixed compatibility target. A numeric API target
+// is separate from the installed npm package's prerelease version.
+export const supportedTarget = value => value==='1.3.0' || value==='1.4.0' || value==='1.5.0';
+
 export const version = /^(0|[1-9]\d{0,6})(\.(0|[1-9]\d{0,6})){2}$/;
 
 // Schema 1 accepts three bounded numeric components without pre-release tags.

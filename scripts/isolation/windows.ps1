@@ -1,8 +1,8 @@
-# Invoke only in a fresh pwsh -File process. The Job Object lasts until
+# Invoke only in a fresh Windows PowerShell -File process. The Job Object lasts until
 # this supervisor exits. Never assign the interactive operator shell.
 param([ValidateSet('ansi','modern','plain','check','soak','rehearse')][string]$Mode='ansi',[Parameter(Mandatory)][string]$Node)
 $ErrorActionPreference='Stop'
-if (!([Environment]::GetCommandLineArgs() -contains "-File") -or !$IsWindows -or !$PSCommandPath -or $MyInvocation.InvocationName -eq '.') { throw 'Use pwsh -File on Windows.' }
+if (!([Environment]::GetCommandLineArgs() -contains "-File") -or $PSVersionTable.PSEdition -ne 'Desktop' -or !$PSCommandPath -or $MyInvocation.InvocationName -eq '.') { throw 'Use Windows PowerShell -File on Windows.' }
 if (!(Test-Path -LiteralPath "$env:TAF_STUDIO_CACHE\_cacache")) { throw 'Set TAF_STUDIO_CACHE to a dedicated prewarmed cache.' }
 Set-Location -LiteralPath (Join-Path $PSScriptRoot '../..')
 Add-Type -Path (Join-Path $PSScriptRoot 'StudioJob.cs')

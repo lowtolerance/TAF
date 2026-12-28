@@ -4,7 +4,7 @@ import {checkDirectory,localPath} from './paths.js';
 import {isProxy} from 'node:util/types';
 import {check,digest,PackageError} from '../packages/files.js';
 import {createPackageStore} from '../packages/store.js';
-import {compareVersions,compatible} from '../services/versions.js';
+import {supportedTarget,compareVersions,compatible} from '../services/versions.js';
 import {signedOptions,proofFor,approved,writeDecision} from './signed.js';
 import {readSnapshot,sibling} from './snapshot.js';
 import {indexOffers,resolveDependencies,sameDescriptor} from './resolve.js';
@@ -51,7 +51,7 @@ function hash(value) {
 function configuration(options) {
   const settings = record(options,['sources','pins','revoked','target','store','trust','audit','actor']);
   const {sources,pins={},revoked=[],target='1.3.0',store} = settings;
-  check(target==='1.3.0' || target==='1.4.0','Unsupported package compatibility target');
+  check(supportedTarget(target),'Unsupported package compatibility target');
   const paths = unique(sources,8,path=>{
     const file = localPath(path);
     check(!/[\\/]$/.test(path),'Expected a local snapshot file');

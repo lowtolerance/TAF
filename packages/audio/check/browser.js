@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
 import { startServer } from '../../../src/dev/server.js';
 import { routes } from '../src/preview.js';
+import { defineBank } from '../src/bank.js';
 
 const {chromium} = createRequire(resolve(process.argv[2] ?? '.','package.json'))('playwright-core');
 const entry = fileURLToPath(new URL('../examples/soundcheck/app.jsx',import.meta.url));
@@ -89,6 +90,41 @@ try {
   assert.equal(await status({}),404);
   const bad = await page.evaluate(async () => [(await fetch('/sound?name=probe')).status,(await fetch('/audio/../dev/server.js')).status]);
   assert.deepEqual(bad,[404,404]);
+  // The offline graph measures the actual worklet independently of speaker
+  // latency. An empty stream push acknowledges the previous port messages.
+  const bank = defineBank({impulse:{sample:Uint8Array.of(255,128,128,128),raw:{bits:8,rate:48000}}});
+  const frames = await page.evaluate(async sounds=>{
+    const {createPlayer} = await import('/audio/web/player.js');
+    const starts = [];
+    for (const delayMs of [0,7,7.5,100]) {
+      const graph = new OfflineAudioContext(2,6400,48000);
+      function Context() {
+        return {state:'running',async resume(){},async close(){},destination:graph.destination,
+          audioWorklet:graph.audioWorklet,sampleRate:graph.sampleRate,get currentTime(){return graph.currentTime;}};
+      }
+      function Node(_,name,options) { return new AudioWorkletNode(graph,name,options); }
+      const player = await createPlayer({Context,Node,load:async()=>Uint8Array.of(255,128,128,128)});
+      if (!player.worklet) throw Error('Expected an AudioWorklet');
+      player.receive({op:'ready',sounds});
+      await Promise.resolve();
+      player.receive({op:'start',asset:'impulse',voice:1,channel:'effects',level:1,delayMs});
+      if (delayMs===100) player.receive({op:'stop',voice:1});
+      const paused = graph.suspend(0), render = graph.startRendering();
+      await paused;
+      await new Promise((done,fail)=>{
+        const timer = setTimeout(()=>fail(Error('Worklet did not drain')),3000);
+        player.node.port.addEventListener('message',({data})=>{
+          if (data.op==='drain') { clearTimeout(timer); done(); }
+        });
+        player.node.port.postMessage({op:'push',voice:2,samples:new Int16Array(2),rate:48000});
+      });
+      await graph.resume();
+      starts.push((await render).getChannelData(0).findIndex(x=>Math.abs(x)>.01));
+      player.close();
+    }
+    return starts;
+  },bank.describe());
+  assert.deepEqual(frames,[72,408,432,-1],'limiter lead plus 0, 336 or 360 samples, then cancellation');
   assert.deepEqual(errors.filter(e => !/404/.test(e)),[]);
   console.log('Chrome: consent, playback, pause, effects, revoke and return all pass. Base latency '+(latency*1000).toFixed(1)+' ms');
 } finally { await browser.close(); await server.close(); }

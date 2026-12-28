@@ -8,7 +8,8 @@ export function createLocalAudio({bank, limit, allow, player, onerror = () => {}
   let worker, closed = false, pending = 0;
   const session = createSession({bank,limit,allow,sink:{
     latencyMs, get blocked() { return pending >= 8; },
-    start:(voice,asset,options) => post({op:'start',voice,asset,options}),
+    start:(voice,asset,options) => post({op:'start',voice,asset,options,
+      due:options.delayMs || options.maxLateMs!==undefined ? performance.now()+(options.delayMs ?? 0) : undefined}),
     stop:(voice,immediate) => post({op:'stop',voice,immediate}), clear:() => post({op:'clear'}),
     pause:voice => post({op:'pause',voice}), resume:voice => post({op:'resume',voice}),
     level:(voice,level) => post({op:'level',voice,level}), adjust:(voice,{gain,pan}) => post({op:'adjust',voice,change:{gain,pan}}),

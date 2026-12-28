@@ -1,3 +1,4 @@
+import {supportedTarget} from '../services/versions.js';
 import { join, resolve } from 'node:path';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
@@ -5,7 +6,7 @@ import { parseManifest } from '../services/manifest.js';
 import { buildProject, ProjectError } from './compiler.js';
 
 export function validateProject({directory = process.cwd(), file = 'taf.json', target = '1.3.0'} = {}) {
-  if (!['1.3.0','1.4.0'].includes(target)) throw new ProjectError('TAF_TARGET','Choose --target 1.3.0 or 1.4.0.');
+  if (!supportedTarget(target)) throw new ProjectError('TAF_TARGET','Choose --target 1.3.0, 1.4.0 or 1.5.0.');
   const path = resolve(directory,file);
   const info = statSync(path,{throwIfNoEntry:false});
   if (!info) throw new ProjectError('TAF_MANIFEST','Missing manifest. Run taf check from the project folder or supply a file path');

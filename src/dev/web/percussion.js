@@ -90,7 +90,7 @@ export function bindSound(button,input,focus,Context=globalThis.AudioContext) {
     mute(false);
     button.disabled = !available || !Context;
   }
-  function receive({op,nonce:epoch,voice,asset,level}) {
+  function receive({op,nonce:epoch,voice,asset,level,delayMs=0,maxLateMs}) {
     if (!context || !granted || epoch !== nonce) return;
     if (op === 'revoked') return reset();
     if (op === 'ready') {
@@ -108,8 +108,14 @@ export function bindSound(button,input,focus,Context=globalThis.AudioContext) {
         return;
       }
       if (op !== 'start' || typeof asset !== 'string' || !Object.hasOwn(cues,asset) ||
-          voices.has(voice) || voices.size >= voiceLimit) return;
+          voices.has(voice) || voices.size >= voiceLimit ||
+          !Number.isFinite(delayMs) || delayMs<0 || delayMs>1000 ||
+          (maxLateMs!==undefined && (!Number.isFinite(maxLateMs) || maxLateMs<0 || maxLateMs>1000))) return;
+      // Anchor before creating a cold buffer. Only the local audio clock
+      // defines the start instant, never a timestamp from the server.
+      const when = context.currentTime+delayMs/1000;
       if (!buffers.has(asset)) buffers.set(asset,synthesize(context,asset));
+      if (maxLateMs!==undefined && context.currentTime > when+maxLateMs/1000) return;
       const source = context.createBufferSource(), gain = context.createGain();
       voices.set(voice,{source,gain});
       source.buffer = buffers.get(asset);
@@ -117,7 +123,8 @@ export function bindSound(button,input,focus,Context=globalThis.AudioContext) {
       source.connect(gain);
       gain.connect(context.destination);
       source.onended = () => { if (voices.get(voice)?.source === source) stop(voice,true); };
-      source.start();
+      if (delayMs) source.start(when);
+      else source.start();
     } catch { failed(); }
   }
   return {mute, receive, reset};

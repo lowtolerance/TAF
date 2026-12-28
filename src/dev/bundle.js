@@ -1,3 +1,4 @@
+import {supportedTarget} from '../services/versions.js';
 import {randomUUID} from 'node:crypto';
 import {closeSync,linkSync,lstatSync,openSync,readFileSync,unlinkSync,writeFileSync} from 'node:fs';
 import {isAbsolute,join} from 'node:path';
@@ -100,7 +101,7 @@ export function bundleProject(options) {
 
 export function prepareBundle({directory,target='1.3.0',files,assets=[]}) {
   check(isAbsolute(directory) && lstatSync(directory).isDirectory(),'Expected an absolute project directory');
-  check(target==='1.3.0' || target==='1.4.0','Unsupported package compatibility target');
+  check(supportedTarget(target),'Unsupported package compatibility target');
   check(files instanceof Map && files.has('dist/app.js'),'Build the dist/app.js entry before packaging');
   check(Array.isArray(assets) && files.size+assets.length+2 <= 2048,'Expected at most 2048 bundle entries');
   const json = source(directory,'taf.json',8192);

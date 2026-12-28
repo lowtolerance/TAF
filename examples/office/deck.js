@@ -1,21 +1,26 @@
 // Generated from office/deck.jsx with npm run build:jsx.
 import { jsx as _jsx, jsxs as _jsxs } from "@lowtolerance/taf/jsx-runtime";
 // Deck: presentations with live slides, speaker notes and a full-screen show.
-import { Timeline, runView } from '@lowtolerance/taf';
-import { strWidth } from '@lowtolerance/taf/term/width';
+import { Meter, Timeline, draw, runView } from '@lowtolerance/taf';
+import { strWidth, truncate } from '@lowtolerance/taf/term/width';
 import { BOLD, Screen } from '@lowtolerance/taf/term/screen';
 import { block, textOf } from './markdown.js';
 import { cut, flow } from './flow.js';
 import { chartSource } from './charts.js';
 import { Pane, textCommands, textTools } from './pane.js';
 import { Rich } from './rich.js';
-import { fromDocument, layoutSlide, layouts, loadDeck, renderSlide, saveDeck, slideBackground, steps, titleOf, transitions } from './slides.js';
+import { fromDocument, isBreak, layoutOf, layoutSlide, layouts, loadDeck, renderSlide, saveDeck, slideBackground, steps, titleOf, transitions } from './slides.js';
 import { slideThemes } from './theme.js';
 import { tableText } from './write.js';
 const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
 const names = { midnight: 'Midnight', paper: 'Paper', signal: 'Signal', forest: 'Forest', mono: 'Mono' };
 const layoutNames = { auto: 'Automatic', title: 'Title', content: 'Heading and content', center: 'Centered' };
 const motions = { wipe: 'Wipe', slide: 'Slide', wipeDown: 'Wipe down', slideDown: 'Slide down', none: 'None' };
+const sorterLayouts = { title: 'Title', content: 'Content', center: 'Centered' };
+function details(slide) {
+    const count = steps(slide);
+    return [count ? count + ' step' + (count === 1 ? '' : 's') : '', slide.notes.blocks.some(b => b.chars.length) ? 'Notes' : ''].filter(Boolean).join('  ');
+}
 const emptySlide = () => ({ layout: 'auto', build: false, body: { blocks: [block('h', '', { level: 2 }), block('ul', '', { indent: 0 })], links: [''] }, notes: { blocks: [block('p')], links: [''] } });
 export class Deck {
     kind = 'deck';
@@ -40,6 +45,8 @@ export class Deck {
     }
     get slide() { return this.slides[this.index]; }
     get rich() { return this.focus === 'notes' ? this.slide.notes : this.slide.rich; }
+    get sorting() { return this.focus === 'sorter'; }
+    get selectingSlides() { return this.sorting || this.focus === 'slides'; }
     // Plain data for layout and saving. Text lives in the Rich models.
     data() {
         return { ...this.meta, slides: this.slides.map(slide => this.view(slide)) };
@@ -55,6 +62,8 @@ export class Deck {
         const before = { slides: this.slides, meta: this.meta, index: this.index };
         Object.assign(this, patch);
         this.log.push({ before, after: { slides: this.slides, meta: this.meta, index: this.index } });
+        if (this.log.length > 600)
+            this.log.shift();
         this.undone = [];
     }
     travel(from, to, back) {
@@ -98,11 +107,77 @@ export class Deck {
     }
     set(patch) { this.change({ slides: this.slides.map(s => s === this.slide ? { ...s, ...patch } : s) }); }
     setMeta(patch) { this.change({ meta: { ...this.meta, ...patch } }); }
+    toggleSorter() { this.focus = this.sorting ? 'slide' : 'sorter'; }
+    async chooseSlide() {
+        const items = this.slides.map((s, index) => {
+            const slide = this.view(s);
+            return { index, label: (index + 1) + '. ' + truncate(titleOf(slide), 120), detail: details(slide) };
+        });
+        const item = await this.app.pick({ title: 'Go to slide', placeholder: 'Slide number or title', items, selected: this.index });
+        if (item) {
+            this.select(item.index);
+            this.focus = 'slide';
+        }
+        return true;
+    }
+    paintSorter(screen, c) {
+        const { cols: w, rows: h } = screen, total = this.slides.length, list = w < 66 || h < 11;
+        const capacity = Math.min(Math.floor((w - 1) / 32), 6);
+        const rows = list ? h - 2 : Math.min(Math.ceil(total / capacity), Math.floor((h - 1) / 10), 6);
+        const cols = list ? 1 : Math.min(capacity, Math.ceil(total / rows));
+        const width = list ? w - 2 : Math.min(70, Math.floor((w - 1) / cols) - 1);
+        const height = list ? 1 : Math.min(Math.floor(width / 3.2) + 2, Math.floor((h - 1) / rows) - 1);
+        const start = Math.floor((w - cols * (width + 1) + 1) / 2);
+        // Retain only the visible previews. A resize, theme or body edit replaces
+        // a cached frame. Moving a slide carries its preview along with it.
+        const previous = this.sorter, cards = [], { encoding } = this.app;
+        const row = Math.floor(this.index / cols);
+        const top = clamp(previous?.top ?? 0, Math.max(0, row - rows + 1), Math.min(row, Math.ceil(total / cols) - rows));
+        const first = top * cols, end = Math.min(total, first + cols * rows);
+        const label = 'Slide sorter  ' + (first + 1) + '-' + end + ' of ' + total;
+        screen.put(start, 0, label, { fg: c.accent, bg: c.desk, at: BOLD });
+        const hints = ['Shift+arrows move   D duplicate   Del delete   G jump   Enter edit', 'Shift+arrows move   G jump   Enter edit', 'G jump  Enter edit', 'Enter edit'];
+        const hint = hints.find(text => text.length + label.length + 2 <= w - 2 * start);
+        if (hint)
+            screen.put(w - start - hint.length, 0, hint, { fg: c.soft, bg: c.desk });
+        for (let i = first; i < end; i++) {
+            const item = this.slides[i], slide = this.view(item), selected = this.index === i;
+            const x = start + (i % cols) * (width + 1), y = 2 + Math.floor((i - first) / cols) * (height + Number(!list));
+            const bg = selected ? c.accent : c.raised, fg = selected ? c.onAccent : c.head;
+            const tag = (selected ? '> ' : '  ') + String(i + 1).padStart(2, '0') + '  ';
+            const caption = list ? titleOf(slide) : slide.body.blocks.some(isBreak) ? 'Two columns' : sorterLayouts[layoutOf(slide)];
+            const meta = details(slide);
+            screen.fill(x, y, width, 1, ' ', { bg });
+            screen.put(x, y, tag + truncate(caption, width - tag.length - meta.length - 2), { fg, bg, at: BOLD });
+            screen.put(x + width - 1 - meta.length, y, meta, { fg: selected ? fg : c.soft, bg });
+            const card = { x, y, w: width, h: height, index: i, item, blocks: item.rich.blocks };
+            if (!list) {
+                const cached = previous?.theme === this.meta.theme && previous.encoding === encoding &&
+                    previous.cards.find(t => t.item === item && t.w === width && t.h === height && t.blocks === card.blocks);
+                card.frame = cached?.frame ?? renderSlide({ ...this.meta, slides: [slide] }, 0, width, height - 1, Infinity, { preview: true, encoding });
+                draw(screen, _jsx("surface", { frame: card.frame }), { x, y: y + 1, w: width, h: height - 1 });
+            }
+            cards.push(card);
+        }
+        this.sorter = { cards, cols, rows, top, theme: this.meta.theme, encoding };
+        return screen;
+    }
     paint(w, h) {
-        const colors = this.app.colors('deck'), screen = new Screen(w, h), deck = this.data();
+        const colors = this.app.colors('deck'), screen = new Screen(w, h);
         screen.clear({ bg: colors.desk });
         this.index = clamp(this.index, 0, this.slides.length - 1);
-        const side = this.side = w >= 84 ? 25 : 0, notes = h >= 20 ? 5 : h >= 14 && this.focus === 'notes' ? 5 : 0;
+        this.notes = this.frame = undefined;
+        this.over = false;
+        if (this.sorting)
+            return this.paintSorter(screen, colors);
+        this.sorter = undefined;
+        const side = this.side = w >= 84 ? 25 : 0, notes = h >= 20 || this.focus === 'notes' ? 5 : 0;
+        if (this.focus === 'notes' && h < 14) {
+            this.side = 0;
+            this.paintNotes(screen, colors, 0, h);
+            return screen;
+        }
+        const deck = this.data();
         if (side) {
             const page = Math.max(1, Math.floor((h - 2) / 3));
             if (this.index !== this.seen)
@@ -128,52 +203,64 @@ export class Deck {
         const x = side + Math.floor((room - sw) / 2), y = h >= 16 ? Math.max(1, Math.floor((h - notes - sh) / 2)) : 0;
         this.frame = { x, y, w: sw, h: sh };
         const { slide } = this, view = deck.slides[this.index];
-        slide.pane ??= new Pane(this.app, slide.rich, (pw, active, ph) => layoutSlide(this.data(), this.view(slide), pw, ph, active));
-        // The pane belongs to the text, so a changed layout needs a fresh closure.
-        slide.pane.layout = (pw, active, ph) => layoutSlide(this.data(), this.view(this.slide), pw, ph, active);
-        const active = this.focus === 'slide', lines = layoutSlide(deck, view, sw, sh, active ? slide.rich.caret.b : -1);
+        const active = this.focus === 'slide', lines = layoutSlide(deck, view, sw, sh, active ? slide.rich.caret.b : -1, { encoding: this.app.encoding });
+        slide.pane ??= new Pane(this.app, slide.rich);
+        // The background, caret and hit targets all use this frame's layout.
+        slide.pane.layout = () => lines;
         this.over = lines.over;
         slideBackground(screen, deck, view, lines, x, y, sw, sh, this.index + 1);
         slide.pane.paint(screen, { x, y, w: sw, h: sh, colors: lines.colors, active, scrolling: false, found: this.found?.filter(f => f.slide === this.index), current: undefined });
         if (!view.body.blocks.some(b => b.chars.length) && !(active && slide.rich.caret.b))
             screen.put(x + Math.floor((sw - 16) / 2), y + Math.max(0, lines[0].y - (lines[0].y > 1 ? 2 : 0)), 'Type a title', { fg: slideThemes[this.meta.theme].dim, bg: slideThemes[this.meta.theme].paper });
-        this.notes = undefined;
-        if (notes) {
-            const ny = h - notes, on = this.focus === 'notes';
-            this.notes = { x: side + 2, y: ny + 1, w: w - side - 4, h: notes - 1 };
-            screen.fill(side, ny, w - side, notes, ' ', { bg: colors.paper });
-            screen.put(side + 2, ny, 'Speaker notes', { fg: on ? colors.accent : colors.dim, bg: colors.paper, at: on ? BOLD : 0 });
-            slide.notesPane ??= new Pane(this.app, slide.notes, (nw, a) => flow(slide.notes.blocks, nw, { colors, active: a, Screen, gap: () => 0 }));
-            slide.notesPane.paint(screen, { ...this.notes, colors, active: on });
-            if (!on && !slide.notes.blocks.some(b => b.chars.length))
-                screen.put(side + 2, ny + 1, cut('Click here for notes only you will see ', w - side - 4), { fg: colors.dim, bg: colors.paper });
-        }
+        if (notes)
+            this.paintNotes(screen, colors, side, notes);
         return screen;
+    }
+    paintNotes(screen, colors, side, notes) {
+        const { slide } = this, ny = screen.rows - notes, on = this.focus === 'notes', width = screen.cols - side;
+        this.notes = { x: side + 2, y: ny + 1, w: width - 4, h: notes - 1 };
+        screen.fill(side, ny, width, notes, ' ', { bg: colors.paper });
+        const label = ny ? 'Speaker notes' : 'Speaker notes    F3 to return';
+        screen.put(side + 2, ny, label, { fg: on ? colors.accent : colors.dim, bg: colors.paper, at: on ? BOLD : 0 });
+        slide.notesPane ??= new Pane(this.app, slide.notes);
+        slide.notesPane.layout = (nw, a) => flow(slide.notes.blocks, nw, { colors, active: a, encoding: this.app.encoding, Screen, gap: () => 0 });
+        slide.notesPane.paint(screen, { ...this.notes, colors, active: on });
+        if (!on && !slide.notes.blocks.some(b => b.chars.length))
+            screen.put(side + 2, ny + 1, truncate('Click or press F3 to add notes', width - 4), { fg: colors.dim, bg: colors.paper });
     }
     key(key) {
         const { name } = key;
         if (name === 'f5')
             return this.present(this.index);
+        if (name === 'f4') {
+            this.toggleSorter();
+            return true;
+        }
         if (name === 'f3') {
             this.focus = this.focus === 'notes' ? 'slide' : 'notes';
             return true;
         }
-        if (this.focus === 'slides') {
-            if (key.ctrl)
+        if (this.selectingSlides) {
+            if (key.ctrl || key.alt)
                 return false;
-            if (key.shift && (name === 'up' || name === 'down')) {
-                this.shift(name === 'up' ? -1 : 1);
-                return true;
-            }
-            const to = { up: -1, left: -1, down: 1, right: 1, pageup: -5, pagedown: 5, home: -Infinity, end: Infinity }[name];
-            if (to) {
-                this.select(this.index + to);
+            const { cols, rows } = this.sorter ?? { cols: 1, rows: 5 };
+            const by = { up: -cols, left: -1, down: cols, right: 1, pageup: -cols * rows, pagedown: cols * rows, home: -Infinity, end: Infinity }[name];
+            if (by) {
+                const to = clamp(this.index + by, 0, this.slides.length - 1);
+                if (key.shift && ['up', 'down', 'left', 'right'].includes(name)) {
+                    if (to !== this.index)
+                        this.shift(to - this.index);
+                }
+                else
+                    this.select(to);
                 return true;
             }
             if (name === 'enter' || name === 'tab' || name === 'escape')
                 this.focus = 'slide';
             else if (name === 'delete' || name === 'backspace')
                 this.remove();
+            else if (key.ch === 'g')
+                return this.chooseSlide();
             else if (key.ch === 'n')
                 this.add();
             else if (key.ch === 'd')
@@ -209,6 +296,18 @@ export class Deck {
                 this.select(this.index + e.deltaRows);
             return;
         }
+        if (e.action !== 'click')
+            return;
+        if (this.sorting) {
+            const hit = this.sorter?.cards.find(inside);
+            if (!hit || hit.item !== this.slides[hit.index])
+                return;
+            if (hit.index === this.index)
+                this.focus = 'slide';
+            else
+                this.select(hit.index);
+            return;
+        }
         if (col < this.side) {
             if (row === this.app.bodyHeight - 1)
                 return this.add();
@@ -230,13 +329,13 @@ export class Deck {
         }
     }
     copy() {
-        if (this.focus === 'slides')
-            return { text: saveDeck({ ...this.data(), slides: [this.view(this.slide)] }), kind: 'slide', slide: this.view(this.slide) };
+        if (this.selectingSlides)
+            return { text: saveDeck({ ...this.meta, slides: [this.view(this.slide)] }), kind: 'slide', slide: this.view(this.slide) };
         return { text: this.rich.copy(), kind: 'markdown' };
     }
     cut() {
         const data = this.copy();
-        if (this.focus === 'slides')
+        if (this.selectingSlides)
             this.remove();
         else
             this.rich.removeSelection();
@@ -245,7 +344,7 @@ export class Deck {
     paste(data) {
         if (data.slide)
             return this.insert(data.slide);
-        if (this.focus === 'slides')
+        if (this.selectingSlides)
             this.focus = 'slide';
         const item = data.chart ? block('code', chartSource(data.chart), { lang: 'chart' }) : data.rows ? block('raw', tableText(data.rows)) : undefined;
         if (!item || this.focus === 'notes')
@@ -298,17 +397,22 @@ export class Deck {
         this.focus = 'slide';
     }
     tools() {
+        const classic = this.app.encoding === 'cp437', arrow = classic ? ' v' : ' ▾';
+        const actions = [{ label: this.sorting ? 'Earlier' : 'Move up', run: () => this.shift(-1) }, { label: this.sorting ? 'Later' : 'Move down', run: () => this.shift(1) }, { label: 'Duplicate', run: () => this.duplicate() }, { label: 'Delete', run: () => this.remove() }];
+        const design = [{ label: 'Theme' + arrow, run: () => this.chooseTheme() }, { label: 'Layout' + arrow, run: () => this.chooseLayout() }];
         return [
-            { label: '▶ Present', accent: true, run: () => this.present(this.index) }, { label: '+ Slide', run: () => this.add() }, { gap: true },
-            { label: 'Theme ▾', run: () => this.chooseTheme() }, { label: 'Layout ▾', run: () => this.chooseLayout() }, { gap: true },
-            ...(this.focus === 'slides' ? [{ label: 'Move up', run: () => this.shift(-1) }, { label: 'Move down', run: () => this.shift(1) }, { label: 'Duplicate', run: () => this.duplicate() }, { label: 'Delete', run: () => this.remove() }]
-                : textTools(this.app, this.rich)),
+            { label: classic ? '> Present' : '▶ Present', accent: true, run: () => this.present(this.index) },
+            { label: 'Sorter', on: this.sorting, run: () => this.toggleSorter() },
+            { label: '+ Slide', run: () => this.add() }, { gap: true },
+            ...(this.sorting ? [{ label: 'Go to', run: () => this.chooseSlide() }, ...actions, { gap: true }, ...design] : [...design, { gap: true }, ...(this.selectingSlides ? actions : textTools(this.app, this.rich))]),
         ];
     }
     commands() {
         const { app } = this;
         return [
             { label: 'Present from this slide', key: 'F5', words: 'start show play', run: () => this.present(this.index) }, { label: 'Present from the start', words: 'show play', run: () => this.present(0) },
+            { label: this.sorting ? 'Close slide sorter' : 'Slide sorter', key: 'F4', words: 'overview thumbnails browse arrange reorder edit', run: () => this.toggleSorter() },
+            { label: 'Go to slide…', key: this.sorting ? 'G' : undefined, words: 'jump title number', run: () => this.chooseSlide() },
             { label: 'New slide', words: 'add', run: () => this.add() }, { label: 'Duplicate slide', run: () => this.duplicate() }, { label: 'Delete slide', words: 'remove', run: () => this.remove() },
             { label: 'Move slide up', words: 'earlier reorder', run: () => this.shift(-1) }, { label: 'Move slide down', words: 'later reorder', run: () => this.shift(1) },
             { label: 'Theme…', words: 'color design', run: () => this.chooseTheme() }, { label: 'Layout…', run: () => this.chooseLayout() }, { label: 'Two columns', words: 'split layout', run: () => this.split() },
@@ -326,15 +430,21 @@ export class Deck {
             { label: 'Speaker notes', key: 'F3', run: () => { this.focus = 'notes'; } },
             { label: 'Insert chart', words: 'graph', run: () => { this.place(block('code', 'type: column\nQ1, 12\nQ2, 18\nQ3, 15\nQ4, 24', { lang: 'chart' })); app.say('Click the chart to edit its numbers'); } },
             { label: 'Insert table', run: () => { this.place(block('raw', tableText([['Item', 'Value'], ['One', '1'], ['Two', '2']]))); app.say('Click the table to edit its text'); } },
-            ...textCommands(app, this.rich),
+            ...(this.sorting ? [] : textCommands(app, this.rich)),
         ];
     }
     status() {
-        return `${this.over ? 'Too much for one slide   ' : ''}Slide ${this.index + 1} of ${this.slides.length}`;
+        return `${this.sorting ? 'Sorter   ' : this.over ? 'Too much for one slide   ' : ''}Slide ${this.index + 1} of ${this.slides.length}`;
+    }
+    describe() {
+        const slide = this.view(this.slide);
+        const action = this.sorting ? 'Arrows select. Shift and arrows move. Enter edits.' : this.focus === 'notes' ? 'Speaker notes. F3 to return.' : 'F4 slide sorter. F5 present.';
+        return [this.status(), truncate(titleOf(slide), 100), details(slide), action].filter(Boolean).join('. ');
     }
     async present(from) {
+        const { sorting } = this;
         this.index = await this.app.ui.push(present(this.data(), from, this.app));
-        this.focus = 'slide';
+        this.focus = sorting ? 'sorter' : 'slide';
         return true;
     }
 }
@@ -365,35 +475,36 @@ export function present(deck, from, { now = () => Date.now() } = {}) {
             reveal--;
         else if (index)
             go(index - 1, true); };
-        return runView(ui, ({ cols, rows, exit }) => {
-            const colors = slideThemes[deck.theme], panel = notes ? Math.min(8, Math.floor(rows / 3)) : 0, h = rows - panel;
+        return runView(ui, ({ cols, rows, exit, encoding, motion }) => {
+            const colors = slideThemes[deck.theme], panel = notes && !blank ? Math.min(8, Math.floor(rows / 3)) : 0, h = rows - panel;
             const id = [index, reveal, ended, blank, cols, h].join();
             if (id !== shown) {
                 const old = frame;
                 if (ended || blank) {
                     frame = new Screen(cols, h);
                     frame.clear({ bg: colors.onAccent === 0x1ffffff ? colors.head : colors.paper });
-                    if (ended)
+                    if (ended && !blank)
                         frame.center(Math.floor(h / 2), 'End of the presentation', { fg: colors.dim, bg: frame.get(0, 0).bg });
                 }
                 else
-                    frame = renderSlide(deck, index, cols, h, reveal);
+                    frame = renderSlide(deck, index, cols, h, reveal, { encoding });
                 // Only a change of slide moves. A revealed point simply appears.
                 const moved = shown && shown.split(',')[0] !== String(index);
-                previous = moved && deck.transition !== 'none' && old?.cols === cols && old.rows === h ? old : undefined;
+                previous = moved && motion.mode === 'full' && deck.transition !== 'none' && old?.cols === cols && old.rows === h ? old : undefined;
                 if (previous)
                     revision++;
                 shown = id;
             }
-            const slide = _jsx("surface", { id: "slide", frame: frame, ...(previous ? { outgoingFrame: previous } : {}), focusable: true, focusStyle: {}, describe: () => `Slide ${index + 1} of ${last + 1}. ${titleOf(deck.slides[index])}`, onPointer: e => { if (e.action === 'wheel')
+            const slide = _jsx("surface", { id: "slide", frame: frame, ...(previous ? { outgoingFrame: previous } : {}), focusable: true, focusStyle: {}, describe: () => blank ? 'Blank screen' : ended ? 'End of the presentation' : `Slide ${index + 1} of ${last + 1}. ${titleOf(deck.slides[index])}`, onPointer: e => { if (e.action === 'wheel')
                     e.deltaRows > 0 ? next(exit) : back();
                 else if (e.col < cols / 4)
                     back();
                 else
                     next(exit); } });
             const seconds = Math.floor((now() - started) / 1000), clock = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
-            const text = deck.slides[index].notes.blocks.map(textOf).join('\n').trim() || 'No notes for this slide';
-            return _jsxs("column", { w: cols, h: rows, bg: colors.paper, children: [previous ? _jsx(Timeline, { spec: { id: 'show', tracks: [{ target: 'slide', transition: deck.transition, durationMs: 360 }] }, revision: revision, children: slide }) : slide, panel > 0 && _jsxs("column", { h: panel, bg: colors.code, children: [_jsx("text", { h: 1, fg: colors.dim, overflow: "clip", children: `  Notes   ${index + 1} of ${last + 1}   ${clock}`.padEnd(cols) }), _jsx("surface", { frame: noteFrame(text, cols, panel - 1, colors) })] })] });
+            const text = panel && deck.slides[index].notes.blocks.map(textOf).join('\n').trim() || 'No notes for this slide';
+            const nextTitle = panel && cols >= 72 && index < last ? 'Next  ' + titleOf(deck.slides[index + 1]) : '';
+            return _jsxs("column", { w: cols, h: rows, bg: colors.paper, children: [previous ? _jsx(Timeline, { spec: { id: 'show', tracks: [{ target: 'slide', transition: deck.transition, durationMs: 360 }] }, revision: revision, children: slide }) : slide, panel > 0 && _jsxs("column", { h: panel, bg: colors.code, children: [_jsxs("row", { h: 1, children: [_jsx("text", { fg: colors.soft, overflow: "clip", children: `  Notes   ${index + 1} of ${last + 1}   ${clock}  ` }), cols >= 44 && _jsx(Meter, { w: 12, value: index + 1, max: last + 1, fg: colors.accent, bg: colors.code, accessibleLabel: "Slide" }), nextTitle && _jsx("text", { fg: colors.soft, grow: 1, overflow: "ellipsis", children: '   ' + nextTitle })] }), panel > 1 && _jsx("surface", { frame: noteFrame(text, cols, panel - 1, colors) })] })] });
         }, { pointer: true, tickMs: 1000, onKey({ key }, { exit }) {
                 const { name, ch } = key;
                 if (name === 'escape' || ch === 'q')

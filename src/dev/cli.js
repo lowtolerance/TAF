@@ -20,14 +20,14 @@ const usage = `TAF ${manifest.version}
   taf studio --web [--port 3000] [--size COLSxROWS]   (bundled samples only)
   taf studio DIRECTORY --web --trust-project [--port 3000] [--size COLSxROWS]
   taf create <new-directory> [--template basic|jsx|tsx|horizon|reader]
-  taf check|validate [taf.json] [--target 1.3.0|1.4.0] [--json]
+  taf check|validate [taf.json] [--target 1.3.0|1.4.0|1.5.0] [--json]
   taf api [--all | --module SPECIFIER [--symbol NAME] | --component NAME |
            --schema NAME | --diagnostic CODE | --example NAME] [--json]
-  taf build [--web] [--json]      (--web writes one self-contained page to dist/web/index.html)
+  taf build [--web [--min-cols 56]] [--json]      (--web writes one self-contained page to dist/web/index.html)
   taf test [--json]
-  taf qualify [--target 1.3.0|1.4.0] [--size COLSxROWS] [--key KEY ...]
+  taf qualify [--target 1.3.0|1.4.0|1.5.0] [--size COLSxROWS] [--key KEY ...]
               [--replay FILE] [--asset assets/file ...] [--json]
-  taf package [--target 1.3.0|1.4.0] [--asset assets/file ...] [--json]
+  taf package [--target 1.3.0|1.4.0|1.5.0] [--asset assets/file ...] [--json]
   taf capture [entry] [--profile ansi|modern|web] [--size COLSxROWS] [--plain] [--inspect] [--debug] [--json]
       Ordered input: --key enter --click COL,ROW --tap COL,ROW --resize COLSxROWS --text TEXT --advance MS|frame
       Record synthetic inputs and frames: [--seed N] [--reduced-motion] [--record NEW.json]

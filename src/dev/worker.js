@@ -8,11 +8,13 @@ import { loadApp } from './load.js';
 import { inspectSession } from './inspect.js';
 import { presentation } from '../session/presentation.js';
 import { sessionReader } from '../session/plain.js';
+import { gamepadMap } from './web/gamepad.js';
+import { touchKeys, touchInput } from './web/touch.js';
 import { encodeFrame } from './web/painter.js';
 
 // Read the last committed tree only when the corresponding frame can be
 // delivered. Intermediate draws must not consume or queue announcements.
-let items, prepared, preparing;
+let items, prepared, preparing, keys, touch, gamepad;
 const embedded = workerData.embedded === true;
 const read = workerData.reader === true && sessionReader();
 
@@ -21,6 +23,9 @@ const transport = Object.assign(new EventEmitter(), {
   cols:workerData.cols, rows:workerData.rows, cells:true, caps:display || undefined,
   write(frame) {
     const snapshot = embedded ? {type:'frame',frame,semantics:items ?? []} : encodeFrame(frame);
+    if (keys) snapshot.touchKeys = keys;
+    if (gamepad) snapshot.gamepad = gamepad;
+    if (touch) snapshot.multiTouch = true;
     if (embedded) items = undefined;
     if (debug) snapshot.debug = debug.snapshot();
     if (report) snapshot.inspector = report();
@@ -101,7 +106,9 @@ port.on('message', message => {
     else clock.advance(message.ms);
     return send({type:'ack'});
   }
-  if (message.type === 'close') { audio?.dispose(); session.close(); }
+  if (message.type === 'close') { touch?.close(); audio?.dispose(); session.close(); }
+  if (message.type === 'touch') touch?.receive(message.event);
+  if (message.type === 'resize') touch?.cancel();
   if (message.type === 'motion') report?.control(message);
   if (message.type === 'audio') audio?.configure(message);
   if (message.type === 'soundFile') {
@@ -158,6 +165,16 @@ try {
     download:(filename,csv)=>port.postMessage({type:'download',filename,csv}),
     opened:(title,error)=>port.postMessage({type:'database',title,error}),
   } : audio ? {audio:audio.service} : {};
+  if (!embedded && !workerData.studioDirectory && workerData.app.icon!=='database') {
+    const appModule = await import(pathToFileURL(workerData.app.entry).href);
+    keys = touchKeys(appModule.touchKeys);
+    gamepad = gamepadMap(appModule.gamepad);
+    if (appModule.multiTouch===true) {
+      touch = touchInput();
+      services.touch = touch.service;
+    }
+  }
+  if (workerData.destination) services.destination = workerData.destination;
   if (workerData.locale) services.locale = workerData.locale;
   await runApp(session,preview ? ui=>{
     preview.root = ui;
@@ -169,6 +186,7 @@ try {
     result = {type:'failure',message:String((preview || embedded || workerData.studioDirectory ? error?.message : error?.stack) ?? error).slice(0,4000)};
 } finally {
   clearTimeout(preparing);
+  touch?.close();
   audio?.dispose();
   session.close();
   clock?.close();

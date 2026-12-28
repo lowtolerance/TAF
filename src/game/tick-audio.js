@@ -1,4 +1,4 @@
-import {cueBinding} from '../ui/motion-audio.js';
+import {cueBinding, validDelay} from '../ui/motion-audio.js';
 
 // No second clock or delayed playback queue. Mark requests at update time,
 // then price the whole catch-up burst once the clock knows the dropped debt.
@@ -17,13 +17,13 @@ export function tickAudio({cues,audio,maxVoices=4}, {tickRate,timers,plain,block
   const unsubscribe=timers.onPause?.(reset);
   const controls=Object.freeze({
     get muted(){return muted;},
-    cue(name) {
+    cue(name,{delayMs}={}) {
       const tick=currentTick();
       if (!tick || !binding.has(name)) return false;
-      if (muted || timers.stepping) { skipped++; return false; }
+      if (muted || timers.stepping || (delayMs!==undefined && !validDelay(delayMs))) { skipped++; return false; }
       // Prefer the most recent events when a single wake crosses many ticks.
       if (pending.length===maxVoices) { pending.shift(); skipped++; }
-      pending.push({name,tick});
+      pending.push({name,tick,delayMs});
       return true;
     },
     mute(value=true) {
@@ -41,9 +41,9 @@ export function tickAudio({cues,audio,maxVoices=4}, {tickRate,timers,plain,block
     if (!pending.length) return;
     const batch=pending, epoch=binding.generation;
     pending=[];
-    for (const {name,tick} of batch) {
+    for (const {name,tick,delayMs} of batch) {
       const lag=(frame.tick-tick+frame.dropped+frame.alpha)*1000/tickRate + Math.max(0,now()-time);
-      binding.deliver({name,atMs:0,positionMs:lag},epoch,blocked?.());
+      binding.deliver({name,delayMs,atMs:0,positionMs:lag},epoch,blocked?.());
     }
   }
   return {controls,flush,reset,close(){unsubscribe?.();reset();}};

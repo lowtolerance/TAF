@@ -3,7 +3,7 @@
 const hints = {
   TAF_API:'List public names with taf api --json. Use one exact selector, optionally adding --symbol to --module.',
   TAF_OPTIONS:'Check taf --help. Use each single-value option once.',
-  TAF_TARGET:'Use 1.3.0 or the explicit 1.4.0 preview target. Check the manifest range.',
+  TAF_TARGET:'Use 1.3.0, 1.4.0 or 1.5.0. Check the manifest range.',
   TAF_MANIFEST:'Compare taf.json to taf api --schema manifest --json and validate again against the intended target.',
   TAF_CONFIG:'Check package.json type and tsconfig.json. Use ESM, NodeNext, src and dist as in the typed starters.',
   TAF_COMPILER:'Restore the locked TypeScript development dependency in the trusted project.',

@@ -1,5 +1,7 @@
 # Manage local TAF packages
 
+For an application using 1.5 APIs, declare `"taf": "^1.5.0"`, pass `--target 1.5.0` in CLI validation and packaging, and use a new store for this target. Existing templates retain their minimum target.
+
 Use `taf packages` to review a trusted local archive, choose services and manage the active release for each app. The commands read local files only. They never fetch a package, execute npm scripts, import app code or launch a session. The host still binds trusted functions to the selected ID, version, symbolic entry and digest, then authorizes services for each caller.
 
 **Verify who supplied the archive before installing it.** A matching SHA-256 digest confirms that the bytes match the expected file. Anyone who can replace both the file and the expected digest can defeat that check. For a release from another developer, get the expected digest through a channel you trust independently.

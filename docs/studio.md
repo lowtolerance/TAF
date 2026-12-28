@@ -1,5 +1,7 @@
 # TAF Studio
 
+Studio keeps 1.4.0 for compatible projects and checks 1.5.0 when the manifest requires it. For an application using 1.5 APIs, declare `"taf": "^1.5.0"`, pass `--target 1.5.0` in CLI validation and packaging, and use a new store for this target. Existing templates retain their minimum target.
+
 Studio is a keyboard-first TAF application for exploring examples and working on trusted local projects. It uses the same published entry points, editor, layers, input dispatcher and developer tools as an independent app. See the [view](../examples/studio/app.jsx), [project host](../examples/studio/project.js), [simulator](../examples/studio/preview.js) and [inspector](../examples/studio/inspect.js).
 
 ## Try a sample
@@ -259,7 +261,7 @@ node scripts/studio-isolated.mjs check
 node scripts/studio-isolated.mjs ansi
 ```
 
-On Windows use PowerShell 7, Node with bundled npm and a host that permits nested Job Objects and CPU rate control.
+On Windows use the built-in Windows PowerShell 5.1 supervisor, Node with bundled npm and a host that permits nested Job Objects and CPU rate control.
 
 ```powershell
 $env:TAF_STUDIO_CACHE = Join-Path $env:TEMP ([guid]::NewGuid().ToString())

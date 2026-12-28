@@ -78,6 +78,12 @@ for (const plain of [false,true]) for (const [term,encoding] of profiles) {
     }
     await expect('example.workbench');
     assert.deepEqual(admissions,[[principal,encoding,true]]);
+    // A plain-only session already has the text layout. P cannot change
+    // the caller's preference there. Only the language switch may save.
+    if (plain) {
+      await expect('APPLICATION CATALOG  Plain');
+      assert.equal(preferences.open({...principal,app}).read().revision,0);
+    }
     client.stdin.write('p');
     await expect('APPLICATION CATALOG  Plain');
     // Keep the original screen session in English. Switch the text stream
@@ -100,7 +106,8 @@ for (const plain of [false,true]) for (const [term,encoding] of profiles) {
     const saved = preferences.open({...principal,app}).read();
     assert.equal(saved.schema,1);
     if (plain) assert.equal(transcript.includes(0x1b),false);
-    assert.deepEqual(saved.data,plain ? {plain:true,locale:'es'} : {plain:true});
+    assert.equal(saved.revision,1);
+    assert.deepEqual(saved.data,plain ? {plain:false,locale:'es'} : {plain:true});
     // The SSH username and the host's authenticated user ID are distinct.
     assert.equal(preferences.open({...principal,app,user:'reader'}).read().revision,0);
   });

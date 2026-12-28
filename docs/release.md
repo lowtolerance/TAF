@@ -1,6 +1,19 @@
-# TAF 1.4.0-rc.1 release guide
+# TAF 1.5.0-rc.1 release guide
 
-This is a private release candidate on [PR #50](https://github.com/lowtolerance/TAF/pull/50). Use an isolated project with disposable accounts and files. Keep the 1.3 integration and stable pins unchanged. The [W10 record](https://github.com/lowtolerance/TAF/blob/feature/taf-1.4-w7/docs/w10.md) separates repeatable checks from physical client and downstream review.
+This candidate combines [1.3](https://github.com/lowtolerance/TAF/pull/25), [1.4 RC1](https://github.com/lowtolerance/TAF/pull/50) and [1.5 W12](https://github.com/lowtolerance/TAF/pull/51). Use the candidate only in isolated projects. Stable remains 1.2.0.
+
+## Consolidated qualification
+
+Keep the old branches as controls. Verify this exact candidate with one uninterrupted [12-hour run](https://github.com/lowtolerance/TAF/blob/release/1.5.0-rc.1/docs/w12-soak.md). Short controls and the earlier [W10 results](https://github.com/lowtolerance/TAF/blob/7d6d54f601d4d526b7ff8477520d5d38d5a67b5e/docs/w10.md) serve as comparisons. Physical clients, accessibility, app-specific recovery, license review and release approval stay separate.
+
+| Starting point | What to check |
+| --- | --- |
+| 1.2 and earlier | Use the packed consumer fixtures, client recovery matrix and opt-in guidance below. |
+| 1.3 | Keep the default descriptor target at 1.3.0 and test the previous API with core alone. |
+| 1.4 | Keep compatible JSX starters on their 1.4.0 minimum. Recheck the localized Kit, playback consent, responsive layouts and rollback. |
+| 1.5 | Use numeric `--target 1.5.0` for release-specific checks in a new store. The npm prerelease suffix belongs to the package version. Run `npm run check:sdk` for installed TSX, replay, capture, Studio and identical bundle checks across 1.4 and 1.5 targets. |
+
+Keep developer tools on trusted projects. Check [signed application grants](security.md), [document handoffs](intents.md) and [graphics fallbacks](bitmap.md) before enabling them. Confirm the candidate with each consumer before changing its lock or vendor manifest.
 
 ## Build and verify the candidate
 
@@ -26,19 +39,19 @@ Get-Content -LiteralPath .\SHA256SUMS | ForEach-Object {
 Confirm the source commit and obtain the expected checksums from a trusted build before using someone else's archives. Matching local checksums alone cannot establish who supplied them. In a new ESM project beside the output directory, install core alone or add the kit on the same command.
 
 ```sh
-npm install --offline --ignore-scripts --no-audit --no-fund ../taf-rc1/lowtolerance-taf-1.4.0-rc.1.tgz ../taf-rc1/lowtolerance-taf-kit-1.4.0-rc.1.tgz
+npm install --offline --ignore-scripts --no-audit --no-fund ../taf-rc1/lowtolerance-taf-1.5.0-rc.1.tgz ../taf-rc1/lowtolerance-taf-kit-1.5.0-rc.1.tgz
 npx --no-install taf --version
 npx --no-install taf sqlite --web
 ```
 
-Expect `1.4.0-rc.1`. The [SQLite Browser](sqlite.md) prints a local URL. Core has zero runtime dependencies. All packages keep `private: true`. The separately versioned `lowtolerance-taf-audio-0.3.0-dev.1.tgz` is optional. Install it from the same build only if needed. No package or tag is published by this process.
+Expect `1.5.0-rc.1`. The [SQLite Browser](sqlite.md) prints a local URL. Core has zero runtime dependencies. All packages keep `private: true`. The separately versioned `lowtolerance-taf-audio-0.3.0-rc.1.tgz` is optional. Install it from the same build only if needed. No package or tag is published by this process.
 
 ## Upgrade from 1.3
 
 1. Keep the exact previous tarballs, app, host bindings, settings, package store and lockfile. Install the candidate in a fresh directory. Run the old app with keyboard input and the existing encoding, motion and access policy first.
 2. Keep the default 1.3.0 descriptor target for existing apps. To use the 1.4 API, validate with `taf check --target 1.4.0`. Give [local packages](package-cli.md) a separate 1.4 store and pass the same target on every operation. The target denotes API compatibility, independent of the prerelease suffix. Never retarget an existing store in place.
 3. Review the [JSX lifecycle](components.md), [responsive layout](responsive.md), [animation](animation.md) and [semantic](semantics.md) contracts. Retain stable parent, key and widget ID when an editor changes shape. Give nested containers a size or growth weight. Preserve keyboard equivalents, reduced motion and a useful silent view. Test shrinking, expanding and leaving a modal mid-edit.
-4. Check package digests, exact dependency pins and caller grants. The optional kit's field guide now declares app version `0.1.1` because `0.1.0` pins the earlier archive. Bind the new digest and version to the reviewed host code. Keep the earlier binding for rollback. Use a new app version whenever the installed bytes change.
+4. Check package digests, exact dependency pins and caller grants. The optional kit's field guide now declares app version `0.2.2` to distinguish this archive from earlier pins. Bind the new digest and version to the reviewed host code. Keep the earlier binding for rollback. Use a new app version whenever the installed bytes change.
 5. Enable [SSH key authorization](ssh.md) and [audio](audio.md) explicitly. Preserve existing password access. Local speaker playback is for an explicitly opted-in local process. Bind remote playback only through a host-authorized, per-caller service with consent. Keep SSH and Telnet on the normal terminal byte stream.
 6. For a failed trial, stop admitting new trial calls. Drain active sessions, restore the previous verified app, lockfile and matching store or roll back a staged app by digest with freshly reviewed grants. Rebind the exact host code, recheck caller settings and reconnect. Verify data compatibility before resuming writers. Follow the [live recovery procedure](live.md) for service changes.
 
@@ -63,7 +76,7 @@ The default view loop now yields after 16 events or 8 ms of work. Await the resu
 
 ## Upgrade from 0.5 or a pre-1.0 build
 
-Rehearse the new tarball in a fresh project. Existing application imports, CLI command names and widget props carry forward. For generated projects, put the new archive in `vendor/`, run `npm install ./vendor/lowtolerance-taf-1.4.0-rc.1.tgz`, and commit the updated manifest, lockfile and vendored archive together. Test the application with `npm start` and `npm run dev`.
+Rehearse the new tarball in a fresh project. Existing application imports, CLI command names and widget props carry forward. For generated projects, put the new archive in `vendor/`, run `npm install ./vendor/lowtolerance-taf-1.5.0-rc.1.tgz`, and commit the updated manifest, lockfile and vendored archive together. Test the application with `npm start` and `npm run dev`.
 
 Byte transports now decode the standard F11 and F12 sequences as `f11` and `f12`. Offscreen artwork clips partial wide glyphs to blanks and preserves neighboring cells. A typed memory transport that receives key objects needs `new MemoryTransport({cells:true})`. The default constructor accepts strings and bytes. The [changelog](../CHANGELOG.md) covers the other fixes.
 
@@ -130,7 +143,7 @@ Use a fresh connection to a disposable test host. Run the keyboard-only check fi
 
 Use synthetic data. Keep the client and result in the review record and omit transcripts containing private text.
 
-## Qualify 1.4.0 before promotion
+## Qualify 1.5.0 before promotion
 
 1. Record the commit, OS, client version, encoding and mouse settings. Try Windows Terminal, an interactive Unix terminal, OpenSSH, a CP437 client such as SyncTERM and the web preview. Record unsupported modes as keyboard fallback. Check a click, wheel, dialog, resize, burst of keys, transfer handoff, interrupted exit and terminal mode restoration.
 2. Check a menu, invalid form, dialog, reader and one application flow with a screen reader. Verify focus announcements, password masking and useful output with motion off and audio absent.

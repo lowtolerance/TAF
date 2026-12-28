@@ -234,7 +234,8 @@ export interface ViewContext<T> {
     /** Present when simulation.cues is supplied. Only cue during update. */
     readonly audio?: {
       readonly muted:boolean;
-      cue(name:string):boolean;
+      /** Optional per-hit delay in milliseconds (0–1000) overrides the mapping. */
+      cue(name:string,options?:{delayMs?:number}):boolean;
       mute(value?:boolean):void;
       reset():void;
       stats():{started:number;dropped:number;maxLagMs:number};

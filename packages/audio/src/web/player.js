@@ -4,36 +4,49 @@ const finite = (n,low,high) => typeof n === 'number' && n >= low && n <= high;
 const optional = (n,low,high) => n === undefined || finite(n,low,high);
 const channel = name => ['effects','music','ambience'].includes(name);
 
+// Render up to a consistent lead before adding each voice. A partial
+// last buffer lets events keep their spacing between 15 ms timer callbacks.
 async function mixHere(context, lost) {
-  const {createEngine} = await import('./engine.js'), engine = createEngine(context.sampleRate), n = 1024;
-  const queued = new Set();
-  let next = 0;
+  const {createEngine} = await import('./engine.js'), rate=context.sampleRate;
+  const engine=createEngine(rate), queued=new Set();
+  let next=0;
   function clear() {
     for (const source of queued) source.disconnect();
     queued.clear();
-    next = 0;
+    next=0;
   }
-  const timer = setInterval(() => {
-    try {
-      if (next < context.currentTime+.005) next = context.currentTime+.04;
-      while (next < context.currentTime+.1) {
-        const buffer = context.createBuffer(2,n,context.sampleRate), source = context.createBufferSource();
-        engine.mixer.render(buffer.getChannelData(0),buffer.getChannelData(1),n);
-        queued.add(source);
-        source.onended = () => queued.delete(source);
-        source.buffer = buffer; source.connect(context.destination); source.start(next);
-        next += n/context.sampleRate;
-      }
-    } catch { lost(); }
+  function fill(now) {
+    if (next<now+rate*.005) next=now+Math.round(rate*.04);
+    const end=now+Math.round(rate*.06);
+    while (next<end) {
+      const n=Math.min(256,end-next);
+      const buffer=context.createBuffer(2,n,rate), source=context.createBufferSource();
+      engine.mixer.render(buffer.getChannelData(0),buffer.getChannelData(1),n);
+      queued.add(source);
+      source.onended=()=>queued.delete(source);
+      source.buffer=buffer;
+      source.connect(context.destination);
+      source.start(next/rate);
+      next+=n;
+    }
+  }
+  const timer=setInterval(()=>{
+    try { fill(Math.round(context.currentTime*rate)); }
+    catch { lost(); }
   },15);
-  return {here:true, disconnect() { clearInterval(timer); clear(); }, port:{postMessage(m) {
-    if (m.op === 'clear') clear();
-    if (m.op !== 'close') engine.receive(m);
+  return {here:true,disconnect(){clearInterval(timer);clear();},port:{postMessage(m){
+    if (m.op==='close') return;
+    if (m.op==='clear') clear();
+    const now=Math.round(context.currentTime*rate);
+    if (m.op==='start') fill(now);
+    // The 60 ms lead is shared by immediate and delayed starts. Compare
+    // requested times to the audio clock, excluding already rendered output.
+    engine.receive(m,now);
   }}};
 }
 
 // A single-file page has no neighbouring worklet.js, so it passes its own address.
-export async function createPlayer({load, worklet, Context = globalThis.AudioContext, Node = globalThis.AudioWorkletNode, onlost = () => {}, signal}) {
+export async function createPlayer({load, worklet, Context = globalThis.AudioContext, Node = globalThis.AudioWorkletNode, onlost = () => {}, signal, resume = context => context.resume()}) {
   signal?.throwIfAborted();
   const context = new Context({latencyHint:'interactive'});
   let closed = false, node, loading = 0, pending = 0;
@@ -54,7 +67,7 @@ export async function createPlayer({load, worklet, Context = globalThis.AudioCon
   try {
     // Both creation and resume belong to the gesture. Handle an autoplay
     // rejection before doing asynchronous work on the mixer.
-    await context.resume();
+    await resume(context);
     signal?.throwIfAborted();
     if (context.state !== 'running') throw new Error('Sound is blocked');
     try {
@@ -83,19 +96,28 @@ export async function createPlayer({load, worklet, Context = globalThis.AudioCon
     catch { lost(); }
   }
 
+  // Only the player assigns an absolute render frame. A remote clock is
+  // never compared with this context's clock or trusted as a frame number.
+  const clock = () => Number.isFinite(context.currentTime) ? context.currentTime*1000 : performance.now();
+  function start(message,asked) {
+    if ((message.delayMs || message.maxLateMs !== undefined) && Number.isFinite(context.sampleRate))
+      message.startFrame = Math.round((asked+(message.delayMs ?? 0))*context.sampleRate/1000);
+    post(message);
+  }
+
   // A slow download retains one current state per voice. Pause time is
   // excluded when seeking a late track and stopped assets cannot restart.
   function begin(voice) {
     const m = voice.waiting;
     if (!m || voice.paused || !voice.sound.loaded) return;
     voice.waiting = undefined;
-    const late = Math.max(0,performance.now()-voice.asked)/1000, at = (m.at ?? 0)+late;
+    const late = Math.max(0,clock()-voice.asked-(m.delayMs ?? 0))/1000, at = (m.at ?? 0)+late;
     const info = voice.sound.info;
     if (!info.loop && (at >= info.seconds/(m.speed ?? 1) || (m.channel === 'effects' && late > .25))) {
       voices.delete(m.voice);
       return;
     }
-    post({...m,at});
+    start({...m,at},voice.asked);
   }
   async function fetchSound(sound) {
     loading++;
@@ -157,6 +179,7 @@ export async function createPlayer({load, worklet, Context = globalThis.AudioCon
           post({op:'open',voice:id,channel:m.channel,level:m.level,gain:m.gain});
           return;
         }
+        if (!optional(m.delayMs,0,1000) || !optional(m.maxLateMs,0,1000)) return;
         const sound = sounds.get(m.asset);
         if (!sound) return;
         // A tick cue is useful now. Prime a cold asset for the next hit
@@ -166,11 +189,12 @@ export async function createPlayer({load, worklet, Context = globalThis.AudioCon
           return;
         }
         const message = {op:'start',voice:id,asset:m.asset,channel:m.channel,level:m.level,gain:m.gain,pan:m.pan,speed:m.speed,at:m.at};
-        const voice = {sound};
+        if (m.delayMs) message.delayMs = m.delayMs;
+        if (m.maxLateMs !== undefined) message.maxLateMs = m.maxLateMs;
+        const voice = {sound,asked:clock()};
         voices.set(id,voice);
-        if (sound.loaded) return post(message);
+        if (sound.loaded) return start(message,voice.asked);
         voice.waiting = message;
-        voice.asked = performance.now();
         if (!sound.loading) { queue.add(sound); pump(); }
         return;
       }
@@ -188,8 +212,8 @@ export async function createPlayer({load, worklet, Context = globalThis.AudioCon
           m.op === 'adjust' && !(finite(m.gain,0,4) && finite(m.pan,-1,1))) return;
       if (m.op === 'stop') voices.delete(id);
       if (!voice.waiting) return post({op:m.op,voice:id,level:m.level,gain:m.gain,pan:m.pan,immediate:m.immediate === true});
-      if (m.op === 'pause' && !voice.paused) { voice.paused = true; voice.at = performance.now(); }
-      if (m.op === 'resume' && voice.paused) { voice.paused = false; voice.asked += performance.now()-voice.at; begin(voice); }
+      if (m.op === 'pause' && !voice.paused) { voice.paused = true; voice.at = clock(); }
+      if (m.op === 'resume' && voice.paused) { voice.paused = false; voice.asked += clock()-voice.at; begin(voice); }
       if (m.op === 'level') voice.waiting.level = m.level;
       if (m.op === 'adjust') Object.assign(voice.waiting,{gain:m.gain,pan:m.pan});
     },

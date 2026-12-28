@@ -27,7 +27,20 @@ for (const [name,colors] of Object.entries(modes)) {
   for (const kind of kinds) themes[name][kind+'Theme'] = {...colors,name,accent:colors[kind]};
 }
 /** Colors for an editor. The same object is returned each time, so layouts can cache on it. */
-export const themeFor = (mode, kind) => kind ? themes[mode][kind+'Theme'] : themes[mode];
+// Classic ANSI uses the high bit of foreground colors for brightness, but
+// its backgrounds have eight colors. Keep text readable on dark accents.
+const classic = new Map();
+export function themeFor(mode, kind, encoding) {
+  const theme = kind ? themes[mode][kind+'Theme'] : themes[mode];
+  if (encoding !== 'cp437') return theme;
+  if (!classic.has(theme)) {
+    const colors = mode === 'day'
+      ? read({write:'0000aa',grid:'00aa00',deck:'aa5500',base:'aa00aa',select:'0000aa',onSelect:'ffffff',rule:'555555'})
+      : read({write:'55ffff',grid:'55ff55',deck:'ff5555',base:'ff55ff',onAccent:'ffffff',rule:'555555'});
+    classic.set(theme,{...theme,...colors,accent:colors[kind]});
+  }
+  return classic.get(theme);
+}
 
 const slide = map => ({...modes.night,...read(map)});
 export const slideThemes = {

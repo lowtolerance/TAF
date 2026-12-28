@@ -8,7 +8,33 @@ import { isAbsolute, relative, sep } from 'node:path';
 import { networkInterfaces } from 'node:os';
 import { Worker } from 'node:worker_threads';
 import { maxCols, maxRows } from './web/responsive.js';
-import { manifest } from './project.js';
+import { examples, manifest } from './project.js';
+import { samples } from './samples.js';
+
+// A browser link can only select an installed example already in this
+// preview. Never accept an import path or expose a local project binding.
+function linkedViews(apps) {
+  const links = new Map();
+  for (const name of ['office','stepdeck','studio']) {
+    const bundled = examples.find(app=>app.path==='examples/'+name+'/app.js');
+    if (!bundled) continue;
+    const index = apps.findIndex(app=>app.entry===bundled.entry && app.exportName==='default');
+    if (index < 0) continue;
+    const root = '/'+name;
+    links.set(root,index);
+    if (name==='office') {
+      for (const kind of ['write','grid','deck','base']) links.set(root+'/'+kind,index);
+    } else if (name==='stepdeck') {
+      for (let i=1;i<=4;i++) links.set(root+'/pattern/'+i,index);
+    } else {
+      for (const path of [root,...samples.map(([,folder])=>root+'/project/'+folder)]) {
+        links.set(path,index);
+        for (const tab of ['files','preview','tree','trace','stats','tools']) links.set(path+'/'+tab,index);
+      }
+    }
+  }
+  return links;
+}
 
 const assets = new Map([
   ['/effects.js',['text/javascript','../../term/effects.js']], ['/effect-preview.js',['text/javascript','effect-preview.js']],
@@ -17,6 +43,8 @@ const assets = new Map([
   ['/', ['text/html','index.html']], ['/client.js',['text/javascript','client.js']],
   ['/style.css',['text/css','style.css']],
   ['/percussion.js',['text/javascript','percussion.js']],
+  ['/gamepad.js',['text/javascript','gamepad.js']],
+  ['/touch.js',['text/javascript','touch.js']],
   ['/responsive.js',['text/javascript','responsive.js']],
   ['/painter.js',['text/javascript','painter.js']],
 ]);
@@ -60,6 +88,13 @@ export function cleanInput(data, drag = false) {
       Number.isSafeInteger(data.nonce) && data.nonce > 0)
     return {type:'audio',enabled:data.enabled,nonce:data.nonce};
   if (data?.type === 'export') return {type:'export'};
+  if (data?.type === 'touch') {
+    const {id,phase,col,row}=data.event ?? {};
+    if ((id===0 || id===1) && ['down','move','up','cancel'].includes(phase) &&
+        Number.isInteger(col) && col>=0 && col<maxCols && Number.isInteger(row) && row>=0 && row<maxRows)
+      return {type:'touch',event:{id,phase,col,row}};
+    return null;
+  }
   if (data?.type === 'mouse') {
     const event = normalizePointer(data.event,maxCols,maxRows,drag);
     return event ? {type:'mouse',event} : null;
@@ -137,12 +172,13 @@ export async function startServer({apps, project, host='127.0.0.1', port=3000, w
     for (const net of Object.values(networkInterfaces()).flat())
       if (net.family === 'IPv4') names.add(net.address);
   }
-  const info = JSON.stringify({version:manifest.version,watch,size,...debug && {debug},...hot && {hot},...audio && {audio:audio.module ? true : 'unavailable'},apps:apps.map(({name,path,icon}) => ({name,path,icon}))});
+  const links = hot || studioDirectory || host==='0.0.0.0' ? new Map() : linkedViews(apps);
+  const info = JSON.stringify({version:manifest.version,watch,size,...links.size && {links:Object.fromEntries(links)},...debug && {debug},...hot && {hot},...audio && {audio:audio.module ? true : 'unavailable'},apps:apps.map(({name,path,icon}) => ({name,path,icon}))});
   let revision = 1;
 
-  function connect(res, app, cols, rows, reduced) {
+  function connect(res, app, cols, rows, reduced, destination) {
     const id = randomUUID();
-    let worker, pulse, uploading, pointerRevision, pointerDrag, updating, generation = 0;
+    let worker, pulse, uploading, multiTouch, pointerRevision, pointerDrag, updating, generation = 0;
     const drains = new Map();
     let available = false, nonce = 0, enabled = false, serial = 0;
     const requests = new Map();
@@ -190,13 +226,14 @@ export async function startServer({apps, project, host='127.0.0.1', port=3000, w
     }
     function spawn(files,restore) {
       return new Worker(new URL('./worker.js',import.meta.url),{
-        workerData:{app,studioDirectory,cols,rows,debug,generation:generation+1,inspect,reader,reduced,locale,audio:audio?.module,hot,files,restore}, execArgv:[],
+        workerData:{app,destination,studioDirectory,cols,rows,debug,generation:generation+1,inspect,reader,reduced,locale,audio:audio?.module,hot,files,restore}, execArgv:[],
       });
     }
     function start() { promote(spawn(),revision); }
     function promote(current,revision,frame,soundReady) {
       stop();
       worker = current;
+      multiTouch = false;
       uploading = false;
       pointerRevision = undefined;
       send({type:'ready',id,revision,generation:++generation});
@@ -235,6 +272,7 @@ export async function startServer({apps, project, host='127.0.0.1', port=3000, w
         send(data);
         if (data.type !== 'frame') { updating?.exited(); return stop(); }
         pointerRevision = data.cols === cols && data.rows === rows ? data.pointerRevision : undefined;
+        multiTouch = data.multiTouch===true && data.cols===cols && data.rows===rows;
         pointerDrag = data.pointerDrag;
         acknowledge(current,'drain',16);
       }
@@ -267,7 +305,9 @@ export async function startServer({apps, project, host='127.0.0.1', port=3000, w
         if (data.type === 'mouse' && (data.event.revision !== pointerRevision ||
             (!pointerDrag && ['move','cancel'].includes(data.event.action)) ||
             data.event.col >= cols || data.event.row >= rows)) return false;
+        if (data.type==='touch' && (!multiTouch || data.event.col>=cols || data.event.row>=rows)) return false;
         if (data.type === 'resize') {
+          multiTouch = false;
           pointerRevision = undefined;
           ({cols,rows} = data);
         }
@@ -299,8 +339,8 @@ export async function startServer({apps, project, host='127.0.0.1', port=3000, w
     if (req.headers.origin && !origins.includes(req.headers.origin))
       return done(403);
     const {pathname,searchParams:q} = new URL(req.url,'http://localhost');
-    if (req.method === 'GET' && assets.has(pathname)) {
-      const [type,file] = assets.get(pathname);
+    if (req.method === 'GET' && (assets.has(pathname) || links.has(pathname))) {
+      const [type,file] = assets.get(pathname) ?? assets.get('/');
       res.setHeader('Content-Type',type+'; charset=utf-8');
       return done(200,readFileSync(new URL('./web/'+file,import.meta.url)));
     }
@@ -323,8 +363,11 @@ export async function startServer({apps, project, host='127.0.0.1', port=3000, w
       if (studioDirectory && [...q.keys()].some(k=>!['app','cols','rows','motion'].includes(k))) return done(400);
       const index = Number(q.get('app')), cols = Number(q.get('cols')), rows = Number(q.get('rows'));
       if (!Number.isInteger(index) || !apps[index] || !validSize(cols,rows)) return done(400);
+      const targets = q.getAll('go');
+      if (targets.length && (targets.length!==1 || q.getAll('app').length!==1 ||
+          links.get(targets[0])!==index)) return done(400);
       if (clients.size >= 8) return done(503);
-      return connect(res,apps[index],cols,rows,q.get('motion') === 'reduced');
+      return connect(res,apps[index],cols,rows,q.get('motion') === 'reduced',targets[0]);
     }
     // Never interpret a browser-supplied name as a path. Only the current
     // SQLite session can accept a byte snapshot, and only one at a time.

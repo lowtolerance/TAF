@@ -55,6 +55,36 @@ Use a project you own for `intro.tracker.json`. The file in this example is requ
 - `AudioControls` is controlled by the app. Its states are `stopped`, `playing` and `paused`. Localize the buttons with `labels={{play, pause, resume, stop}}`. Provide a formatter or a translated fallback to `TrackerPosition`.
 - A tracker cue exposes `position` with zero-based order, pattern and row plus per-channel instrument hits. Read it during the view's normal redraw. Keep application timing independent of the audio device. See the [Soundcheck source](https://github.com/lowtolerance/TAF/blob/feature/taf-1.4-w7/packages/audio/examples/soundcheck/app.jsx) for an independent clock on silent terminals.
 
+## Schedule a cue in 1.6
+
+```js
+const hit = ui.services.audio?.play('test', {delayMs:7})
+// If the action is cancelled before playback
+hit?.stop()
+```
+
+`delayMs` accepts a finite number from 0 to 1000, including fractions.
+Zero or an omitted delay requests immediate playback. Invalid delays return
+an inactive handle. A delayed voice reserves its normal slot immediately.
+A stop, mute, revoked grant or disposal can cancel a pending effect. The
+engine freezes a countdown on pause, reports zero elapsed seconds before
+onset and withholds tracker position until the first sample is due.
+
+`useCue('test', {delayMs:7})` and `<AudioCue asset="test" delayMs={7} />`
+start their countdown after commit. Changing the delay replaces the owned
+cue. A timeline mapping uses the marker's time. A [simulation cue](tick-audio.md)
+uses its tick. For those mappings, `maxLateMs` is a separate late budget.
+
+A core host adapter can declare `scheduled:true` to receive the remaining
+`delayMs` and optional `maxLateMs` with `start`. It must support cancelling
+a pending start through `stop`. Other adapters use a cancellable host timer
+and may run late when the event loop is busy. The browser's four-effect
+preview uses the local Web Audio clock. The optional engine targets the
+nearest render frame on the worklet. Remote batches subtract known queue
+time before sending a relative delay. Network transit, previously buffered
+output and speaker latency still affect when a listener hears the sound.
+Never advance the interaction from audio callbacks.
+
 ## Install the optional package
 
 For local development, run `npm pack --ignore-scripts` in the TAF checkout and again in `packages/audio`. Install the two archives together in your app with `npm install --offline --ignore-scripts` followed by their paths. These are private development packages. Use the app's installed CLI.

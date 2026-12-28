@@ -12,7 +12,6 @@ import {
 } from '@lowtolerance/taf/dev';
 import {assertAccessible,assertCleanCapture,captureApp} from '@lowtolerance/taf/testing';
 
-const target = '1.4.0';
 // Replay common demonstration commands once per concurrent group. Only
 // public, deterministic sample inputs can enter this table. Never retain a
 // completed replay or pass the first caller's signal to the shared capture.
@@ -53,6 +52,18 @@ async function gallery(folder,capture,{profile,cols,rows,reducedMotion,steps},si
   Object.assign(report.frame,{ch:ch.slice(),fg:fg.slice(),bg:bg.slice(),at:at.slice()});
   return {frame:value.frame,report};
 }
+
+function projectTarget(directory) {
+  // Keep the existing Studio target for compatible projects. Only retry
+  // descriptor validation, never a build, a test or a package operation.
+  try {
+    return {manifest:validateProject({directory,target:'1.4.0'}),target:'1.4.0'};
+  } catch (error) {
+    if (error.code!=='TAF_MANIFEST') throw error;
+    return {manifest:validateProject({directory,target:'1.5.0'}),target:'1.5.0'};
+  }
+}
+
 
 // The browser gallery gets only bundled examples. No path, command, file
 // writer or project choice comes from URL parameters or terminal input.
@@ -103,7 +114,7 @@ export function localProject({directory,trust=false,writable=false,previewOnly=f
       // Check link policy again, then use the same raw bytes and size
       // checks as the CLI. Editor newline normalization must not affect it.
       if (!files.list().includes('taf.json')) throw Error('Expected an ordinary taf.json in this project.');
-      const m = validateProject({directory,target});
+      const {manifest:m,target} = projectTarget(directory);
       return [m.id+'  '+m.version, 'Target TAF '+target, 'Entry '+m.entry,
         'Requires '+(m.requires.join(', ')||'none'),'Optional '+(m.optional.join(', ')||'none')];
     },
@@ -128,6 +139,7 @@ export function localProject({directory,trust=false,writable=false,previewOnly=f
         return output.trim().split(/\r?\n/);
       },
       async qualify({cols,rows}) {
+        const {target} = projectTarget(directory);
         const {checks,bundle,captures} = await qualifyProject({directory,target,size:cols+'x'+rows});
         return [checks.join(' > '),...captures.map(c=>c.profile+'  '+c.cols+'x'+c.rows+'  '+(c.motion??'static')),
           bundle.file,bundle.files+' files  /  '+bundle.size+' bytes','SHA-256',bundle.sha256,'Local archive only'];

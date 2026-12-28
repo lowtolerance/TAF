@@ -42,7 +42,7 @@ Keep the original store directory, source archive and operator policy under host
 
 ## Review and activate
 
-Use separate directories for the default 1.3.0 compatibility target and the 1.4.0 preview. A store records its target on first activation. For example, use the following function with a Reader archive you built from the checkout and its independently recorded digest.
+Use separate directories for the default 1.3.0 compatibility target, 1.4.0 and 1.5.0. A store records its target on first activation. For example, use the following function with a Reader archive you built from the checkout and its independently recorded digest.
 
 ```js
 import {createPackageStore} from '@lowtolerance/taf/packages'

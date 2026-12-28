@@ -5,7 +5,7 @@ import type { AppCapture, CaptureOptions } from '../testing/index.js';
 import type { DebugReport } from './debug.js';
 
 export type ProjectOptions = {directory?:string};
-export type Target = '1.3.0' | '1.4.0';
+export type Target = '1.3.0' | '1.4.0' | '1.5.0';
 export interface BuildReport {entry:string; files:string[]}
 export interface Diagnostic {code:string; message:string; file?:string; line?:number; column?:number}
 export class ProjectError extends Error {
@@ -18,7 +18,9 @@ export function scaffold(folder:string,template?:'basic'|'reader'|'horizon'|'jsx
 export function validateProject(options?:ProjectOptions & {file?:string; target?:Target}):AppManifest;
 export function buildProject(options?:ProjectOptions):BuildReport;
 /** Bundle src/app, TAF and any audio engine into one page, using the project's own esbuild. */
-export function buildPage(options?:ProjectOptions):Promise<{build:BuildReport; web:{
+export function buildPage(options?:ProjectOptions & {
+  /** Columns to keep on a small screen, 20 to 240. Defaults to 40. */
+  minCols?:number}):Promise<{build:BuildReport; web:{
   file:string; bytes:number; audio:boolean;
   /** Node modules that a package may ask for later. Each call throws in a page. */
   unavailable:string[];

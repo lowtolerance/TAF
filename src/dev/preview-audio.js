@@ -22,7 +22,18 @@ export function previewAudio(send) {
     for (const [token,voice] of live) {
       const previous = sent.get(token);
       if (previous?.level === voice.level) continue;
-      messages.push({op:previous ? 'level' : 'start',voice:voice.id,asset:voice.asset,level:voice.level});
+      const message = {op:previous ? 'level' : 'start',voice:voice.id,asset:voice.asset,level:voice.level};
+      if (!previous && voice.due !== undefined) {
+        const remaining = voice.due-performance.now();
+        if (remaining < -(voice.maxLateMs ?? Infinity)) {
+          clearTimeout(voice.timer);
+          voice.finish();
+          continue;
+        }
+        message.delayMs = Math.max(0,remaining);
+        if (voice.maxLateMs !== undefined) message.maxLateMs = voice.maxLateMs+Math.min(0,remaining);
+      }
+      messages.push(message);
       sent.set(token,{id:voice.id,level:voice.level});
     }
     if (messages.length) {
@@ -37,15 +48,18 @@ export function previewAudio(send) {
   }
   const note = phase => observeService(service,'audio',phase);
   const adapter = {
-    start(token,asset,ended,{level}) {
-      const timer = setTimeout(() => {
+    scheduled:true,
+    start(token,asset,ended,{level,delayMs=0,maxLateMs}) {
+      const due = delayMs || maxLateMs!==undefined ? performance.now()+delayMs : undefined;
+      const finish = () => {
         live.delete(token);
         sent.delete(token);
         note('end');
         ended();
-      },cues[asset]);
+      };
+      const timer = setTimeout(finish,Math.ceil(delayMs+cues[asset]));
       note('start');
-      live.set(token,{id:++serial,asset,level,timer});
+      live.set(token,{id:++serial,asset,level,timer,due,maxLateMs,finish});
       schedule();
     },
     stop(token) {

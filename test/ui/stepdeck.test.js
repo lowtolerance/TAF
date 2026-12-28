@@ -164,3 +164,70 @@ test('sixteenth-note clock skips a stalled interval, wraps, follows tempo and ca
   assert.equal(next,undefined);
   assert.equal(clock.playing,false);
 });
+
+test('lookahead absorbs a late wakeup and schedules against the intended step',()=>{
+  let time=0,tick,wait;
+  const hits=[];
+  const clock=createClock(()=>100,(step,ms)=>hits.push([step,ms]),{
+    lookAheadMs:12,now:()=>time,schedule(fn,ms){tick=fn;wait=ms;return 1;},cancel(){}
+  });
+  clock.start();
+  assert.equal(wait,138);
+  time=143;tick();
+  assert.deepEqual(hits,[[0,0],[1,7]]);
+  assert.equal(wait,145);
+  time=610;tick();
+  assert.deepEqual(hits.at(-1),[4,0]);
+  clock.stop();
+});
+
+test('edits undo and redo, share contains just the active pattern and tempo, MIDI follows session focus',async t=>{
+  let saved,receive;
+  const live=[];
+  const app=start(t,{cols:80,rows:25},{
+    share:{read:()=>undefined,open:data=>{saved=data;}},
+    midi:{subscribe(fn){receive=fn;return ()=>{receive=undefined;};}},
+    audio:{play(id){live.push(id);}}
+  });
+  await app.wait('KICK 01 ON');
+  app.keys('enter');
+  await app.wait('KICK 01 OFF');
+  app.keys('f7');
+  await app.wait('KICK 01 ON');
+  app.keys('r');
+  await app.wait('KICK 01 OFF');
+  app.keys('+','s');
+  await app.wait('105 BPM');
+  await turn();
+  assert.deepEqual(Object.keys(saved).sort(),['bpm','tracks']);
+  assert.equal(saved.tracks[0][0],'.');
+  receive({type:'noteon',note:38,velocity:90});
+  await app.wait('SNARE 01');
+  assert.deepEqual(live,['snare']);
+  app.keys('f2');
+  await app.wait('Pattern bank');
+  receive({type:'noteon',note:36,velocity:90});
+  assert.deepEqual(live,['snare']);
+  app.keys('escape');
+  await app.wait('STOPPED');
+  app.keys('escape');
+  await app.done;
+  assert.equal(receive,undefined);
+  const reopened=start(t,{cols:40,rows:16},{share:{read:check=>check(saved)?saved:undefined}});
+  const text=await reopened.wait('04    Shared');
+  assert.ok(text.includes('105 BPM')&&text.includes('STOPPED'));
+  reopened.keys('escape');
+  const result=await reopened.done;
+  assert.equal(result.bank[3].tracks[0][0],false);
+});
+
+test('direct pattern links select a slot without changing playback or other sessions',async t=>{
+  const one=start(t,{}, {destination:'/stepdeck/pattern/3'});
+  const two=start(t,{}, {destination:'/stepdeck/pattern/5'});
+  await one.wait('Shuffle');
+  await two.wait('Backbeat');
+  one.keys('escape');
+  two.keys('escape');
+  assert.equal((await one.done).slot,2);
+  assert.equal((await two.done).slot,0);
+});
