@@ -177,6 +177,20 @@ bell. Cell sessions and active transfers ignore it. The host can inspect
 `session.queue` for typeahead or use `session.post(event)` for validated local
 notifications. Posting during a transfer has no effect.
 
+## Choose what a caller can open
+
+A host checks identity and permissions before starting an app. Decide which operation the caller needs.
+
+- **Visit a screen.** Register a [named destination](deep-links.md) for a menu item or browser link. Keep a separate history for each caller and check permission again on Back and Forward.
+- **Ask an app for a result.** An [intent](intents.md) is a request that names the receiving app and an action. A menu could ask an approved reader to display a document and then return focus to the menu. A [document handoff](exchanges.md) gives the reader temporary access to the selection without putting its contents in a URL.
+- **Remember a choice.** Scope [settings and storage](foundations.md) to the app and caller. Dispose of those services when the app finishes.
+
+### Installing and updating apps
+
+The operator compares [registry snapshots](registry.md) and reviews the [package plan](package-cli.md#plan-a-change-before-approving-it) before installation. The [caller catalog](catalog.md) shows apps available to that person. The host checks [authorization](security.md) at launch, even if the app was visible a moment ago.
+
+For a running system, decide when new sessions get an update and how to handle existing sessions. The [live update guide](live.md) covers checkpoints, version changes and rollback.
+
 ## Draw a screen
 
 Inside an app, `ui.flush()` handles rendering and encoding. To use the renderer

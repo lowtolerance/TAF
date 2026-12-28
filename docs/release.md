@@ -126,7 +126,7 @@ node scripts/bench-mixed.js --seed 42 --cycles 10
 npm run bench:animation:audio
 ```
 
-The [checks](development.md#verify-a-checkout) use ephemeral loopback ports. The client suite runs an SSH shell with an in-memory host key, exchanges WebSocket frames between a server and client, and negotiates a classic Telnet session. The Telnet test allows plaintext only on loopback. Reuse the [host transport guidance](../README.md#host-supplied-network-transports) for deployments. The test providers, interfaces and terminal emulator are development dependencies.
+The [checks](development.md#verify-a-checkout) use ephemeral loopback ports. The client suite runs an SSH shell with an in-memory host key, exchanges WebSocket frames between a server and client, and negotiates a classic Telnet session. The Telnet test allows plaintext only on loopback. Reuse the [host transport guidance](session-guide.md#connect-a-caller) for deployments. The test providers, interfaces and terminal emulator are development dependencies.
 
 Before tagging an update, verify the minimum Node version and the supported release lines. Include a run with all SQLite checks active. Exercise a previous-version app with a real terminal, OpenSSH and a CP437 client. Check browser keyboard and touch input, resize, dialog focus, query plans, CSV export and write rejection against a disposable database. Confirm a clean offline install of the exact archive, match the CLI version to the tag and verify the release checksums.
 

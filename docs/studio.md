@@ -1,7 +1,5 @@
 # TAF Studio
 
-Studio keeps 1.4.0 for compatible projects and checks 1.5.0 when the manifest requires it. For an application using 1.5 APIs, declare `"taf": "^1.5.0"`, pass `--target 1.5.0` in CLI validation and packaging, and use a new store for this target. Existing templates retain their minimum target.
-
 Studio is a keyboard-first TAF application for exploring examples and working on trusted local projects. It uses the same published entry points, editor, layers, input dispatcher and developer tools as an independent app. See the [view](../examples/studio/app.jsx), [project host](../examples/studio/project.js), [simulator](../examples/studio/preview.js) and [inspector](../examples/studio/inspect.js).
 
 ## Try a sample
@@ -42,6 +40,10 @@ The equivalent checkout command is `npm run studio -- ../stage --trust-project -
 Run `npm run studio -- ../stage --web --trust-project` from this checkout, or `npm run studio -- --web --trust-project` in a generated project with the matching SDK. Open the printed loopback URL. Select **2** for simulation or **L** for Live. Each tab gets its own Studio instance. Leave the terminal open and press Ctrl+C there to stop the server.
 
 The CLI chooses one project with an ordinary, unlinked entry under `src/` named `app.js`, `app.jsx`, `app.tsx` or `app.ts`. Browser Studio allows source reading, validation and previews. Source saving, building, testing and packaging stay in the terminal. The browser cannot change the directory or request additional grants. Project code still runs with your OS permissions. Keep the URL private and avoid shared hosts, port forwarding and real caller data.
+
+### Project compatibility
+
+Studio keeps 1.4.0 for compatible projects and checks 1.5.0 when the manifest requires it. For an application using 1.5 APIs, declare `"taf": "^1.5.0"`, pass `--target 1.5.0` in CLI validation and packaging, and use a new store for this target. Existing templates retain their minimum target.
 
 ### Repair a real error
 
