@@ -6,7 +6,7 @@ The second command archives the exact Git commit it prints. It disables automati
 
 ## Bird count
 
-The [strict TSX app](../scripts/fixtures/w10/app.tsx) and [host](../scripts/fixtures/w10/check.mjs) use the [session guide](../README.md#running-an-application), [responsive JSX](responsive.md), [kit reader](../packages/kit/document.md), [settings](foundations.md), [audio](audio.md) and [trusted package](packages.md) APIs. The rehearsal copies them to a project outside the checkout. Only the TypeScript compiler and Node declarations come from the development install. The consumer installs local tarballs offline with an empty npm cache and lifecycle scripts, audit and update checks disabled.
+The [strict TSX app](../scripts/fixtures/w10/app.tsx) and [host](../scripts/fixtures/w10/check.mjs) use the [session guide](session-guide.md), [responsive JSX](responsive.md), [kit reader](../packages/kit/document.md), [settings](foundations.md), [audio](audio.md) and [trusted package](packages.md) APIs. The rehearsal copies them to a project outside the checkout. Only the TypeScript compiler and Node declarations come from the development install. The consumer installs local tarballs offline with an empty npm cache and lifecycle scripts, audit and update checks disabled.
 
 1. The host stages the kit guide and the app. It rejects a mismatched digest and a missing preferences grant. Before each launch it checks the prebuilt JS against the active archive and binds the exact entry, version and digest. The host selects trusted code independently of any archive path.
 2. Enter records a heron sighting. The host checks the tally and field notes in a 40×14 window and again at 132×43. It uses both ANSI byte and virtual cell sessions. Q ends each visit.

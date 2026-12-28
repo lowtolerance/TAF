@@ -1,41 +1,52 @@
 # Build and test a TAF app
 
-For an application using 1.5 APIs, declare `"taf": "^1.5.0"`, pass `--target 1.5.0` in CLI validation and packaging, and use a new store for this target. Existing templates retain their minimum target.
+Use this guide to inspect an app, fix a problem and check that it still works on a traditional terminal. The examples use Set List from the [first app walkthrough](../README.md#build-your-first-app).
 
-These tools are available in the private 1.5 development build. Use a trusted checkout with Node 24 or 26 and npm. Node 22.5 remains supported. No account or AI service is needed.
-
-After packaging, [rehearse signed deployment](security.md#rehearse-with-a-disposable-publisher) with a disposable publisher and a separate operator trust policy.
-
-Use [application intents](intents.md) for typed, signed app-to-app requests and the standalone route registry for menu navigation. The SDK index lists `/intents`, `/ui/routes` and `/ui/link`.
+[Inspect Set List](#run-set-list) · [Keep state while editing](#state-preserving-preview) · [Trace input](#debug-a-session) · [Replay a test](#record-and-replay) · [Package for a host](#package-an-app-for-a-host)
 
 ## Run Set List
 
-From the repository root, choose a new folder under an existing parent.
+If you already created Set List, open a terminal in **`set-list`**. The examples work with either Chorus or Solo as the third cue. Keep Verse as the second cue because the starter tests check its name.
+
+<details>
+<summary>Create Set List from a fresh TAF checkout</summary>
+
+Run these commands from the TAF repository. Choose an unused folder name. The first installation may need npm access for TypeScript.
 
 ```sh
 npm ci --ignore-scripts
 npm run create -- ../set-list --template tsx
 cd ../set-list
+```
+
+Keep the framework archive in `vendor/` and the lockfile with your source. With a populated npm cache you can reinstall with `npm ci --offline --ignore-scripts`. See [other starter projects](development.md#start-a-project) for plain JavaScript and JSX options.
+
+</details>
+
+From **`set-list`**, start a local preview with the component inspector and reading view enabled.
+
+```sh
 npm run dev -- --size 40x14 --inspect --reader
 ```
 
-Open the printed loopback URL. Enter or a click on **Next cue** advances from Intro to Verse. Switch to a wider preset. The cue stays selected. The inspector shows the mounted SetList component, allocated bounds and keyboard focus. Shift+Esc reaches the reading view. Try a second tab for an independent caller. Editing `src/cues.ts` restarts both sessions at Intro. Stop the preview with Ctrl+C.
+Open the printed address and press **Enter**. Find `SetList` in the JSX inspector beside or below the preview. The inspector shows the component’s position and the current focus. Use **Shift+Esc** to reach the reading view and **Esc** to return.
 
-Run the following commands in the generated folder. You can keep the browser open while trying the terminal in a second shell. With interactive input, press Enter, then Tab and Enter to quit. Use the explicit ANSI profile only with a CP437-capable terminal. The capture command works in a UTF-8 shell too.
+![The browser shows Verse beside the JSX inspector, which lists SetList and the current layout.](readme/inspector.webp)
+
+Choose a larger size. Verse should remain selected. Now save a change to `src/cues.ts`. An ordinary preview restarts at Intro. Stop the server with **Ctrl+C** before starting another preview.
+
+### Compare a keyboard press with a click
+
+Run both captures in **`set-list`**. The first simulates Enter on a classic terminal. The second clicks the same button in a browser session and resizes the screen.
 
 ```sh
-npm start
 npm run --silent capture -- --profile ansi --size 40x14 --key enter
-npm run --silent capture -- --profile web --size 40x14 --click 18,8 --resize 80x25 --inspect --json
-npm test
-npm run validate
-npm run build
-npm run package
+npm run --silent capture -- --profile web --size 40x14 --click 18,8 --resize 80x25
 ```
 
-The captures should both show **2 / 4  Verse**. At 40×14 the Next cue button contains cell (18,8), with zero-based coordinates. The automated tests locate the rendered label so the tests survive layout changes. The generated package is `taf-example.set-list-0.1.0.tgz`. The ID is illustrative. Change it before distribution.
+Both should show **2 / 4 Verse**. At 40×14, cell (18,8) lands inside Next cue. Coordinates count from zero. The [starter tests](../src/dev/templates/tsx/check.mjs) find the button by its text so they can follow it when the layout changes. Run `npm test` to check both profiles and compare keyboard, click and tap results.
 
-For JavaScript, use `npm run create -- ../counter --template jsx` from the checkout. The generated [JSX counter](../src/dev/templates/jsx/app.jsx) uses the same commands and test harness. Expect **Count  1** after Enter. The [TSX starter](../src/dev/templates/tsx/app.tsx) separates typed data, presentation and application lifetime. Both use a project-local compiler pinned in the lockfile. The first scaffold may need npm access for TypeScript. The framework archive stays in vendor. With a populated npm cache you can reinstall with `npm ci --offline --ignore-scripts`. The basic, Horizon and Reader templates retain their existing offline workflows.
+The ANSI capture works in a UTF-8 shell. Use `npm start -- --profile ansi` interactively only with a CP437-capable terminal. Otherwise, use `npm start` for the local default.
 
 ## State-preserving preview
 
@@ -246,9 +257,25 @@ For response-driven input, supply a synchronous `next(snapshot, index)` in place
 
 Use `{baseline:summarizeCaptures(previous), maxRegressionPct:10}` for a relative timing gate. Match the hardware, code under test, workload and input sequence. The SDK checks OS, architecture, Node version, profile, final size and input sample mix. A shared CI machine can fluctuate. CI runs a small concurrent replay with deterministic budgets. From the TAF checkout, `npm run bench:testing` runs five batches of 200 simulated callers across Night Harbor and Checklist. Its elapsed time includes trace validation and comparisons. Measure application and network latency separately.
 
+## Package an app for a host
+
+If you want an HTML file to open in a browser, use [web export](web.md). The instructions here produce an application archive for a TAF host.
+
+In the Set List folder, run the following check on a trusted project. Compilation, previews and tests execute local code with your operating system permissions.
+
+```sh
+npm run --silent qualify -- --size 40x14 --key enter --json
+```
+
+The command checks the manifest, builds the app, runs tests, captures ANSI and web sessions and writes a package. Look for `ok: true`, the completed checks, the archive filename and its SHA-256 digest. The unmodified starter produces `taf-example.set-list-0.1.0.tgz`. Change its example ID in `taf.json` before distribution. If an archive with that version already contains different bytes, give the changed app a new version.
+
+The framework version and the minimum version declared by your app are separate. The generated Set List scripts use a 1.4.0 target. For an app using 1.5 APIs, declare `"taf": "^1.5.0"`, pass `--target 1.5.0` in CLI validation and packaging, and use a new store for that target. See [qualification and API discovery](agents.md).
+
 ## Local archive and migration
 
-After building Set List, run `npm run --silent packages -- plan install taf-example.set-list-0.1.0.tgz --target 1.4.0 --store ../set-list-review --sha256 EXPECTED_SHA256 --json` using the digest from your trusted build. Inspect `plan.inventory`, `plan.permissions`, `plan.conflicts`, `plan.blockers` and `plan.warnings`. No app code runs and no files are installed. See [review and approval](package-cli.md#plan-a-change-before-approving-it) for policy, upgrade, rollback and removal. Use a trusted SDK checkout to inspect third-party archives.
+After packaging Set List, run `npm run --silent packages -- plan install taf-example.set-list-0.1.0.tgz --target 1.4.0 --store ../set-list-review --sha256 EXPECTED_SHA256 --json` using the digest from your trusted build. Inspect `plan.inventory`, `plan.permissions`, `plan.conflicts`, `plan.blockers` and `plan.warnings`. No app code runs and no files are installed. See [review and approval](package-cli.md#plan-a-change-before-approving-it) for policy, upgrade, rollback and removal. Use a trusted SDK checkout to inspect third-party archives.
+
+To practice verifying a publisher, [rehearse signed deployment](security.md#rehearse-with-a-disposable-publisher) with a disposable publisher and a separate operator trust policy.
 
 For a [two-repository rehearsal](registry.md#compare-two-repositories), build local snapshots from selected archives with `npm run --silent registry -- build`. Compare versions and plan each change against the same operator-controlled store. The public Node module is `@lowtolerance/taf/registry`.
 

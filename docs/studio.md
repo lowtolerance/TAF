@@ -1,17 +1,15 @@
 # TAF Studio
 
-Studio keeps 1.4.0 for compatible projects and checks 1.5.0 when the manifest requires it. For an application using 1.5 APIs, declare `"taf": "^1.5.0"`, pass `--target 1.5.0` in CLI validation and packaging, and use a new store for this target. Existing templates retain their minimum target.
-
 Studio is a keyboard-first TAF application for exploring examples and working on trusted local projects. It uses the same published entry points, editor, layers, input dispatcher and developer tools as an independent app. See the [view](../examples/studio/app.jsx), [project host](../examples/studio/project.js), [simulator](../examples/studio/preview.js) and [inspector](../examples/studio/inspect.js).
 
 ## Try a sample
 
-After `npm ci --ignore-scripts` in the checkout, run `npm run studio` in a terminal or `npm run studio:web` for a loopback browser preview. These two commands and the public gallery expose only three bundled samples. For a local project, explicitly select its directory at startup as described below. Start at 80×25 or larger. A compact layout works down to 40×12. Use `npm run studio -- --plain` for plain output.
+After `npm ci --ignore-scripts` in the checkout, run `npm run studio` in a terminal or `npm run studio:web` for a loopback browser preview. Studio includes [nine bundled samples](../src/dev/samples.js). The development gallery also includes standalone apps such as Office and Stepdeck. For a local project, explicitly select its directory at startup as described below. Start at 80×25 or larger. A compact layout works down to 40×12. Use `npm run studio -- --plain` for plain output.
 
 1. Press **Enter** in Preview to turn Light Table from dawn to night. Press **C** to repeat the interaction on the ANSI16/CP437 profile.
 2. Press **3** to check the focused button, JSX tree and layer geometry. **4** follows the Enter event through activation. **5** shows the frame budget, transport and cleanup counters. Scroll with arrows, Page Up, Page Down, Home or End.
 3. Press **L** to launch a fresh live session. The app now owns the keys. Try **N** or **Enter**. Press **F8** then **Q** to stop the child and open its last frame in the inspector. **2** returns to the separate simulated run.
-4. Use **1** then **Enter** to read the JSX. Press **Esc** to return. **G** cycles through Workbench, Night Harbor and Light Table. **T** exercises the selected sample on both profiles.
+4. Use **1** then **Enter** to read the JSX. Press **Esc** to return. **G** advances one sample at a time, starting with Workbench and Night Harbor after Light Table. **T** runs checks on the selected sample.
 5. **A** opens the installed component reference. Select a component with the arrows and Enter. **?** shows the keyboard guide. **Q** quits from the main view.
 
 ## Edit and qualify your own app
@@ -42,6 +40,10 @@ The equivalent checkout command is `npm run studio -- ../stage --trust-project -
 Run `npm run studio -- ../stage --web --trust-project` from this checkout, or `npm run studio -- --web --trust-project` in a generated project with the matching SDK. Open the printed loopback URL. Select **2** for simulation or **L** for Live. Each tab gets its own Studio instance. Leave the terminal open and press Ctrl+C there to stop the server.
 
 The CLI chooses one project with an ordinary, unlinked entry under `src/` named `app.js`, `app.jsx`, `app.tsx` or `app.ts`. Browser Studio allows source reading, validation and previews. Source saving, building, testing and packaging stay in the terminal. The browser cannot change the directory or request additional grants. Project code still runs with your OS permissions. Keep the URL private and avoid shared hosts, port forwarding and real caller data.
+
+### Project compatibility
+
+Studio keeps 1.4.0 for compatible projects and checks 1.5.0 when the manifest requires it. For an application using 1.5 APIs, declare `"taf": "^1.5.0"`, pass `--target 1.5.0` in CLI validation and packaging, and use a new store for this target. Existing templates retain their minimum target.
 
 ### Repair a real error
 
