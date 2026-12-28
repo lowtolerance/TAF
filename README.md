@@ -1,263 +1,353 @@
-# Textmode Application Framework
+# TAF 1.6 · Textmode Application Framework
 
-See the [1.2 live update guide](docs/live.md) for opt-in presentation reloads and application lifetimes.
+Build a keyboard-driven app in JavaScript or TypeScript and run it in a terminal, in a browser or on a bulletin board system (BBS). TAF handles input, focus and resizing for each person, from a caller on a classic 80×25 terminal to someone using a touchscreen.
 
-Build keyboard-driven terminal applications with optional mouse input in JavaScript. TAF handles ANSI and CP437 rendering, input, resizing, sessions and nested applications. The same app can run on a local terminal, in memory or over a host-provided WebSocket, SSH or Telnet connection.
+[Try the examples](#try-the-examples) · [Build an app](#build-your-first-app) · [Explore Studio](#explore-taf-studio) · [Take the visual tour](#visual-tour) · [Host a session](#host-a-session) · [Test and share](#test-and-share)
 
-**TAF 1.6 development** includes [terminal discovery](docs/client-negotiation.md). Try `taf studio --detect` in a terminal or inspect the effective view with `capabilitiesFor(ui)`. Active queries are opt-in.
+![Night Harbor at dawn. A tug crosses the bay toward a lighthouse, with playback controls and a timeline below the water.](docs/readme/night-harbor.webp)
 
-**Open [TAF Studio](docs/studio.md)** with `npm run studio` or `npm run studio:web` after setup. Step through a sample, inspect its components, follow an input and launch a live preview. Open a local project read-only with `npm run studio -- ../set-list`. Grant source saves and trusted execution separately. Run a trusted project in the loopback browser with `npm run studio -- ../set-list --web --trust-project`. In Live, **F8** opens playback and inspection controls. **Esc** goes to the app.
+*Every part of [Night Harbor](examples/harbor/app.jsx), from the sun’s reflection to the seek bar, is drawn with terminal characters. Press **D** to switch between dawn and moonlight. Pause with **P** and step through the crossing with **←** and **→**.*
 
-**Try the Light Table demo** with `npm run light-table:web` or `npm run light-table` after setup. **N** changes the light and **M** switches between walking and a still frame. See [JSX layers, brushes and half-block graphics](docs/graphics.md) and [optional fullscreen Sixel and Kitty output](docs/bitmap.md). Traditional terminals keep the text path.
+**This is the [1.6 development branch](docs/roadmap-1.6.md), version `1.6.0-dev.1`.** The core is an ES module with TypeScript declarations and no runtime dependencies. The screenshots and session guide live in the repository. If you’re reading the SDK archive, use the [1.6 source checkout](https://github.com/lowtolerance/TAF/tree/integration/r1-1.6) for the examples.
 
-**TAF 1.6.0-dev.1** starts with [a complete local workflow](docs/sdk.md). Run `npm ci`, then `npm run create -- ../set-list --template tsx`. Inside the new folder, try `npm run dev -- --inspect --reader` or `npm run --silent capture -- --profile ansi --key enter`. Try [offline API discovery and qualification](docs/agents.md) with `npm run --silent api -- --component button --json` and `npm run --silent qualify -- --key enter --json` to test both profiles and package the result. [Review package contents and permission changes](docs/package-cli.md#plan-a-change-before-approving-it) before installing. Try `npm run dev:hot -- --debug` to [follow an input to its component and frame](docs/sdk.md#debug-a-session). Use [record and replay](docs/sdk.md#record-and-replay) to pinpoint visual, focus or input regressions. See [the 1.5 audit and release gates](docs/roadmap-1.5.md).
+## Try the examples
 
-The [1.5 release candidate](docs/release.md) combines 1.3 foundations and Office, 1.4 responsive JSX, animation and audio, and 1.5 tooling, security, navigation and graphics. The stable release remains 1.2.0. TAF ships as an ES module package with TypeScript declarations and zero runtime dependencies. The framework supports Node.js 22.5 and newer. Use Node.js 24.22 or newer for the full SQLite Browser.
-
-**Resize a live workspace.** After `npm ci`, run `npm run workspace:web` to try [Liner Notes](packages/kit/example/workspace.jsx). Type a draft at 40×14, switch to 80×25 and drag the divider. At 132×43 you can browse other records while editing. [Responsive JSX](docs/responsive.md) covers container queries, breakpoints, wrapping and state. See the [200-caller results](docs/responsive-qualification.md) for the simulated workload and its limits.
-
-**Take the night watch.** After `npm ci`, run `npm run harbor:web` for [Night Harbor](examples/harbor/app.jsx) with the [animation inspector](docs/animation.md). Press **D** for dawn, **P** to pause and the arrow keys to step through the moving beam. Try `npm run harbor` in a terminal or add `-- --plain` for a text session.
-
-**Export a web page.** Run `npx --no-install taf build --web` in a project with esbuild installed. [One HTML file](docs/web.md) runs the app without a server, with keys, touch, saved settings and optional sound.
-
-**Try tracker playback.** After `npm ci`, run `npm run soundcheck:web`, press **P** and enable **Sound**. The four-channel test also runs silently with `npm run soundcheck`. [JSX audio controls](docs/audio.md) work with or without the [optional audio engine](packages/audio/README.md). It plays TAF-Tracker projects, MOD, S3M, XM, samples and synthesized effects.
-
-**Read the catalog in Spanish.** After `npm ci`, try `npm run catalog:web -- --locale es`. Press **L** in the catalog to switch languages and **Shift+Esc** in the preview to read the current view. For keyboard navigation without ANSI redraws use `npm run catalog -- --plain --locale es` and **Ctrl+L** to repeat a page. See [localization](docs/localization.md), [JSX accessibility](docs/semantics.md) and [translation tools](docs/translation-tools.md).
-
-**Try SSH key login.** A host can now [authorize SSH public keys](docs/ssh.md) and give each authenticated caller their own catalog layout. Run `npm run check:openssh` on Linux with OpenSSH installed to try the keyboard workflow on loopback.
-
-**Compare releases offline.** Use [the operator registry](docs/registry.md) to browse public and private snapshots, resolve exact pins and review updates one package at a time. In a generated JSX or TSX project run `npm run --silent registry -- --help`.
-
-**Authorize caller access.** Follow [signed releases and authorized launches](docs/security.md) to bind a publisher to an app namespace, review grants, audit decisions and cancel access for a single caller. Run `npm run bench:security` for a disposable 200-caller rehearsal. Only trusted host code runs.
-
-**Link applications.** Use [caller-local navigation and signed intents](docs/intents.md) for keyboard-accessible links, versioned requests and replies, and revocable document or asset access. Run `npm run check:package` for the installed editor and reader rehearsal or `npm run bench:intents` for 200 synthetic callers opening children.
-
-**Browse approved apps.** Run `npm ci`, then `npm run catalog` for a terminal or `npm run catalog:web` for the browser. Press P to toggle the plain layout. Open Workbench or Community board with Enter and return with Escape. The [JSX catalog](docs/catalog.md) uses built-in demos. Connect it to [verified local packages](docs/packages.md) for a caller-specific list.
-
-**Try stateful JSX.** Run `npm ci` and `npm run workbench:web` for the [Workbench demo](docs/workbench.md) with a live component inspector, or `npm run workbench` for a keyboard session. Start a timer with Enter and reverse the rows with R. The timer and focus follow the task. Learn about [hooks and cleanup](docs/components.md), [focus scopes](docs/focus.md) and [developer tools](docs/development.md#inspect-jsx-components).
-
-**Start with the 1.4 JSX field guide.** Run `npm ci` and `npm run kit:web` in the checkout or use `npm run kit` for a terminal. Expand Components, open a chapter and drag the divider. Tab and the arrow keys work too. The [guide source](packages/kit/example/app.jsx) composes four controls from the [optional kit](packages/kit/README.md). To start your own app, run `npm run create -- ../my-app --template jsx`.
-
-**Edit and perform in 1.6.** Stepdeck demonstrates [undo, public snapshots and controller input](docs/editing.md), [scheduled sound](docs/audio.md), [two-finger controls](docs/touch.md) and [optional MIDI input](docs/midi.md). For a standalone test, run `node scripts/check-stepdeck.mjs /path/to/browser-tools /tmp/Stepdeck.html` with Playwright Core and Chrome available. MIDI and snapshot sharing require the exported page.
-
-**Build with JSX.** Try [Stepdeck](examples/stepdeck/app.jsx) with `npm run stepdeck:web` or `npm run stepdeck`. Switch on **Sound** in the browser preview if you want to hear the beat. Choose **Play**, then click any pad or use arrows and Enter. A single JSX surface covers all 64 pads. Open the [walkthrough](docs/development.md#stepdeck) to see how to build a reusable grid, call a child app and inspect frame timing.
-
-**Try the mouse.** Run `npm run dev` and open **Checklist**, or try `npm run checklist` in a mouse-capable terminal. Scroll over the tasks, click Delete, then click Cancel. Tab, arrows, Enter and Escape still work. For maps and game boards, [pick any cell with one JSX surface](docs/views.md#pick-a-surface-cell). See [enabling mouse input](docs/widgets.md#enable-mouse-input) for terminal profiles and custom hosts.
-
-**Animation and host services.** Run `npm run animation` to try the [JSX friends panel](examples/animation/app.jsx). See [timelines and transitions](docs/widgets.md#timelines-and-transitions) for JSX and imperative playback. The [foundation API guide](docs/foundations.md) covers host grants, storage, discovery, commands, accessibility and optional audio.
-
-**See a full application.** [TAF-SCI](https://github.com/lowtolerance/TAF-SCI) plays 16-color SCI0 adventure games in the terminal or browser preview, with the picture drawn in block characters. It is a separate project with its own releases.
-
-## Try the development candidate
-
-This checkout includes [responsive input and regions](docs/widgets.md#responsive-input-and-bounded-dispatch), [live redraws](docs/widgets.md#redraw-when-data-changes) and [terminal fixes](CHANGELOG.md). Build the candidate package locally with `npm pack --ignore-scripts` from a verified checkout. This branch has no published release.
-
-In an existing project, install the package from your local copy of the candidate archive. Then start the sample music catalog in a terminal.
+Use **Node.js 24.22 or newer** for the full gallery, including SQLite Browser. Core requires Node.js 22.5 or newer. If you already have this branch, start at `npm ci --ignore-scripts` in the repository root.
 
 ```sh
-npm install --offline --ignore-scripts ./lowtolerance-taf-1.6.0-dev.1.tgz
-npx --no-install taf sqlite
-```
-
-Use `npx --no-install taf create ../my-app` to generate a project, or `npx --no-install taf sqlite --web` to explore the database in a browser. The [release guide](docs/release.md) lists the stable API and shows how to install offline. See [what changed since 0.5](CHANGELOG.md).
-
-## Try SQLite Browser
-
-With Node.js 24.22 or newer, run this from the TAF checkout and open [the local browser](http://127.0.0.1:3000).
-
-```sh
-npm run sqlite:web
-```
-
-Explore the sample music database, follow foreign keys and chart query results. Press **Enter** on an album, then **1** to see the artist. Close the inspector with Escape. Press **Q** for the SQL editor, **F5** to run a query, **F6** for the query plan and **F8** for a bar chart. The web toolbar also opens SQLite snapshots and downloads CSV.
-
-Use `npm run sqlite` for the same app in a terminal. To open an existing local file read-only, run `npm run sqlite -- ./music.db` or `npm run sqlite:web -- ./music.db`. See [SQLite Browser](docs/sqlite.md) for the controls, data limits and sample SQL.
-
-## Preview all examples
-
-Stop the standalone browser with Ctrl+C. The gallery uses built-in Node modules and includes SQLite Browser when Node provides the SQLite authorizer. The rest of the framework supports Node.js 22.5 or later.
-
-```sh
+git clone --branch integration/r1-1.6 --single-branch https://github.com/lowtolerance/TAF.git
+cd TAF
+npm ci --ignore-scripts
 npm run dev
 ```
 
-Open [the local preview](http://127.0.0.1:3000). In **Horizon**, use Left and Right to change scenes, Space to pause, H to hide the labels and Q to quit. Try a different terminal size, save a PNG or switch apps. Run `npm run horizon` for the same [landscape](examples/horizon/app.js) in a truecolor terminal.
+Open the local address printed in the terminal. Scroll the row of app tabs sideways and select **Night Harbor**. Press **D** to bring up the sun. You can also open this example directly with `npm run harbor:web` after stopping the gallery. The size menu changes the number of columns and rows. The camera button saves the current screen as a PNG.
 
-## Create an app
+**Prefer a terminal?** Stop the preview with **Ctrl+C** and run `npm run harbor`. Press **Q** to quit. Try `npm run harbor -- --plain` for a text description you can navigate with the keyboard.
 
-From the checkout, stop the gallery with Ctrl+C and create a project in a new folder.
+| If you want to… | Open in the gallery | Try this |
+| --- | --- | --- |
+| See what a traditional terminal can show | **TAF Studio** | Press **Enter**, then **C** to replay the same scene in 16 colors. |
+| Explore a database | **SQLite** | Press **Enter** on an album and **1** to follow its link to the artist. |
+| Make a beat | **Stepdeck** | Press **P** to play. Move with the arrows and toggle a pad with **Enter**. |
+| Try a game | **Game and cutscene** | Press **Enter** to launch. Tap **→** eight times to dock. |
+| Open a second app and return | **Signal Atlas** | Press **Enter** twice to open a receiver, save a station and return to the list. |
+
+The preview runs local code with your operating system permissions. Run trusted projects and keep the preview private. If the default port is busy, try `npm run dev -- --port 3100`. Stop the server with **Ctrl+C** before starting another preview on the same port.
+
+## Build your first app
+
+Create **Set List**, a four-cue app you can operate with one key. Run these commands from the TAF checkout. Choose a new folder name if `../set-list` already exists.
 
 ```sh
-npm run create -- ../my-app --template jsx
-cd ../my-app
+npm run create -- ../set-list --template tsx
+cd ../set-list
 npm test
-npm run dev
+npm run dev -- --size 40x14 --inspect --reader
 ```
 
-The generated test builds `dist/app.js` and checks Enter and click input in memory. Press Enter in the preview to increment the counter. Edit `src/app.jsx` and save. Each change restarts the app by default. Try `npm run dev:hot` for [state-preserving preview](docs/sdk.md#state-preserving-preview). If an edit fails, you can keep using the working counter. Run `npm start` in a terminal to try the same entry there.
+The generator installs the project, saves this checkout’s framework archive in `vendor/` and creates a lockfile. The first run may need npm access for TypeScript.
 
-For a keyboard-driven starter with an offline test, try the [reader](docs/development.md#build-from-the-reader-starter) with `--template reader`. Omit the template flag for the offline JavaScript counter or use `--template horizon` for a drawing loop. Read [the development guide](docs/development.md) for the CLI, live reload, shortcuts and package checks. The server executes local code with your permissions. Only run trusted projects.
+1. Open the printed address and press **Enter**. The cue changes from **Intro** to **Verse** and the progress bar reaches 50%.
+2. Press **Shift+Esc** to read the same screen as text. **Esc** returns to the app. Switch to 80×25 and check that Verse is still selected.
+3. Change `'Chorus'` in [src/cues.ts](src/dev/templates/tsx/cues.ts) to `'Solo'` and save. The preview restarts at Intro. Press **Enter** twice to see your edit.
+4. Stop the server and run `npm start` to use the terminal. Press **Tab**, then **Enter** to quit.
 
-## Explore the widgets
+| The app at 40×14 | The reading view at the same moment |
+| --- | --- |
+| ![Set List shows cue 2 of 4, Verse, with half the bar filled and Next cue focused.](docs/readme/set-list.webp) | ![The reading view names the current cue, reports 50 percent progress and marks Next cue as the focused button.](docs/readme/reading-view.webp) |
 
-Run `npm run logbook` or `npm run checklist` to open these examples in a terminal.
+### How a key changes the screen
 
-**Signal Logbook** combines a sortable table, validated forms, multiline editor and themes. Start with a terminal of at least 56×17. Use the arrows to select a row and column, Space to sort, Enter to edit and N to add a station. Tab moves between fields. Ctrl+S saves to the current session. F2 changes the theme. Escape cancels an edit or exits the logbook. [Read the JSX source](examples/logbook/app.jsx) or [build your own form and table](docs/data-entry.md).
+Open [src/app.tsx](src/dev/templates/tsx/app.tsx) in Set List. A TAF app starts with a function that receives `ui`, its view of the current session. It calls [`runView`](docs/widgets.md#start-a-view) with a function that describes the screen. In this app, a panel holds a label, progress bar and two buttons.
 
-**Checklist** uses rows, columns, tabs, a scrolling list, a menu, an input, a button, a checkbox, a progress bar, a status line and a confirmation dialog. Use a terminal of at least 52×16. Press Tab or Shift+Tab to move focus, arrows to navigate, Enter to act and Escape to quit. Tasks last for one visit. [Read the JSX source](examples/checklist/app.jsx).
+The `SetList` component remembers one number, the current cue index. The same button handles a key press, a click or a tap.
 
-## Build a keyboard-driven app
+```tsx
+<Button id="next" autoFocus onActivate={() => setIndex(i => (i + 1) % cues.length)}>
+  Next cue
+</Button>
+```
 
-Save this as `menu.mjs` in the checkout or in a project with TAF installed. Run `node menu.mjs` and use the arrows and Enter.
+When the index changes, `runView` draws the new label and progress bar. The `%` operator takes you back to Intro after the last cue. Open another browser tab and advance it independently. Each session has its own state.
+
+<details>
+<summary><strong>Prefer plain JavaScript? Run a complete menu in one file</strong></summary>
+
+Save this as `menu.mjs` in the checkout root or in the generated project. Run `node menu.mjs` in an interactive terminal.
 
 ```js
 import { run, createElement as h, Panel, Menu } from '@lowtolerance/taf'
 
 let count = 0
 await run(({ exit }) =>
-  h(Panel, { title:'Counter', center:true, w:26 },
-    h(Menu, { items:[
-      { label:'Increment (' + count + ')', action:() => { count++ } },
-      { label:'Quit', action:() => exit() }
+  h(Panel, { title: 'Counter', center: true, w: 26 },
+    h(Menu, { items: [
+      { label: 'Increment (' + count + ')', action: () => { count++ } },
+      { label: 'Quit', action: () => exit() }
     ] }))
 )
 ```
 
-Use `runView(ui, render)` inside an existing TAF application. For manual loops, `createView()` provides focus and event dispatch while `draw()` remains stateless. [Read the layout, focus and widget guide](docs/widgets.md).
+Press **Enter** to increment, then **↓** and **Enter** to quit. This script owns one local terminal. In an app serving multiple people, keep `count` inside the function that starts each session.
 
-## Try JSX and TinyCode
+</details>
 
-Run `npm run office` for a word processor, spreadsheet, presentation maker and database in one window. See [TAF Office](examples/office/README.md).
+<details>
+<summary><strong>Choose another starter</strong></summary>
 
-Run `npm run tinycode` on a 66×22 or larger terminal. Use the arrows to choose a textmode sketch, Enter to play it, Space to pause and **S** to inspect its source. The two bundled sketches fit in 140 UTF-8 bytes each. They run as trusted local JavaScript.
+From the checkout, replace `tsx` in the create command with a template below and give the project a new directory.
 
-Run `npm run demo:jsx` to try Signal Atlas with a JSX receiver. Both examples include compiled JavaScript and run without installing dependencies. TAF supports function components, fragments, boxes, literal text and single-cell surfaces through the automatic JSX transform or a plain JS factory.
-
-[Write a view, add a sketch and run the development checks](docs/views.md).
-
-## Draw a screen
-
-```js
-import { Screen } from '@lowtolerance/taf/term/screen';
-import { makeCaps } from '@lowtolerance/taf/term/caps';
-
-const caps = makeCaps('ansi');
-const screen = new Screen(80, 25);
-screen.box(0, 0, 79, 25, { fg: 11 }, { kind: 'double' });
-screen.center(12, 'Hello there', { fg: 14 });
-const frame = caps.encode(screen.render(caps));
-```
-
-Every surface has its own front buffer. Encode the string returned by render once with the same capability profile. A second render with no change yields an empty string. Invalidate after interrupting display or changing profile. An app should read live dimensions on every redraw.
-
-`makeCaps()` defaults to `ansi`. Choose `ansi`, `modern` or `web` explicitly for a known profile. In 1.0.1 an unknown name throws a `RangeError`. For a remote TERM or TTYPE value, use `capsForTerm(term, env)` instead.
-
-- `term/screen`, `term/painter`, `term/caps`, `term/cp437` and `term/width` make up the standalone rendering core.
-- `term/ansi` reads trusted ANSI artwork and SAUCE metadata. Hosts must bound sizes and vet art before rendering. For caller text use literal cells or `term/mci` with colors mode, no ANSI interpretation and no template callbacks. Only trusted system text gets full markup and injected token values.
-- `term/input` exposes the original parseKeys for complete strings. For a stream create one `createKeyDecoder(emit, {encoding})` from `term/decoder` per connection. Feed a consistent stream of either text or bytes to write. A lone Escape waits up to 50 ms by default. Incomplete or oversized terminal sequences become unknown events. Reset on teardown and before raw or binary input to discard incomplete text and cancel the timer.
-
-## Running an application
-
-Run `npm run demo` in an interactive terminal to start **Signal Atlas**. Up and Down tune a station. Enter opens its receiver, a second Enter toggles its bookmark, Escape returns and Q quits. A new session starts with no bookmarks. The sample has no network or disk access.
-
-To drive the same app without a TTY, run from this package in an ES module.
-
-```js
-import { TerminalSession } from '@lowtolerance/taf/session';
-import { runApp } from '@lowtolerance/taf/runtime';
-import { MemoryTransport } from '@lowtolerance/taf/transport/memory';
-import { atlas } from './examples/signal-atlas.js';
-
-const transport = new MemoryTransport({ cells: true });
-const session = new TerminalSession(transport);
-try {
-  const result = runApp(session, atlas);
-  transport.send({ name: 'enter' });
-  transport.send({ name: 'enter' });
-  transport.send({ name: 'char', ch: 'q' });
-  console.log(await result); // [0]
-} finally {
-  session.close();
-}
-```
-
-An app is an async function taking a view with live `screen`, `cols`, `rows`, `key(ms?)`, `flush()`, `signal`, `services` and `push(child, services?)`. Await each read and each child. A timeout yields null. Close rejects pending input with `Disconnected`. Pass the cancellation signal to other asynchronous work and release resources in finally. The parent controls redraw on return. The runtime restores a saved grid and cursor only if the size still matches. An application may be run again on a connected session. The connection owner closes it. Use only trusted applications.
-
-### Local transport conventions
-
-The host supplies an event emitter with dimensions, `write`, `close`, and resize, close and drain notifications. Byte transports use `caps` and emit data. Virtual transports set `cells` to true, emit normalized key events and receive complete, detached snapshots. This interface is local and requires the host to validate input and authorize users. Do not expose a raw transport to a peer.
-
-A false write means the frame was accepted and the transport needs time. The session coalesces updates until drain, then closes after five seconds without progress. Call `take()` on the memory transport to consume pending frames and notify the writer. Use one connection per session. Default input capacity is 1024 events. Terminal dimensions are limited to 300 columns and 120 rows.
-
-Use `session.control(bytes)` for trusted, already encoded control output such as a bell or browser overlay. It shares the frame writer's deadline. Up to 256 waiting controls totaling at most 64 KiB drain in order before the next redraw or transfer. Overflow closes that caller. Virtual cell sessions and active transfers ignore control output. Application views have no access to this method.
-
-### Host-supplied network transports
-
-Use a fresh TerminalSession for each accepted transport. Install its listeners synchronously. The host owns all listeners, credentials, capacity, origin policy, TLS and access decisions. It can pass an async function as the connection callback. Catch and report host errors there, then close the session in finally. A rejected callback closes only that connection.
-
-```js
-import { TerminalSession } from '@lowtolerance/taf/session';
-import { runApp } from '@lowtolerance/taf/runtime';
-import { atlas } from './examples/signal-atlas.js';
-
-async function connected(transport) {
-  const session = new TerminalSession(transport);
-  try { await runApp(session, atlas); }
-  finally { session.close(); }
-}
-```
-
-| Subpath below `@lowtolerance/taf/transport/` | Hook for the host |
+| Template | What you get |
 | --- | --- |
-| `web` | Call `attachWebTransport({WebSocketServer, server, path, verifyClient}, connected)` once with the ws constructor, HTTP(S) server and upgrade policy. Returns the WebSocket server. The path defaults to `/ws`. Supply a dedicated server or coordinate upgrades in the host. |
-| `telnet` | Call `telnetTransport(socket, {}, connected)` for each accepted TLS socket. An unencrypted socket requires `allowPlaintext:true`. Use only on a trusted link. The module also exports TelnetParser and escapeIAC. |
-| `ssh` | Call `sshTransport(socket, {Server, hostKeys, authenticate}, connected)` on each accepted TCP socket with the ssh2 Server constructor and its hostKeys option. The adapter uses injectSocket. No host key is generated or stored. |
+| `jsx` | A [JavaScript counter](src/dev/templates/jsx/app.jsx) with JSX, type checks, tests and the same developer tools as Set List |
+| `basic` (default) | A JavaScript counter with `npm start` and `npm run dev` |
+| `reader` | A [keyboard-driven reader](docs/development.md#build-from-the-reader-starter) with English and Spanish text and an offline test |
+| `horizon` | An animated [landscape](examples/horizon/app.js) with its own drawing loop |
 
-Use HTTPS for browser clients outside loopback. Supply a host check for origin and authorization. Web input uses JSON hello and r messages with cols and rows, and d messages with a text d value. Output uses binary UTF-8 frames. Set allowEvents to true only for hosts that validate untrusted x payloads. The socket peer is the default remote address. An optional resolvePeer(request) must validate the proxy before returning any forwarded address.
+The last three can be created offline from a ready checkout. Keep `vendor/` and the lockfile when moving a generated project.
 
-The optional [SSH public-key callback](docs/ssh.md) looks up a registered public key and host identity for each request. Supply it alone for key-only login or keep password access with the existing callback. SSH authenticate receives method, username, password, remote and an AbortSignal. Deny access by default. Only true or an object with allow set to true grants a shell. Pass an optional opaque principal in the object for the second argument to connected. A keyboard-interactive request carries no password. Never treat it as proof of identity. Handle guest access explicitly in the host. The adapter allows one shell and no command execution. Only LANG, LC_ALL and COLORTERM affect display hints.
+</details>
 
-Network connections allow 4 KiB of early input, 64 KiB per input message and 2 MiB per outgoing terminal write. A false write requires waiting for drain. Web hello and Telnet negotiation wait at most two seconds. SSH uses a separate 15-second setup deadline including authentication. Bind no public services with test credentials.
+## Explore TAF Studio
 
-### Exclusive byte modes
+[Studio](docs/studio.md) is a TAF app for looking inside other TAF apps. Start it from the checkout with `npm run studio:web` or `npm run studio`. You can also select **TAF Studio** in the gallery.
 
-The session owner can grant a specific operation to a trusted app. Views do not expose raw sockets or transfer methods. Await the operation before resuming the app. A running read, child request or second transfer cannot take input from an active transfer.
+### Replay one action on different terminals
 
-```js
-await session.raw(async io => {
-  const off = io.onData(bytes => door.input(bytes));
-  try {
-    for await (const chunk of door.output(io.signal)) {
-      if (!io.write(chunk)) await io.drain();
-    }
-  } finally { off(); }
-}, {backspace:'bs'});
+Studio opens on **Light Table**. Press **Enter** to change the mountain trail from dawn to night. Press **C** to replay that input with a different display profile. The moon loses its smooth glow, but you can still follow the ridge and read the controls.
 
-await session.binary(io => receiveFiles(io));
-```
+| Web · truecolor | Classic ANSI · 16 colors and CP437 |
+| --- | --- |
+| ![A moon with a blue halo lights the cyan trail in the 40 by 14 web simulation.](docs/readme/light-table-web.webp) | ![The same trail, summit height and buttons remain visible with the smaller ANSI palette.](docs/readme/light-table-ansi.webp) |
 
-- Raw input uses CP437. Enter accepts CR, CR NUL or CR LF across packet boundaries. DEL maps to BS unless backspace is set to del. Raw output accepts CP437 bytes. Only an explicit host-supplied observe(text) option can mirror decoded output. Keep monitoring permissions in the host.
-- Binary mode preserves payload bytes. Use a byte-transparent transport such as SSH or Telnet with binary negotiation. A cell session, the browser text protocol and interactive stdio reject binary mode. No observer receives binary data.
-- The callback owns its input subscriptions and must handle cancellation through io.signal. Register input synchronously. Unsubscribe when done. A write accepts a Uint8Array up to 256 KiB. Await io.drain() after a false return. A bounded backlog of at most 256 chunks and 256 KiB holds short bursts. Overflow or a five-second stall disconnects that caller.
-- Finalize the protocol before returning. Text decoding resumes with no queued keys or partial sequences. A resize survives. The screen is invalidated so the caller can redraw its current view on the next flush.
+**C** cycles through web, classic ANSI and modern UTF-8. **Z** changes the simulated size. **N** opens the plain-text replay. **F** expands the picture and **Esc** returns. These simulations let you spot issues before checking a physical terminal.
 
-### Existing event-driven hosts
+### Pause a running app
 
-For an event-driven door, call `session.openRaw(onInput, options)` and keep the returned handle. It exposes write, signal and close. Always close it on exit. Closing a writable connection restores text synchronously. Await the returned promise if output is still draining. The host may use `session.post(event)` for validated local notifications and inspect `session.queue` for typeahead. Posting during a transfer has no effect. Only the host has these capabilities. Applications receive their normal views.
+Choose **96×30** or larger in the browser size menu to leave room for the tools. In Preview, press **G** twice from Light Table to reach Night Harbor. Press **L** to launch it live. The app now gets the keys, including **Esc**. Press **F8** for Studio’s tools, then **P** to pause and **3** to open the component tree.
 
-A host with a legacy input policy may pass a createDecoder factory to the constructor. It accepts an emit callback and options containing encoding and clock. Return write and reset methods. The default incremental decoder handles split UTF-8, escape sequences and line endings.
+![Studio pauses Night Harbor beside a tree showing the scene, its sprites, the text description and the focus order of the controls.](docs/readme/studio-live.webp)
 
-## Verify a checkout
+Press **.** to advance by one interval or **,** to jump to the next framework timer. **4** shows input events and **5** shows frame statistics. **Q** in the tools stops the child. Studio pauses framework time. Native timers and network requests can keep running.
 
-Use Node.js 24.22 or newer to include the SQLite tests. Run these commands from the checkout.
+**Working on your own app?** In the generated Set List folder, `npm run studio` opens the files for reading. Add `-- --write` to edit existing sources or `-- --trust-project` to run the project and its tools. These are separate permissions. Trusted code can write files with your OS privileges. See [project access, editing and live controls](docs/studio.md#edit-and-qualify-your-own-app).
+
+## Visual tour
+
+[Layouts](#layouts-that-fit-the-terminal) · [Forms](#forms-tables-and-commands) · [Office and SQLite](#documents-and-data) · [Graphics and games](#graphics-charts-and-motion) · [Sound](#sound-and-controllers) · [Spectators](#messages-presence-and-spectators) · [Terminal support](#support-different-terminals)
+
+Run the examples from the **TAF checkout**. The screenshots throughout this guide come from the browser preview, including Studio’s simulated terminal profiles. Select a picture on GitHub to see it at full size.
+
+### Layouts that fit the terminal
+
+Run `npm run workspace:web` and select **40×14**. Type a line in the Liner Notes draft, then switch to **80×25**. The preview fits beside the draft. At **132×43** a record list appears too. The draft and cursor belong to the editor even when the surrounding layout changes.
+
+| 40×14 · edit the notes | 80×25 · proof the sleeve |
+| --- | --- |
+| ![The narrow editor ends with the new sentence One mic on the porch.](docs/readme/draft.webp) | ![The same draft remains on the left. A striped record sleeve on the right previews the new sentence under the cover art.](docs/readme/sleeve.webp) |
+
+[Responsive layouts](docs/responsive.md) can react to the space inside a pane as well as the entire window. In [Liner Notes](packages/kit/example/workspace.jsx), drag the divider or focus it with **Tab** and use **←** and **→**. Explore the [optional Kit](packages/kit/README.md) with `npm run kit:web`.
+
+### Forms, tables and commands
+
+| Logbook · edit a station | Harbor Office · find a vessel |
+| --- | --- |
+| ![Station name, frequency, favorite checkbox, multiline notes and save controls in the Logbook form.](docs/readme/logbook.webp) | ![North Pier selected in a tree. The search egret filters the grid and Egret 4 is selected at berth 52.](docs/readme/harbor-office.webp) |
+
+- **[Logbook](examples/logbook/app.jsx)** combines a sortable list with a validated form. Press **Enter** to edit, **Tab** through the fields and **Ctrl+S** to save for this visit. [Build a form or editor](docs/data-entry.md).
+- **[Harbor Office](examples/harbor-office/app.jsx)** is a small workspace built from a tree, a divider and a data grid. At 80×25 press **→**, **↓**, then **Tab** twice. Type `egret`, press **Enter**, **Space** to sort and **Enter** again to reveal the berth. At 40×14 use **F2** to swap panes. [Build a workspace](docs/declarative.md#c3-workspaces).
+
+| Harbor Dispatch · open a dialog | Workbench · move a running timer |
+| --- | --- |
+| ![A help dialog has focus over the watch log. Close returns to the log.](docs/readme/dispatch.webp) | ![The Design timer is running in the second row after the order was reversed. Its Pause button still has focus.](docs/readme/workbench.webp) |
+
+- **[Harbor Dispatch](examples/dispatch/app.jsx)** is a scrolling watch log. **L** follows the latest entry, **A** adds a report and **H** opens help. A dialog keeps focus until dismissed. [Readers, commands and dialogs](docs/declarative.md#c2-component-contracts) share the same keyboard path.
+- **[Workbench](docs/workbench.md)** shows why component identity matters. Start the Design timer with **Enter**, then press **R** to reverse the rows. The timer and focused button follow Design. [Keys and hooks](docs/components.md) keep state attached to the right item.
+
+For a smaller example, try [Checklist](examples/checklist/app.jsx). Tab to the actions and choose **Delete**, then **Cancel**. Try the same sequence with a mouse. Watch where [focus](docs/focus.md) returns and how [pointer events](docs/widgets.md#pointer-and-modal-input) reach the active dialog.
+
+### Documents and data
+
+[TAF Office](examples/office/README.md) includes **Write** for Markdown, **Grid** for spreadsheets, **Deck** for slides and **Base** for SQLite databases. Open **Office** in the gallery for a temporary session. Run `npm run office` in a terminal to work with local files.
+
+![Office pairs a Harbor Market plan and visitor chart in Write with the event budget, formulas and monthly profit chart in Grid.](docs/readme/office-split.webp)
+
+*To compare the samples, choose **132×43**. Open **Market budget.grid**, select **Office** at the top left and open **Market plan.md**. Press **F9** to pair the two tabs. Use **F6** to switch sides and **F10** followed by the arrows to resize. Below 89 columns, F6 still switches documents.*
+
+| Deck · arrange a talk | SQLite Browser · explore a query |
+| --- | --- |
+| ![Deck’s slide sorter shows a title slide, a bullet list, a chart and a two-column slide.](docs/readme/slide-sorter.webp) | ![A horizontal bar chart compares average album prices by artist in the sample SQLite database.](docs/readme/sqlite.webp) |
+
+Open **Market pitch.deck** and press **F4** to arrange slides. **Shift+←** and **Shift+→** move the selected slide. Press **Enter** to edit and **F5** to present.
+
+The separate [SQLite Browser](docs/sqlite.md) opens databases **read-only**. In `npm run sqlite:web`, press **Q** to open a sample query and **F8** to chart the results. Use **←** and **→** to change the metric. To inspect your own file locally, run `npm run sqlite -- ./music.db`.
+
+### Graphics, charts and motion
+
+A terminal screen is a grid of character cells. The upper half-block character `▀` lets you give the top and bottom of a cell different colors. That turns an 80×25 display into an 80×50 drawing surface while leaving labels and buttons on the same grid.
+
+| [Horizon](examples/horizon/app.js) · landscape | [Bitmap Plasma](examples/bitmap/app.js) · pixel buffer |
+| --- | --- |
+| ![The sun sets over a lake between dark pine trees in Horizon’s Ember Lake scene.](docs/readme/horizon.webp) | ![Bands of red, green and blue from a plasma effect rendered with colored half-block characters.](docs/readme/bitmap.webp) |
+
+**Horizon** draws a landscape from scratch. Press **←** or **→** to switch scenes, **Space** to pause and **H** to hide the labels. **Bitmap Plasma** starts with a 320×200 image. **C** changes the palette and **H** overlays help. The [Bitmap component](docs/bitmap.md) can send original pixels through Kitty graphics or Sixel when the host permits it and the image has the screen to itself.
+
+| [Charts and meters](examples/charts/app.jsx) | [Game and cutscene](examples/game/app.jsx) |
+| --- | --- |
+| ![A line chart, small trend line, load meter and sample waveform fit on one screen.](docs/readme/charts.webp) | ![The ship has moved three times toward a star. The heads-up display shows five moves remaining and Flight control lists the keys.](docs/readme/docking.webp) |
+
+- **Charts and meters** uses sample data. Press **Space** to compare the same values as a line, columns or horizontal bars. [Chart controls](docs/declarative.md#c4-charts-and-meters) also include meters, sparklines and waveforms.
+- **Game and cutscene** draws a window onto a larger map. After launch, use the arrows, **WASD** or a click to move `>` toward `*`. The [viewport, status and dialogue](docs/declarative.md#c6-games-and-cutscenes) share a layout. [Tilemaps and sprites](docs/sprites.md) handle the moving pieces.
+- **Night Harbor** uses an [animation timeline](docs/animation.md) so the wake, lights and tug stay together when you seek. [Layers and surfaces](docs/graphics.md) let you put controls over a scene and decide which layer receives a click.
+- **[Pulse Lab](examples/pulse-lab/src/app.js)** advances in fixed time steps. Run `node src/dev/cli.js start examples/pulse-lab/src/app.js`, move with the arrows and press **Space** to send a pulse. Its [simulation clock](docs/fixed-step.md) can keep advancing while a slow connection catches up with drawing.
+
+<details>
+<summary><strong>See how much fits in a 140-byte sketch</strong></summary>
+
+Run `npm run tinycode` at 66×22 or larger. Select **Phase Shift** and press **Enter**. Press **Space** to pause or **S** to see the code behind the wave. These sketches run as trusted JavaScript. [Write a TinyCode sketch](docs/views.md#tinycode).
+
+| Phase Shift · output | The same sketch · source |
+| --- | --- |
+| ![A wave of colored shading characters moves across the TinyCode player.](docs/readme/sketch.webp) | ![TinyCode shows the 126-byte drawing loop and lists the available plotting functions.](docs/readme/sketch-source.webp) |
+
+</details>
+
+### Sound and controllers
+
+| Stepdeck · program a rhythm | Soundcheck · follow playback |
+| --- | --- |
+| ![Stepdeck plays the Shuffle pattern with kick, snare, hat and clap pads across 16 steps.](docs/readme/stepdeck.webp) | ![A four-channel tracker advances through a test pattern while the audio output is silent.](docs/readme/soundcheck.webp) |
+
+Run `npm run stepdeck:web`, press **P** and enable **Sound**. Each row is a drum and each column is a moment in the loop. Use the arrows and **Enter** to change a pad, **U** to undo, **R** to redo and **F2** to switch patterns. [Stepdeck’s source](examples/stepdeck/app.jsx) handles all 64 pads on one [interactive surface](docs/views.md#pick-a-surface-cell).
+
+Run `npm run soundcheck:web` to try the [optional audio engine](packages/audio/README.md). Press **P** before enabling sound to see how a silent session works. The engine supports tracker modules, samples and synthesized effects. [Audio controls](docs/audio.md) manage playback, and [timed cues](docs/tick-audio.md) tie effects to simulation steps.
+
+An app can also map [touch controls](docs/touch.md) and a [gamepad](docs/editing.md#game-controllers) to keyboard actions. Stepdeck’s [MIDI input](docs/midi.md) and [shareable pattern links](docs/editing.md#share-a-small-public-snapshot) use the standalone web export. MIDI needs the user’s permission. Anyone with a snapshot link can read its contents.
+
+### Messages, presence and spectators
+
+In **Messages and presence**, press **3** and **Enter** to watch Lee’s score. Press **A** to add a point. **F** expands the picture, **P** puts it back over chat and **X** revokes access.
+
+| Press 3 to see the invitation | Press Enter to watch while chatting |
+| --- | --- |
+| ![One alert from Lee offers to share a public score.](docs/readme/invitation.webp) | ![Lee’s public score is 21 points in an inset above the checkpoint log.](docs/readme/spectator.webp) |
+
+The [spectator component](docs/declarative.md#c5-messages-and-presence) clears the picture when access ends. The host decides which events to publish, who can see them and how long to delay them.
+
+This [demo](examples/social/app.jsx) simulates two people locally. Hosts can use [presence and invitations](docs/foundations.md) for live sessions. The [experimental two-player room](scripts/w8/room.mjs) is a separate reference implementation.
+
+## Support different terminals
+
+Start with keyboard commands that also work on a traditional BBS. Add features as the host confirms what each caller can use.
+
+- **Classic ANSI** uses 16 colors, the DOS character set (CP437) and individual key presses. In Studio Preview press **C** until the label reads **ANSI16 / CP437**.
+- **Modern terminals** support UTF-8 and richer colors. Some can report mouse drags, modifiers and held keys. Run `npm run studio -- --detect --client-report` and quit to read the report.
+- **Browsers** draw cells on a canvas and can expose a text reading view. Run `npm run catalog:web -- --locale es` and press **Shift+Esc** to read the Spanish controls.
+- **Plain text** gives you readable updates with keyboard actions. Run `npm run catalog -- --plain`. **Ctrl+L** repeats the page and **L** changes language.
+
+Active [terminal discovery](docs/client-negotiation.md) is opt-in. Apps can read `ui.capabilities` to decide whether to show a drag hint or an arrow-key hint. A host can reduce the pace of animation on a slow link while keeping input responsive. [Kitty keyboard reporting](docs/input-1.6.md#advanced-byte-input) and Kitty graphics are independent features.
+
+Use [accessible labels and descriptions](docs/semantics.md) for controls and drawings. Honor reduced motion, keep a keyboard equivalent for each gesture and check the longest translated labels at a narrow width. See [localization](docs/localization.md) and [translation checks](docs/translation-tools.md).
+
+<details>
+<summary><strong>Try custom SyncTERM characters and browser effects</strong></summary>
+
+Open **TAF Studio** in the browser. The page header has two tools for previewing optional client features.
+
+| Glyph Studio | Effects |
+| --- | --- |
+| ![An eight-by-sixteen pixel tile appears beside its fallback number sign in Glyph Studio.](docs/readme/glyph-studio.webp) | ![A ring expands around an at sign. The preview reports one event and 85 bytes of local playback data.](docs/readme/effects.webp) |
+
+Toggle a pixel in **Glyph Studio** and compare the tile with the fallback character. The transfer menu simulates a cache hit, a miss or a text-only client. [Custom SyncTERM fonts](docs/terminal-fonts.md) require a host grant.
+
+In **Effects**, choose **Ring** and press **Replay**. Open **Event payload** to see the one message that starts the animation. The browser draws the frames locally. The host keeps the underlying scene and can [send ordinary frame updates](docs/client-negotiation.md) to other callers.
+
+</details>
+
+## Host a session
+
+A **caller** is one person using your app. A **transport** carries their input and output. A **session** keeps their screen and key queue together. A host such as a BBS can run several apps in sequence on that connection.
+
+### Open a child app and return
+
+Run `npm run demo` in the checkout. In [Signal Atlas](examples/signal-atlas.js), press **Enter** on Low tide. The station list waits while the receiver takes the keyboard. Press **Enter** again to save and return.
+
+| The receiver handles the next key | The station list resumes |
+| --- | --- |
+| ![A receiver opens over the station list, offering Enter to save Low tide or Escape to go back.](docs/readme/receiver.webp) | ![The list returns with a star beside Low tide and one of seven stations saved.](docs/readme/bookmark.webp) |
+
+The parent calls `await ui.push(child, services)`. The child returns a value and the parent redraws with that result. The [session guide](docs/session-guide.md) traces those keys through both apps and shows how to run the same interaction in memory.
+
+### Give each caller the right access
+
+| Host task | Where to start |
+| --- | --- |
+| Connect a local terminal, SSH, Telnet or WebSocket client | [Create one session per connection](docs/session-guide.md#connect-a-caller). The host supplies listeners, authentication, encryption and access policy. [SSH](docs/ssh.md) can use registered public keys. |
+| Draw directly or integrate an existing terminal loop | [Draw a screen](docs/session-guide.md#draw-a-screen), compare the bytes for successive frames and [decode split input](docs/session-guide.md#read-a-stream-of-keys). |
+| Run a legacy BBS door or transfer a file | [Hand off the connection](docs/session-guide.md#hand-the-connection-to-a-door-or-file-transfer) for the duration of the operation. Use raw CP437 for a door and a byte-transparent connection for binary data. |
+| Remember user choices | Scope [settings, storage and services](docs/foundations.md) to the caller and app. Release them when the app closes. |
+| Install an app and list it for callers | Compare [registry snapshots](docs/registry.md), review the [package plan](docs/package-cli.md#plan-a-change-before-approving-it) and bind approved code to the [catalog](docs/catalog.md). Check [authorization](docs/security.md) again at launch. |
+| Update a running system | Use [live updates](docs/live.md) to choose when new callers get a new version, what existing sessions keep and how to roll back. |
+
+### Link to a particular screen
+
+With the gallery running, add a path to the local address. For example, if the terminal prints `http://127.0.0.1:3000`, open `http://127.0.0.1:3000/office/grid`.
+
+- `/office/grid` opens the Market budget sample in Grid.
+- `/stepdeck/pattern/3` selects the Shuffle pattern.
+- `/studio/project/bitmap/files` opens the Bitmap Plasma source files in Studio.
+
+These links select bundled examples. For your own [deep links](docs/deep-links.md), register named routes in the host and give each caller a separate history. Check access again on Back and Forward. A menu can open the same destination with the keyboard.
+
+Use [application intents](docs/intents.md) when you need a reply from another app. For example, a menu can ask an approved viewer to show a document, then regain focus. A temporary [document handoff](docs/exchanges.md) can give that viewer read access to a selection without putting private contents or file paths in the URL.
+
+For a larger example outside this repository, [TAF-SCI](https://github.com/lowtolerance/TAF-SCI) uses terminal graphics and keyboard input to play adventure games. It has its own releases.
+
+## Test and share
+
+Return to the **generated Set List folder** for the next commands.
+
+### Record a problem and replay it
 
 ```sh
-npm ci
-npm run verify
+npm run --silent capture -- --profile ansi --size 40x14 --key enter
+npm run --silent capture -- --profile web --size 40x14 --key enter --resize 80x25 --record verse.trace.json
+npm run --silent capture -- --replay verse.trace.json --debug --json
 ```
 
-This runs the tests, checks generated examples, exercises the preview, renders SSH, Telnet and WebSocket sessions with xterm.js, and installs the archive in a temporary project. The package check compiles and runs a strict TypeScript consumer, then checks a generated starter after moving it and reinstalling offline.
+The first capture should show **2 / 4  Verse**, even from a UTF-8 shell. The second records startup, Enter and the resize. Use a fresh filename. [Replay](docs/sdk.md#record-and-replay) checks the result at each step so you can find the first changed cell or control. Traces can include keystrokes and screen contents. Use synthetic data.
 
-## License
+<details>
+<summary><strong>Inspect a component or keep state while editing</strong></summary>
 
-[MIT](LICENSE) © 2026 lowtolerance.
+Run `npm run dev:hot -- --inspect --reader --debug`. The inspector shows mounted components and their bounds. [Debug events](docs/sdk.md#debug-a-session) connect input, activation and drawing.
+
+![Set List in Dev Preview next to the JSX inspector showing the SetList component and its layout.](docs/readme/inspector.webp)
+
+[Hot reload](docs/sdk.md#state-preserving-preview) retains compatible state the app opts into. Check a cold restart too. For an offline reference, try `npm run --silent api -- --component Button --json` or [look up a module, diagnostic or example](docs/agents.md).
+
+</details>
+
+### Share one HTML file
+
+```sh
+npm install -D esbuild
+npm run build -- --web
+```
+
+Open **`dist/web/index.html`** directly. In development the app runs in a Node worker. In the [standalone page](docs/web.md) it runs inside the browser, so the recipient needs no TAF server. Keep filesystem access, private credentials and host-only services out of the page.
+
+### Package an app for a host
+
+```sh
+npm run --silent qualify -- --size 40x14 --key enter --json
+```
+
+This checks the manifest, builds and tests the app, runs ANSI and web captures and creates a local archive with a SHA-256 digest. Installation and launch are separate host decisions. The generated manifest’s `1.4.0` target is its compatibility minimum. The framework package has its own version. See [package review](docs/packages.md) before distribution.
+
+### Verify the framework checkout
+
+From the **TAF repository root**, run `npm run verify` after setup. It checks the API index, tests, generated JSX, preview, simulated clients, packed SDK and archive workflows. For an existing Node project, build a framework archive with `npm pack --ignore-scripts` in the checkout and [install the resulting file](docs/sdk.md#local-archive-and-migration) in that project.
+
+[Development guide](docs/development.md) · [Widget reference](docs/widgets.md) · [1.6 roadmap](docs/roadmap-1.6.md) · [Changelog](CHANGELOG.md) · [MIT license](LICENSE) © 2026 lowtolerance

@@ -6,12 +6,12 @@ Studio is a keyboard-first TAF application for exploring examples and working on
 
 ## Try a sample
 
-After `npm ci --ignore-scripts` in the checkout, run `npm run studio` in a terminal or `npm run studio:web` for a loopback browser preview. These two commands and the public gallery expose only three bundled samples. For a local project, explicitly select its directory at startup as described below. Start at 80×25 or larger. A compact layout works down to 40×12. Use `npm run studio -- --plain` for plain output.
+After `npm ci --ignore-scripts` in the checkout, run `npm run studio` in a terminal or `npm run studio:web` for a loopback browser preview. Studio includes [nine bundled samples](../src/dev/samples.js). The development gallery also includes standalone apps such as Office and Stepdeck. For a local project, explicitly select its directory at startup as described below. Start at 80×25 or larger. A compact layout works down to 40×12. Use `npm run studio -- --plain` for plain output.
 
 1. Press **Enter** in Preview to turn Light Table from dawn to night. Press **C** to repeat the interaction on the ANSI16/CP437 profile.
 2. Press **3** to check the focused button, JSX tree and layer geometry. **4** follows the Enter event through activation. **5** shows the frame budget, transport and cleanup counters. Scroll with arrows, Page Up, Page Down, Home or End.
 3. Press **L** to launch a fresh live session. The app now owns the keys. Try **N** or **Enter**. Press **F8** then **Q** to stop the child and open its last frame in the inspector. **2** returns to the separate simulated run.
-4. Use **1** then **Enter** to read the JSX. Press **Esc** to return. **G** cycles through Workbench, Night Harbor and Light Table. **T** exercises the selected sample on both profiles.
+4. Use **1** then **Enter** to read the JSX. Press **Esc** to return. **G** advances one sample at a time, starting with Workbench and Night Harbor after Light Table. **T** runs checks on the selected sample.
 5. **A** opens the installed component reference. Select a component with the arrows and Enter. **?** shows the keyboard guide. **Q** quits from the main view.
 
 ## Edit and qualify your own app
