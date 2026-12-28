@@ -15,6 +15,7 @@ import { runApp } from '@lowtolerance/taf/runtime';
 import { TerminalSession, Disconnected } from '@lowtolerance/taf/session';
 import { detectClient, inspectClient } from '@lowtolerance/taf/term/client';
 import { decodeCP437 } from '@lowtolerance/taf/term/cp437';
+import { rgb } from '@lowtolerance/taf/term/screen';
 import { sshTransport } from '@lowtolerance/taf/transport/ssh';
 import { telnetTransport, TelnetParser } from '@lowtolerance/taf/transport/telnet';
 import { attachWebTransport } from '@lowtolerance/taf/transport/web';
@@ -46,6 +47,9 @@ async function connected(transport) {
         ui.screen.clear();
         ui.screen.put(1, 1, ui.cols + 'x' + ui.rows + ' Café │ 界!');
         ui.screen.put(1, 3, status);
+        const classic=transport.caps.encoding==='cp437';
+        ui.screen.put(1,5,'█▀▄░▒▓┌─┐',{fg:classic?2:rgb(255,0,0),bg:classic?4:rgb(0,0,255)});
+        ui.screen.put(1,6,'ART READY');
         ui.flush();
         const key = await ui.key();
         if (key.ch === 'q') return;
@@ -87,8 +91,20 @@ function terminal(t) {
     }
     assert.fail(`Expected ${text} with mode ${mode ?? 'any'}, got ${term.modes.mouseTrackingMode} (SGR ${sgr}):\n${visible}`);
   }
-  async function exercise(send, resize, classic = false) {
+  async function exercise(send, resize, classic = false, depth='truecolor') {
     await expect('90x24 Café │ ' + (classic ? '? !' : '界!'));
+    await expect('ART READY');
+    const art=term.buffer.active.getLine(5);
+    const red=classic?2:depth===256?196:0xff0000;
+    const blue=classic?4:depth===256?21:0x0000ff;
+    assert.equal(art.getCell(1).getChars(),classic?'█':' ');
+    assert.equal(classic?art.getCell(1).getFgColor():art.getCell(1).getBgColor(),red);
+    assert.equal(art.getCell(2).getChars(),classic?'▀':'▄');
+    assert.equal(art.getCell(2).getFgColor(),classic?red:blue);
+    assert.equal(art.getCell(2).getBgColor(),classic?blue:red);
+    assert.equal(art.getCell(4).getChars(),'░');
+    assert.equal(art.getCell(7).getChars(),'┌');
+
     send(classic ? Buffer.from([130]) : 'é');
     await expect('Key é');
     send('\x1b[B');
@@ -202,7 +218,7 @@ async function exerciseSSH(t, client) {
   const exit = once(stream, 'exit');
   const closed = once(client, 'close');
   const [, status] = await Promise.all([
-    term.exercise(d => stream.write(d), (cols,rows) => stream.setWindow(rows, cols, 0, 0)),
+    term.exercise(d => stream.write(d), (cols,rows) => stream.setWindow(rows, cols, 0, 0),false,256),
     exit, closed,
   ]);
   assert.equal(status[0], 0);

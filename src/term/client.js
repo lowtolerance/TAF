@@ -12,7 +12,7 @@ export { clients, identifyClient } from './registry.js';
 const reports = new WeakMap();
 const timings = new WeakMap();
 const empty = Object.freeze({});
-const choices = {color:[16,256,'truecolor'], encoding:['cp437','utf8'], mouse:['none','sgr','legacy']};
+const choices = {color:[16,256,'truecolor'], encoding:['cp437','utf8'], mouse:['none','sgr','legacy'], cellArt:['native','balanced','solid']};
 
 export function inspectClient(t) {
   if (reports.has(t)) return reports.get(t);
@@ -33,6 +33,7 @@ export function clientCaps(base, preferences = {}) {
     ...base,
     ...(changed ? {encoding,name:classic ? 'ansi' : 'modern',boldBright:classic,avoidLastCell:classic} : {}),
     color:preferences.color ?? base.color,
+    ...(preferences.cellArt && {cellArt:preferences.cellArt}),
   });
   if (preferences.mouse) next.mouse = preferences.mouse === base.mouse ? base.mouse : 'none';
   if (identities.has(base)) identities.set(next,identities.get(base));

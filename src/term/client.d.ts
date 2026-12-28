@@ -43,7 +43,7 @@ export interface ClientReport {
   readonly features: ClientFeatures;
   readonly status: 'passive' | 'timeout' | 'complete';
 }
-export type ClientChoices = Partial<Pick<Profile,'color' | 'encoding' | 'mouse'>>;
+export type ClientChoices = Partial<Pick<Profile,'color' | 'encoding' | 'mouse' | 'cellArt'>>;
 export type ClientCaps = Capabilities & BitmapCapabilities & {kittyKeyboard?: boolean; pixelMouse?: boolean};
 export interface DetectionOptions {
   timeoutMs?: number;

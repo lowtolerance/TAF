@@ -141,7 +141,7 @@ test('anything visible over or beside the image, or any effect on it, selects te
     const app = await mount(t,()=>tree);
     const out = app.take();
     assert.doesNotMatch(out,/\x1b_G/);
-    assert.match(out,block);
+    assert.match(out,/(?:[▀▄█]|48;2;\d+;\d+;\d+m?)/);
     app.session.close();
   }
   // Covered or hidden content does not matter.
@@ -262,7 +262,7 @@ test('negotiated Bitmap retires and restores identical pixels on live grant chan
   await app.redraw();
   const text = app.take();
   assert.match(text,removed);
-  assert.match(text,block);
+  assert.match(text,/48;2;255;0;0/); // solid red uses the cell background
   app.wire.caps = {...app.wire.caps,kittyGraphics:true};
   await app.redraw();
   assert.match(app.take(),image);
@@ -273,5 +273,5 @@ test('a small per-caller link budget keeps Bitmap in text',async t=>{
   assert.equal(clientDiagnostics(app.session).counters.bitmapFallbacks,1);
   const text = app.take();
   assert.doesNotMatch(text,image);
-  assert.match(text,block);
+  assert.match(text,/48;2;255;0;0/);
 });

@@ -52,6 +52,7 @@ function capabilities() {
       name:{type:'string'},term:{type:'string'},encoding:{enum:['utf8','cp437']},
       color:{enum:[16,256,'truecolor']},boldBright:{type:'boolean'},avoidLastCell:{type:'boolean'},
       mouse:{enum:['none','sgr','legacy'],description:'Mouse reporting needs a separate host grant.'},
+      cellArt:{enum:['native','balanced','solid'],description:'UTF-8 cell art encoding. Classic CP437 always uses native glyphs.'},
     },['name','encoding','color','boldBright','avoidLastCell']),structuredClone(Object.values(PROFILES))),
     description:'Serializable Profile fields. makeCaps adds the live encoder and decoder.',
     'x-taf-negotiation':{module:'@lowtolerance/taf/term/client',host:'detectClient',view:'capabilitiesFor',default:'passive'},

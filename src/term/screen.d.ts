@@ -44,6 +44,8 @@ export interface RenderCaps {
   color: 16 | 256 | 'truecolor';
   boldBright?: boolean;
   avoidLastCell?: boolean;
+  /** Native glyphs, equivalent background-first tiles (default UTF-8), or a lossy solid/ASCII fallback. */
+  cellArt?: 'native' | 'balanced' | 'solid';
 }
 
 export class Screen implements ScreenSnapshot {

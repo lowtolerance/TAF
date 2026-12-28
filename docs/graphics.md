@@ -60,3 +60,37 @@ node src/dev/cli.js capture examples/light-table/app.js --profile web --size 40x
 ```
 
 [Bitmap](bitmap.md) draws an RGB565 image as half blocks in any layout. A host can grant a caller Sixel or Kitty pixels for a full-screen image. Pixels reserve the display and return to the shared text screen before ordinary overlays. They cannot interleave arbitrary bitmaps and text layers. Rotation, general resampling, programmable filters and concurrent bitmap admission need separate engineering and measurement.
+
+## Terminal cell-art compatibility
+
+The same `Screen.render` projection writes ANSI for SSH, Telnet and web
+clients. The logical frame, cell-transport snapshots, input locations and
+saved artwork are unchanged. UTF-8 profiles default to **balanced**:
+explicit solid blocks and same-color tiles become colored background spaces;
+selected partial blocks use the complementary glyph with swapped colors.
+The intended subcell colors are identical, with less area reliant on a font
+glyph covering the cell. The 256-color projection also considers xterm's
+24 grayscale entries. CP437 and bold-as-bright profiles retain native bytes.
+
+A host can offer per-terminal choices using
+`clientCaps(transport.caps, {cellArt:'balanced'})` (or `makeCaps`'s
+`cellArt` override):
+
+- **balanced**: preserve shapes and colors, reducing dependence on block
+  glyph coverage when equivalent encodings exist.
+- **native**: retain original glyphs (including literal blocks in selection
+  and copied text). Useful with a terminal that already draws them reliably.
+- **solid**: last-resort approximation for incompatible fonts. Color-mix
+  explicit-color block/shade/sextant cells to background spaces and use
+  ASCII line art; this trades subcell detail and line styles for portability.
+  Styled blocks and unknown default colors remain native rather than guessing
+  the terminal palette. RGB mixes of indexed colors assume the standard
+  palette, so custom terminal themes may differ.
+
+Changing this choice invalidates the terminal diff and repaints, without
+requiring a reconnect. It grants no protocol, bitmap, or input capability.
+ANSI cannot control a third-party font's pixel metrics or draw exact
+subcell geometry without supported glyphs. Use independently negotiated
+bitmap protocols only when available. Do not infer physical terminal
+appearance from a valid ANSI transcript. See `test/term/cell-art.test.js`
+and `scripts/check-clients.js` for decoded colors, glyphs and wire checks.

@@ -306,7 +306,8 @@ test('adaptive defaults and budget keep the shared screen and preserve pitched c
     assert.equal(display.present(frame),'blocks');
     const text=Buffer.concat(wire.take()).toString();
     assert.doesNotMatch(text,/\x1b_G|\x1bP/);
-    assert.match(text,/▀/);
+    assert.match(text,/48;2;255;0;0/);
+    assert.match(text,/48;2;0;0;255/);
     assert.equal(session.screen.get(1,0).fg,0x1ff0000);
     assert.equal(session.screen.get(1,1).bg,0x10000ff);
     assert.equal(display.present(frame),'blocks');

@@ -157,7 +157,8 @@ test('sample order yields the same cell colors and the host handles RGB downgrad
   assert.deepEqual([...light.frame.bg],[2,DEFAULT]);
   const screen = new Screen(4,1);
   draw(screen,h(Surface,{frame:a.frame}));
-  assert.match(screen.render(makeCaps('modern')),/38;2;231;96;55/);
+  assert.match(screen.render(makeCaps('modern')),/48;2;231;96;55/); // lower-half complement keeps the same colors
+  assert.match(screen.render(makeCaps('modern',{cellArt:'native'})),/38;2;231;96;55/);
   screen.invalidate();
   assert.doesNotMatch(screen.render(makeCaps('ansi')),/(?:38|48);[25];/);
 });
