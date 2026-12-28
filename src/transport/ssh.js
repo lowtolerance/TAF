@@ -33,6 +33,50 @@ function matches(ctx,request,key) {
   return !request.signed || key.verify(ctx.blob,ctx.signature,ctx.hashAlgo) === true;
 }
 
+// One hidden question at a time. The provider owns the wire exchange.
+// A failed or unfinished challenge cannot be converted into an approval
+// by a host catching an error or returning before its prompt completes.
+function interactive(ctx, signal) {
+  let rounds = 0, waiting, failed = false, done = false;
+  const error = () => new Error('SSH challenge unavailable');
+  function prompt(question) {
+    const reply = ask(question);
+    // Unawaited challenges still deny access without an unhandled rejection.
+    reply.catch(() => {});
+    return reply;
+  }
+  async function ask(question) {
+    if (done || failed || waiting || signal.aborted || ++rounds > 6 ||
+        typeof question !== 'string' || !question.length || question.length > 512 ||
+        /[\x00-\x1f\x7f]/.test(question)) {
+      failed = true;
+      throw error();
+    }
+    return new Promise((resolve,reject) => {
+      function finish(answers) {
+        if (waiting !== finish) return;
+        waiting = undefined;
+        signal.removeEventListener('abort',cancel);
+        if (done || signal.aborted || !Array.isArray(answers) || answers.length !== 1 ||
+            typeof answers[0] !== 'string' || answers[0].length > 4096) {
+          failed = true;
+          reject(error());
+        } else resolve(answers[0]);
+      }
+      const cancel = () => finish();
+      waiting = finish;
+      signal.addEventListener('abort',cancel,{once:true});
+      try { ctx.prompt([{prompt:question,echo:false}],finish); }
+      catch { cancel(); }
+    });
+  }
+  return {prompt, finish() {
+    done = true;
+    waiting?.();
+    return !failed;
+  }};
+}
+
 export function sshTransport(socket, {Server, hostKeys, authenticate, authorizePublicKey, setupMs = 15000}, onConnect) {
   deadline(setupMs,60000);
   const methods = typeof authorizePublicKey === 'function'
@@ -108,6 +152,7 @@ export function sshTransport(socket, {Server, hostKeys, authenticate, authorizeP
         !socket.destroyed && pending === attempt;
       const peer = {username,remote:info.ip,signal:attempt.signal};
       let granted = false, identity;
+      const challenge = method === 'keyboard-interactive' ? interactive(ctx,attempt.signal) : undefined;
       try {
         if (request) {
           // Look up the current binding every time, including a direct signed
@@ -119,13 +164,16 @@ export function sshTransport(socket, {Server, hostKeys, authenticate, authorizeP
               matches(ctx,request,binding.key);
           }
         } else {
-          const result = await authenticate({...peer,method,password:ctx.password});
+          const result = await authenticate(challenge
+            ? {...peer,method,prompt:challenge.prompt}
+            : {...peer,method,password:ctx.password});
           if (result === true || result?.allow === true) {
             identity = result === true ? undefined : result.principal;
             granted = true;
           }
         }
       } catch { /* Fail closed without logging credentials or provider errors. */ }
+      if (challenge && !challenge.finish()) granted = false;
       ctx.off('abort',abort);
       if (!current()) return;
       pending = undefined;

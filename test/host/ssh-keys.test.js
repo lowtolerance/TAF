@@ -233,3 +233,60 @@ test('SSH abort, disconnect and setup timeout discard late key approvals', async
     assert.equal(shells.length,0);
   }
 });
+
+test('interactive challenges are hidden, sequential and confined to one attempt', async t=>{
+  const fields = [], answers = ['first','second'];
+  let stale;
+  const {send,shells} = fixture(t,{async authenticate({method,prompt,password}) {
+    assert.equal(method,'keyboard-interactive');
+    assert.equal(password,undefined);
+    stale = prompt;
+    const ok = await prompt('Password: ') === 'first' && await prompt('Code: ') === 'second';
+    return {allow:ok,principal};
+  }});
+  const replies = await send({method:'keyboard-interactive',username,prompt(q,cb) {
+    fields.push(...q);
+    cb([answers.shift()]);
+  }});
+  assert.deepEqual(fields,[{prompt:'Password: ',echo:false},{prompt:'Code: ',echo:false}]);
+  assert.deepEqual(replies,['authenticated']);
+  assert.equal(shells[0].user,principal);
+  await assert.rejects(stale('Again?'));
+});
+
+test('malformed interactive replies fail closed even if the host catches the error', async t=>{
+  for (const response of [[],['a','b'],[42],['x'.repeat(4097)],new Error('provider')]) {
+    const {send,shells} = fixture(t,{async authenticate({prompt}) {
+      await prompt('Password: ').catch(()=>{});
+      return true;
+    }});
+    assert.deepEqual(await send({username,method:'keyboard-interactive',prompt(q,cb){cb(response);}}),
+      [['keyboard-interactive','password']]);
+    assert.equal(shells.length,0);
+  }
+});
+
+test('superseding a challenge cancels it and ignores late replies', async t=>{
+  let answer, cancelled = false;
+  const {request,send,shells} = fixture(t,{async authenticate({prompt}) {
+    if (prompt) await prompt('Password: ').catch(()=>{cancelled = true;});
+    return true;
+  }});
+  const {replies} = request({username,method:'keyboard-interactive',prompt(q,cb){answer=cb;}});
+  assert.deepEqual(await send({username,method:'password',password:'test'}),['authenticated']);
+  assert.ok(cancelled);
+  answer(['late']);
+  await settle();
+  assert.deepEqual(replies,[]);
+  assert.equal(shells.length,1);
+});
+
+test('an outstanding interactive question prevents early approval', async t=>{
+  const {send,shells} = fixture(t,{authenticate({prompt}) {
+    void prompt('Password: ');
+    return true;
+  }});
+  assert.deepEqual(await send({username,method:'keyboard-interactive',prompt(){}}),
+    [['keyboard-interactive','password']]);
+  assert.equal(shells.length,0);
+});

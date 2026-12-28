@@ -58,7 +58,22 @@ Press **P** in the [catalog](catalog.md) to change the layout or **L** to switch
 | Both | Either policy can independently authorize a session |
 | Neither | All requests denied |
 
-The two callbacks are independent alternatives. To require a key, omit `authenticate`. A keyboard-interactive request carries no password. Enabling it for a guest account is a host policy decision. The adapter does not implement multi-factor authentication.
+The two callbacks are independent alternatives. To require a key, omit `authenticate`. For keyboard-interactive login, the host asks for each answer explicitly. Returning true without asking still admits a terminal, so hosts that require credentials should verify them before granting a session.
+
+## Keyboard-interactive login
+
+Use the same account lookup, throttling and password checks for both methods. For example, supply this callback to `sshTransport` with your own `verifyAccount` function.
+
+```js
+async function authenticate({method, username, password, prompt, remote, signal}) {
+  const secret = method === 'keyboard-interactive' ? await prompt('Password: ') : password;
+  if (!secret || signal.aborted) return false;
+  const user = await verifyAccount(username, secret, {remote, signal});
+  return user ? {allow:true, principal:user.id} : false;
+}
+```
+
+Only keyboard-interactive requests receive `prompt`. Await up to six sequential, non-echoing questions per attempt. Each question takes 1–512 characters without ASCII controls and accepts one string of up to 4096 characters. Empty replies are valid input for host policy. Invalid replies, cancellation and concurrent prompts reject the challenge. All rounds share the setup deadline. Choose `setupMs` (up to 60000) to allow time for typing. The host verifies each answer and decides whether additional steps are required. Never log answers or include them in the principal.
 
 `authorizePublicKey` receives the requested `username`, socket peer `remote`, an attempt-scoped `signal`, `algorithm`, `fingerprint` and `signed`. The fingerprint uses OpenSSH's `SHA256:` prefix and unpadded base64. Use it as a lookup key. TAF also compares the full public key bytes and type with the trusted key supplied by the host.
 

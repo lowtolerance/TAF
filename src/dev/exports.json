@@ -473,12 +473,12 @@
     "MemoryTransport":{"category":"value","kind":"class","spans":[[425,1357,15]]}
   }},
   "@lowtolerance/taf/transport/ssh":{"declaration":"src/transport/ssh.d.ts","exports":{
-    "Authentication":{"category":"type","kind":"interface","spans":[[191,355,6]]},
-    "PublicKeyDecision":{"category":"type","kind":"typealias","spans":[[1133,1242,35]]},
-    "PublicKeyRequest":{"category":"type","kind":"interface","spans":[[419,872,15]]},
-    "SSHOptions":{"category":"type","kind":"interface","spans":[[1244,1732,40]]},
-    "SSHPublicKey":{"category":"type","kind":"interface","spans":[[874,1131,28]]},
-    "sshTransport":{"category":"value","kind":"function","spans":[[1734,1912,50]]}
+    "Authentication":{"category":"type","kind":"interface","spans":[[191,490,6]]},
+    "PublicKeyDecision":{"category":"type","kind":"typealias","spans":[[1268,1377,37]]},
+    "PublicKeyRequest":{"category":"type","kind":"interface","spans":[[554,1007,17]]},
+    "SSHOptions":{"category":"type","kind":"interface","spans":[[1379,1867,42]]},
+    "SSHPublicKey":{"category":"type","kind":"interface","spans":[[1009,1266,30]]},
+    "sshTransport":{"category":"value","kind":"function","spans":[[1869,2047,52]]}
   }},
   "@lowtolerance/taf/transport/stdio":{"declaration":"src/transport/stdio.d.ts","exports":{
     "StdioOptions":{"category":"type","kind":"typealias","spans":[[224,637,6]]},

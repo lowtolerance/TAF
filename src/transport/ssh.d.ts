@@ -7,6 +7,8 @@ export interface Authentication {
   method: 'password' | 'keyboard-interactive';
   username: string;
   password?: string;
+  /** Only for keyboard-interactive. Await each hidden challenge before the next. */
+  prompt?: (question: string) => Promise<string>;
   remote: string;
   signal: AbortSignal;
 }

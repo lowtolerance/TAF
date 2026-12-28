@@ -438,3 +438,20 @@ test('effects need bilateral opt-in; a single typed message leaves the ANSI stre
     client.terminate();
   }
 });
+
+test('ssh2 answers two hidden keyboard-interactive challenges before shell startup', {timeout:15000}, async t=>{
+  const dial = await sshClients(t,{
+    async authenticate({method,prompt}) {
+      return method === 'keyboard-interactive' &&
+        await prompt('Password: ') === 'fixture' && await prompt('Code: ') === 'second';
+    },
+  });
+  const client = dial({username:'reader',tryKeyboard:true,authHandler:['keyboard-interactive']});
+  const questions = [];
+  client.on('keyboard-interactive',(_name,_instructions,_lang,fields,answer)=>{
+    questions.push(...fields);
+    answer([questions.length === 1 ? 'fixture' : 'second']);
+  });
+  await exerciseSSH(t,client);
+  assert.deepEqual(questions.map(({prompt,echo})=>[prompt,echo]),[['Password: ',false],['Code: ',false]]);
+});
