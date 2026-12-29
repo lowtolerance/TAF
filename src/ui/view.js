@@ -17,6 +17,28 @@ import { exclusiveBitmap } from './bitmap.js';
 import { literal } from './literal.js';
 import { createTheme } from './theme.js';
 
+// A synchronized timer wave must not paint every idle terminal before
+// the next I/O turn. Input and explicit invalidation still wake directly.
+const cosmetic = new Set();
+let scheduled = false;
+function presentBatch() {
+  let count = 0;
+  for (const resolve of cosmetic) {
+    cosmetic.delete(resolve);
+    resolve();
+    if (++count === 4) break;
+  }
+  scheduled = cosmetic.size > 0;
+  if (scheduled) setImmediate(presentBatch);
+}
+function schedulePaint(resolve) {
+  cosmetic.add(resolve);
+  if (!scheduled) {
+    scheduled = true;
+    setImmediate(presentBatch);
+  }
+}
+
 // Event paths are fixed for the lifetime of one key, even across an awaited
 // handler. A child application can own the session while the parent is idle.
 async function route(target, key, trace) {
@@ -642,14 +664,20 @@ export async function runView(ui, render, options = {}) {
           animationTimer = timers.setTimeout(() => {
             // A blocked display has already accepted a frame. Let drain wake
             // this view once, unless input or an app refresh gets here first.
-            if (!output?.blocked()) update.resolve();
+            if (!output?.blocked()) {
+              if (!now && timers === globalThis && output) schedulePaint(update.resolve);
+              else update.resolve();
+            }
             else if (output.afterDrain!==invalidate) output.afterDrain = update.resolve;
           }, delay);
         }
         // A draw that always invalidates would otherwise starve timers and I/O.
         if (dirty) await new Promise(resolve => setImmediate(resolve));
         else await update.promise;
-        if (animationTimer !== undefined) timers.clearTimeout(animationTimer);
+        if (animationTimer !== undefined) {
+          timers.clearTimeout(animationTimer);
+          cosmetic.delete(update.resolve);
+        }
         if (output && output.afterDrain === delayedWake) output.afterDrain = undefined;
         animationTimer = delayedWake = undefined;
         wake = undefined;

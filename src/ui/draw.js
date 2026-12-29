@@ -240,8 +240,24 @@ export function paint(screen, {root,nodes,paintNodes=nodes}, focused, theme = {}
         const span = region(area, {x, y, w, h:1});
         if (span.top >= span.bottom || span.left >= span.right) return;
         const ink = inherit(style, patch ?? {});
-        for (let col = span.left; col < span.right; col++)
-          put(col, span.y, fill, ink.fg, ink.bg, ink.at);
+        // A blank span retires all pairs inside it. Leave edge repairs,
+        // layer transforms and custom writers to the bounded cell path.
+        const start = span.y * screen.cols + span.left;
+        const end = start + span.right - span.left;
+        if (!group && fill === ' ' && end-start >= 16 && screen instanceof Screen &&
+            screen.set === Screen.prototype.set && screen.ch[start] !== '' &&
+            (span.right === screen.cols || screen.ch[end] !== '')) {
+          const caret = tracker?.caret;
+          if (caret && caret.y === span.y && caret.x >= span.left && caret.x < span.right)
+            tracker.caret = undefined;
+          for (let i=start; i<end; i++) screen.ch[i] = ' ';
+          screen.fg.fill(ink.fg === undefined ? DEFAULT : ink.fg, start, end);
+          screen.bg.fill(ink.bg === undefined ? DEFAULT : ink.bg, start, end);
+          screen.at.fill(ink.at, start, end);
+        } else {
+          for (let col = span.left; col < span.right; col++)
+            put(col, span.y, fill, ink.fg, ink.bg, ink.at);
+        }
         // A measured run is atomic, including a joined emoji or a fallback.
         // The blank fill above covers any clipped half at either edge.
         if (runs) {
