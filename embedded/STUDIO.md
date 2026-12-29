@@ -14,7 +14,7 @@ npm run studio -- --embedded build a2
 ```
 
 The equivalent shortcut is npm run studio:embedded -- preview a2.
-Choose a2, esp32s3, rp2350 or stm32. The preview compiles the actual C
+Choose a2, a2-update, esp32s3, rp2350 or stm32. The preview compiles the actual C
 shell for your computer. It simulates display, buttons, timers and a RAM
 preset slot. It does not drive sound, GPIO, radios or removable media.
 Edit embedded/esp32s3/main/pedalboard.c or taf_shell.c in your editor.
@@ -83,7 +83,7 @@ Only attach the intended target when using the Nucleo ST-LINK uploader.
 Bench check rotation, colors, every key, preset recall across power loss
 and the 900 ms Next hold before relying on a new board.
 
-## E9 · UI diagnostics
+## UI diagnostics
 
 Hold Next for Apps, then Right for a snapshot. Select clears it. Back
 returns to Apps. Values follow the active shell across app changes.
@@ -94,3 +94,62 @@ The initial boot frame and diagnostic display updates are excluded.
 Shell bytes is sizeof(taf_shell), excluding driver buffers, stack, DSP and
 heap. Counters wrap at 32 bits. Preview timing excludes terminal output.
 Use the separate I2S UART counters for audio deadlines.
+
+## E9 · A2 firmware updates and rollback
+
+The optional **a2-update** profile adds a factory image and two alternating
+app slots to the offline 32 MB A2 configuration. Standard a2, radio, Pico
+and STM32 builds keep their existing flash layouts. Use an activated ESP-IDF
+5.5.2 environment with pyserial. The updater accepts a local service UART
+connection only. Keep physical access controlled. SHA-256 checks transfer
+integrity. It provides no publisher authentication. Only use trusted firmware.
+
+### Commission once
+
+Back up flash and saved settings first. Verify the target is the A2 N32R16V
+and identify its 3.3 V service UART. The following example uses COM8.
+The first flash replaces the bootloader, partition table and factory app.
+This migration itself has no automatic rollback. Keep the original backup
+for recovery. Do not use a factory flash for routine updates.
+
+```sh
+npm run studio -- --embedded flash a2-update COM8 --confirm-flash
+```
+
+Power cycle normally and check the screen, controls, effects and footswitch.
+This profile retains the standard NVS region. Each app slot is 2 MiB.
+Keep the recovery bootloader, factory application and partition map fixed
+between updates. Keep all preset schemas backward compatible.
+
+### Update an installed board
+
+1. Run `npm run studio -- --embedded build a2-update`. Use the printed output
+   directory and locate taf_a2_update.bin. This is an app image, not a merged
+   flash file. Close the serial monitor.
+2. Hold Up and Select during reset for at least one second. Release both
+   when the LCD says UART update ready. The audio task stays stopped.
+3. Within 90 seconds, send the image using the real path in place of IMAGE.
+
+```sh
+npm run studio -- --embedded update a2-update COM8 IMAGE --confirm-update
+```
+
+4. Studio sends 512-byte blocks at 115200 baud. The device checks the image,
+   project name and digest before changing the boot selection. Back cancels
+   during transfer. A failed transfer leaves the current image selected.
+5. On trial boot the relay stays in bypass. After 750 consecutive stereo
+   transfers, release and press Select to keep the image. Confirm within
+   30 seconds of the trial screen. Back or a timeout requests rollback.
+   A reset before confirmation also invokes ESP-IDF bootloader rollback.
+   A hung trial may require a manual reset. The transfer check cannot detect
+   analog faults. Test with an instrument after confirmation.
+
+### Return to a previous image
+
+Hold Down and Select for one second at reset, then release. The updater
+requests the previous bootable image using ESP-IDF, including the factory
+fallback when available. This is a one-step recovery path. A later update
+can overwrite the inactive slot. If no previous image passes validation,
+recover using the backed-up flash and the service UART. The automatic
+rollback applies only to a pending trial. Verify an actual power cycle,
+rejected trial, successful trial and manual rollback on a test device.

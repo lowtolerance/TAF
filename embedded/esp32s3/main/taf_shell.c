@@ -106,7 +106,7 @@ static bool preset_event(taf_core *c,taf_event e) {
     if (e.kind!=TAF_KEY_EVENT) return false;
     s->status = NULL;
     if (e.id!=TAF_ENTER) {
-        taf_navigate(e.id,&s->action,4);
+        taf_navigate(e.id,&s->action,s->directory ? 4 : 2);
         return true;
     }
     if (!s->pedal.paused) { s->status = "Pause pedal before changing presets"; return true; }
@@ -125,7 +125,7 @@ static bool preset_event(taf_core *c,taf_event e) {
 static void preset_view(taf_canvas *v,const void *state) {
     const taf_shell *s = state;
     taf_center(v,1,"TAF   /   PRESETS",0xe0);
-    for (unsigned i=0;i<4;i++) taf_button(v,3+i*2,actions[i],s->action==i ? 0x1f : 7);
+    for (unsigned i=0;i<(s->directory ? 4u : 2u);i++) taf_button(v,3+i*2,actions[i],s->action==i ? 0x1f : 7);
     taf_center(v,12,s->status ? s->status : "Select to confirm",14);
     taf_center(v,14,"Back to apps",7);
 }

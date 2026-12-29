@@ -35,6 +35,7 @@ jobs:
       - run: npm run check:api
       - run: npm run check:jsx
       - run: npm run check:embedded
+      - run: python embedded/check-update.py
       - run: node --test test/reference/studio.test.js test/dev/embedded.test.js
       - name: Exercise the pyserial bridge with a virtual panel
         if: runner.os == 'Linux'
@@ -198,3 +199,29 @@ jobs:
           arduino-cli core update-index --additional-urls "${{ matrix.index }}"
           arduino-cli core install "${{ matrix.core }}" --additional-urls "${{ matrix.index }}"
           node embedded/studio.mjs build "${{ matrix.target }}"
+  a2-update:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: embedded/esp32s3
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Verify A2 recovery layout, rollback bootloader and update payload
+        run: |
+          docker run --rm --volume "$PWD:/project" -w /project espressif/idf:v5.5.2 \
+            bash -ec '
+              idf.py -B build-update -DTAF_UPDATER=ON -DIDF_TARGET=esp32s3 -DSDKCONFIG=sdkconfig.update.local -DSDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.a2;sdkconfig.update" build
+              for opt in TAF_A2 TAF_I2S TAF_UPDATE BOOTLOADER_APP_ROLLBACK_ENABLE ESPTOOLPY_OCT_FLASH ESPTOOLPY_FLASHSIZE_32MB; do
+                grep -q "^#define CONFIG_${opt} 1" build-update/config/sdkconfig.h
+              done
+              readelf --wide --symbols build-update/taf_a2_update.elf > build-update/symbols.txt
+              grep -qw taf_update_confirm build-update/symbols.txt
+              grep -qw esp_ota_mark_app_invalid_rollback_and_reboot build-update/symbols.txt
+              python "$IDF_PATH/components/partition_table/gen_esp32part.py" build-update/partition_table/partition-table.bin > build-update/layout.csv
+              for part in factory ota_0 ota_1 otadata; do grep -q "^${part}," build-update/layout.csv; done
+            '
+          python3 ../check-update.py build-update/taf_a2_update.bin

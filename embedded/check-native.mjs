@@ -24,6 +24,7 @@ try {
   execFileSync(compile('core_test',['-DCONFIG_TAF_A2=1','-DCONFIG_TAF_I2S=1',
     'main/taf_native.c','main/taf_core.c','main/pedalboard.c','main/pedal_app.c',
     'main/taf_presets.c','main/taf_shell.c']),[],{cwd:dir,stdio:'inherit'});
+  execFileSync(compile('update_test',[]),[],{stdio:'inherit'});
   execFileSync(compile('selftest'),[],{stdio:'inherit'});
   const binary=compile('harness');
   const before=await captureApp(demo,{cols:panel.cols,rows:panel.rows});

@@ -34,7 +34,7 @@ for (const target of targets) {
     await studio(['flash',target,port,'--confirm-flash'],(t,p)=>build(t,p,mock));
     assert.equal(calls.length,3);
     assert.ok(calls[2].args.includes(port));
-    assert.ok(calls[2].args.includes(target==='a2'||target==='esp32s3'?'flash':'upload'));
+    assert.ok(calls[2].args.includes(target.startsWith('a2')||target==='esp32s3'?'flash':'upload'));
     assert.throws(()=>build(target,'--help',mock));
     let attempted=0;
     assert.throws(()=>build(target,port,()=>{ attempted++; throw Error('compile failed'); }));

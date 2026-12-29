@@ -25,6 +25,10 @@ static uint32_t slots[SAMPLES];
 static int16_t stereo[SAMPLES];
 
 // One writer per counter. ISR callbacks never log, allocate, or touch DSP.
+#ifdef CONFIG_TAF_UPDATE
+static atomic_uint good_blocks;
+bool taf_i2s_ready(void) { return atomic_load(&good_blocks)>=750; }
+#endif
 static atomic_uint overruns, underruns, incomplete, restarts;
 static atomic_uint peak_us, late_blocks;
 static bool IRAM_ATTR rx_overflow(i2s_chan_handle_t channel, i2s_event_data_t *event, void *ctx) {
@@ -111,6 +115,9 @@ static void process(unsigned *gain) {
 
 static void audio_task(void *arg) {
     for (;;) {
+#ifdef CONFIG_TAF_UPDATE
+        atomic_store(&good_blocks,0);
+#endif
         unsigned mute = STARTUP_MUTE_BLOCKS, gain = 0;
         unsigned lost_rx = atomic_load(&overruns), lost_tx = atomic_load(&underruns);
         prime();
@@ -142,6 +149,9 @@ static void audio_task(void *arg) {
                 atomic_fetch_add(&incomplete, 1);
                 break;
             }
+#ifdef CONFIG_TAF_UPDATE
+            if (atomic_load(&good_blocks)<750) atomic_fetch_add(&good_blocks,1);
+#endif
         }
 #ifdef CONFIG_TAF_A2
         a2_reset(&path);

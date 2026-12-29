@@ -2,6 +2,12 @@
 # sources after Kconfig so the offline app never links the protocol parser.
 if(CONFIG_TAF_STANDALONE)
     set(panel_sources "taf_native.c" "taf_core.c" "pedal_app.c" "pedalboard.c" "esp_storage.c" "taf_shell.c" "taf_presets.c")
+    if(CONFIG_TAF_UPDATE)
+        if(NOT TAF_UPDATER)
+            message(FATAL_ERROR "Use the A2 updater build profile")
+        endif()
+        list(APPEND panel_sources "esp_update.c")
+    endif()
     if(CONFIG_TAF_SD)
         list(APPEND panel_sources "esp_sd.c")
     endif()

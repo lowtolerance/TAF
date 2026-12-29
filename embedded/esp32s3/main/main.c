@@ -19,6 +19,9 @@
 #ifdef CONFIG_TAF_STANDALONE
 #include "pedalboard.h"
 #include "esp_storage.h"
+#ifdef CONFIG_TAF_UPDATE
+#include "esp_update.h"
+#endif
 #include "esp_services.h"
 #include "esp_timer.h"
 #ifdef CONFIG_TAF_I2S
@@ -252,6 +255,10 @@ void app_main(void) {
 #ifdef CONFIG_TAF_STANDALONE
     // Keep both cell planes and app state off the FreeRTOS main task stack.
     static taf_shell shell;
+#ifdef CONFIG_TAF_UPDATE
+    ESP_ERROR_CHECK(esp_lcd_panel_disp_on_off(panel,true));
+    bool trial=taf_update_boot(draw);
+#endif
     const char *directory = NULL;
 #ifdef CONFIG_TAF_SD
     directory = taf_mount_sd();
@@ -264,7 +271,18 @@ void app_main(void) {
     if (!taf_shell_start(&shell,&hal,directory))
         ESP_ERROR_CHECK(ESP_ERR_INVALID_STATE);
 #ifdef CONFIG_TAF_I2S
+#ifdef CONFIG_TAF_UPDATE
+    if (trial) shell.pedal.paused=true;
+#endif
     taf_i2s_start(&shell.pedal);
+#ifdef CONFIG_TAF_UPDATE
+    if (trial) {
+        taf_update_confirm(draw);
+        shell.pedal.paused=false;
+        taf_i2s_update(&shell.pedal);
+        taf_refresh(&shell.core.screen,true);
+    }
+#endif
 #endif
 #ifdef CONFIG_TAF_REMOTE
     taf_start_remote(&shell);

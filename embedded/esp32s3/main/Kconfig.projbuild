@@ -131,4 +131,8 @@ menu "TAF Embedded panel"
         bool "Start local WPA2 and authenticated BLE controls"
         depends on TAF_STANDALONE && BT_NIMBLE_ENABLED && BT_NIMBLE_SECURITY_ENABLE && ESP_WIFI_ENABLED
         default n
+    config TAF_UPDATE
+        bool "A2 physical UART update and trial rollback"
+        depends on TAF_A2 && BOOTLOADER_APP_ROLLBACK_ENABLE && PARTITION_TABLE_CUSTOM
+        default n
 endmenu

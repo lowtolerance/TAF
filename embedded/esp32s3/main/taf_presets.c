@@ -47,6 +47,11 @@ bool taf_load_preset(const taf_hal *h, pedalboard *p) {
     return true;
 }
 
+#ifdef ARDUINO
+// Controls-only Arduino targets have no mounted filesystem.
+bool taf_export_preset(const char *dir,const pedalboard *p) { (void)dir; (void)p; return false; }
+bool taf_import_preset(const char *dir,pedalboard *p) { (void)dir; (void)p; return false; }
+#else
 // Two short FAT filenames. A failed save leaves the newest good copy intact.
 static bool transfer(const char *dir, int slot, record *r, bool write) {
     char name[512];
@@ -85,3 +90,4 @@ bool taf_import_preset(const char *dir, pedalboard *p) {
     apply(p,&r);
     return true;
 }
+#endif

@@ -13,7 +13,7 @@ export function compile(target,dir) {
   if (!targets.includes(target)) throw Error('Unknown preview target');
   const win=process.platform==='win32';
   const out=join(dir,win?'preview.exe':'preview');
-  const flags=target==='a2'?['-DCONFIG_TAF_A2=1','-DCONFIG_TAF_I2S=1']:
+  const flags=target.startsWith('a2')?['-DCONFIG_TAF_A2=1','-DCONFIG_TAF_I2S=1']:
     target==='esp32s3'?['-DCONFIG_TAF_I2S=1']:[];
   execFileSync(process.env.CC || (win?'gcc':'cc'),['-std=c11','-Wall','-Wextra','-Werror','-O2',
     ...flags,'-I',native,...sources.map(f=>join(native,f)),join(root,'esp32s3/native/studio.c'),'-o',out],
@@ -114,10 +114,15 @@ async function preview(target) {
 }
 export async function studio(args,execute=build) {
   const [action='preview',target,port,confirm]=args;
+  if (action==='update' && args.length===5 && target==='a2-update' && port && confirm && args[4]==='--confirm-update') {
+    if (!/^(COM[1-9]\d*|\/dev\/[a-zA-Z0-9_.-]+)$/.test(port)) throw Error('Expected an explicit serial port');
+    return execFileSync(process.platform==='win32'||process.env.IDF_PATH?'python':'python3',
+      [join(root,'update.py'),port,confirm,args[4]],{stdio:'inherit'});
+  }
   if (action==='preview' && args.length<=2) return preview(target??'a2');
   if (action==='build' && args.length===2) return execute(target);
   if (action==='flash' && args.length===4 && port && confirm==='--confirm-flash') return execute(target,port);
-  throw Error('Expected preview [board], build BOARD or flash BOARD PORT --confirm-flash');
+  throw Error('Expected preview [board], build BOARD or flash BOARD PORT --confirm-flash or update a2-update PORT IMAGE --confirm-update');
 }
 if (process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href)
   await studio(process.argv.slice(2));

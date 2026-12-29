@@ -11,7 +11,7 @@ const boards={
   rp2350:'rp2040:rp2040:rpipico2',
   stm32:'STMicroelectronics:stm32:Nucleo_64:pnum=NUCLEO_F411RE',
 };
-export const targets=['a2','esp32s3','rp2350','stm32'];
+export const targets=['a2','a2-update','esp32s3','rp2350','stm32'];
 export function build(target,port,run=execFileSync) {
   if (!targets.includes(target)) throw Error('Unknown board');
   if (port!==undefined && !/^(COM[1-9]\d*|\/dev\/[a-zA-Z0-9_.-]+)$/.test(port)) throw Error('Expected an explicit serial port');
@@ -28,8 +28,9 @@ export function build(target,port,run=execFileSync) {
       run('arduino-cli',['compile','--fqbn',fqbn,'--output-dir',output,sketch],{stdio:'inherit'});
       if (port) run('arduino-cli',['upload','--fqbn',fqbn,'--port',port,'--input-dir',output,sketch],{stdio:'inherit'});
     } else {
-      const defaults='sdkconfig.defaults'+(target==='a2'?';sdkconfig.a2':'');
+      const defaults='sdkconfig.defaults'+(target==='a2-update'?';sdkconfig.a2;sdkconfig.update':target==='a2'?';sdkconfig.a2':'');
       const args=['-B',join(dir,'out'),'-DIDF_TARGET=esp32s3','-DSDKCONFIG='+join(dir,'sdkconfig'),'-DSDKCONFIG_DEFAULTS='+defaults];
+      if (target==='a2-update') args.push('-DTAF_UPDATER=ON');
       const options={cwd:join(root,'esp32s3'),stdio:'inherit'};
       const idf=process.env.IDF_PATH ? [join(process.env.IDF_PATH,'tools','idf.py')] : [];
       const tool=idf.length?'python':'idf.py';

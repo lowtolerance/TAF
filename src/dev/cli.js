@@ -17,7 +17,7 @@ import { stdioTransport } from '../transport/stdio.js';
 
 const usage = `TAF ${manifest.version}
   taf studio [directory [--trust-project] [--write]] [--profile ansi|modern] [--detect] [--mouse sgr|legacy|none] [--plain] [--syncterm-audio] [--syncterm-cache] [--client-report]
-  taf studio --embedded [preview|build|flash] [board] [port --confirm-flash]   (local source checkout)
+  taf studio --embedded [preview|build|flash|update] [board] [port] [image] [confirmation]   (local source checkout)
   taf studio --web [--port 3000] [--size COLSxROWS]   (bundled samples only)
   taf studio DIRECTORY --web --trust-project [--port 3000] [--size COLSxROWS]
   taf create <new-directory> [--template basic|jsx|tsx|horizon|reader]
