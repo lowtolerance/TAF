@@ -249,3 +249,56 @@ The script ran only in the test client. W10.11 sends no custom probes to
 terminal callers. Stock SyncTERM does not advertise the web effects protocol.
 Keep application traffic away from raw transfers and require a separate
 explicit client grant before experimenting with any custom extension.
+
+## 1.7 Wave 5 · Passive adaptive transport
+
+SSH, Telnet and WebSocket sessions now observe the local writer backlog
+before and after accepted writes. Custom byte transports can supply
+`queuedBytes(): number | undefined`. Report the same queue in bytes each
+time. Return undefined when unavailable. No new packets, readers or timers
+are required. Use `adaptiveTransport:false` for the previous drain-only
+behavior. The configured `linkBytesPerSecond` ceiling still applies.
+
+A backlog spanning 120 ms provides a sample of bytes serviced per second.
+If the queue makes no progress, pause scheduled output down to one retry
+per second until it drains. A stall by itself supplies no rate sample.
+A blocked writer can also end the sample on drain. TAF reserves 10% for
+recovery, reacts immediately to lower rates and smooths increases. Four
+steps of three or more clean writes each spanning at least half a second
+remove the adaptive limit. A gap over 1.5 seconds contributes no evidence.
+A writer with no sustained backlog never earns a speculative speed limit.
+Watch `clientDiagnostics(session).counters.estimatedBytesPerSecond` with
+diagnostics enabled. Zero means no estimate. Local buffering, SSH channel
+windows, proxies and WebSocket callbacks can hide remote delays.
+
+Scheduled timelines and fixed-step paints share this caller's budget.
+Direct text, input, audio, control and simulation keep their existing clocks.
+An unchanged screen emits no payload. Except in explicit native cell art mode, incremental diffs can replay
+one to three identical same-style ASCII cells if cheaper than cursor motion.
+Wide glyphs, style boundaries and colors remain intact.
+
+For a host with its own game loop, construct one gate per caller. Supply
+live numeric getters on the link for cumulative encoded bytes, current
+queued bytes and writer busy state. Include the operator's bytesPerSecond
+when known. An existing host probe and heard counter are optional.
+
+```js
+import {FramePace} from '@lowtolerance/taf/term/frame-pace';
+
+const pace = new FramePace(link);
+const scenery = pace.region(4);
+const score = pace.region(15);
+function present(state) {
+  if (!pace.ready()) return;
+  const background = scenery(lead => drawSky(state.time + lead), state.viewportRevision);
+  const hud = score(() => drawScore(state), state.scoreRevision);
+  if (sendLatestFrame(background, hud, state)) pace.sent();
+}
+```
+
+Here sendLatestFrame returns true for an accepted frame, including a write
+that signals backpressure. Count actual bytes. Cache immutable samples and
+invalidate with a changed revision on resize or input. Draw the active
+region from current state. The visual lead hint is capped at 100 ms and
+uses half the measured probe turnaround plus projected serialization.
+Keep it out of game state and input. No intermediate frames are queued.

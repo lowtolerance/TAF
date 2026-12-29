@@ -22,6 +22,7 @@ export function attachWebTransport({
     let ready = false, waiting = false, pending = 0;
     const link = connection({
       kind:'web', remote, rows:25, onConnect,
+      queuedBytes: () => Math.max(pending, ws.bufferedAmount),
       write(bytes) {
         if (ws.readyState !== ws.OPEN || Math.max(pending,ws.bufferedAmount) + bytes.length > MAX_OUTPUT) {
           throw new Error('WebSocket blocked or closed');

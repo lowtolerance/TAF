@@ -1,5 +1,7 @@
 /** A single caller's mutable transport counters and optional status probe. */
 export interface FrameLink {
+  /** Optional current local writer backlog, sampled before and after each accepted frame. */
+  readonly queuedBytes?: number;
   readonly busy?: boolean;
   /** Cumulative encoded output bytes. */
   readonly bytes?: number;
@@ -17,6 +19,12 @@ export declare class FramePace {
   readonly skipped: number;
   /** Smoothed status probe turnaround in milliseconds, zero when unavailable. */
   readonly latency: number;
+  /** Passive service rate after headroom. Zero until sustained backlog. */
+  readonly estimatedBytesPerSecond: number;
+  /** Estimated visual lead in milliseconds, capped at 100. */
+  readonly leadMs: number;
+  /** Retain one presentation sample until due or the revision changes. */
+  region<T>(fps: number): (sample: (leadMs: number) => T, revision?: unknown) => T;
   heard(): void;
   ready(): boolean;
   sent(): void;

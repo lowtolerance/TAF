@@ -161,6 +161,20 @@ function move(delta, forward, backward) {
   return '\x1b[' + (count === 1 ? '' : count) + (delta > 0 ? forward : backward);
 }
 
+// A moving sprite often leaves short, unchanged runs between its old
+// and new positions. Replaying 1–3 identical ASCII cells can cost less
+// than a cursor hop. Never cross a style change or a wide glyph.
+function bridge(screen, i, gap, fg, bg, at) {
+  let text = '';
+  for (let j = i-gap; j < i; j++) {
+    const glyph = screen.pch[j];
+    if (screen.pfg[j] !== fg || screen.pbg[j] !== bg || screen.pat[j] !== at ||
+        glyph?.length !== 1 || glyph < ' ' || glyph > '~') return '';
+    text += glyph;
+  }
+  return text;
+}
+
 export class Screen {
   constructor(cols = 80, rows = 25) {
     this.resize(cols, rows);
@@ -291,6 +305,7 @@ export class Screen {
     const profile = [caps.encoding,caps.color,!!caps.boldBright,!!caps.avoidLastCell,art].join('/');
     // A new projection must not compare against the previous wire colors.
     if (this.renderProfile!==profile) { this.renderProfile=profile; this.invalidate(); }
+    const compactMotion = !this.needsClear && caps.cellArt !== 'native';
     if (this.needsClear) {
       out += '\x1b[0m\x1b[2J';
       this.pch.fill(' ');
@@ -371,8 +386,10 @@ export class Screen {
           continue;
         }
         if (cx !== x || cy !== y) {
-          // a short hop along the same row is cheaper as "cursor forward"
-          out += cy === y && cx >= 0 && x > cx ? (x - cx === 1 ? '\x1b[C' : `\x1b[${x - cx}C`) : `\x1b[${y + 1};${x + 1}H`;
+          if (cy === y && cx >= 0 && x > cx) {
+            const gap = x-cx;
+            out += (compactMotion && gap <= 3 && bridge(this,i,gap,sFg,sBg,sAt)) || move(gap,'C','D');
+          } else out += `\x1b[${y + 1};${x + 1}H`;
         }
         if (at !== sAt || sFg === null || (boldBright && !sameColor(fg, sFg, caps))) {
           // attributes changed (or bold-is-bright, where a color change can mean a bold change): full reset

@@ -27,6 +27,8 @@ interface Endpoint extends Pick<EventEmitter, 'on' | 'off'> {
 export interface ByteTransport extends Endpoint {
   readonly cells?: false;
   readonly binary?: boolean;
+  /** Current local output backlog. Return undefined when unavailable. */
+  queuedBytes?(): number | undefined;
   readonly caps: Capabilities;
   write(bytes: Uint8Array): boolean;
 }
@@ -50,6 +52,8 @@ export interface SessionOptions {
   clock?: Clock;
   /** Soft scheduled rendering budget on byte transports. */
   linkBytesPerSecond?: number;
+  /** Use passive local backlog samples for scheduled rendering. Default true. */
+  adaptiveTransport?: boolean;
   maxKeys?: number;
   diagnostics?: boolean;
   beforeClose?: () => void;

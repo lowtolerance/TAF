@@ -98,6 +98,8 @@ export interface ClientDiagnostics {
   };
   readonly reasons: readonly string[];
   readonly counters: null | Readonly<NonNullable<TerminalSession['diagnostics']> & {
+    /** Local delivery estimate after headroom. Zero without evidence of sustained backlog. */
+    estimatedBytesPerSecond:number;
     frames:number;bitmapFrames:number;bitmapReuses:number;bitmapFallbacks:number;frameBytes:number;drains:number;slowDrains:number;maxDrainMs:number;
   }>;
 }
