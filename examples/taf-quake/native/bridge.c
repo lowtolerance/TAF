@@ -302,12 +302,8 @@ int main(int argc, char **argv) {
         double now;
         double wake = due > earliest ? due : earliest;
         while ((now = Sys_FloatTime()) < wake) {
-#ifdef _WIN32
-            Sys_Sleep();
-#else
             extern void taf_wait_until(double);
             taf_wait_until(wake);
-#endif
         }
         if (now - due > 1.0) due = now;
         earliest = now + elapsed * 0.5;

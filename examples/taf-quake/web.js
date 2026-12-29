@@ -59,6 +59,7 @@ export async function serve(game,{stream=process.platform==='win32' || process.e
   },transport=>{
     const {socket,id}=peers.get(transport.remote);
     const peer=peers.get(transport.remote);
+    peer.started=true;
     peer.offered=false;
     transport.caps.kittyGraphics=true;
     const session=new TerminalSession(transport);
@@ -105,13 +106,13 @@ export async function serve(game,{stream=process.platform==='win32' || process.e
       // This listener precedes the transport's hello handling.
       let hello;
       try {hello=JSON.parse(data.toString());}catch{return;}
-      if(hello?.t==='output'){
+      if(!peer.started && hello?.t==='output'){
         peer.offered=true;
         socket.send(JSON.stringify({offer:req.peer}));
         socket.prependOnceListener('message',next=>{
           let ack;
           try {ack=JSON.parse(next.toString());}catch{return;}
-          if(peer.offered===false && peer.response && ack?.t==='hello' && ack.stream===true)
+          if(!peer.started && peer.offered===false && peer.response && ack?.t==='hello' && ack.stream===true)
             socket.output=peer.response;
           else peer.response?.end();
         });

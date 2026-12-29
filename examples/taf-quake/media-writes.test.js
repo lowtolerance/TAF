@@ -43,3 +43,19 @@ test('output requires the right origin and one live single-use ticket',{timeout:
   socket.close();
   assert.equal((await reader.read()).done,true);
 });
+
+test('a client unable to open the stream can use the original socket',{timeout:6000},async t=>{
+  const host=await serve({async run(session,caller){
+    caller.lobby();
+    await once(session.signal,'abort');
+  },async close(){}},{stream:true});
+  const socket=new WebSocket(host.url.replace('http','ws')+'/ws','tafquake-'+'2'.repeat(32),{origin:host.url});
+  t.after(async()=>{socket.terminate();await host.close();});
+  await once(socket,'open');
+  socket.send(JSON.stringify({t:'output'}));
+  const {offer}=JSON.parse((await once(socket,'message'))[0]);
+  socket.send(JSON.stringify({t:'hello',stream:false}));
+  assert.equal(JSON.parse((await once(socket,'message'))[0]).message,'Connected');
+  const late=await fetch(host.url+'/output',{method:'POST',headers:{origin:host.url,'x-taf-stream':offer}});
+  assert.equal(late.status,404);
+});

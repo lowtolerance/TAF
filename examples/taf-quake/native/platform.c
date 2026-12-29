@@ -219,7 +219,31 @@ int UDP_AddrCompare(struct qsockaddr *a, struct qsockaddr *b) {
     return memcmp(a, b, 8) ? -1 : 0;
 }
 
-#ifndef _WIN32
+#ifdef _WIN32
+// A process owns a single game loop. Use its own one-shot timer rather
+// than changing the system timer resolution for other applications.
+#ifndef CREATE_WAITABLE_TIMER_HIGH_RESOLUTION
+#define CREATE_WAITABLE_TIMER_HIGH_RESOLUTION 0x00000002
+#endif
+void taf_wait_until(double deadline) {
+    static HANDLE timer;
+    static int attempted;
+    if (!attempted) {
+        attempted = 1;
+        timer = CreateWaitableTimerExW(NULL, NULL, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION,
+            TIMER_MODIFY_STATE | SYNCHRONIZE);
+    }
+    double remaining = deadline - Sys_FloatTime();
+    if (remaining <= 0) return;
+    // Negative values specify a relative interval in 100 ns units.
+    LARGE_INTEGER interval;
+    interval.QuadPart = -(LONGLONG)(remaining * 10000000.0) - 1;
+    if (timer && SetWaitableTimer(timer, &interval, 0, NULL, NULL, FALSE)
+              && WaitForSingleObject(timer, 100) != WAIT_FAILED) return;
+    // Older Windows releases lack high-resolution timers.
+    Sys_Sleep();
+}
+#else
 void taf_wait_until(double deadline) {
     struct timespec target;
     target.tv_sec = (time_t)deadline;
