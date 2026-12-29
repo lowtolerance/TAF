@@ -8,7 +8,7 @@ import {serve} from './web.js';
 import {createQuake} from './index.js';
 
 const [engine,dataDir,origin,digest]=process.argv.slice(2);
-if(!/^https:\/\/[a-z0-9-]+\.(?:trycloudflare\.com|app\.lhr\.life|(?:[a-z0-9-]+\.)?pinggy\.(?:link|online|live|free|io|url|site))$/.test(origin)||!/^[a-f0-9]{64}$/.test(digest))
+if(!/^https:\/\/[a-z0-9-]+\.(?:trycloudflare\.com|app\.lhr\.life|run\.pinggy-free\.link)$/.test(origin)||!/^[a-f0-9]{64}$/.test(digest))
   throw Error('Expected isolated test origin and one-run cookie digest');
 const saveDir=await mkdtemp(join(tmpdir(),'taf-wan-'));
 let host;

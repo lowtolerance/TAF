@@ -11,7 +11,7 @@ import {createQuake} from './index.js';
 const [engine,dataDir,deps='.',seconds='60',port='29817']=process.argv.slice(2);
 const sound=process.argv[7]!=='video-only';
 const remote=engine==='--internet';
-if(remote && !/^https:\/\/[a-z0-9-]+\.(?:trycloudflare\.com|app\.lhr\.life|(?:[a-z0-9-]+\.)?pinggy\.(?:link|online|live|free|io|url|site))$/.test(dataDir))throw Error('Invalid test origin');
+if(remote && !/^https:\/\/[a-z0-9-]+\.(?:trycloudflare\.com|app\.lhr\.life|run\.pinggy-free\.link)$/.test(dataDir))throw Error('Invalid test origin');
 const ticket=remote?(await readFile(process.argv[8],'utf8')).trim():null;
 const duration=Number(seconds)*1000;
 assert.ok(duration>=5000 && duration<=120000);
@@ -122,7 +122,7 @@ try {
   }
   const pages=[];
   const assets=new Map();
-  if(remote){
+  if(remote && dataDir.endsWith('.lhr.life')){
     const local=await serve({async close(){}});
     try{
     for(const path of ['/','/client.js','/worklet.js']){
@@ -153,7 +153,7 @@ try {
     await p.bringToFront();
     if(sound) {
       await p.locator('#sound').tap();
-      await p.getByRole('button',{name:'Mute',exact:true}).waitFor({timeout:8000});
+      await p.getByRole('button',{name:'Mute',exact:true}).waitFor({timeout:remote?30000:8000});
     }
     pages.push(p);
     if(remote)console.log('Ready',i,await p.title());
