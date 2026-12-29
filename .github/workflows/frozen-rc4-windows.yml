@@ -18,6 +18,7 @@ jobs:
           ref: 958577ca3b911411df097be8f82315b2847000cf
           path: TAF
           persist-credentials: false
+      - run: if ((git -C TAF rev-parse HEAD) -ne '958577ca3b911411df097be8f82315b2847000cf') { throw 'Incorrect checkout' }
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node }}
