@@ -1,0 +1,42 @@
+name: W9 Studio OS limits
+on:
+  push:
+    branches: ['validation/rc4-958577c-win-cell']
+permissions:
+  contents: read
+jobs:
+  isolation:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025]
+        node: ['24.x']
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: 958577ca3b911411df097be8f82315b2847000cf
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Ensure hosted Docker service is running
+        shell: pwsh
+        run: |
+          Start-Service docker
+          (Get-Service docker).WaitForStatus('Running','00:01:00')
+          docker info
+      - if: runner.os == 'Windows'
+        run: docker pull mcr.microsoft.com/windows/servercore:ltsc2025
+      - run: node scripts/isolation/check-cell.mjs
+      - shell: bash
+        run: node scripts/isolation/check-cell.mjs --stdin < scripts/isolation/cell/sample.mjs
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: node scripts/isolation/check-cell.mjs --hosted
+      - run: node scripts/isolation/check-operator.mjs
+      - run: node scripts/isolation/check-handoff.mjs
+      - run: npm cache add typescript@5.9.3 --ignore-scripts --cache "${{ runner.temp }}/studio-cache"
+      - run: node scripts/soak-w9.mjs "958577ca3b911411df097be8f82315b2847000cf" "${{ runner.temp }}/w9-rehearsal" --rehearse
+        env:
+          TAF_STUDIO_CACHE: ${{ runner.temp }}/studio-cache
