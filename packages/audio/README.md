@@ -49,6 +49,38 @@ Modules and FM songs default to music. Synths and samples default to effects. Se
 - `createPageAudio({bank})` from `@lowtolerance/taf-audio/web/page` is for a bundled page running the app itself. Call `start()` from a gesture. A local or in-page service can also use `stream()` for interleaved stereo Int16 samples. Remote sessions cannot open a live stream.
 - `render` returns stereo Float32 arrays. `renderWav` returns a WAV byte array. Neither requires speakers.
 
+## Browser radio
+
+A receiver follows one station or local playlist. Give each caller their own receiver and supply
+a music gain node if the host already has a mixer. The host owns the context and resumes it on
+a caller gesture. Forward a fresh cue after resuming, on track changes and periodically during playback.
+
+```js
+import {createRadio} from '@lowtolerance/taf-audio/web/radio'
+
+const radio = createRadio({context, destination: musicBus})
+// Pass the current station position in seconds. Keep id and URL stable until media changes.
+const playing = await radio.play({id: track.id, url: track.url, offset: elapsedSeconds})
+radio.volume(.6)
+radio.duck(true)  // entering a door
+radio.duck(false) // returning to the lobby
+const bars = radio.spectrum(24)
+```
+
+The receiver compensates for loading time. Repeated cues share an in-flight request, with the
+latest offset winning. Drift under 250 ms leaves the source playing. Larger corrections reuse the
+decoded buffer. Tracks loop unless the cue sets `loop: false`. Use `position()` for elapsed seconds
+and `spectrum(1…128)` for normalized peaks after the receiver's own gain. `stop()` fades to silence.
+`dispose()` immediately releases the graph on disconnect and leaves the host context open.
+
+Pass only approved, same-origin HTTP(S) media. Redirects are disabled. Validate duration, metadata
+and resource cost before serving files. The receiver limits downloads to 16 MiB, allows 20 seconds
+to start, and checks for mono or stereo, up to five minutes and 64 MiB of decoded samples after
+decoding. Browser codec support varies. To render a custom format, pass a trusted
+`decode(bytes, {context, signal, id, url})` returning an AudioBuffer or a promise of one. Handle
+abort promptly. A failed or cancelled `play` resolves to false. A future cue can retry. The receiver
+never fetches a playlist or opens a network connection on its own.
+
 ## Inspect and render
 
 ```sh
