@@ -110,7 +110,8 @@ export function mount(app,{root,id = 'app',services = {},audio,cellWidth,minCols
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) presentation.get(session).reduced = true;
 
   // Sound needs a gesture, and a hidden page gives it up. Ask on every one.
-  const wake = () => { if (audio && !audio.running) audio.start(); };
+  // Safari on a phone ignores a finger landing and accepts it lifting.
+  const wake = () => { audio?.start(); };
   function send(message) {
     if (closed) return;
     if (message.type === 'keys') for (const key of message.keys) wire.emit('key',key);
@@ -119,6 +120,7 @@ export function mount(app,{root,id = 'app',services = {},audio,cellWidth,minCols
   const visible = () => painted?.cols === wire.cols && painted.rows === wire.rows ? painted : undefined;
   const physical = actionKeys(visible,send), focus = () => canvas.focus({preventScroll:true});
   on(canvas,'pointerdown',() => { wake(); focus(); },{capture:true});
+  for (const type of ['pointerup','touchend']) on(canvas,type,wake,{capture:true});
   bindMouse(canvas,visible,send,{signal});
   const press = event => {
     const key = browserKey(event);

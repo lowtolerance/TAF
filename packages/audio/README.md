@@ -46,7 +46,7 @@ Modules and FM songs default to music. Synths and samples default to effects. Se
 
 - `createRemoteAudio({bank, send})` sends one batch at a time. Call `drain()` after delivery. Call `configure({enabled, nonce})` on authenticated changes of consent with increasing positive integers. Send controls only to that caller. Provide a separate asset endpoint scoped to the visit and current consent. The loopback development preview implements this pattern. It uses AudioWorklet where available with an in-page mixer fallback.
 - `createLocalAudio({bank})` starts a mixer worker for explicitly local use. Linux supports PipeWire, PulseAudio, ALSA, SoX or FFplay. macOS can use SoX or FFplay. Windows uses PowerShell and waveOut. The optional `player` override is a trusted host setting. Never derive a command or arguments from caller input.
-- `createPageAudio({bank})` from `@lowtolerance/taf-audio/web/page` is for a bundled page running the app itself. Call `start()` from a gesture. A local or in-page service can also use `stream()` for interleaved stereo Int16 samples. Remote sessions cannot open a live stream.
+- `createPageAudio({bank})` from `@lowtolerance/taf-audio/web/page` is for a bundled page running the app itself. Call `start()` from every gesture, since a phone can ignore the first. While it plays, the page keeps a silent media element running so an iPhone in Silent mode does not mute it. A local or in-page service can also use `stream()` for interleaved stereo Int16 samples. Remote sessions cannot open a live stream.
 - `render` returns stereo Float32 arrays. `renderWav` returns a WAV byte array. Neither requires speakers.
 
 ## Inspect and render

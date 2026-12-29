@@ -4,8 +4,10 @@ const finite = (n,low,high) => typeof n === 'number' && n >= low && n <= high;
 const optional = (n,low,high) => n === undefined || finite(n,low,high);
 const channel = name => ['effects','music','ambience'].includes(name);
 
+// A hit can only start with a block. 256 samples keep that within 6 ms, close
+// enough for a drum pattern.
 async function mixHere(context, lost) {
-  const {createEngine} = await import('./engine.js'), engine = createEngine(context.sampleRate), n = 1024;
+  const {createEngine} = await import('./engine.js'), engine = createEngine(context.sampleRate), n = 256;
   const queued = new Set();
   let next = 0;
   function clear() {
@@ -33,7 +35,7 @@ async function mixHere(context, lost) {
 }
 
 // A single-file page has no neighbouring worklet.js, so it passes its own address.
-export async function createPlayer({load, worklet, Context = globalThis.AudioContext, Node = globalThis.AudioWorkletNode, onlost = () => {}, signal}) {
+export async function createPlayer({load, worklet, Context = globalThis.AudioContext, Node = globalThis.AudioWorkletNode, onlost = () => {}, signal, resume = context => context.resume()}) {
   signal?.throwIfAborted();
   const context = new Context({latencyHint:'interactive'});
   let closed = false, node, loading = 0, pending = 0;
@@ -54,7 +56,7 @@ export async function createPlayer({load, worklet, Context = globalThis.AudioCon
   try {
     // Both creation and resume belong to the gesture. Handle an autoplay
     // rejection before doing asynchronous work on the mixer.
-    await context.resume();
+    await resume(context);
     signal?.throwIfAborted();
     if (context.state !== 'running') throw new Error('Sound is blocked');
     try {

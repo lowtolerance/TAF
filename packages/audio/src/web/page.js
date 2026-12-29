@@ -2,8 +2,10 @@
 // service as everywhere else, joined straight to a player.
 import { createSession } from '../session.js';
 import { createPlayer } from './player.js';
+import { createUnlock } from './unlock.js';
 
 export function createPageAudio({bank, limit, allow, worklet} = {}) {
+  const unlock = createUnlock();
   let player, opening, attempt;
   const send = message => player?.receive(message);
   const session = createSession({bank,limit,allow,sink:{
@@ -20,6 +22,7 @@ export function createPageAudio({bank, limit, allow, worklet} = {}) {
   }});
   function lost() {
     attempt?.abort();
+    unlock.release();
     attempt = player = opening = undefined;
     session.grant(false);
   }
@@ -29,9 +32,10 @@ export function createPageAudio({bank, limit, allow, worklet} = {}) {
   return {
     service,
     get running() { return Boolean(player); },
-    /** Call this from a click or a key press. Another gesture is needed after losing sound. */
+    /** Call this from every tap, click and key press. A phone can ignore the first, and another is needed after losing sound. */
     start() {
       if (session.disposed || globalThis.document?.hidden) return Promise.resolve(false);
+      unlock.ask();
       if (player || opening) return opening ?? Promise.resolve(true);
       const controller = attempt = new AbortController(), {signal} = controller;
       const onlost = () => { if (attempt === controller) lost(); };
@@ -39,7 +43,7 @@ export function createPageAudio({bank, limit, allow, worklet} = {}) {
         if (document.hidden) onlost();
       },{signal});
       globalThis.window?.addEventListener('pagehide',onlost,{signal});
-      opening = createPlayer({load:id => bank.get(id).data,worklet,onlost,signal}).then(next => {
+      opening = createPlayer({load:id => bank.get(id).data,worklet,onlost,signal,resume:unlock.open}).then(next => {
         if (signal.aborted) { next.close(); return false; }
         opening = undefined;
         player = next;
