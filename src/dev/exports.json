@@ -303,6 +303,28 @@
     "importOBJ":{"category":"value","kind":"function","spans":[[438,618,13,"src/3d/obj.d.ts"]]},
     "sampleCamera":{"category":"value","kind":"function","spans":[[464,573,17,"src/3d/scene.d.ts"]]}
   }},
+  "@lowtolerance/taf/voxel":{"declaration":"src/voxel/index.d.ts","exports":{
+    "BLOCK":{"category":"value","kind":"variable","spans":[[21,122,1]]},
+    "CellFrame":{"category":"type","kind":"interface","spans":[[1273,1374,28]]},
+    "EYE":{"category":"value","kind":"variable","spans":[[145,153,4]]},
+    "Hit":{"category":"type","kind":"interface","spans":[[571,672,17]]},
+    "Input":{"category":"type","kind":"interface","spans":[[466,570,14]]},
+    "PixelFrame":{"category":"type","kind":"interface","spans":[[1375,1457,31]]},
+    "Player":{"category":"type","kind":"interface","spans":[[367,465,11]]},
+    "Point":{"category":"type","kind":"interface","spans":[[155,210,5]]},
+    "Viewport":{"category":"type","kind":"interface","spans":[[1458,1529,34]]},
+    "ViewportOptions":{"category":"type","kind":"interface","spans":[[1530,1681,37]]},
+    "World":{"category":"type","kind":"interface","spans":[[211,366,6]]},
+    "createPlayer":{"category":"value","kind":"function","spans":[[730,787,21]]},
+    "createVoxelViewport":{"category":"value","kind":"function","spans":[[1682,1792,41],[1793,1927,42],[1928,2028,43]]},
+    "createWorld":{"category":"value","kind":"function","spans":[[673,729,20]]},
+    "direction":{"category":"value","kind":"function","spans":[[788,843,22]]},
+    "mine":{"category":"value","kind":"function","spans":[[1130,1195,26]]},
+    "place":{"category":"value","kind":"function","spans":[[1196,1272,27]]},
+    "raycast":{"category":"value","kind":"function","spans":[[937,1061,24]]},
+    "step":{"category":"value","kind":"function","spans":[[844,936,23]]},
+    "target":{"category":"value","kind":"function","spans":[[1062,1129,25]]}
+  }},
   "@lowtolerance/taf/jsx-runtime":{"declaration":"src/jsx-runtime.d.ts","exports":{
     "Fragment":{"category":"value","kind":"function","spans":[[12279,12338,375,"src/ui/node.d.ts"]]},
     "JSX":{"category":"type","kind":"module","spans":[[10381,11123,308,"src/ui/node.d.ts"]]},

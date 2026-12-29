@@ -68,6 +68,7 @@
   "exports": {
     ".": "./src/index.js",
     "./3d": "./src/3d/index.js",
+    "./voxel": "./src/voxel/index.js",
     "./jsx-runtime": "./src/jsx-runtime.js",
     "./jsx-dev-runtime": "./src/jsx-dev-runtime.js",
     "./term/*": "./src/term/*.js",
