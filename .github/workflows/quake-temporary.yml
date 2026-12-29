@@ -1,0 +1,50 @@
+name: Quake isolated Windows retest
+on:
+  push:
+    branches: ['experimental/taf-1.7-quake']
+    paths: ['.github/workflows/quake-temporary.yml']
+permissions:
+  contents: read
+jobs:
+  benchmark:
+    if: github.event.repository.private == false
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          npm.cmd ci --ignore-scripts --no-audit --no-fund
+          if ($LASTEXITCODE) {throw 'npm'}
+          $dir=$env:RUNNER_TEMP
+          cd $dir
+          function DownloadArchive($url,$name) {
+          curl.exe -fsSL --retry 2 $url -o "$name.zip"
+          if($LASTEXITCODE){throw $name}
+          New-Item -ItemType Directory $name|Out-Null
+          tar.exe -xf "$name.zip" --strip-components 1 -C $name
+          if($LASTEXITCODE){throw $name}
+          }
+          DownloadArchive https://codeload.github.com/id-Software/Quake/zip/bf4ac424ce754894ac8f1dae6a3981954bc9852d src
+          (Invoke-RestMethod 'https://api.github.com/repos/lavenderdotpet/LibreQuake/releases/tags/v0.09-beta').assets | Where-Object {$_.size -eq 55987573} | ForEach-Object {curl.exe -fsSL $_.browser_download_url -o lite.zip}
+          if((Get-FileHash lite.zip).Hash -ne '428e736b2f01d953e09a08c60bee975bdc4a0ac2219e97fa095c8af41754da83'){throw 'fixture'}
+          tar.exe -xf lite.zip
+          python -m pip install ziglang==0.13.0 --target zigpkg > pip.log
+          
+          cd "$env:GITHUB_WORKSPACE/examples/taf-quake"
+          node native/build.js "$dir/src/WinQuake" "$dir/native.exe" "$dir/zigpkg/ziglang/zig.exe"
+          if ($LASTEXITCODE) {throw 'build'}
+          node bench.js "$dir/native.exe" "$dir/lite" lq_e0m1 dm indexed 60 29501 eight
+          if ($LASTEXITCODE) {throw 'bench'}
+          node check-lossless.js "$dir/native.exe" "$dir/lite"
+          if ($LASTEXITCODE) {throw 'lossless'}
+          node --test *.test.js
+          if ($LASTEXITCODE) {throw 'unit'}
+          node check-native.js "$dir/native.exe" "$dir/lite"
