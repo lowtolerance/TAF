@@ -11,7 +11,7 @@ import {createQuake} from './index.js';
 const [engine,dataDir,deps='.',seconds='60',port='29817']=process.argv.slice(2);
 const sound=process.argv[7]!=='video-only';
 const remote=engine==='--internet';
-if(remote && !/^https:\/\/[a-z0-9-]+\.(?:trycloudflare\.com|lhr\.life|localhost\.run)$/.test(dataDir))throw Error('Invalid test origin');
+if(remote && !/^https:\/\/[a-z0-9-]+\.(?:trycloudflare\.com|lhr\.life)$/.test(dataDir))throw Error('Invalid test origin');
 const ticket=remote?(await readFile(process.argv[8],'utf8')).trim():null;
 const duration=Number(seconds)*1000;
 assert.ok(duration>=5000 && duration<=120000);
@@ -129,12 +129,6 @@ try {
     p.on('pageerror',e=>{errors.push(e.message);console.error('Page error',i,e.message);});
     const response=await p.goto(host.url);
     assert.equal(response.status(),200);
-    if(remote && !await p.locator('#status').count()){
-      console.log('Landing page',await p.title(),(await p.locator('body').innerText()).slice(0,700));
-      const visit=p.locator('button,a,input[type=submit]').filter({hasText:/visit|continue|proceed|go to|enter site/i});
-      if(await visit.count()===1)await visit.click();
-      else if(await p.locator('input[type=submit]').count()===1)await p.locator('input[type=submit]').click();
-    }
     await p.waitForFunction(()=>document.querySelector('#status')?.textContent==='Connected');
     await p.bringToFront();
     if(sound) {
