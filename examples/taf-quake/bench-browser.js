@@ -127,7 +127,11 @@ try {
     await context.addInitScript(instrument,remote);
     const p=await context.newPage();
     p.on('pageerror',e=>{errors.push(e.message);console.error('Page error',i,e.message);});
-    const response=await p.goto(host.url);
+    if(remote) {
+      p.on('response',r=>console.log('HTTP',i,r.status(),new URL(r.url()).pathname));
+      p.on('requestfailed',r=>console.log('Request failed',i,r.failure()?.errorText));
+    }
+    const response=await p.goto(host.url,{timeout:90000});
     assert.equal(response.status(),200);
     await p.waitForFunction(()=>document.querySelector('#status')?.textContent==='Connected');
     await p.bringToFront();
@@ -135,10 +139,16 @@ try {
       await p.locator('#sound').tap();
       await p.getByRole('button',{name:'Mute',exact:true}).waitFor({timeout:8000});
     }
+    pages.push(p);
+    if(remote)console.log('Ready',i,await p.title());
+    else await joinGame(p);
+  }
+  async function joinGame(p){
     await p.keyboard.press('3');
     await p.locator('#image').waitFor();
-    pages.push(p);
   }
+  // Finish downloading all clients before any of them starts streaming.
+  if(remote)await Promise.all(pages.map(joinGame));
   if(!remote)assert.equal(game.occupied(),8);
   await Promise.all(pages.map((p,i)=>p.evaluate(i=>{
     let tick=i;
