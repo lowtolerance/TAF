@@ -70,7 +70,23 @@ static void prime(void) {
     ESP_ERROR_CHECK(i2s_channel_enable(tx));
 }
 
+#ifdef CONFIG_TAF_A2
+#include "a2.h"
+static atomic_bool active;
+static a2_path path;
+static void drive_path(void) {
+    if (!path.run) ESP_ERROR_CHECK(gpio_set_level(A2_RUN, 0));
+    ESP_ERROR_CHECK(gpio_set_level(A2_COIL, path.coil));
+    if (path.run) ESP_ERROR_CHECK(gpio_set_level(A2_RUN, 1));
+}
+#endif
+
 static void process(unsigned *gain) {
+#ifdef CONFIG_TAF_A2
+    bool wet = atomic_load(&active);
+    a2_tick(&path, wet);
+    drive_path();
+#endif
     // Philips I2S carries the signed sample at the MSB, even with a
     // 24-bit converter. Extract the high word without shifting a negative.
     for (unsigned i = 0; i < SAMPLES; i++) {
@@ -79,9 +95,15 @@ static void process(unsigned *gain) {
     }
     taf_dsp_process(&dsp, stereo, TAF_AUDIO_FRAMES);
     for (unsigned i = 0; i < SAMPLES; i += 2) {
+#ifdef CONFIG_TAF_A2
+        a2_frame(&path, wet);
+#endif
         if (*gain < RAMP_FRAMES) ++*gain;
         for (unsigned j = i; j < i + 2; j++) {
             int32_t sample = (int32_t)stereo[j] * (int32_t)*gain / RAMP_FRAMES;
+#ifdef CONFIG_TAF_A2
+            sample = a2_sample(&path, sample, CONFIG_TAF_A2_TRIM);
+#endif
             slots[j] = (uint32_t)sample << 16;
         }
     }
@@ -121,6 +143,10 @@ static void audio_task(void *arg) {
                 break;
             }
         }
+#ifdef CONFIG_TAF_A2
+        a2_reset(&path);
+        drive_path();
+#endif
         ESP_ERROR_CHECK(i2s_channel_disable(tx));
         ESP_ERROR_CHECK(i2s_channel_disable(rx));
         taf_dsp_discontinuity(&dsp);
@@ -131,9 +157,21 @@ static void audio_task(void *arg) {
 
 void taf_i2s_update(const pedalboard *p) {
     taf_dsp_control(&dsp, p);
+#ifdef CONFIG_TAF_A2
+    atomic_store(&active, !p->paused);
+#endif
 }
 
 void taf_i2s_start(const pedalboard *p) {
+#ifdef CONFIG_TAF_A2
+    a2_reset(&path);
+    atomic_store(&active, !p->paused);
+    drive_path();
+    gpio_config_t out = {.mode = GPIO_MODE_OUTPUT,
+        .pin_bit_mask = (1ULL << A2_COIL) | (1ULL << A2_RUN)};
+    ESP_ERROR_CHECK(gpio_config(&out));
+    drive_path();
+#endif
     taf_dsp_init(&dsp, p);
     i2s_chan_config_t channel = I2S_CHANNEL_DEFAULT_CONFIG(I2S_NUM_0, I2S_ROLE_MASTER);
     channel.dma_desc_num = DMA_BLOCKS;

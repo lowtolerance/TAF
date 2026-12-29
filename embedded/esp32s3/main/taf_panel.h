@@ -10,7 +10,7 @@ enum {
 };
 
 enum {
-    TAF_UP, TAF_DOWN, TAF_LEFT, TAF_RIGHT, TAF_ENTER, TAF_ESCAPE, TAF_TAB, TAF_BACKTAB
+    TAF_UP, TAF_DOWN, TAF_LEFT, TAF_RIGHT, TAF_ENTER, TAF_ESCAPE, TAF_TAB, TAF_BACKTAB, TAF_BYPASS
 };
 
 // A synchronous sink consumes a contiguous span within one row. The pointer

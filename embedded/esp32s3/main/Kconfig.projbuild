@@ -14,6 +14,15 @@ menu "TAF Embedded panel"
             The ESP32-S3 supplies 48 kHz Philips I2S clocks. Use external
             converters with 3.3 V logic operating as slaves with 32-bit slots.
             Disable for the display-only pedalboard simulation.
+    config TAF_A2
+        bool "TAF A2 switched stereo board"
+        depends on TAF_I2S
+        default n
+    config TAF_A2_TRIM
+        int "A2 output gain in thousandths (1000 for line level)"
+        depends on TAF_A2
+        range 100 1000
+        default 505
     if TAF_I2S
         config TAF_I2S_BCLK
             int "I2S bit clock output GPIO"

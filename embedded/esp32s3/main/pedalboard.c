@@ -15,6 +15,9 @@ static const char *const percent[] = {"0%", "20%", "40%", "60%", "80%", "100%"};
 enum { STEPS = 5 };
 
 static bool apply(pedalboard *p, uint8_t key) {
+#ifdef CONFIG_TAF_A2
+    if (key == TAF_BYPASS) { p->paused = !p->paused; return true; }
+#endif
     if (p->paused) {
         if (key == TAF_ESCAPE) *p = defaults;
         else if (key == TAF_ENTER) p->paused = false;
@@ -44,7 +47,11 @@ static void render(taf_canvas *screen, const void *state) {
     const pedalboard *p = state;
     taf_center(screen, 1, p->paused ? "PEDALBOARD PAUSED" : "TAF   /   PEDALBOARD", 0xe0);
 #ifdef CONFIG_TAF_I2S
+#ifdef CONFIG_TAF_A2
+    taf_center(screen, 2, p->paused ? "TRUE BYPASS   /   LEFT" : "A2   /   48 kHz STEREO", 11);
+#else
     taf_center(screen, 2, p->paused ? "DRY BYPASS" : "I2S   /   48 kHz STEREO", 11);
+#endif
 #else
     taf_center(screen, 2, "SIMULATED CONTROLS", 8);
 #endif

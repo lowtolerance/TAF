@@ -97,6 +97,6 @@ unsigned taf_start(taf_runtime *rt, void *state, taf_render render, taf_handler 
 }
 
 unsigned taf_dispatch(taf_runtime *rt, uint8_t key) {
-    if (!rt || !rt->handle || key > TAF_BACKTAB || !rt->handle(rt->state, key)) return 0;
+    if (!rt || !rt->handle || key > TAF_BYPASS || !rt->handle(rt->state, key)) return 0;
     return taf_refresh(rt, false);
 }

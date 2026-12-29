@@ -11,6 +11,9 @@
 #include "freertos/semphr.h"
 #include "freertos/task.h"
 #include "controls.h"
+#ifdef CONFIG_TAF_A2
+#include "a2.h"
+#endif
 #include "raster.h"
 
 #ifdef CONFIG_TAF_STANDALONE
@@ -128,6 +131,9 @@ static unsigned encoder(void) {
 
 static void sample(void *arg) {
     controls c = {0};
+#ifdef CONFIG_TAF_A2
+    controls foot = {0};
+#endif
 #ifdef CONFIG_TAF_ENCODER
     c.ab = encoder();
 #endif
@@ -137,6 +143,9 @@ static void sample(void *arg) {
 #ifdef CONFIG_TAF_ENCODER
         int turn = detent(&c, encoder());
         if (turn) enqueue(turn > 0 ? TAF_DOWN : TAF_UP);
+#endif
+#ifdef CONFIG_TAF_A2
+        if (pressed(&foot, 0, !gpio_get_level(A2_SWITCH))) enqueue(TAF_BYPASS);
 #endif
         vTaskDelay(1);
     }
@@ -157,6 +166,9 @@ static void init_controls(void) {
     for (unsigned i = 0; i < sizeof unavailable / sizeof *unavailable; i++)
         reserved |= 1ULL << unavailable[i];
     for (unsigned i = 26; i <= 37; i++) reserved |= 1ULL << i;
+#ifdef CONFIG_TAF_A2
+    reserved |= (1ULL << A2_COIL) | (1ULL << A2_RUN) | (1ULL << A2_SWITCH);
+#endif
     reserved |= pin_bit(CONFIG_TAF_I2S_BCLK, reserved, true);
     reserved |= pin_bit(CONFIG_TAF_I2S_WS, reserved, true);
     reserved |= pin_bit(CONFIG_TAF_I2S_DOUT, reserved, true);
@@ -172,6 +184,9 @@ static void init_controls(void) {
 #ifdef CONFIG_TAF_ENCODER
     cfg.pin_bit_mask |= pin_bit(CONFIG_TAF_ENC_A, reserved | cfg.pin_bit_mask, false);
     cfg.pin_bit_mask |= pin_bit(CONFIG_TAF_ENC_B, reserved | cfg.pin_bit_mask, false);
+#endif
+#ifdef CONFIG_TAF_A2
+    cfg.pin_bit_mask |= 1ULL << A2_SWITCH;
 #endif
     ESP_ERROR_CHECK(gpio_config(&cfg));
     keys = xQueueCreate(TAP_CAPACITY, sizeof(tap));

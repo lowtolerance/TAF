@@ -97,4 +97,9 @@ jobs:
               check_build usb off
               sed -i "s/^# CONFIG_TAF_ENCODER is not set$/CONFIG_TAF_ENCODER=y/" sdkconfig
               check_build usb on
+              idf.py -B build-a2 -DIDF_TARGET=esp32s3 -DSDKCONFIG=sdkconfig.a2.local -DSDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.a2" build
+              for opt in TAF_A2 TAF_I2S TAF_ENCODER ESPTOOLPY_OCT_FLASH ESPTOOLPY_FLASHSIZE_32MB SPIRAM_MODE_OCT; do
+                grep -q "^#define CONFIG_${opt} 1" build-a2/config/sdkconfig.h
+              done
+              echo "Verified A2 firmware profile"
             '
