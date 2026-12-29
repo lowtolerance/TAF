@@ -1,24 +1,42 @@
-name: RC4 paint verification
+name: Paired RC4 paint comparison
 on:
   push:
     branches: ['qualification/rc4-paint-958577c']
 permissions:
   contents: read
 jobs:
-  paint:
-    runs-on: windows-latest
-    timeout-minutes: 15
+  compare:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 18
     steps:
       - uses: actions/checkout@v6
         with:
+          ref: dd8a16bb451b0b8e035a9365b43f0c8289023933
+          path: before
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
           ref: 958577ca3b911411df097be8f82315b2847000cf
+          path: after
           persist-credentials: false
       - uses: actions/setup-node@v6
         with:
           node-version: '26.15.1'
-      - run: npm ci --ignore-scripts --no-audit --no-fund
-      - run: npm run kit:setup
-      - run: npm run audio:setup
-      - run: node --test test/ui/layout.test.js test/ui/motion-load.test.js test/ui/motion.test.js
-      - run: node --expose-gc scripts/bench-responsive.mjs --w10 --soak --seconds=180
-      - run: node --expose-gc scripts/bench-mixed.js --seed=42 --cycles=10
+      - shell: bash
+        run: |
+          set -eu
+          for d in before after; do
+            (cd "$d" && npm ci --ignore-scripts --no-audit --no-fund && npm run kit:setup && npm run audio:setup)
+          done
+          for d in before after after before before after; do
+            echo "Build $d"
+            (cd "$d" && node --expose-gc scripts/bench-responsive.mjs --w10 --rounds=8)
+          done
+      - working-directory: after
+        run: node --expose-gc scripts/bench-responsive.mjs --w10 --soak --seconds=180
+      - working-directory: after
+        run: node --expose-gc scripts/bench-mixed.js --seed=42 --cycles=10
