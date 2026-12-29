@@ -1,0 +1,102 @@
+name: Q9 direct client
+on:
+  push:
+    branches: ['experimental/taf-1.7-quake-q9']
+    paths: ['.github/workflows/quake-temporary.yml']
+permissions:
+  contents: read
+jobs:
+  client:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 13
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Prepare client
+        id: init
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq wireguard-tools socat
+          npm install --prefix "$RUNNER_TEMP/player" playwright-core@latest --no-audit --no-fund --ignore-scripts
+          cd "$RUNNER_TEMP"
+          umask 077
+          wg genkey >private
+          wg pubkey <private >public
+          python3 - <<'PY'
+          import socket,os,struct
+          s=socket.socket(socket.AF_INET,socket.SOCK_DGRAM)
+          s.bind(('',49841));s.settimeout(2)
+          for target in [('stun.cloudflare.com',3478),('stun.l.google.com',19302)]*4:
+           try:
+            q=bytes.fromhex('000100002112a442')+os.urandom(12)
+            s.sendto(q,target);r=s.recv(4096)
+            if r[4:20]!=q[4:]:continue
+            i=20
+            while i<len(r):
+             t,n=struct.unpack('!HH',r[i:i+4]);v=r[i+4:i+4+n];i+=4+((n+3)&~3)
+             if t==32 and v[1]==1:
+              ip=socket.inet_ntoa(bytes(x^y for x,y in zip(v[4:8],q[4:8])))
+              port=int.from_bytes(v[2:4],'big')^0x2112
+              open(os.environ['GITHUB_OUTPUT'],'a').write('peer='+ip+'-'+str(port)+'-'+__import__('base64').b64decode(open('public').read()).hex()+'\n')
+              quit()
+           except OSError:pass
+          raise Exception('No public mapping')
+          PY
+          sudo ip link add q9 type wireguard
+          sudo ip addr add 10.189.91.2/32 dev q9
+          sudo wg set q9 private-key "$RUNNER_TEMP/private" listen-port 49841 peer "$(echo 6b973219cd736bfb7d3efe438bb68abd017455585e968852741c524add6c0c39 |xxd -r -p|base64)" allowed-ips 10.189.91.1/32
+          sudo ip link set q9 mtu 1280 up
+          sudo ip route add 10.189.91.1/32 dev q9
+      - uses: actions/upload-artifact@v4
+        with:
+          name: peer-${{ steps.init.outputs.peer }}
+          path: ${{ runner.temp }}/public
+          retention-days: 1
+      - name: Eight clients
+        run: |
+          for i in {1..160}; do
+            if sudo wg show q9 latest-handshakes |awk '$2>0 {ok=1}END{exit !ok}'; then break; fi
+            sleep 2
+          done
+          sudo wg show q9 latest-handshakes
+          for p in 31982 31983; do socat TCP4-LISTEN:$p,bind=127.0.0.1,reuseaddr,fork,nodelay TCP4:10.189.91.1:$p,nodelay & done
+          curl -fsS --retry 6 --retry-connrefused --max-time 5 http://127.0.0.1:31982/test-plan -o "$RUNNER_TEMP/plan.json"
+          export TAF_BOARD_FIXTURE="file://$RUNNER_TEMP/adapter.mjs" TAF_SPLIT_BROWSER=8
+          cat >"$RUNNER_TEMP/adapter.mjs" <<'JS'
+          import {randomBytes} from 'node:crypto';
+          import {readFileSync} from 'node:fs';
+          export const origin='http://127.0.0.1:31982';
+          const {path,frame,steps}=JSON.parse(readFileSync(new URL('plan.json',import.meta.url)));
+          const run=randomBytes(3).toString('hex');
+          export function enter(h,i){
+            return {url:origin+path,frame,async login(p){
+              const read=()=>p.locator('.xterm-rows').innerText({timeout:20000});
+              const password=randomBytes(7).toString('hex')+'W9';
+              for(const [j,answer] of ['Pilot'+run+i,'y',password,password].entries()){
+                let n=0;
+                while(!(await read()).includes(steps[j])){if(++n>160)throw Error('Prompt timeout '+j);await p.waitForTimeout(100)}
+                if(j===1)await p.keyboard.press(answer);
+                else {await p.keyboard.type(answer,{delay:23});await p.keyboard.press('Enter')}
+              }
+              for(let j=0;j<160;j++){
+                if(await p.locator(frame).count())return;
+                if((await read()).includes(steps[4]))await p.keyboard.press('n');
+                await p.waitForTimeout(120);
+              }
+              throw Error('Frame timeout');
+            }};
+          }
+          JS
+          cd examples/taf-quake
+          sed -i 's/if(remote){/if(remote || external){/;s/if(remote)assert.ok(rows.every(r=>r.trips/if(remote || external)assert.ok(rows.every(r=>r.trips/' bench-browser.js
+          sudo wg show q9 transfer
+          rc=0
+          node bench-browser.js --board http://127.0.0.1:31982 "$RUNNER_TEMP/player" 90 29842 stereo --verify || rc=$?
+          sudo wg show q9 transfer
+          exit "$rc"
