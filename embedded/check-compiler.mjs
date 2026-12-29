@@ -10,7 +10,7 @@ import {native,root} from './targets.mjs';
 import {pack} from './protocol.mjs';
 
 buildPanel(true);
-const source=readFileSync(panelSource,'utf8');
+const source=readFileSync(panelSource,'utf8').replaceAll('\r\n','\n');
 assert.deepEqual(compilePanel(source),compilePanel(source.replaceAll('\n','\r\n')));
 for (const broken of [
   source.replace('level={2}','level={6}'),
