@@ -67,7 +67,8 @@ test('relative look is summed before each tick and button ownership survives swi
 });
 test('two-finger aim and fire, tap, cancellation and invalid slots',()=>{
   const {handle,tick,keys,moves}=controls();
-  assert.equal(new Set(touchKeys.map(({key})=>key)).size,8);
+  assert.equal(new Set(touchKeys.map(({key})=>key)).size,9);
+  assert.ok(touchKeys.some(t=>t.key==='tab' && t.label==='Scores'));
   const touch=(id,phase,col=1,row=2)=>handle({id,phase,col,row});
   touch(0,'down'); touch(0,'cancel');
   touch(2,'down'); touch(2,'up');

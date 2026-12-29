@@ -11,7 +11,7 @@ const commands = new Map([['f5','save'], ['f9','load'], ['q','leave'], ['escape'
 export const touchKeys = [
   {label:'Left',key:'a'}, {label:'Forward',key:'w'}, {label:'Back',key:'s'},
   {label:'Right',key:'d'}, {label:'Jump',key:'space'}, {label:'Fire',key:'f'},
-  {label:'Weapon',key:'enter'}, {label:'Leave',key:'escape'},
+  {label:'Weapon',key:'enter'}, {label:'Scores',key:'tab'}, {label:'Leave',key:'escape'},
 ];
 export const multiTouch = true;
 

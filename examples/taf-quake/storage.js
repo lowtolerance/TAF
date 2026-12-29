@@ -16,7 +16,7 @@ async function boundedFile(path,limit) {
 
 export async function catalog(root,game='id1') {
   if(!/^[a-z][a-z0-9_]{0,15}$/.test(game)) throw Error('Invalid game');
-  const files=[], hash=createHash('sha256');
+  const files=[], levels=new Set(), hash=createHash('sha256');
   for(const dir of new Set(['id1',game])) {
     for(let i=0;i<10;i++) {
       const name='pak'+i+'.pak', path=resolve(root,dir,name);
@@ -33,13 +33,20 @@ export async function catalog(root,game='id1') {
         const off=header.readUInt32LE(4),len=header.readUInt32LE(8);
         if(header.toString('latin1',0,4)!=='PACK'||off<12||!len||len%64||
            len>2048*64||off+len>stat.size) throw Error('Invalid PAK directory');
+        const entries=Buffer.alloc(len);
+        if((await file.read(entries,0,len,off)).bytesRead!==len)throw Error('Invalid PAK directory');
+        for(let pos=0;pos<len;pos+=64){
+          const path=entries.toString('latin1',pos,pos+56).split('\0')[0];
+          const match=/^maps[/]([a-zA-Z0-9_]{1,24})[.]bsp$/.exec(path);
+          if(match)levels.add(match[1]);
+        }
       } finally {await file.close();}
       hash.update(dir+'/'+name+'/'+stat.size+'/');
       for await(const chunk of createReadStream(path)) hash.update(chunk);
       files.push({dir,name,path});
     }
   }
-  return {game,files,version:hash.digest('hex')};
+  return {game,files,levels,version:hash.digest('hex')};
 }
 
 export async function workspace(data,saves,user) {

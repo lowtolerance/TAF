@@ -17,10 +17,10 @@ const status=(p,message)=>p.waitForFunction(m=>document.querySelector('#status')
 const errors=[];
 try {
   const game=await createQuake({engine,dataDir,saveDir,map:'lq_e0m1',port:Number(port)});
-  const states=[];
+  const states=[],pids=[];
   host=await serve({...game,run(session,caller){
     const index=states.push(null)-1;
-    return game.run(session,{...caller,observe:value=>{states[index]=value;}});
+    return game.run(session,{...caller,ready:info=>{if(info.pid)pids.push(info.pid);caller.ready(info);},observe:value=>{states[index]=value;}});
   }});
   const context=await browser.newContext({hasTouch:true});
   async function open() {
@@ -85,6 +85,12 @@ try {
   });
   await player.keyboard.press('q');
   await status(viewer,'Connected');
+  const same=pids.at(-1);
+  await second.reload();
+  await status(second,'Playing');
+  assert.equal(pids.at(-1),same);
+  assert.equal(game.occupied(),1);
+  await second.getByRole('button',{name:'Scores',exact:true}).tap();
   await second.keyboard.press('q');
   await status(second,'Connected');
   assert.equal(game.occupied(),0);

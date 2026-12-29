@@ -107,8 +107,8 @@ function video(session,options) {
 // One service per BBS process. Only host code controls directories, map,
 // capacity, binary and port range. Public listings contain no stable IDs.
 export async function createService({engine,dataDir,saveDir,game='id1',map='start',
-  port=26000,maxPlayers=4,maxSpectators=8,fps=30,width=320,height=200,log,
-  maps={},canWatch=()=>true}={}) {
+  port=26000,maxPlayers=8,maxSpectators=8,fps=30,width=320,height=200,log,
+  maps={},rotation={},roundSeconds=600,reconnectMs=30000,canWatch=()=>true}={}) {
   if(!engine||!saveDir||!dataDir) throw Error('Missing engine, dataDir or saveDir');
   checkInt(port,1024,65533);
   checkInt(maxPlayers,2,16);
@@ -121,6 +121,16 @@ export async function createService({engine,dataDir,saveDir,game='id1',map='star
     if(typeof name!=='string'||!/^[a-zA-Z0-9_]{1,24}$/.test(name)) throw Error('Invalid map');
   }
   const data=await catalog(dataDir,game);
+  checkInt(reconnectMs,0,120000);
+  checkInt(roundSeconds,1,86400);
+  const rooms=new Map();
+  for(const rule of rules){
+    const cycle=rotation[rule]??[maps[rule]??map];
+    if(!Array.isArray(cycle)||!cycle.length||cycle.length>64||
+        (rotation[rule] && cycle.some(level=>!data.levels.has(level))))
+      throw Error('Invalid map rotation');
+    rooms.set(rule,{cycle:[...cycle],level:cycle[0],deadline:0});
+  }
   const players=new Map(),servers=new Map(),jobs=new Set();
   const lifetime=new AbortController();
   let serial=0, viewers=0;
@@ -131,8 +141,30 @@ export async function createService({engine,dataDir,saveDir,game='id1',map='star
     return job;
   }
   function options(mode,rule,name,team=1) {
-    return {mode,width,height,game,fps,map:maps[rule]??map,players:maxPlayers,
+    return {mode,width,height,game,fps,map:rooms.get(rule)?.level??maps[rule]??map,players:maxPlayers,
       port:port+Math.max(0,rules.indexOf(rule)),rules:rule==='solo'?'dm':rule,name,team};
+  }
+  function next(room){
+    const i=room.cycle.indexOf(room.level);
+    return room.cycle[(i+1)%room.cycle.length];
+  }
+  function advance(rule){
+    const room=rooms.get(rule);
+    if(!room?.server || room.server.signal.aborted || room.cycle.length<2)return false;
+    room.server.changeLevel(next(room));
+    room.deadline=Date.now()+roundSeconds*1000;
+    return true;
+  }
+  function standings(caller){
+    const views=list(caller);
+    return rules.map(rule=>{
+      const room=rooms.get(rule);
+      const seats=[...players.values()].filter(p=>p.rule===rule);
+      return {rule,map:room.level,next:room.cycle.length>1?next(room):null,
+        seconds:room.deadline?Math.max(0,Math.ceil((room.deadline-Date.now())/1000)):null,
+        playing:seats.filter(p=>p.live).length,held:seats.filter(p=>p.parked).length,
+        scores:views.filter(p=>p.rule===rule).sort((a,b)=>b.frags-a.frags||a.slot-b.slot)};
+    });
   }
   function arena(rule) {
     if(!servers.has(rule)) {
@@ -141,11 +173,24 @@ export async function createService({engine,dataDir,saveDir,game='id1',map='star
         let server;
         try {
           lifetime.signal.throwIfAborted();
-          server=launch(engine,disk.cwd,options('dedicated',rule,'Server'),{log});
+          const room=rooms.get(rule);
+          server=launch(engine,disk.cwd,options('dedicated',rule,'Server'),{log,level(value){
+            if(!data.levels.has(value))return;
+            room.level=value;
+            if(room.cycle.length>1)room.deadline=Date.now()+roundSeconds*1000;
+          }});
+          const clock=room.cycle.length>1?setInterval(()=>{
+            if(![...players.values()].some(p=>p.rule===rule && p.live))room.deadline=0;
+            else if(!room.deadline)room.deadline=Date.now()+roundSeconds*1000;
+            else if(Date.now()>=room.deadline)advance(rule);
+          },250):undefined;
           server.signal.addEventListener('abort',()=>{
+            clearInterval(clock);
+            if(room.server===server){room.server=null;room.deadline=0;}
             if(servers.get(rule)===starting) servers.delete(rule);
           },{once:true});
           await server.started;
+          room.server=server;
           return {server,disk};
         } catch(error) {
           await server?.stop();
@@ -163,36 +208,72 @@ export async function createService({engine,dataDir,saveDir,game='id1',map='star
   function list(caller) {
     identity(caller);
     return [...players.values()].filter(p=>p.live && p.share &&
-      canWatch(caller.id,p.id)===true).map(({slot,name,rule,team})=>({slot,name,rule,team}));
+      canWatch(caller.id,p.id)===true).map(({slot,name,rule,team,frags,watchers})=>({slot,name,rule,team,frags,viewers:watchers.size}));
   }
 
-  async function play(session,caller,{rule='solo',team=1,share=false,resume=false}={}) {
+  async function retire(p){
+    if(p.retiring)return p.retiring;
+    p.parked=false;
+    p.detach?.abort();
+    clearTimeout(p.expiry);
+    p.retiring=(async()=>{
+      try{await p.client?.stop();}
+      finally{try{await p.disk?.remove();}finally{players.delete(p.id);}}
+    })();
+    return p.retiring;
+  }
+  function park(p){
+    p.parked=true;
+    const expire=()=>{if(p.parked)track(retire(p));};
+    p.expiry=setTimeout(expire,reconnectMs);
+    p.detach=new AbortController();
+    for(const signal of [p.server.signal,p.client.signal,lifetime.signal])
+      signal.addEventListener('abort',expire,{once:true,signal:p.detach.signal});
+  }
+  function canResume(caller){
+    identity(caller);
+    return players.get(caller.id)?.parked===true;
+  }
+  async function play(session,caller,{rule='solo',team=1,share=false,resume=false,rejoin=false}={}) {
     const name=identity(caller);
     const {id}=caller;
     if(rule!=='solo'&&!rules.includes(rule)) throw Error('Invalid mode');
-    if(resume&&rule!=='solo') throw Error('Campaign only');
+    if(resume&&(rule!=='solo'||rejoin)) throw Error('Campaign only');
     checkInt(team,1,2);
     lifetime.signal.throwIfAborted();
     session.signal.throwIfAborted();
-    if(players.has(id)) throw Error('Already playing');
-    if(players.size>=maxPlayers) throw Error('All seats occupied');
+    const held=players.get(id);
+    if(rejoin && !held?.parked)throw Error('Seat expired');
+    if(held && !rejoin)throw Error('Already playing');
+    if(rejoin){
+      clearTimeout(held.expiry);
+      held.detach.abort();
+      held.parked=false;
+      rule=held.rule;
+      team=held.team;
+    }
+    if(!held && players.size>=maxPlayers) throw Error('All seats occupied');
     const stop=new AbortController();
-    const p={id,name,rule,team,slot:++serial,share:rule!=='solo'&&share===true,
+    const p=held??{id,name,rule,team,frags:null,slot:++serial,share:rule!=='solo'&&share===true,
       live:false,watchers:new Set(),stop};
+    p.stop=stop;
     players.set(id,p);
     let disk,client,view,reader,timer,busy,server;
     let result='Left game';
     try {
-      if(rule!=='solo') ({server}=await arena(rule));
-      disk=await workspace(data,saveDir,id);
+      if(rule!=='solo') server=p.server??(await arena(rule)).server;
+      p.server=server;
+      disk=p.disk??=await workspace(data,saveDir,id);
       if(resume && !await disk.restore()) return {message:'No valid checkpoint'};
       lifetime.signal.throwIfAborted();
       session.signal.throwIfAborted();
       view=video(session,caller);
-      client=launch(engine,disk.cwd,options(server?'client':'solo',rule,name,team),{
-        log,observe:caller.observe,audio:view.audio,
+      p.view=view;
+      p.observe=caller.observe;
+      client=p.client??=launch(engine,disk.cwd,options(server?'client':'solo',rule,name,team),{
+        log,observe:state=>p.observe?.(state),score:n=>{p.frags=n;},audio:bytes=>p.view?.audio(bytes),
         frame(frame) {
-          view.frame(frame);
+          p.view?.frame(frame);
           for(const watcher of p.watchers) watcher.frame(frame);
         }
       });
@@ -234,24 +315,35 @@ export async function createService({engine,dataDir,saveDir,game='id1',map='star
       await busy;
       return {message:result,stats:view.stats};
     } finally {
+      const retain=reconnectMs && p.live && server && session.signal.aborted &&
+        !stop.signal.aborted && !client.signal.aborted && !server.signal.aborted && !lifetime.signal.aborted;
       p.live=false;
+      p.view=p.observe=null;
       stop.abort();
       clearInterval(timer);
       try {
         try {reader?.close();} finally {view?.release();}
       } finally {
         await busy;
-        await client?.stop();
-        try {await disk?.remove();} finally {players.delete(id);}
+        if(retain && !client.signal.aborted && !server.signal.aborted && !lifetime.signal.aborted)park(p);
+        else await retire(p);
       }
     }
   }
   async function watch(session,caller,slot) {
+    let pip=false;
+    for(;;){
+      const result=await follow(session,caller,slot,pip);
+      if(!result.next)return result;
+      slot=result.next;
+      pip=result.pip;
+    }
+  }
+  async function follow(session,caller,slot,pip) {
     lifetime.signal.throwIfAborted();
     if(viewers>=maxSpectators) throw Error('Viewer limit reached');
     if(!list(caller).some(p=>p.slot===slot)) throw Error('View unavailable');
     const p=[...players.values()].find(p=>p.slot===slot);
-    let pip=false;
     function dashboard() {
       const {screen,cols,rows}=session;
       screen.clear();
@@ -261,10 +353,10 @@ export async function createService({engine,dataDir,saveDir,game='id1',map='star
           const width=cols-Math.min(40,Math.floor(cols/2))-1;
           const put=(y,line,fg)=>screen.put(0,y,line.slice(0,width),{fg});
           put(2,'ARENA   '+players.size+'/'+maxPlayers,6);
-          const views=list(caller);
+          const views=list(caller).filter(v=>v.rule===p.rule).sort((a,b)=>b.frags-a.frags);
           for(const [i,item] of views.slice(0,rows-5).entries())
-            put(i+3,(item.slot===slot?'> ':'  ')+item.name+' / '+item.rule,item.slot===slot?15:7);
-          put(rows-1,'F Full    Q Lobby',14);
+            put(i+3,(item.slot===slot?'> ':'  ')+(item.frags??'-')+'  '+item.name,item.slot===slot?15:7);
+          put(rows-1,'← → Switch  F Full  Q Back',14);
         }
       }
       session.flush();
@@ -277,7 +369,9 @@ export async function createService({engine,dataDir,saveDir,game='id1',map='star
         return {x:s.cols-w,y:1,w,h};
       }});
     const signal=AbortSignal.any([lifetime.signal,p.stop.signal,session.signal,view.signal]);
-    p.watchers.add(view);
+    if(pip)dashboard();
+    const feed={frame(frame){if(checkAccess())view.frame(frame);}};
+    p.watchers.add(feed);
     viewers++;
     try {
       caller.ready?.({slot,fps,stats:view.stats});
@@ -291,13 +385,17 @@ export async function createService({engine,dataDir,saveDir,game='id1',map='star
         const ch=key.ch?.toLowerCase();
         if(key.phase==='release') continue;
         if(ch==='q'||key.name==='escape') break;
+        if(key.name==='left'||key.name==='right'){
+          const views=list(caller),at=views.findIndex(item=>item.slot===slot);
+          if(at>=0 && views.length>1)return {next:views[(at+(key.name==='left'?-1:1)+views.length)%views.length].slot,pip};
+        }
         if(ch==='p'||ch==='f') {
           pip=ch==='p';
           dashboard();
         }
       }
     } catch(error) {if(!signal.aborted) throw error;}
-    finally {p.watchers.delete(view);viewers--;view.release();}
+    finally {p.watchers.delete(feed);viewers--;view.release();}
     return {message:'View ended',stats:view.stats};
   }
   async function close() {
@@ -306,5 +404,5 @@ export async function createService({engine,dataDir,saveDir,game='id1',map='star
     await Promise.allSettled([...jobs]);
   }
   return {play:(...args)=>track(play(...args)),watch:(...args)=>track(watch(...args)),
-    list,close,signal:lifetime.signal,capacity:maxPlayers,occupied:()=>players.size};
+    list,standings,advance,canResume,close,signal:lifetime.signal,capacity:maxPlayers,occupied:()=>players.size};
 }

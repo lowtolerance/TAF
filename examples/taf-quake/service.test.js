@@ -90,3 +90,31 @@ test('denied launches, missing engine, concurrent reservations and lobby shutdow
   assert.equal(session.reading,false);
   assert.equal(session.closed,false);
 });
+
+test('room settings reject missing maps and invalid seat leases before launch',async t=>{
+  const {root}=await fixture(t);
+  const base={engine:'unused',dataDir:root,saveDir:root};
+  for(const rotation of [{dm:[]},{coop:['missing']},{team:['a;quit']}])
+    await assert.rejects(createQuake({...base,rotation}),/Invalid map rotation/);
+  for(const reconnectMs of [-1,120001,Infinity])
+    await assert.rejects(createQuake({...base,reconnectMs}),/Invalid engine limits/);
+  const game=await createQuake({...base,reconnectMs:0});
+  const {session}=meter('ansi');
+  t.after(async()=>{session.close();await game.close();});
+  const caller={id:'A'};
+  assert.equal(game.capacity,8);
+  assert.equal(game.advance('dm'),false);
+  assert.deepEqual(game.standings(caller).map(r=>r.rule),['dm','coop','team']);
+  const task=game.run(session,caller);
+  const press=async ch=>{
+    session.post({name:'char',ch});
+    await new Promise(resolve=>setImmediate(resolve));
+    return session.screen.ch.join('');
+  };
+  assert.match(await press('b'),/MATCHES \/ DEATHMATCH/);
+  assert.match(await press('b'),/MATCHES \/ CO-OP/);
+  assert.match(await press('b'),/MATCHES \/ TEAMS/);
+  assert.match(await press('q'),/TAF \/ 1.7/);
+  await press('q');
+  await task;
+});

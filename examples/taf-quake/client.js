@@ -175,7 +175,7 @@ function receive(data){
     if(fps>=10 && fps<=60) period=1000/fps;
     status.textContent=message;
     if (mode) {
-      controls(mode==='playing' ? movement : choices);
+      controls(mode==='playing' ? movement : mode==='watching' ? viewing : choices);
       if (mode!=='playing' && document.pointerLockElement===screen) document.exitPointerLock();
     }
     return;
@@ -193,7 +193,11 @@ socket.onclose=()=>{
   silence();
   audio.close();
   term.dispose();
-  status.textContent='Disconnected. Reload to reconnect.';
+  status.textContent='Disconnected';
+  const retry=document.createElement('button');
+  retry.textContent='Reconnect';
+  retry.onclick=()=>location.reload();
+  el('pad').replaceChildren(retry);
 };
 
 function emit(message) {
@@ -231,8 +235,9 @@ screen.addEventListener('wheel',e=>{
 },{signal,passive:false});
 
 const choices=[['1','1'],['2','2'],['3','3'],['4','4'],['5','5'],['6','6'],
-  ['s','Share'],['left','‹'],['right','›'],['w','Watch'],['p','PiP'],['f','Full'],['f5','Save'],['f9','Load'],['q','Quit']];
-const movement=[['a','Left'],['w','Forward'],['s','Back'],['d','Right'],['space','Jump'],['f','Fire'],['enter','Weapon'],['escape','Leave']];
+  ['b','Scores'],['s','Share'],['left','‹'],['right','›'],['w','Watch'],['p','PiP'],['f','Full'],['f5','Save'],['f9','Load'],['q','Quit']];
+const movement=[['a','Left'],['w','Forward'],['s','Back'],['d','Right'],['space','Jump'],['f','Fire'],['enter','Weapon'],['tab','Scores'],['escape','Leave']];
+const viewing=[['left','Previous'],['right','Next'],['p','PiP'],['f','Full'],['escape','Leave']];
 const rows=new Map();
 function controls(list) {
   if (rows.has(list)) return el('pad').replaceChildren(...rows.get(list));

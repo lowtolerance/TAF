@@ -167,10 +167,16 @@ static int active(void) {
            cl.movemessages >= 2 && key_dest == key_game;
 }
 
+static int token(char *, int);
 static void command(char *line) {
     int a, b;
     if (!strcmp(line, "Q")) Sys_Quit();
-    if (isDedicated) return;
+    if (isDedicated) {
+        // Only the host may select a validated map. Never accept console text.
+        if (!strncmp(line, "N ", 2) && token(line + 2, 24))
+            Cbuf_AddText(va("changelevel %s\n", line + 2));
+        return;
+    }
     if (sscanf(line, "K %d %d", &a, &b) == 2) {
         if (a < 0 || a > 255 || !bindings[a]) return;
         if ((held[a] ^ (edges[a] & 1)) != !!b) {
@@ -309,7 +315,14 @@ int main(int argc, char **argv) {
         earliest = now + elapsed * 0.5;
         if (!isDedicated) consume(elapsed);
         Host_Frame(elapsed);
-        if (isDedicated) continue;
+        if (isDedicated) {
+            static char level[25];
+            if (sv.active && strncmp(level, sv.name, sizeof level - 1)) {
+                strncpy(level, sv.name, sizeof level - 1);
+                packet('N', level, sizeof level);
+            }
+            continue;
+        }
         if (cls.state == ca_disconnected) Sys_Error("Lost game connection");
         int signed_on = active();
         if (!connected && signed_on) {
@@ -321,6 +334,12 @@ int main(int argc, char **argv) {
             }
         }
         if (signed_on && cl.viewentity >= 0 && cl.viewentity < MAX_EDICTS) {
+            static int last_frags = INT_MIN;
+            if (!solo && cl.scores && cl.viewentity > 0 && cl.viewentity <= cl.maxclients) {
+                int32_t frags = cl.scores[cl.viewentity - 1].frags;
+                if (!connected || frags != last_frags) packet('F', &frags, sizeof frags);
+                last_frags = frags;
+            }
             const float *pos = cl_entities[cl.viewentity].origin;
             int32_t state[6] = {pos[0] * 100, pos[1] * 100, pos[2] * 100,
                 cl.viewangles[YAW] * 100, cl.viewangles[PITCH] * 100,
