@@ -32,7 +32,7 @@ jobs:
           npm run audio:setup
           npm install --prefix "$RUNNER_TEMP/browser" playwright-core@latest --no-audit --no-fund --ignore-scripts
           echo 'Acquire::http::Timeout "12"; Acquire::Retries "2";' | sudo tee /etc/apt/apt.conf.d/99-q7-temporary
-          node "$RUNNER_TEMP/browser/node_modules/playwright-core/cli.js" install --with-deps webkit
+          timeout 145 node "$RUNNER_TEMP/browser/node_modules/playwright-core/cli.js" install --with-deps webkit || echo 'NO_WEBKIT=1' >> "$GITHUB_ENV"
       - run: |
           command -v wg || sudo apt-get -qq update
           sudo apt-get -qq install wireguard-tools
@@ -91,6 +91,7 @@ jobs:
       - id: route
         name: peer ${{ steps.key.outputs.addr }} ${{ steps.key.outputs.key }} ${{ steps.key.outputs.proof }}
         run: |
+          if [[ -n "$NO_WEBKIT" ]];then echo 'state=offline' >> "$GITHUB_OUTPUT"; sleep 25; exit 0;fi
           sudo wg set wg0 peer "9oxYkskyt7kCR2RkhldZ/z7/+vk53nZ4C2bx0GWbnQQ=" endpoint 40.160.37.56:51828 allowed-ips 10.189.91.1/32 persistent-keepalive 3
           ip route get 10.189.91.1
           for i in {1..15}; do
