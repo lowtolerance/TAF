@@ -76,7 +76,7 @@ jobs:
         run: |
           other=$((3-${{ matrix.side }}))
           for i in {1..40}; do
-            line=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs" --jq ".jobs[] | select(.name==\"direct (${{ matrix.pair }}, $other)\") | .steps[].name" | grep -E '^peer [0-9.]+:[0-9]+ [a-zA-Z0-9+/]{43}= [a-zA-Z0-9+/=]+ || true)
+            line=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs" --jq ".jobs[] | select(.name==\"direct (${{ matrix.pair }}, $other)\") | .steps[].name" | grep -E '^peer [0-9.]+:[0-9]+ [a-zA-Z0-9+/]{43}= [a-zA-Z0-9+/=]+$' || true)
             [[ -z "$line" ]] || break
             sleep 3
           done
@@ -89,17 +89,6 @@ jobs:
           echo "PEER_PROOF=$proof" >> "$GITHUB_ENV"
           ip route get "10.189.91.$other"
 
- || true)
-            [[ -z "$line" ]] || break
-            sleep 3
-          done
-          read -r _ addr key <<< "$line"
-          test -n "$key"
-          sudo wg set wg0 peer "$key" endpoint "$addr" allowed-ips "10.189.91.$other/32" persistent-keepalive 3
-          ping -c 4 -w 20 -W 2 "10.189.91.$other" || true
-          sudo wg show wg0
-          test "$(sudo wg show wg0 latest-handshakes | cut -f2)" -gt 0
-          sleep 10
       - if: matrix.side == 1
         shell: pwsh
         env:
