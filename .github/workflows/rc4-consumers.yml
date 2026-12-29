@@ -1,0 +1,85 @@
+name: RC4 public app verification
+on:
+  push:
+    branches: ['validation/rc4-958577c-consumers']
+permissions:
+  contents: read
+jobs:
+  downstream:
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['24.24.0','26.15.1']
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - run: git config --global url."https://github.com/".insteadOf ssh://git@github.com/
+      - uses: actions/checkout@v4
+        if: ${{ !cancelled() }}
+        with:
+          repository: lowtolerance/TAF-SCI
+          ref: 0abf37429461bf1e04f43af70b7fac65cc607c1d
+          path: TAF-SCI
+          persist-credentials: false
+      - name: Verify TAF-SCI
+        if: ${{ !cancelled() }}
+        working-directory: TAF-SCI
+        run: |
+          node -e "if(!require('./package-lock.json').packages['node_modules/@lowtolerance/taf'].resolved.endsWith('#958577ca3b911411df097be8f82315b2847000cf')) throw Error('Wrong runtime')"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm ci --ignore-scripts --no-audit --no-fund
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm test
+      - uses: actions/checkout@v4
+        if: ${{ !cancelled() }}
+        with:
+          repository: lowtolerance/Carrier
+          ref: afac2e52710ca4de56f6364a2a43e930d066ca3b
+          path: Carrier
+          persist-credentials: false
+      - name: Verify Carrier
+        if: ${{ !cancelled() }}
+        working-directory: Carrier
+        run: |
+          node -e "if(!require('./package-lock.json').packages['node_modules/@lowtolerance/taf'].resolved.endsWith('#958577ca3b911411df097be8f82315b2847000cf')) throw Error('Wrong runtime')"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm ci --ignore-scripts --no-audit --no-fund
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm test
+      - uses: actions/checkout@v4
+        if: ${{ !cancelled() }}
+        with:
+          repository: lowtolerance/Soundings
+          ref: 5714ac0fa1745f099d64e2b0a7b1e2c828a9e978
+          path: Soundings
+          persist-credentials: false
+      - name: Verify Soundings
+        if: ${{ !cancelled() }}
+        working-directory: Soundings
+        run: |
+          node -e "if(!require('./package-lock.json').packages['node_modules/@lowtolerance/taf'].resolved.endsWith('#958577ca3b911411df097be8f82315b2847000cf')) throw Error('Wrong runtime')"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm ci --ignore-scripts --no-audit --no-fund
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm test
+      - uses: actions/checkout@v4
+        if: ${{ !cancelled() }}
+        with:
+          repository: lowtolerance/TAF-DOOM
+          ref: 0de7ac39b45a404863811665c2d8627aae536b6b
+          path: TAF-DOOM
+          persist-credentials: false
+      - name: Verify TAF-DOOM
+        if: ${{ !cancelled() }}
+        working-directory: TAF-DOOM
+        run: |
+          node -e "if(!require('./package-lock.json').packages['node_modules/@lowtolerance/taf'].resolved.endsWith('#958577ca3b911411df097be8f82315b2847000cf')) throw Error('Wrong runtime')"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm ci --ignore-scripts --no-audit --no-fund
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm run get-game
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm test
