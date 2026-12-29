@@ -38,6 +38,22 @@ test('RGBA reaches Kitty and Sixel, then follows live grants and resize', t => {
   assert.equal(display.present(frame), 'skipped');
 });
 
+test('native indexed images avoid RGBA expansion and honor palette changes', t => {
+  const {display, take, session} = viewer(t);
+  const indexed = Buffer.alloc(768 + 2);
+  indexed.set([255,0,0, 0,0,255]);
+  indexed[769] = 1;
+  const native = {width:1, height:2, indexed, get rgba() { throw Error('unnecessary RGBA expansion'); }};
+  assert.equal(display.present(native), 'kitty');
+  const payload = take().toString('ascii').match(/m=0;([^\x1b]+)/)[1];
+  assert.deepEqual([...inflateSync(Buffer.from(payload, 'base64'))], [255,0,0, 0,0,255]);
+  indexed.set([0,255,0]);
+  assert.equal(display.presentRegion(native, {x:1, y:2, w:1, h:1}), 'kitty');
+  assert.equal(session.screen.get(1, 2).fg, 0x100ff00);
+  native.indexed = indexed.subarray(1);
+  assert.equal(display.present(native), 'skipped');
+});
+
 test('classic, bounded, ungranted web and plain sessions keep their own fallback', t => {
   for (const args of [
     {caps:makeCaps('ansi', {kittyGraphics:true})},

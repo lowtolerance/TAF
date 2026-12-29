@@ -5,18 +5,26 @@ import {rgb} from '@lowtolerance/taf/term/screen';
 import {pcmStream, validPCM} from './web-audio.js';
 
 function valid(frame) {
-  const {width, height, rgba} = frame ?? {};
+  const {width, height, indexed} = frame ?? {};
   return Number.isInteger(width) && width > 0 && width <= 8192 &&
     Number.isInteger(height) && height > 0 && height <= 8192 &&
-    width * height <= 524288 && rgba instanceof Uint8Array && rgba.length === width * height * 4;
+    width * height <= 524288 && (indexed !== undefined
+      ? indexed instanceof Uint8Array && indexed.length === width * height + 768
+      : frame.rgba instanceof Uint8Array && frame.rgba.length === width * height * 4);
 }
 
 // Reuse one scratch buffer per viewer. TAF fully consumes it during present().
-function convert({width, height, rgba}, pixels) {
+function convert(frame, pixels, palette) {
+  const {width, height, indexed} = frame;
   if (pixels?.length !== width * height) pixels = new Uint16Array(width * height);
-  for (let i = 0, j = 0; i < pixels.length; i++, j += 4) {
-    pixels[i] = ((rgba[j] & 248) << 8) | ((rgba[j + 1] & 252) << 3) | (rgba[j + 2] >> 3);
+  const colors = indexed ? palette : pixels;
+  const source = indexed ?? frame.rgba;
+  const stride = indexed ? 3 : 4;
+  for (let i = 0, j = 0; i < colors.length; i++, j += stride) {
+    colors[i] = ((source[j] & 248) << 8) | ((source[j + 1] & 252) << 3) | (source[j + 2] >> 3);
   }
+  // Expand the native palette once, without allocating intermediate RGBA.
+  if (indexed) for (let i = 0; i < pixels.length; i++) pixels[i] = palette[indexed[768 + i]];
   return {width, height, pixels};
 }
 
@@ -33,7 +41,7 @@ function reserved(screen, {x, y, w, h}) {
 
 // Provide an independent text picture under the negotiated overlay. Letterbox
 // within the reserved rectangle without clearing dashboard text or the cursor.
-function preview(screen, {width, height, rgba}, {x, y, w, h}) {
+function preview(screen, {width, height, pixels}, {x, y, w, h}) {
   const scale = Math.min(w / width, 2 * h / height);
   const cols = Math.max(1, Math.round(width * scale));
   const rows = Math.max(1, Math.round(height * scale / 2));
@@ -41,8 +49,8 @@ function preview(screen, {width, height, rgba}, {x, y, w, h}) {
   function sample(col, row) {
     const u = Math.floor((col + 0.5) * width / cols);
     const v = Math.floor((row + 0.5) * height / (2 * rows));
-    const i = (v * width + u) * 4;
-    return rgb(rgba[i], rgba[i + 1], rgba[i + 2]);
+    const value = pixels[v * width + u];
+    return rgb((value >> 11) * 255 / 31, ((value >> 5) & 63) * 255 / 63, (value & 31) * 255 / 31);
   }
   screen.fill(x, y, w, h, ' ', {bg:0});
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
@@ -57,6 +65,7 @@ export function createDisplay(session, {
   if (audioService && audioSink) throw TypeError('Choose one audio output');
   const display = adaptiveDisplay(session, {request, id, webRegion, maxBitmapBytes});
   const stream = audioService && !capabilitiesFor(session).plain ? pcmStream(audioService) : undefined;
+  const palette = new Uint16Array(256);
   let released = false, pixels, last = -Infinity, geometry;
 
   function draw(frame, description, area) {
@@ -72,12 +81,12 @@ export function createDisplay(session, {
     const fps = reducedMotion || view.reducedMotion ? Math.min(3, view.maxFPS) : view.maxFPS;
     if (size === geometry && fps > 0 && fps < 60 && time - last < 1000 / fps) return 'skipped';
 
-    const bitmap = convert(frame, pixels);
+    const bitmap = convert(frame, pixels, palette);
     pixels = bitmap.pixels;
     last = time;
     geometry = size;
     if (!area || view.plain) return display.present(bitmap, description);
-    preview(session.screen, frame, area);
+    preview(session.screen, bitmap, area);
     session.flush();
     const mode = display.presentRegion(bitmap, area);
     return mode === 'kitty' || mode === 'sixel' ? mode : 'blocks';

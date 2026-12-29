@@ -7,6 +7,10 @@
 #include <time.h>
 #include <sys/stat.h>
 #ifdef _WIN32
+#if !defined(_WIN32_WINNT) || _WIN32_WINNT < 0x0602
+#undef _WIN32_WINNT
+#define _WIN32_WINNT 0x0602
+#endif
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <winsock2.h>
@@ -14,6 +18,11 @@
 #include <io.h>
 #include <direct.h>
 typedef int addrlen_t;
+int taf_stack_available(void) {
+    ULONG_PTR low, high, current = (ULONG_PTR)&low;
+    GetCurrentThreadStackLimits(&low, &high);
+    return current < high && current > low + 512 * 1024;
+}
 #else
 #include <unistd.h>
 #include <arpa/inet.h>

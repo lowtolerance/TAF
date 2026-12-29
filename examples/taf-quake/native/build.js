@@ -31,6 +31,13 @@ function adapt(file, text) {
   // Software renderer aligns pointers by hand. LLP64 has 32-bit long.
   if (/^(r_|d_|common)/.test(file)) text = '#include <stdint.h>\n' + text
     .replaceAll('(unsigned long)', '(uintptr_t)').replaceAll('(long)', '(intptr_t)')
+  // A large inlined renderer frame invalidates the old +/-10 KB estimate.
+  // Ask Windows for this thread's actual stack bounds instead.
+  if (windows && file === 'r_main.c') {
+    const check = /delta = \(byte \*\)&dummy - r_stack_start;\s*if \(delta < -10000 \|\| delta > 10000\)/
+    if (!check.test(text)) throw Error('Unrecognized stack check')
+    text = 'extern int taf_stack_available(void);\n' + text.replace(check, 'if (!taf_stack_available())')
+  }
   // Keep array indexing within a row under modern optimizers.
   if (file === 'model.c') text = text.replaceAll('->vecs[0][j]', '->vecs[j/4][j%4]')
   if (file === 'r_part.c') text = text.replaceAll('avelocities[0][i]', 'avelocities[i/3][i%3]')
