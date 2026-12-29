@@ -37,6 +37,7 @@ jobs:
       - run: npm run check:embedded
       - run: python embedded/check-update.py
       - run: node --test test/reference/studio.test.js test/dev/embedded.test.js
+      - run: node --test --test-name-pattern="Control Panel" test/reference/consistency.test.js
       - name: Exercise the pyserial bridge with a virtual panel
         if: runner.os == 'Linux'
         run: |
@@ -111,13 +112,24 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24.x'
+          package-manager-cache: false
+      - name: Compile both targets from JSX and verify committed output
+        working-directory: .
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          rm examples/panel/app.js embedded/esp32s3/main/pedal_program.h
+          npm run build:panel
+          git diff --exit-code -- examples/panel/app.js embedded/esp32s3/main/pedal_program.h
       - name: Test A2 relay timing and input
         run: |
           cc -std=c11 -O2 -Wall -Wextra -Werror -DCONFIG_TAF_A2=1 -Imain main/taf_native.c main/pedalboard.c native/a2_test.c -o /tmp/a2test
           /tmp/a2test
       - name: Build A2 for N32R16V and validate flash profile
         run: |
-          docker run --rm --volume "$PWD:/project" -w /project espressif/idf:v5.5.2 \
+          docker run --rm --volume "$PWD:/project" --volume "$PWD/../../examples:/examples:ro" -w /project espressif/idf:v5.5.2 \
             bash -ec '
               idf.py -B build-a2 -DIDF_TARGET=esp32s3 -DSDKCONFIG=sdkconfig.a2.local -DSDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.a2" build
               for opt in TAF_A2 TAF_I2S TAF_ENCODER ESPTOOLPY_OCT_FLASH ESPTOOLPY_FLASHSIZE_32MB; do
@@ -194,6 +206,7 @@ jobs:
         with:
           node-version: '24.x'
           package-manager-cache: false
+      - run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Compile the native shell and ST7789 drivers
         run: |
           arduino-cli core update-index --additional-urls "${{ matrix.index }}"

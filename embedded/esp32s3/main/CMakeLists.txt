@@ -1,6 +1,20 @@
 # ESP-IDF's main component already receives the driver headers. Select
 # sources after Kconfig so the offline app never links the protocol parser.
 if(CONFIG_TAF_STANDALONE)
+    # Standalone IDF exports can carry only generated C. In a source
+    # checkout refuse to build stale JSX even when Studio is bypassed.
+    set(panel_jsx "${CMAKE_CURRENT_LIST_DIR}/../../../examples/panel/app.jsx")
+    if(EXISTS "${panel_jsx}" AND NOT CMAKE_SCRIPT_MODE_FILE)
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+            "${panel_jsx}" "${CMAKE_CURRENT_LIST_DIR}/pedal_program.h")
+        file(READ "${panel_jsx}" panel_text)
+        string(REPLACE "\r\n" "\n" panel_text "${panel_text}")
+        string(SHA256 panel_hash "${panel_text}")
+        file(STRINGS "${CMAKE_CURRENT_LIST_DIR}/pedal_program.h" panel_stamp LIMIT_COUNT 1)
+        if(NOT panel_stamp MATCHES "SHA256 ${panel_hash}$")
+            message(FATAL_ERROR "Stale pedalboard. Run npm run build:panel at the repository root.")
+        endif()
+    endif()
     set(panel_sources "taf_native.c" "taf_core.c" "pedal_app.c" "pedalboard.c" "esp_storage.c" "taf_shell.c" "taf_presets.c")
     if(CONFIG_TAF_UPDATE)
         if(NOT TAF_UPDATER)

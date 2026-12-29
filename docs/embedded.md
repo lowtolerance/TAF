@@ -4,6 +4,14 @@ See [native Studio, Pico 2, STM32 and diagnostics](../embedded/STUDIO.md) for th
 
 TAF Embedded includes a standalone C runtime for the ESP32-S3, a USB client and seven Studio display profiles. The physical target uses a landscape ST7789 SPI display at 320×240. The other six displays are simulator presets.
 
+## One pedalboard for desktop and A2
+
+Edit [examples/panel/app.jsx](../examples/panel/app.jsx). From a source checkout
+run `npm run pedalboard` to compile and launch it in a desktop terminal.
+Run `npm run studio -- --embedded build a2` in the ESP-IDF environment for
+the A2 firmware. The [compiler guide](../embedded/STUDIO.md#e10--shared-jsx-pedalboard)
+describes the supported JSX and the differences between targets.
+
 ## Run the pedalboard offline
 
 A fresh firmware build boots into the native pedalboard. The default build processes stereo audio through an external I²S ADC and DAC at 48 kHz. For a display and buttons alone, disable **Process stereo audio** in menuconfig. Use the [board guide](../embedded/esp32s3/README.md) to check the wiring, configure ESP-IDF and build or flash a dedicated test board. For an existing build check that **Run the pedalboard locally at power-on** is enabled in menuconfig.

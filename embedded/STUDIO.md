@@ -17,8 +17,8 @@ The equivalent shortcut is npm run studio:embedded -- preview a2.
 Choose a2, a2-update, esp32s3, rp2350 or stm32. The preview compiles the actual C
 shell for your computer. It simulates display, buttons, timers and a RAM
 preset slot. It does not drive sound, GPIO, radios or removable media.
-Edit embedded/esp32s3/main/pedalboard.c or taf_shell.c in your editor.
-Saving C or header files in that folder recompiles the local preview.
+Edit examples/panel/app.jsx for shared controls or embedded/esp32s3/main
+for native adapters. Saving the JSX, C or header files recompiles the preview.
 A successful reload starts fresh. A compiler error leaves the last good
 preview running. Never use untrusted C sources.
 
@@ -153,3 +153,53 @@ can overwrite the inactive slot. If no previous image passes validation,
 recover using the backed-up flash and the service UART. The automatic
 rollback applies only to a pending trial. Verify an actual power cycle,
 rejected trial, successful trial and manual rollback on a test device.
+
+## E10 · Shared JSX pedalboard
+
+[examples/panel/app.jsx](../examples/panel/app.jsx) is the editable application.
+The compiler reads this file as a literal JSX tree using the TypeScript parser.
+It validates the tree without running user expressions, then generates both
+the desktop TAF view and the native C view and key handlers. The original TAF
+runtime handles desktop layout, focus, pointer events and terminal output.
+The embedded runtime handles display transfers, NVS, the relay and I2S audio.
+
+From the checkout with dependencies installed, run any of these commands.
+
+| Command | Result |
+| --- | --- |
+| `npm run build:panel` | Generate both targets without starting them |
+| `npm run pedalboard` | Build and run the desktop app |
+| `npm run studio -- --embedded preview a2` | Live C preview with the A2 status line |
+| `npm run studio -- --embedded build a2` | Compile A2 firmware in the activated ESP-IDF environment |
+| `npm run check:jsx` | Check generated files for drift without overwriting them |
+| `node embedded/check-compiler.mjs` | Compare desktop and native frames including an edited JSX fixture |
+
+The desktop app is a control simulator. Use arrows to move and adjust,
+Enter to toggle or resume, B for bypass, Escape to pause or reset, and
+Q to quit. The Studio gallery and tethered demo retain Escape to exit.
+Saved presets on a physical board override JSX level and switch defaults.
+Reset live settings to see new defaults. The launcher stays native.
+
+### Supported JSX
+
+Use one default export containing a Pedalboard with these children in order.
+
+* Heading and Status supply titles and hardware-specific captions.
+* Three Pedal elements bind to the boost, echo and reverb DSP slots in that
+  order. Set a unique ASCII label of up to seven cells, an integer level
+  from 0 to 5, a boolean enabled flag and an absolute panel row.
+* Readout and Help set text, color and row. Pedal, Readout and Help rows
+  must increase within rows 3 through 13. Packed color is background × 16
+  plus foreground. Small desktop layouts compact the rows automatically.
+* Controls maps arrows to previous, next, decrease and increase. Paused
+  declares resume and reset. The compiler reserves the physical bypass key.
+
+For example, change the first pedal's label to Gain and level to 3.
+The default becomes 60% on both builds while its DSP slot stays boost.
+Other JSX components, arbitrary JS expressions, spreads and new DSP slots
+are outside this compiler's scope. Errors include source line and column.
+
+Commit the generated examples/panel/app.js and
+embedded/esp32s3/main/pedal_program.h with the source. Both carry the same
+source digest. A standalone IDF export can use the generated header without
+Node. Only the native adapters and the generated C run on the board.

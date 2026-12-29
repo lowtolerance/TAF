@@ -6,11 +6,13 @@ import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {createInterface,emitKeypressEvents} from 'node:readline';
 import {pathToFileURL} from 'node:url';
+import {buildPanel,panelSource} from './compiler.mjs';
 import {build,root,native,sources,targets} from './targets.mjs';
 import {decodeCP437} from '../src/term/cp437.js';
 
 export function compile(target,dir) {
   if (!targets.includes(target)) throw Error('Unknown preview target');
+  buildPanel();
   const win=process.platform==='win32';
   const out=join(dir,win?'preview.exe':'preview');
   const flags=target.startsWith('a2')?['-DCONFIG_TAF_A2=1','-DCONFIG_TAF_I2S=1']:
@@ -38,7 +40,7 @@ export function render(frame,target) {
   }
   return out+'Keys '+keys+'  Paints '+paints+'  Cells '+cells+'  Peak '+peak+' us\x1b[K\r\n'+
     'Arrows / Enter / Esc / Tab   H Apps   B Bypass   R Reboot\x1b[K\r\n'+
-    'C Compile firmware   Q Exit   Save C sources to reload\x1b[K\r\n';
+    'C Compile firmware   Q Exit   Save JSX or C to reload\x1b[K\r\n';
 }
 async function preview(target) {
   const tty=process.stdin;
@@ -76,11 +78,15 @@ async function preview(target) {
     if (pipe?.writable && !pipe.writableNeedDrain) pipe.write(Math.floor(performance.now())+' '+key+'\n');
   };
   reload();
+  const schedule=()=>{
+    clearTimeout(debounce);
+    debounce=setTimeout(reload,250);
+  };
   const watcher=watch(native,(_,file)=>{
-    if (!file || /\.[ch]$/.test(file)) {
-      clearTimeout(debounce);
-      debounce=setTimeout(reload,250);
-    }
+    if (!file || (file!=='pedal_program.h' && /\.[ch]$/.test(file))) schedule();
+  });
+  const jsxWatcher=watch(new URL('.',panelSource),(_,file)=>{
+    if (!file || file==='app.jsx') schedule();
   });
   const tick=setInterval(()=>send(-1),50);
   emitKeypressEvents(tty);
@@ -106,7 +112,7 @@ async function preview(target) {
     });
   } finally {
     closed=true;
-    clearTimeout(debounce); clearInterval(tick); watcher.close();
+    clearTimeout(debounce); clearInterval(tick); watcher.close(); jsxWatcher.close();
     tty.setRawMode(false);tty.pause();
     process.stdout.write('\x1b[?25h\x1b[?1049l');
     await stop(active);

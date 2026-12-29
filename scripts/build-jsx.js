@@ -1,8 +1,10 @@
+import {buildPanel} from "../embedded/compiler.mjs";
 // Commit the runnable examples so a terminal host doesn't need a compiler.
 import { readFileSync, writeFileSync } from 'node:fs';
 import ts from 'typescript';
 
 const check = process.argv.includes('--check');
+buildPanel(check);
 const sources = ['game/app.jsx','social/app.jsx','charts/app.jsx','../src/ui/workspace.jsx', 'harbor-office/app.jsx', 'dispatch/app.jsx', 'components/cell-grid.jsx', 'atlas-jsx/pilot.jsx', 'tinycode/gallery.jsx', 'checklist/app.jsx',
   'logbook/app.jsx', 'surface/app.jsx', 'stepdeck/app.jsx', 'animation/app.jsx', 'harbor/app.jsx', 'light-table/app.jsx','studio/app.jsx','studio/devices.jsx',
   'workbench/app.jsx', 'catalog/app.jsx', 'office/app.jsx', 'office/dialogs.jsx', 'office/deck.jsx',

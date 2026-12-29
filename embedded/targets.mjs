@@ -2,6 +2,7 @@ import {copyFileSync,mkdirSync,mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {buildPanel} from './compiler.mjs';
 import {execFileSync} from 'node:child_process';
 
 export const root=fileURLToPath(new URL('./',import.meta.url));
@@ -15,6 +16,7 @@ export const targets=['a2','a2-update','esp32s3','rp2350','stm32'];
 export function build(target,port,run=execFileSync) {
   if (!targets.includes(target)) throw Error('Unknown board');
   if (port!==undefined && !/^(COM[1-9]\d*|\/dev\/[a-zA-Z0-9_.-]+)$/.test(port)) throw Error('Expected an explicit serial port');
+  buildPanel();
   const dir=mkdtempSync(join(tmpdir(),'taf-board-'));
   let retain=false;
   try {
@@ -22,7 +24,7 @@ export function build(target,port,run=execFileSync) {
       const sketch=join(dir,'Panel'), fqbn=boards[target];
       mkdirSync(sketch);
       copyFileSync(join(root,'boards','Panel.ino'),join(sketch,'Panel.ino'));
-      const headers=['taf_shell','taf_presets','taf_core','taf_native','taf_panel','taf_ui','pedalboard','controls','raster','taf_font'];
+      const headers=['pedal_program','taf_shell','taf_presets','taf_core','taf_native','taf_panel','taf_ui','pedalboard','controls','raster','taf_font'];
       for (const f of [...sources,...headers.map(n=>n+'.h')]) copyFileSync(join(native,f),join(sketch,f));
       const output=join(dir,'out');
       run('arduino-cli',['compile','--fqbn',fqbn,'--output-dir',output,sketch],{stdio:'inherit'});
