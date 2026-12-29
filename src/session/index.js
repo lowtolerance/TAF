@@ -119,12 +119,15 @@ export class TerminalSession {
     }
     this.#beforeClose = beforeClose;
     this.screen = new Screen(cols, rows);
+    let forceReduced = false;
     const output = {
-      encoding:transport.caps?.encoding==='cp437' ? 'cp437' : 'utf8',
-      plain, cells:!!transport.cells, color:plain ? 0 : transport.caps?.color ?? 'truecolor',
+      get encoding() { return transport.caps?.encoding==='cp437' ? 'cp437' : 'utf8'; },
+      plain, cells:!!transport.cells,
+      get color() { return plain ? 0 : transport.caps?.color ?? 'truecolor'; },
       clientReport:handoff?.report,
       dragCapable:mouse==='sgr' || (transport.cells && mouse===true && transport.caps?.drag !== false),
-      reduced:transport.reducedMotion===true,
+      get reduced() { return forceReduced || transport.reducedMotion===true; },
+      set reduced(value) { forceReduced = !!value; },
       sendEffect:effectClients.has(transport) ? bytes=>{
         if (this.closed || plain || this.transferring || this.#blocked!==undefined ||
             bytes.length>link.bitmapBytes) return false;

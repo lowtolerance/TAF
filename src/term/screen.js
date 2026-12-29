@@ -66,6 +66,101 @@ function asciiLine(code) {
   return '+';
 }
 
+// Compare a second encoding for spans of independent, single-width graphics.
+// Each candidate writes exactly the same glyphs. Only ASCII escape overhead
+// changes, so string lengths give an exact byte comparison in both encodings.
+const colorRange = 0x2000000; // 24 bits plus the RGB flag
+function groupedTiles(screen, dirty, caps, budget) {
+  const {cols, pfg, pbg, pch} = screen;
+  const groups = new Map();
+  for (const i of dirty) {
+    const key = pbg[i] * colorRange + pfg[i];
+    let indices = groups.get(key);
+    if (!indices) groups.set(key, indices = []);
+    indices.push(i);
+  }
+  // High-entropy frames with thousands of distinct color pairs are better
+  // left in scan order. Bound the secondary planner on very large grids.
+  if (groups.size > 1024 || groups.size < 2) return null;
+  const buckets = new Map(), starts = new Map();
+  for (const group of groups.values()) {
+    const i = group[0];
+    starts.set(i, group);
+    for (const c of [pfg[i], pbg[i] + colorRange]) {
+      let list = buckets.get(c);
+      if (!list) buckets.set(c, list = []);
+      list.push(group);
+    }
+  }
+  // Start with infrequent inks. Chain colors that can reuse one of the
+  // current pair and prefer nearby runs. Limit work on popular backgrounds.
+  const degree = i => buckets.get(pfg[i]).length + buckets.get(pbg[i] + colorRange).length;
+  const seeds = [...groups.values()].sort((a,b) => degree(a[0]) - degree(b[0]));
+  function next(group) {
+    const i = group[0], last = group.at(-1), x = last % cols;
+    let score = -Infinity, choice;
+    for (const c of [pfg[i], pbg[i] + colorRange]) {
+      const list = buckets.get(c);
+      for (let k = list.length-1, scanned = 0; k >= 0 && scanned < 16; k--) {
+        const other = list[k];
+        if (other.used) {
+          list[k] = list[list.length-1];
+          list.pop();
+          continue;
+        }
+        scanned++;
+        const j = other[0], xx = j % cols, distance = Math.abs(j - last - 1);
+        let saving = 0;
+        if (j === last+1 && xx > 0) saving = 7;
+        else if (xx === x+1 || j-xx === last-x) saving = distance === 1 || distance === cols ? 4 : 3;
+        const rank = 2 * saving - degree(j);
+        if (rank > score) { choice = other; score = rank; }
+      }
+    }
+    if (!choice && x+1 < cols) {
+      const adjacent = starts.get(last+1);
+      if (adjacent && !adjacent.used) return adjacent;
+    }
+    return choice;
+  }
+  let out = '', cx = -1, cy = -1, fg = -1, bg = -1;
+  for (let group of seeds) {
+    while (group && !group.used) {
+      group.used = true;
+      const f = pfg[group[0]], b = pbg[group[0]];
+      // A classic terminal uses intensity for bright foregrounds. Reset
+      // when leaving that range rather than assuming SGR 22 support.
+      if (fg < 0 || (caps.boldBright && fg >= 8 && f < 8)) out += sgr(f,b,0,caps);
+      else {
+        const parts = [];
+        if (f !== fg) parts.push(caps.boldBright && fg >= 8 && f >= 8 ? String(30 + f - 8) : colorSgr(f,false,caps));
+        if (b !== bg) parts.push(colorSgr(b,true,caps));
+        out += '\x1b[' + parts.join(';') + 'm';
+      }
+      fg = f; bg = b;
+      for (const i of group) {
+        const x = i % cols, y = (i-x) / cols;
+        if (cx !== x || cy !== y) {
+          if (cx >= 0 && cy === y) out += move(x-cx, 'C', 'D');
+          else if (cx === x) out += move(y-cy, 'B', 'A');
+          else out += '\x1b[' + (y+1) + ';' + (x+1) + 'H';
+        }
+        out += pch[i];
+        cx = x+1 < cols ? x+1 : -1;
+        cy = y;
+      }
+      if (out.length >= budget) return null;
+      group = next(group);
+    }
+  }
+  return out;
+}
+
+function move(delta, forward, backward) {
+  const count = Math.abs(delta);
+  return '\x1b[' + (count === 1 ? '' : count) + (delta > 0 ? forward : backward);
+}
+
 export class Screen {
   constructor(cols = 80, rows = 25) {
     this.resize(cols, rows);
@@ -212,6 +307,22 @@ export class Screen {
     const tol = caps.color === 'truecolor' ? (this.tolerance ?? 0) : 0;
     const utf8 = caps.encoding === 'utf8';
     const boldBright = !!caps.boldBright;
+    // Text, attributes and wide cells split tile runs. Reserve enough bytes
+    // to re-establish an absolute cursor and complete style at each boundary.
+    const tiles = [];
+    let start = 0;
+    const compact = final => {
+      const budget = out.length - start - (final ? 0 : 80);
+      if (tiles.length >= 16 && budget > 0) {
+        const grouped = groupedTiles(this, tiles, caps, budget);
+        if (grouped !== null) {
+          out = out.slice(0, start) + grouped;
+          cx = cy = -1;
+          sFg = sBg = sAt = null;
+        }
+      }
+      tiles.length = 0;
+    };
     for (let y = 0; y < rows; y++) {
       for (let x = 0; x < cols; x++) {
         const i = y * cols + x;
@@ -247,6 +358,13 @@ export class Screen {
         ) continue;
         // Writing the bottom-right cell scrolls some classic terminals.
         if (caps.avoidLastCell && x === cols - 1 && y === rows - 1) continue;
+        if (!at && fg >= 0 && bg >= 0 && fg < 0x2000000 && bg < 0x2000000 &&
+            (!boldBright || (fg < 16 && bg < 8)) &&
+            (glyph === ' ' || (glyph.length === 1 && glyph >= '▀' && glyph <= '▟')) &&
+            this.pch[i]?.length === 1 && charWidth(this.pch[i]) === 1) {
+          if (!tiles.length) start = out.length;
+          tiles.push(i);
+        } else if (tiles.length) compact(false);
         if (glyph === '' && utf8) {
           // right half of a wide char: the terminal fills it when the left half is drawn
           this.pch[i] = ''; this.pfg[i] = this.fg[i]; this.pbg[i] = this.bg[i]; this.pat[i] = this.at[i];
@@ -286,6 +404,7 @@ export class Screen {
         if (cx >= cols) cx = -1;
       }
     }
+    if (tiles.length) compact(true);
     // nothing changed and the cursor is where it was: send nothing at all (an idle animation tick)
     const cursorKey = this.cursor.visible ? `${this.cursor.x},${this.cursor.y}` : '-';
     if (out === '\x1b[?25l' && cursorKey === this.sentCursor) return '';

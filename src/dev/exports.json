@@ -374,6 +374,10 @@
     "fontHeight":{"category":"value","kind":"function","spans":[[0,143,2]]},
     "patchFont":{"category":"value","kind":"function","spans":[[144,414,5]]}
   }},
+  "@lowtolerance/taf/term/frame-pace":{"declaration":"src/term/frame-pace.d.ts","exports":{
+    "FrameLink":{"category":"type","kind":"interface","spans":[[0,436,2]]},
+    "FramePace":{"category":"value","kind":"class","spans":[[438,824,14]]}
+  }},
   "@lowtolerance/taf/term/input":{"declaration":"src/term/input.d.ts","exports":{
     "KeyInput":{"category":"type","kind":"interface","spans":[[256,577,7,"src/ui/view.d.ts"]]},
     "parseKeys":{"category":"value","kind":"function","spans":[[74,197,5]]}
