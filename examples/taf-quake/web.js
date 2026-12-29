@@ -1,3 +1,4 @@
+import {mediaWrites} from './media-writes.js';
 import {encodePCM} from './pcm-codec.js';
 // Disposable browser host. Keep it on loopback and use real account IDs in a BBS.
 import {createServer} from 'node:http';
@@ -56,7 +57,8 @@ export async function serve(game) {
       /^tafquake-[a-f0-9]{32}$/.test(req.headers['sec-websocket-protocol']??'') && peers.size<16,
     resolvePeer:req=>req.peer,
   },transport=>{
-    const {socket,id}=peers.get(transport.remote);
+    const {socket,id,network}=peers.get(transport.remote);
+    const output=mediaWrites(network,socket);
     transport.caps.kittyGraphics=true;
     const session=new TerminalSession(transport);
     let consent=false, revision=0;
@@ -68,15 +70,16 @@ export async function serve(game) {
     });
     function audioSink(pcm) {
       if (!consent || !validPCM(pcm) || socket.readyState!==1 || socket.bufferedAmount>65536) return false;
-      socket.send(encodePCM(pcm));
+      output.audio(encodePCM(pcm));
       return true;
     }
     function pixelSink(bytes) {
       if (socket.readyState!==1 || (bytes.length>1 && socket.bufferedAmount>131072)) return false;
-      socket.send(bytes);
+      output.video(bytes);
       return true;
     }
     function announce(message,mode,fps) {
+      output.flush();
       if (socket.readyState===1 && socket.bufferedAmount<262144)
         socket.send(JSON.stringify({message,mode,fps}));
     }
@@ -87,7 +90,7 @@ export async function serve(game) {
       ready:({pid,fps})=>pid ? announce('Playing','playing',fps) : announce('Watching','watching',fps),
     }))
       .catch(error=>{if(!session.closed) console.error('TAF-Quake session failed',error);})
-      .finally(()=>{jobs.delete(job); session.close();});
+      .finally(()=>{jobs.delete(job); output.flush(); session.close();});
     jobs.add(job);
     return job;
   });
@@ -96,7 +99,7 @@ export async function serve(game) {
   wss.prependListener('connection',(socket,req)=>{
     const id=createHash('sha256').update(socket.protocol).digest('hex');
     req.peer=randomUUID();
-    peers.set(req.peer,{socket,id});
+    peers.set(req.peer,{socket,id,network:req.socket});
     socket.once('close',()=>peers.delete(req.peer));
   });
   await new Promise((ok,fail)=>{

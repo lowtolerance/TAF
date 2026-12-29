@@ -20,9 +20,52 @@ let host;
 const errors=[];
 try {
   const game=await createQuake({engine,dataDir,saveDir,map:'lq_e0m1',maxPlayers:8,port:Number(port)});
-  host=await serve(game);
+  const stats=[];
+  host=await serve({...game,run(session,caller) {
+    const counts={audioRejected:0,videoRejected:0};
+    stats.push(counts);
+    return game.run(session,{...caller,
+      ready(info){counts.engine=info.stats;caller.ready(info);},
+      pixelSink(data){
+        const accepted=caller.pixelSink(data);
+        if(!accepted)counts.videoRejected++;
+        return accepted;
+      },
+      audioSink(data){
+        const accepted=caller.audioSink(data);
+        if(!accepted)counts.audioRejected++;
+        return accepted;
+      },
+    });
+  }});
   function instrument(){
     const trace=window.trace={draw:[],visible:[],ticks:[],wire:[],audio:[],hidden:0};
+    // Tap the actual mix just before the destination. No test signal or
+    // change to the playback path. Sample each channel independently.
+    trace.peaks=[];
+    const connect=AudioNode.prototype.connect;
+    const tapped=new WeakSet();
+    AudioNode.prototype.connect=function(destination,...args){
+      if(destination instanceof AudioDestinationNode && !tapped.has(this.context)){
+        tapped.add(this.context);
+        const split=this.context.createChannelSplitter(2);
+        const meters=[0,1].map(channel=>{
+          const meter=this.context.createAnalyser();
+          meter.fftSize=512;
+          split.connect(meter,channel);
+          const data=new Float32Array(meter.fftSize);
+          return ()=>{
+            meter.getFloatTimeDomainData(data);
+            let peak=0;
+            for(const sample of data)peak=Math.max(peak,Math.abs(sample));
+            return peak;
+          };
+        });
+        connect.call(this,split);
+        setInterval(()=>trace.peaks.push([performance.now(),meters[0](),meters[1]()]),100);
+      }
+      return connect.call(this,destination,...args);
+    };
     const proto=CanvasRenderingContext2D.prototype,put=proto.putImageData;
     proto.putImageData=function(...args){
       const result=put.apply(this,args);
@@ -91,17 +134,24 @@ try {
       const points=all.filter(within);
       return Math.round(Math.max(0,...points.slice(1).map((t,i)=>t-points[i])));
     };
+    const levels=window.trace.peaks.filter(([t])=>within(t));
+    const peaks=[1,2].map(channel=>+Math.max(0,...levels.map(p=>p[channel])).toFixed(4));
     const gaps=times.slice(1).map((t,i)=>t-times[i]).sort((a,b)=>a-b);
     const ms=q=>Math.round(gaps[Math.floor(q*(gaps.length-1))]*10)/10;
     return {received:v.length,draw:draw.filter(within).length,frames:times.length,
       fps:+(times.length*1000/duration).toFixed(2),p95:ms(.95),p99:ms(.99),max:ms(1),
-      rafMax:maxGap(ticks),wireMax:maxGap(v.map(([t])=>t)),over66:gaps.filter(n=>n>66.7).length,hidden,audio:a.length,
+      rafMax:maxGap(ticks),wireMax:maxGap(v.map(([t])=>t)),over66:gaps.filter(n=>n>66.7).length,hidden,audio:a.length,peaks,
       Mbps:+(v.concat(a).reduce((sum,[,n])=>sum+n,0)*8/duration/1000).toFixed(2)};
   },{start,duration})));
+  console.log('ServerTotals',JSON.stringify(stats));
   console.log('BrowserFPS',browser.version(),seconds,JSON.stringify(rows));
-  assert.ok(rows.every(r=>!r.hidden && (sound?r.audio:!r.audio) && r.frames));
+  assert.ok(rows.every(r=>!r.hidden && (sound?r.audio && r.peaks.every(peak=>peak>0):!r.audio) && r.frames));
   assert.equal(game.occupied(),8);
   assert.deepEqual(errors,[]);
+  if(process.argv.includes('--verify')){
+    assert.ok(rows.every(r=>r.fps>=29.95 && r.fps<=30.05 && r.p95<=50 && r.max<=100),
+      'Expected 30 FPS, p95 gap <=50 ms and no gap above 100 ms on every page');
+  }
 } finally {
   await browser.close();
   await host?.close();
