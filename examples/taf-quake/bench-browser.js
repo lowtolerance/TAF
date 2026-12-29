@@ -11,7 +11,7 @@ import {createQuake} from './index.js';
 const [engine,dataDir,deps='.',seconds='60',port='29817']=process.argv.slice(2);
 const sound=process.argv[7]!=='video-only';
 const remote=engine==='--internet';
-if(remote && !/^https:\/\/[a-z0-9-]+\.(?:trycloudflare\.com|lhr\.life)$/.test(dataDir))throw Error('Invalid test origin');
+if(remote && !/^https:\/\/[a-z0-9-]+\.(?:trycloudflare\.com|app\.lhr\.life)$/.test(dataDir))throw Error('Invalid test origin');
 const ticket=remote?(await readFile(process.argv[8],'utf8')).trim():null;
 const duration=Number(seconds)*1000;
 assert.ok(duration>=5000 && duration<=120000);
