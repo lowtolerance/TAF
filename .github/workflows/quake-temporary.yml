@@ -1,0 +1,154 @@
+name: Quake Linux internet diagnostics
+on:
+  push:
+    branches: ['experimental/taf-1.7-quake']
+    paths: ['.github/workflows/quake-temporary.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  direct:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        pair: [a, b]
+        side: [1, 2]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 20
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - id: key
+        run: |
+          command -v wg || sudo apt-get -qq update
+          sudo apt-get -qq install wireguard-tools
+          umask 077
+          wg genkey > "$RUNNER_TEMP/key"
+          echo "key=$(wg pubkey < "$RUNNER_TEMP/key")" >> "$GITHUB_OUTPUT"
+          python3 - <<'PY'
+          import socket, struct, os
+          sock=socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+          sock.bind(('',51820))
+          sock.settimeout(4)
+          for server in [('stun.l.google.com',19302),('stun.cloudflare.com',3478)]:
+              tid=os.urandom(12)
+              header=struct.pack('!HHI',1,0,0x2112a442)+tid
+              sock.sendto(header,server)
+              try: data=sock.recv(2048)
+              except socket.timeout: continue
+              assert data[8:20]==tid
+              i=20
+              while i+4<=len(data):
+                  tag,size=struct.unpack_from('!HH',data,i)
+                  if tag==32 and data[i+5]==1:
+                      port,ip=struct.unpack_from('!HI',data,i+6)
+                      addr=socket.inet_ntoa(struct.pack('!I',ip^0x2112a442))
+                      with open(os.environ['GITHUB_OUTPUT'],'a') as f: print(f'addr={addr}:{port^0x2112}',file=f)
+                      break
+                  i+=4+((size+3)//4)*4
+              else: continue
+              break
+          else: raise RuntimeError('No STUN mapping')
+          PY
+          cd "$RUNNER_TEMP"
+          if [[ ${{ matrix.side }} == 1 ]]; then
+            openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -x509 -days 1 -subj /CN=taf-direct -addext subjectAltName=IP:10.189.91.1 -keyout host.key -out host.crt
+            proof=$(openssl x509 -in host.crt -pubkey -noout | openssl pkey -pubin -outform DER | openssl dgst -sha256 -binary | openssl base64 -A)
+          else
+            openssl rand -hex 32 | tr -d '\n' > ticket
+            proof=$(sha256sum ticket | cut -d' ' -f1)
+          fi
+          echo "proof=$proof" >> "$GITHUB_OUTPUT"
+          sudo ip link add wg0 type wireguard
+          sudo wg set wg0 private-key "$RUNNER_TEMP/key" listen-port 51820
+          sudo ip addr add 10.189.91.${{ matrix.side }}/24 dev wg0
+          sudo ip link set wg0 mtu 1380 up
+      - name: peer ${{ steps.key.outputs.addr }} ${{ steps.key.outputs.key }} ${{ steps.key.outputs.proof }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          other=$((3-${{ matrix.side }}))
+          for i in {1..40}; do
+            line=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs" --jq ".jobs[] | select(.name==\"direct (${{ matrix.pair }}, $other)\") | .steps[].name" | grep -E '^peer [0-9.]+:[0-9]+ [a-zA-Z0-9+/]{43}= [a-zA-Z0-9+/=]+ || true)
+            [[ -z "$line" ]] || break
+            sleep 3
+          done
+          read -r _ addr key proof <<< "$line"
+          test -n "$key"
+          sudo wg set wg0 peer "$key" endpoint "$addr" allowed-ips "10.189.91.$other/32" persistent-keepalive 3
+          ping -c 4 -w 20 -W 2 "10.189.91.$other" || true
+          sudo wg show wg0
+          test "$(sudo wg show wg0 latest-handshakes | cut -f2)" -gt 0
+          echo "PEER_PROOF=$proof" >> "$GITHUB_ENV"
+          ip route get "10.189.91.$other"
+
+ || true)
+            [[ -z "$line" ]] || break
+            sleep 3
+          done
+          read -r _ addr key <<< "$line"
+          test -n "$key"
+          sudo wg set wg0 peer "$key" endpoint "$addr" allowed-ips "10.189.91.$other/32" persistent-keepalive 3
+          ping -c 4 -w 20 -W 2 "10.189.91.$other" || true
+          sudo wg show wg0
+          test "$(sudo wg show wg0 latest-handshakes | cut -f2)" -gt 0
+          sleep 10
+      - if: matrix.side == 1
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api repos/lavenderdotpet/LibreQuake/releases/tags/v0.09-beta > "$env:RUNNER_TEMP/lq-release.json"
+      - if: matrix.side == 1
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          npm ci --ignore-scripts --no-audit --no-fund
+          if ($LASTEXITCODE) {throw 'npm'}
+          $dir=$env:RUNNER_TEMP
+          npm run audio:setup
+          if($LASTEXITCODE){throw 'audio'}
+          cd $dir
+          function DownloadArchive($url,$name) {
+          curl -fsSL --retry 2 $url -o "$name.zip"
+          if($LASTEXITCODE){throw $name}
+          New-Item -ItemType Directory $name|Out-Null
+          if($IsWindows){tar -xf "$name.zip" --strip-components 1 -C $name}
+          else {unzip -q "$name.zip" -d scratch; Move-Item scratch/*/* $name}
+          if($LASTEXITCODE){throw $name}
+          }
+          DownloadArchive https://codeload.github.com/id-Software/Quake/zip/bf4ac424ce754894ac8f1dae6a3981954bc9852d src
+          (Get-Content -Raw lq-release.json | ConvertFrom-Json).assets | Where-Object {$_.size -eq 55987573} | ForEach-Object {curl -fsSL $_.browser_download_url -o lite.zip}
+          if((Get-FileHash lite.zip).Hash -ne '428e736b2f01d953e09a08c60bee975bdc4a0ac2219e97fa095c8af41754da83'){throw 'fixture'}
+          if($IsWindows){tar -xf lite.zip} else {unzip -q lite.zip}
+          if($IsWindows){python -m pip install ziglang==0.13.0 --target zigpkg > pip.log}
+          
+          cd "$env:GITHUB_WORKSPACE/examples/taf-quake"
+          if($IsWindows){node native/build.js "$dir/src/WinQuake" "$dir/native.exe" "$dir/zigpkg/ziglang/zig.exe"}
+          else {node native/build.js "$dir/src/WinQuake" "$dir/native.exe" gcc}
+          if ($LASTEXITCODE) {throw 'build'}
+      - if: matrix.side == 1
+        run: |
+          export TAF_TEST_KEY="$RUNNER_TEMP/host.key" TAF_TEST_CERT="$RUNNER_TEMP/host.crt"
+          cd examples/taf-quake
+          node bench-host.js "$RUNNER_TEMP/native.exe" "$RUNNER_TEMP/lite" https://10.189.91.1:32123 "$PEER_PROOF"
+      - if: matrix.side == 2
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run audio:setup
+          npm install --prefix "$RUNNER_TEMP/browser" playwright-core@latest --no-audit --no-fund --ignore-scripts
+          export TAF_TEST_PIN="$PEER_PROOF"
+          cd examples/taf-quake
+          for i in {1..60}; do
+            if curl -ksS --pinnedpubkey "sha256//$PEER_PROOF" --max-time 4 -o /dev/null https://10.189.91.1:32123/; then break; fi
+            sleep 2
+          done
+          node bench-browser.js --internet https://10.189.91.1:32123 "$RUNNER_TEMP/browser" 90 29817 stereo "$RUNNER_TEMP/ticket" --verify
+      - if: always()
+        run: sudo wg show wg0 transfer
