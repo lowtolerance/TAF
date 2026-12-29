@@ -97,9 +97,38 @@ jobs:
               check_build usb off
               sed -i "s/^# CONFIG_TAF_ENCODER is not set$/CONFIG_TAF_ENCODER=y/" sdkconfig
               check_build usb on
+            '
+  a2:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: embedded/esp32s3
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Test A2 relay timing and input
+        run: |
+          cc -std=c11 -O2 -Wall -Wextra -Werror -DCONFIG_TAF_A2=1 -Imain main/taf_native.c main/pedalboard.c native/a2_test.c -o /tmp/a2test
+          /tmp/a2test
+      - name: Build A2 for N32R16V and validate flash profile
+        run: |
+          docker run --rm --volume "$PWD:/project" -w /project espressif/idf:v5.5.2 \
+            bash -ec '
               idf.py -B build-a2 -DIDF_TARGET=esp32s3 -DSDKCONFIG=sdkconfig.a2.local -DSDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.a2" build
-              for opt in TAF_A2 TAF_I2S TAF_ENCODER ESPTOOLPY_OCT_FLASH ESPTOOLPY_FLASHSIZE_32MB SPIRAM_MODE_OCT; do
+              for opt in TAF_A2 TAF_I2S TAF_ENCODER ESPTOOLPY_OCT_FLASH ESPTOOLPY_FLASHSIZE_32MB; do
                 grep -q "^#define CONFIG_${opt} 1" build-a2/config/sdkconfig.h
               done
-              echo "Verified A2 firmware profile"
+              if grep -q "^#define CONFIG_SPIRAM 1" build-a2/config/sdkconfig.h; then exit 1; fi
+              cd build-a2
+              python -m esptool --chip esp32s3 merge_bin -o TAF-A2.bin @flash_args
+              sha256sum TAF-A2.bin
             '
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TAF-A2-firmware
+          path: embedded/esp32s3/build-a2/TAF-A2.bin
+          if-no-files-found: error
+          retention-days: 1
