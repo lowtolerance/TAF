@@ -28,9 +28,11 @@ const shard=mixed?Number(process.env.TAF_Q7_SHARD??0):0;
 assert.ok(Number.isInteger(shard) && shard>=0 && shard<=4);
 const slots=shard?[shard-1,shard+3]:[0,1,2,3,4,5,6,7];
 const {chromium,webkit,devices}=createRequire(resolve(deps,'package.json'))('playwright-core');
-const browser=await chromium.launch(process.env.TAF_CHROMIUM?
+const launch=()=>chromium.launch(process.env.TAF_CHROMIUM?
   {executablePath:process.env.TAF_CHROMIUM,args}:{channel:'chrome',args});
-const second=external && process.env.TAF_SPLIT_BROWSER?await chromium.launch(process.env.TAF_CHROMIUM?{executablePath:process.env.TAF_CHROMIUM,args}:{channel:'chrome',args}):null;
+const browser=await launch();
+const browsers=[browser];
+const processes=external?(process.env.TAF_SPLIT_BROWSER==='8'?8:process.env.TAF_SPLIT_BROWSER?2:1):1;
 const mobile=mixed && !process.argv.includes('--chrome-only') ? await webkit.launch() : null;
 const saveDir=await mkdtemp(join(tmpdir(),'tafq-fps-'));
 let host,adapter;
@@ -163,7 +165,7 @@ try {
   async function openCaller(i) {
     const profile=mixed?(i<4?'Desktop Chrome':i<6?'iPhone 13':'iPad (gen 7)'):null;
     const touch=mixed && i>=4;
-    const engine=second && i>=4?second:touch && mobile?mobile:browser;
+    const engine=touch && mobile?mobile:browsers[Math.floor(i*processes/8)];
     const config=adapter?{viewport:{width:1000,height:720}}:profile?{...devices[profile]}:{hasTouch:true,viewport:{width:640,height:520}};
     if(profile)assert.ok(config.viewport,profile);
     // For WebKit the isolated peer is authenticated by WireGuard. The
@@ -212,7 +214,10 @@ try {
     if(remote)console.log('Ready',i,await p.title());
     else if(!external)await joinGame(p);
   }
-  if(external)await Promise.all(slots.map(openCaller));
+  if(external){
+    for(let i=1;i<processes;i++)browsers.push(await launch());
+    for(let i=0;i<8;i+=2)await Promise.all(slots.slice(i,i+2).map(openCaller));
+  }
   else for(const i of slots)await openCaller(i);
   async function joinGame(p){
     if(mixed && slots[pages.indexOf(p)]>=4)await p.getByRole('button',{name:'3',exact:true}).tap();
@@ -319,9 +324,8 @@ try {
       'Expected 30 FPS, p95 gap <=50 ms and no gap above 100 ms on every page');
   }
 } finally {
-  await second?.close();
   await mobile?.close();
-  await browser.close();
+  await Promise.all(browsers.map(b=>b.close()));
   adapter?.close?.();
   await host?.close();
   await rm(saveDir,{recursive:true,force:true});
