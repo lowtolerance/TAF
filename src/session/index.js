@@ -17,6 +17,12 @@ export class Disconnected extends Error {
   constructor(cause) { super('disconnected', {cause}); }
 }
 
+// Optional telemetry must never turn an accepted write into a disconnect.
+function backlog(transport) {
+  try { return transport.queuedBytes(); }
+  catch { return undefined; }
+}
+
 function validSize(cols, rows) {
   return Number.isInteger(cols) && Number.isInteger(rows) &&
     cols > 0 && rows > 0 && cols <= 300 && rows <= 120;
@@ -74,7 +80,7 @@ export class TerminalSession {
   #bitmap;
   #image;
 
-  constructor(transport, {clock = globalThis, maxKeys = 1024, linkBytesPerSecond, diagnostics = false, beforeClose,
+  constructor(transport, {clock = globalThis, maxKeys = 1024, linkBytesPerSecond, adaptiveTransport = true, diagnostics = false, beforeClose,
     onSemantics, plain = false, bitmap, keyPhases:phases = false, createDecoder = createKeyDecoder,
     mouse = transport.cells || createDecoder !== createKeyDecoder ? false : transport.caps?.mouse ?? false} = {}) {
     const handoff = inputHandoffs.get(transport);
@@ -107,7 +113,9 @@ export class TerminalSession {
       ? {width:transport.caps.cellWidth,height:transport.caps.cellHeight} : undefined;
     if (transport.cells && linkBytesPerSecond !== undefined)
       throw TypeError('Byte budgets require a byte transport');
-    const link = this.#link = linkBudget(linkBytesPerSecond);
+    if (typeof adaptiveTransport !== 'boolean') throw TypeError('Expected boolean adaptiveTransport');
+    const observe = adaptiveTransport && !transport.cells && typeof transport.queuedBytes === 'function';
+    const link = this.#link = linkBudget(linkBytesPerSecond, undefined, observe);
     this.#transport = transport;
     this.#clock = clock;
     this.#maxKeys = maxKeys;
@@ -115,7 +123,9 @@ export class TerminalSession {
       this.#stats = {queueHighWater:0, overflows:0, blockedWrites:0, deferredFlushes:0,
         flushes:0, inputSamples:0, lastInputToFlushMs:0, maxInputToFlushMs:0};
       this.#arrivals = new WeakMap();
-      this.#traffic = {frames:0,bitmapFrames:0,bitmapReuses:0,bitmapFallbacks:0,frameBytes:0,drains:0,maxDrainMs:0,slowDrains:0};
+      this.#traffic = {
+        get estimatedBytesPerSecond() { return link.estimate; },
+        frames:0,bitmapFrames:0,bitmapReuses:0,bitmapFallbacks:0,frameBytes:0,drains:0,maxDrainMs:0,slowDrains:0};
     }
     this.#beforeClose = beforeClose;
     this.screen = new Screen(cols, rows);
@@ -256,7 +266,7 @@ export class TerminalSession {
       if (this.#blocked === undefined) return;
       this.#clock.clearTimeout(this.#blocked);
       const elapsed = performance.now() - this.#blockedAt;
-      link.drain(elapsed);
+      link.drain(elapsed, link.adaptive ? backlog(transport) : undefined);
       if (this.#traffic) {
         const stats = this.#traffic;
         stats.drains++;
@@ -626,7 +636,9 @@ export class TerminalSession {
   #send(output,frame=false) {
     try {
       this.#output.debug?.write(output);
+      const before = this.#link.adaptive ? backlog(this.#transport) : undefined;
       const blocked = this.#transport.write(output) === false;
+      if (this.#link.adaptive) this.#link.record(before, backlog(this.#transport));
       if (frame) {
         this.#link.frame(output.byteLength,!blocked);
         if (this.#traffic) {

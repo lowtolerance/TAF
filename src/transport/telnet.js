@@ -88,6 +88,7 @@ export function telnetTransport(socket, {allowPlaintext = false, negotiateMs = 1
   socket.setKeepAlive(true,60000);
   const link = connection({
     kind:'telnet', remote:socket.remoteAddress?.replace(/^::ffff:/,''), onConnect,
+    queuedBytes: () => socket.writableLength,
     write(bytes) {
       if (!socket.writable) throw new Error('Telnet stream closed');
       return socket.write(escapeIAC(bytes));

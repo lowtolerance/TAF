@@ -16,12 +16,12 @@ export function deadline(ms, max = 2000) {
 
 // The adapter accepts a write before returning false. A producer that ignores
 // backpressure must never silently advance the front buffer on a missing frame.
-export function connection({kind, remote, rows = 24, write, end, onConnect}) {
+export function connection({kind, remote, rows = 24, write, end, onConnect, queuedBytes}) {
   const cleanups = [];
   const early = [];
   let bytes = 0, started = false, blocked = false;
   const transport = Object.assign(new EventEmitter(), {
-    kind, remote, cols:80, rows, closed:false, close,
+    kind, remote, cols:80, rows, closed:false, close, queuedBytes,
     write(buf) {
       if (transport.closed || blocked) throw new Error('Transport is not writable');
       if (!(buf instanceof Uint8Array) || buf.length > MAX_OUTPUT) throw new RangeError('Invalid output');
