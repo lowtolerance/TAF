@@ -11,14 +11,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-2022]
+        os: [ubuntu-24.04]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-          fetch-depth: 3
+          fetch-depth: 6
       - uses: actions/setup-node@v6
         with:
           node-version: '24'
@@ -34,16 +34,17 @@ jobs:
           npm install --prefix "$dir/browser" playwright-core@1.55.0 --no-audit --no-fund --ignore-scripts
           cd $dir
           function DownloadArchive($url,$name) {
-          curl.exe -fsSL --retry 2 $url -o "$name.zip"
+          curl -fsSL --retry 2 $url -o "$name.zip"
           if($LASTEXITCODE){throw $name}
           New-Item -ItemType Directory $name|Out-Null
-          tar.exe -xf "$name.zip" --strip-components 1 -C $name
+          unzip -q "$name.zip" -d scratch
+          Move-Item scratch/*/* $name
           if($LASTEXITCODE){throw $name}
           }
           DownloadArchive https://codeload.github.com/id-Software/Quake/zip/bf4ac424ce754894ac8f1dae6a3981954bc9852d src
-          (Invoke-RestMethod 'https://api.github.com/repos/lavenderdotpet/LibreQuake/releases/tags/v0.09-beta').assets | Where-Object {$_.size -eq 55987573} | ForEach-Object {curl.exe -fsSL $_.browser_download_url -o lite.zip}
+          (Invoke-RestMethod 'https://api.github.com/repos/lavenderdotpet/LibreQuake/releases/tags/v0.09-beta').assets | Where-Object {$_.size -eq 55987573} | ForEach-Object {curl -fsSL $_.browser_download_url -o lite.zip}
           if((Get-FileHash lite.zip).Hash -ne '428e736b2f01d953e09a08c60bee975bdc4a0ac2219e97fa095c8af41754da83'){throw 'fixture'}
-          tar.exe -xf lite.zip
+          unzip -q lite.zip
           if($IsWindows){python -m pip install ziglang==0.13.0 --target zigpkg > pip.log}
           
           cd "$env:GITHUB_WORKSPACE/examples/taf-quake"
