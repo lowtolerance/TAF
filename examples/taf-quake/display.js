@@ -1,4 +1,5 @@
 // Trusted host adapter. The caller owns the TerminalSession and all grants.
+import {terminalPacing} from './terminal-pacing.js';
 import {presentation} from '../../src/session/presentation.js';
 import {adaptiveDisplay} from '@lowtolerance/taf/term/bitmap';
 import {capabilitiesFor} from '@lowtolerance/taf/term/client';
@@ -65,6 +66,10 @@ export function createDisplay(session, {
 } = {}) {
   if (audioService && audioSink) throw TypeError('Choose one audio output');
   const {displayFor=adaptiveDisplay,viewFor=capabilitiesFor,outputs=presentation}=terminal??{};
+  const output=outputs.get(session);
+  const pace=terminal?.paced && typeof output?.frameBytes==='number'
+    ? terminalPacing(()=>{if(!session.closed && !output.blocked())session.control(Buffer.from('\x1b[5n'));})
+    : null;
   const display = displayFor(session, {request, id, webRegion, maxBitmapBytes});
   const stream = audioService && !viewFor(session).plain ? pcmStream(audioService) : undefined;
   const palette = new Uint16Array(256);
@@ -73,13 +78,15 @@ export function createDisplay(session, {
   function draw(frame, description, area) {
     if (released || session.closed || session.transferring) return 'skipped';
     const view = viewFor(session);
+    const time=now();
+    if(pace && !pace.allow(time,output.blocked()))return 'skipped';
     if (view.linkQuality === 'blocked') return 'skipped';
     if (!valid(frame) || (area && !reserved(session.screen, area))) {
       display.release();
       return 'skipped';
     }
     const size = [view.cols, view.rows, area?.x, area?.y, area?.w, area?.h].join('/');
-    const time = now();
+
     const rate = !area && hud && !view.cells && !view.plain
       ? outputs.get(session)?.motionFPS?.() ?? view.maxFPS : view.maxFPS;
     const fps = reducedMotion || view.reducedMotion ? Math.min(3, rate) : rate;
@@ -89,10 +96,16 @@ export function createDisplay(session, {
     pixels = bitmap.pixels;
     last = hud && fps>=10 && fps<30 && size===geometry ? Math.max(time-1000/fps*0.6,last+1000/fps) : time;
     geometry = size;
-    if (!area || view.plain) return display.present(bitmap, description, hud?.(view.cols));
+    const before=output?.frameBytes;
+    if (!area || view.plain) {
+      const mode=display.present(bitmap, description, hud?.(view.cols),pace?.compact);
+      if(mode!=='skipped')pace?.frame(time,output.frameBytes-before);
+      return mode;
+    }
     preview(session.screen, bitmap, area);
     session.flush();
     const mode = display.presentRegion(bitmap, area);
+    pace?.frame(time,output.frameBytes-before);
     return mode === 'kitty' || mode === 'sixel' ? mode : 'blocks';
   }
 
@@ -120,6 +133,7 @@ export function createDisplay(session, {
     present:(frame, description = 'Quake') => draw(frame, description),
     presentRegion:(frame, area, description = 'Watching Quake') =>
       area ? draw(frame, description, area) : 'skipped',
+    reply:key=>pace?.reply(key,now()),
     audio, release,
   };
 }

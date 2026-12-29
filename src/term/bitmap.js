@@ -1,3 +1,4 @@
+import { nearest16 } from './caps.js';
 import { rgb } from './screen.js';
 import { deflateSync } from 'node:zlib';
 import { diagnosticSources, presentation } from '../session/presentation.js';
@@ -298,14 +299,14 @@ function surface(caps,request,id,budget) {
 // Every source pixel contributes. Integer boundaries partition odd and pitched
 // frames without gaps. Replicate the nearest sample when magnifying.
 const quadrants = ['▀','▘','▝','▀','▖','▌','▞','▛','▗','▚','▐','▜','▄','▙','▟','▀'];
-function blocks(screen,frame,cw,ch,caps,hud) {
+function blocks(screen,frame,cw,ch,caps,hud,compact) {
   const {width,height,pitch=width,pixels} = frame;
   const available = screen.rows - (hud && screen.rows>2 ? 1 : 0);
   const fit = Math.min(screen.cols*cw/width,available*ch/height);
   const cols = Math.max(1,Math.round(width*fit/cw));
   const rows = Math.max(1,Math.round(height*fit/ch));
   const left = Math.floor((screen.cols-cols)/2), top = Math.floor((available-rows)/2);
-  const quad = caps.encoding==='utf8' && !caps.cells && width>=2*cols;
+  const quad = !compact && caps.encoding==='utf8' && !caps.cells && width>=2*cols;
   const nx = quad ? 2*cols : cols;
   const samples = new Int32Array(16);
   function sample(x,y,i) {
@@ -328,7 +329,8 @@ function blocks(screen,frame,cw,ch,caps,hud) {
   screen.hideCursor();
   for(let y=0;y<rows;y++) for(let x=0;x<cols;x++){
     if(!quad){
-      screen.set(left+x,top+y,'▀',sample(x,2*y,0),sample(x,2*y+1,4));
+      const upper=sample(x,2*y,0), lower=sample(x,2*y+1,4);
+      screen.set(left+x,top+y,'▀',compact?nearest16(upper):upper,compact?nearest16(lower):lower);
       continue;
     }
     sample(x*2,y*2,0); sample(x*2+1,y*2,4);
@@ -360,7 +362,7 @@ export function adaptiveDisplay(session,{request='text',maxBitmapBytes=maxBytes,
     active?.release(session);
     active = signature = undefined;
   }
-  function present(frame,description='Image',hud='') {
+  function present(frame,description='Image',hud='',compact=false) {
     if (session.closed || session.transferring || output.blocked()) return 'skipped';
     if (!validFrame(frame)) { release(); return 'skipped'; }
     if (output.plain) {
@@ -381,7 +383,7 @@ export function adaptiveDisplay(session,{request='text',maxBitmapBytes=maxBytes,
     if (output.blocked() || session.closed) return 'skipped';
     if (active?.present(session,frame)) return mode;
     if (session.closed) return 'skipped';
-    blocks(session.screen,frame,cw,ch,caps,hud);
+    blocks(session.screen,frame,cw,ch,caps,hud,compact);
     session.flush();
     return 'blocks';
   }

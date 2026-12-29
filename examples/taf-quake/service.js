@@ -80,7 +80,7 @@ function video(session,options) {
       scheduled??=setImmediate(paint);
   }
   return {
-    stats, signal:stop.signal,
+    stats, signal:stop.signal,reply:output.reply,
     frame(frame) {
       if(closed) return;
       stats.received++;
@@ -319,7 +319,10 @@ export async function createService({engine,dataDir,saveDir,game='id1',map='star
       timer=setInterval(input.tick,1000/fps);
       caller.ready?.({pid:client.pid,slot:p.slot,fps,stats:view.stats});
       while(!signal.aborted) {
-        try {input.handle(await reader.read(undefined,signal));}
+        try {
+          const key=await reader.read(undefined,signal);
+          if(!view.reply(key))input.handle(key);
+        }
         catch(error) {if(!signal.aborted) throw error;}
       }
       if(!stop.signal.aborted && !session.closed && !lifetime.signal.aborted) throw signal.reason;
@@ -389,6 +392,7 @@ export async function createService({engine,dataDir,saveDir,game='id1',map='star
       while(!signal.aborted) {
         const key=await session.key(1000,signal);
         if(!checkAccess()) break;
+        if(view.reply(key))continue;
         if(!key || key.name==='resize') {
           if(pip && (key || session.cols>=20 && session.rows>=8)) dashboard();
           continue;

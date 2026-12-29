@@ -120,6 +120,7 @@ export class TerminalSession {
     this.#beforeClose = beforeClose;
     this.screen = new Screen(cols, rows);
     const output = {
+      frameBytes:0,
       encoding:transport.caps?.encoding==='cp437' ? 'cp437' : 'utf8',
       plain, cells:!!transport.cells, color:plain ? 0 : transport.caps?.color ?? 'truecolor',
       clientReport:handoff?.report,
@@ -626,6 +627,7 @@ export class TerminalSession {
       this.#output.debug?.write(output);
       const blocked = this.#transport.write(output) === false;
       if (frame) {
+        this.#output.frameBytes+=output.byteLength;
         this.#link.frame(output.byteLength,!blocked);
         if (this.#traffic) {
           this.#traffic.frames++;
