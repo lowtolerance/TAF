@@ -48,7 +48,7 @@ function parse(text, start, grid) {
   return {width, height, cols, rows, x, y, grid, data:parts.join(''), end:chunk.lastIndex};
 }
 
-export function createWebDisplay(canvas, {grid, write, id = 1791, onError = () => {}}) {
+export function createWebDisplay(canvas, {grid, write, id = 1791, onPaint, onError = () => {}}) {
   const ctx = canvas.getContext('2d', {alpha:false});
   if (!ctx || typeof DecompressionStream !== 'function') throw Error('Browser pixel support unavailable');
   const command = '\x1b_Ga=T,i=' + id + ',';
@@ -91,6 +91,7 @@ export function createWebDisplay(canvas, {grid, write, id = 1791, onError = () =
             width:100 * cols / size.cols + '%', height:100 * rows / size.rows + '%',
           });
           canvas.hidden = false;
+          onPaint?.();
         } catch (error) {
           if (version === generation) {
             canvas.hidden = true;

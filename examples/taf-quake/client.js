@@ -1,3 +1,4 @@
+import {startup} from './startup.js';
 import {viewerDecoder} from './viewer-decoder.js';
 import {presentation} from './frame-clock.js';
 import {streamParser} from './media-writes.js';
@@ -39,8 +40,10 @@ const paint=frameScheduler(requestAnimationFrame,()=>{
     }
   }
   paintCells(ctx,encodeFrame({cols,rows,ch,fg,bg,at,cursor:{visible:false}}));
+  loading.paint('lobby');
 });
 const overlay=createWebDisplay(image,{
+  onPaint:()=>loading.paint('game'),
   grid,write:bytes=>term.write(bytes,paint),
   onError:()=>{status.textContent='Cannot decode image';},
 });
@@ -48,9 +51,16 @@ const overlay=createWebDisplay(image,{
 // Per-tab local save capability. Keep it out of URLs and page content.
 const ticket=location.hash.slice(1);
 const embedded=/^tafquake-[a-f0-9]{32}$/.test(ticket);
-if(embedded)history.replaceState(null,'','/');
+if(embedded)history.replaceState(null,'',location.pathname);
+const boardOrigin=location.hostname==='127.0.0.1'?'*':'https://nightlinebbs.com';
+if(embedded)parent.postMessage({nightline:'quake-loaded'},boardOrigin);
+const loading=startup(el('loading'),el('stage'),el('retry'),()=>{
+  if(embedded) parent.postMessage({nightline:'quake-return'},boardOrigin);
+  else location.reload();
+});
+if(embedded)el('retry').textContent='Back to Games';
 const secret=embedded ? ticket : (sessionStorage.tafQuake ??= 'tafquake-'+crypto.randomUUID().replaceAll('-',''));
-const socket=new WebSocket(location.origin.replace(/^http/,'ws')+'/ws',secret);
+const socket=new WebSocket(location.origin.replace(/^http/,'ws')+location.pathname+'ws',secret);
 socket.binaryType='arraybuffer';
 function send(data) {
   if (socket.readyState===WebSocket.OPEN) socket.send(JSON.stringify({t:'x',d:data}));
@@ -73,12 +83,17 @@ el('sound').addEventListener('click',async()=>{
   screen.focus();
 },{signal});
 function hello(stream){
+  performance.mark(stream?"taf-quake:http":"taf-quake:ws");
   socket.send(JSON.stringify({t:'hello',cols:80,rows:25,stream,reducedMotion:matchMedia('(prefers-reduced-motion: reduce)').matches}));
   status.textContent='Connected';
   screen.focus();
 }
 socket.onopen=()=>{
-  if(TAF_STREAM)socket.send(JSON.stringify({t:'output'}));
+  loading.connected();
+  // WebKit can deliver only the beginning of an idle lobby response,
+  // then buffer its tail indefinitely. Keep message boundaries on this path.
+  const webkit=/AppleWebKit/.test(navigator.userAgent) && !/Chrome\//.test(navigator.userAgent);
+  if(TAF_STREAM && !webkit)socket.send(JSON.stringify({t:'output'}));
   else hello(false);
 };
 async function openOutput(offer){
@@ -89,8 +104,13 @@ async function openOutput(offer){
   signal.addEventListener('abort',stop,{once:true});
   let reader;
   try {
-    const response=await fetch('/output',{method:'POST',headers:{'X-TAF-Stream':offer},signal:controller.signal});
-    if(response.ok)reader=response.body?.getReader();
+    const response=await fetch('./output',{method:'POST',headers:{'X-TAF-Stream':offer,'X-TAF-Probe':'1'},signal:controller.signal});
+    if(response.ok && response.body){
+      const candidate=response.body.getReader();
+      const {value}=await candidate.read();
+      if(value?.length===1 && value[0]===1)reader=candidate;
+      else controller.abort();
+    }
   } catch {} finally {clearTimeout(timer);}
   if(signal.aborted)return;
   if(!reader){hello(false);return;}
@@ -116,7 +136,7 @@ function present(time) {
   if(!ready.length) return;
   const next=presentation(time,due,period,ready.length);
   due=next.due;
-  if(next.draw) ready.shift()(image);
+  if(next.draw){ready.shift()(image);loading.paint('game');}
   if(ready.length) animation=requestAnimationFrame(present);
 }
 function enqueue(draw) {
@@ -172,7 +192,9 @@ async function pixels(bytes) {
 socket.onmessage=event=>receive(event.data);
 function receive(data){
   if (typeof data==='string') {
-    const {message,mode,fps,offer,probe}=JSON.parse(data);
+    const {message,mode,fps,offer,probe,elapsedMs}=JSON.parse(data);
+    if(mode==='loading')return loading.progress(message,elapsedMs);
+    if(mode==='lobby')loading.lobby();
     if(probe)return void socket.dispatchEvent(new CustomEvent('input-reply',{detail:probe}));
     if(offer)return void openOutput(offer);
     if(fps>=10 && fps<=60) period=1000/fps;
@@ -197,6 +219,7 @@ socket.onclose=()=>{
   audio.close();
   term.dispose();
   status.textContent='Disconnected';
+  loading.fail('Connection closed');
   if(embedded)return;
   const retry=document.createElement('button');
   retry.textContent='Reconnect';

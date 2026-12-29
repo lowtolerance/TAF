@@ -32,7 +32,7 @@ export function parser(frameBytes, receive) {
   };
 }
 
-export function launch(executable, cwd, options, {frame,audio,log,observe,score,level}={}) {
+export function launch(executable, cwd, options, {frame,audio,log,observe,score,level,onReady}={}) {
   const {width,height,mode}=options;
   const args=Object.entries(options).flatMap(([key,value])=>['--'+key,String(value)]);
   const child=spawn(resolve(executable),args,{cwd,windowsHide:true,
@@ -69,7 +69,7 @@ export function launch(executable, cwd, options, {frame,audio,log,observe,score,
   });
   const decode=parser(width*height+768,(type,data)=>{
     last=performance.now();
-    if(type==='R') ready=true;
+    if(type==='R' && !ready){ready=true;onReady?.();}
     if(type==='C') playing=true;
     if(!connected && ready && (mode==='dedicated'||playing)) {
       connected=true;

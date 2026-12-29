@@ -14,7 +14,7 @@ export function viewerDecoder(signal){
     active=null;
   }
   try{
-    worker=new Worker('/pixel-worker.js',{type:'module'});
+    worker=new Worker('./pixel-worker.js',{type:'module'});
     worker.onerror=worker.onmessageerror=stop;
     worker.onmessage=({data})=>{
       const job=active;

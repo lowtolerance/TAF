@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>TAF-Quake · Local test</title>
+<title>TAF-Quake</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;min-height:100dvh;background:#070811;color:#eceef7;font:15px system-ui,sans-serif;display:grid;align-content:center;justify-items:center}
@@ -13,11 +13,16 @@ main{width:min(96vw,95dvh,980px);aspect-ratio:1.6;position:relative;background:b
 canvas{position:absolute;touch-action:none}#screen{width:100%;height:100%}#image{will-change:transform;contain:strict;pointer-events:none;image-rendering:pixelated}
 nav{justify-content:center}footer{font-size:.9rem;color:#acb5c8;justify-content:center}
 @media(max-height:540px){footer{display:none}header,nav{margin:3px 0}button{padding:6px}main{width:min(96vw,108dvh)}}
+#loading:not([hidden]){position:absolute;inset:0;display:grid;align-content:center;justify-items:center;gap:10px;background:radial-gradient(ellipse at center,#311d14,#0d0b0c 75%);color:#ffdcad;font:14px monospace;text-align:center}
+#loading strong{font:bold clamp(18px,5vw,34px) monospace;letter-spacing:.15em;color:#ffab60}
+#loading i{width:56%;height:4px;background:linear-gradient(90deg,#563626,#ffae61,#563626);background-size:200% 100%;animation:scan 1.5s linear infinite}
+@keyframes scan{to{background-position:200% 0}}
+@media(prefers-reduced-motion:reduce){#loading i{animation:none}}
 </style></head>
 <body>
 <header><strong>TAF-Quake</strong><span id="status" role="status">Connecting…</span><button id="sound">Enable sound</button></header>
-<main><canvas id="screen" tabindex="0" aria-label="Terminal"></canvas><canvas id="image" hidden></canvas></main>
+<main><canvas id="screen" tabindex="0" aria-label="Terminal"></canvas><canvas id="image" hidden></canvas><section id="loading" role="status"><strong>TAF-QUAKE</strong><i></i><span id="stage">Loading client…</span><button id="retry" hidden>Try again</button></section></main>
 <nav id="pad" aria-label="Game controls"></nav>
 <footer>WASD move · Click to capture mouse · F fire · Space jump · F5 save · F9 load · Q leave</footer>
-<script type="module" src="/client.js"></script>
+<script type="module" src="./client.js"></script>
 </body></html>

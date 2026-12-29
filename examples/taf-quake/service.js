@@ -261,8 +261,12 @@ export async function createService({engine,dataDir,saveDir,game='id1',map='star
     let disk,client,view,reader,timer,busy,server;
     let result='Left game';
     try {
+      const start=performance.now();
+      const report=label=>caller.progress?.(label,Math.round(performance.now()-start));
+      if(rule!=='solo')report('Joining server…');
       if(rule!=='solo') server=p.server??(await arena(rule)).server;
       p.server=server;
+      report('Preparing game files…');
       disk=p.disk??=await workspace(data,saveDir,id);
       if(resume && !await disk.restore()) return {message:'No valid checkpoint'};
       lifetime.signal.throwIfAborted();
@@ -274,7 +278,9 @@ export async function createService({engine,dataDir,saveDir,game='id1',map='star
       }});
       p.view=view;
       p.observe=caller.observe;
+      report(held?'Rejoining game…':'Starting engine…');
       client=p.client??=launch(engine,disk.cwd,options(server?'client':'solo',rule,name,team),{
+        onReady:()=>report(resume?'Loading checkpoint…':'Entering map…'),
         log,observe:state=>{p.status=state;p.observe?.(state);},score:n=>{p.frags=n;},audio:bytes=>p.view?.audio(bytes),
         frame(frame) {
           p.view?.frame(frame);
@@ -287,6 +293,7 @@ export async function createService({engine,dataDir,saveDir,game='id1',map='star
       signal.addEventListener('abort',interrupt,{once:true});
       signal.throwIfAborted();
       await client.started;
+      if(!view.stats.shown)report('Waiting for first frame…');
       if(resume && !await client.checkpoint('L')) throw Error('Could not resume');
       signal.throwIfAborted();
       p.live=true;

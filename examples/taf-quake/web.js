@@ -1,3 +1,4 @@
+import {startupAssets,representation} from './startup-assets.js';
 import {compressors} from './compression.js';
 import {admissions} from './admission.js';
 import {StreamServer,attachStream} from './stream-socket.js';
@@ -30,18 +31,18 @@ function normalize({name,ch,id,phase,col,row,dx,dy,buttons}) {
     return {name,phase};
 }
 
-export async function serve(game,{boardOrigin,publicOrigin,listenPort=0,stream=process.platform==='win32' || process.env.TAF_TEST_STREAM==='1',benchmark}={}) {
+export async function serve(game,{boardOrigin,publicOrigin,mount='/',listenPort=0,stream=process.platform==='win32' || process.env.TAF_TEST_STREAM==='1',benchmark}={}) {
   if(publicOrigin!==undefined && (!boardOrigin || benchmark || !integer(listenPort,1024,65535)))
     throw Error('A proxied game requires a board and a dedicated loopback port');
+  if(mount!=='/' && mount!=='/taf-quake/')throw Error('Invalid game mount');
   const access=boardOrigin===undefined?null:admissions(boardOrigin,publicOrigin);
   const [{outputFiles},html]=await Promise.all([
     build({entryPoints:{'pixel-worker':path('pixel-worker.js'),client:path('client.js'),worklet:path('../../packages/audio/src/web/worklet.js')},
-      define:{TAF_STREAM:JSON.stringify(stream)},outdir:'.',bundle:true,write:false,format:'esm',platform:'browser',
+      define:{TAF_STREAM:JSON.stringify(stream)},outdir:'.',bundle:true,minify:true,write:false,format:'esm',platform:'browser',
       alias:{'@lowtolerance/taf/audio':path('../../src/services/audio.js')}}),
     readFile(path('client.html')),
   ]);
-  const assets=new Map(outputFiles.map(file=>['/'+file.path.split(/[\\/]/).at(-1),file.contents]));
-  assets.set('/',html);
+  const assets=startupAssets(outputFiles,html);
   let url,authority;
   const allowed=req=>req.headers.host===authority && (!benchmark || benchmark.authorize(req));
   const server=benchmark?.tls?createTLS(benchmark.tls):createServer();
@@ -54,13 +55,14 @@ export async function serve(game,{boardOrigin,publicOrigin,listenPort=0,stream=p
     if(stream && req.url==='/output')return attachStream(req,res,url,peers);
     if (req.method!=='GET' || !assets.has(req.url))
       return res.writeHead(404).end();
+    const {headers,body}=representation(assets.get(req.url),req.headers['accept-encoding']);
     res.writeHead(200,{
-      'Cache-Control':'no-store',
+      ...headers,
       'Content-Security-Policy':"default-src 'none'; script-src 'self'; worker-src 'self'; media-src blob:; style-src 'unsafe-inline'; connect-src 'self' "+url.replace(/^http/,'ws')+"; frame-ancestors "+(boardOrigin??"'none'"),
       'Content-Type':req.url==='/' ? 'text/html; charset=utf-8' : 'text/javascript',
       'X-Content-Type-Options':'nosniff',
     });
-    res.end(assets.get(req.url));
+    res.end(body);
   });
 
   let pool;
@@ -108,13 +110,14 @@ export async function serve(game,{boardOrigin,publicOrigin,listenPort=0,stream=p
       socket.send(bytes);
       return true;
     }
-    function announce(message,mode,fps) {
+    function announce(message,mode,fps,elapsedMs) {
       if (socket.readyState===1 && socket.bufferedAmount<262144)
-        socket.send(JSON.stringify({message,mode,fps}));
+        socket.send(JSON.stringify({message,mode,fps,elapsedMs}));
     }
     const job=Promise.resolve().then(()=>game.run(session,{
       compressDelta:access && process.platform==='linux' ? (pool??=compressors()).encode : undefined,
       id,name:peer.account?.name??'P'+id.slice(0,7),audioSink,pixelSink,webRegion:true,deltaPixels:true,refresh:()=>revision,
+      progress:(message,ms)=>announce(message,'loading',undefined,ms),
       notice:message=>announce(message),
       lobby:()=>announce('Connected','lobby'),
       ready:({pid,fps})=>{peer.account?.ready({pid,fps});return pid ? announce('Playing','playing',fps) : announce('Watching','watching',fps);},
@@ -161,7 +164,7 @@ export async function serve(game,{boardOrigin,publicOrigin,listenPort=0,stream=p
     url,
     admit:access && (account=>{
       const {key,...visit}=access.issue(account);
-      return {...visit,url:url+'/#'+key};
+      return {...visit,url:url+mount+'#'+key};
     }),
     async close() {
       access?.close();

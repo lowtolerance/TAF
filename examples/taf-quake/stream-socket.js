@@ -39,7 +39,9 @@ export function attachStream(req,res,origin,peers){
   peer.offered=false;
   res.writeHead(200,{'Content-Type':'application/octet-stream','Cache-Control':'no-store',
     'X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin'});
-  res.flushHeaders();
+  // Verify a readable body before switching away from WebSocket output.
+  if(req.headers['x-taf-probe']==='1')res.write(Buffer.of(1));
+  else res.flushHeaders();
   peer.response=res;
   res.once('close',()=>{
     if(peer.socket.output===res)peer.socket.terminate();
