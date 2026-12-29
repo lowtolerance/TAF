@@ -47,6 +47,7 @@ try {
     // change to the playback path. Sample each channel independently.
     trace.peaks=[];
     trace.latency=[];
+    trace.sent=[];
     const connect=AudioNode.prototype.connect;
     const tapped=new WeakMap();
     AudioNode.prototype.connect=function(destination,...args){
@@ -93,10 +94,16 @@ try {
         super(...args);
         if(remote){
           let sequence=0;
-          const sent=new Map();
+          const sent=new Map(),reports=new Map();
+          this.addEventListener('message',({data})=>{
+            if(typeof data!=='string')return;
+            const {probe,host}=JSON.parse(data);
+            if(host && sent.has(probe))reports.set(probe,host);
+          });
           this.addEventListener('input-reply',event=>{
             const now=performance.now(),start=sent.get(event.detail);
-            if(start!==undefined)trace.latency.push([start,now-start]);
+            if(start!==undefined)trace.latency.push([start,now-start,reports.get(event.detail)]);
+            reports.delete(event.detail);
             sent.delete(event.detail);
           });
           this.send=value=>{
@@ -104,6 +111,7 @@ try {
             if(packet.t==='x' && packet.d?.phase==='press'){
               packet.d.probe=++sequence;
               sent.set(sequence,performance.now());
+              trace.sent.push(performance.now());
               value=JSON.stringify(packet);
             }
             super.send(value);
@@ -189,9 +197,21 @@ try {
     const peaks=[1,2].map(channel=>+Math.max(0,...levels.map(p=>p[channel])).toFixed(4));
     const gaps=times.slice(1).map((t,i)=>t-times[i]).sort((a,b)=>a-b);
     const ms=q=>Math.round(gaps[Math.floor(q*(gaps.length-1))]*10)/10;
-    const trips=window.trace.latency.filter(([t])=>within(t)).map(([,ms])=>ms).sort((a,b)=>a-b);
+    const matched=window.trace.latency.filter(([t])=>within(t));
+    // Subtract the minimum on each leg to cancel the arbitrary clock
+    // offset. These are excess delays, never absolute one-way times.
+    const samples=matched.filter(x=>x[2]);
+    const spread=values=>values.length?Math.round(Math.max(...values)-Math.min(...values)):null;
+    const path={
+      sent:window.trace.sent.filter(within).length,matched:samples.length,
+      upSpread:spread(samples.map(([t,,h])=>h.at-t)),
+      downSpread:spread(samples.map(([t,rtt,h])=>t+rtt-h.at)),
+      hostGap:Math.max(0,...samples.map(x=>x[2].gap)),
+      queued:Math.max(0,...samples.map(x=>x[2].queue))
+    };
+    const trips=matched.map(([,ms])=>ms).sort((a,b)=>a-b);
     const trip=q=>Math.round(trips[Math.floor((trips.length-1)*q)]*10)/10;
-    return {distinct:levels.filter(p=>p[3]>.001).length,node:window.trace.node,trips:trips.length,rtt50:trip(.5),rtt95:trip(.95),rttMax:trip(1),streaming:!!window.trace.streaming,received:v.length,draw:draw.filter(within).length,frames:times.length,
+    return {path,distinct:levels.filter(p=>p[3]>.001).length,node:window.trace.node,trips:trips.length,rtt50:trip(.5),rtt95:trip(.95),rttMax:trip(1),streaming:!!window.trace.streaming,received:v.length,draw:draw.filter(within).length,frames:times.length,
       fps:+(times.length*1000/duration).toFixed(2),p95:ms(.95),p99:ms(.99),max:ms(1),
       rafMax:maxGap(ticks),wireMax:maxGap(v.map(([t])=>t)),over66:gaps.filter(n=>n>66.7).length,hidden,audio:a.length,peaks,
       Mbps:+(v.concat(a).reduce((sum,[,n])=>sum+n,0)*8/duration/1000).toFixed(2)};

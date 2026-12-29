@@ -11,6 +11,24 @@ const [engine,dataDir,origin,digest]=process.argv.slice(2);
 if(!/^https:\/\/[a-z0-9-]+\.(?:trycloudflare\.com|app\.lhr\.life|run\.pinggy-free\.link)$/.test(origin)||!/^[a-f0-9]{64}$/.test(digest))
   throw Error('Expected isolated test origin and one-run cookie digest');
 const saveDir=await mkdtemp(join(tmpdir(),'taf-wan-'));
+// Reset high-water marks at each accepted input probe, keeping the
+// previous frame time so a stall spanning two probes is still recorded.
+function measure(){
+  let last, gap=0, queue=0;
+  return {
+    frame(bytes){
+      const now=performance.now();
+      if(last!==undefined)gap=Math.max(gap,now-last);
+      queue=Math.max(queue,bytes);
+      last=now;
+    },
+    read(){
+      const result={at:performance.now(),gap:Math.round(gap),queue};
+      gap=queue=0;
+      return result;
+    }
+  };
+}
 let host;
 try{
   const game=await createQuake({engine,dataDir,saveDir,map:'lq_e0m1',maxPlayers:8,port:29817});
@@ -24,7 +42,7 @@ try{
       audioSink(b){const ok=caller.audioSink(b);if(!ok)info.audioRejected++;return ok;},
       pixelSink(b){const ok=caller.pixelSink(b);if(!ok)info.videoRejected++;return ok;}
     });
-  }},{benchmark:{origin,disconnected(id){
+  }},{benchmark:{origin,measure,disconnected(id){
     const info=active.get(id);
     if(info)info.beforeClose=[info.audioRejected,info.videoRejected];
   },authorize(req){

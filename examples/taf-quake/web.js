@@ -65,6 +65,7 @@ export async function serve(game,{stream=process.platform==='win32' || process.e
     peer.offered=false;
     transport.caps.kittyGraphics=true;
     const session=new TerminalSession(transport);
+    const sample=benchmark?.measure?.();
     let consent=false, revision=0;
     transport.on('event',event=>{
       if (event.name==='refresh') { revision++; return; }
@@ -73,7 +74,7 @@ export async function serve(game,{stream=process.platform==='win32' || process.e
       if (item) {
         session.post(item);
         if(benchmark && event.phase==='press' && integer(event.probe,1,1000000) && socket.readyState===1 && socket.bufferedAmount<65536)
-          socket.send(JSON.stringify({probe:event.probe}));
+          socket.send(JSON.stringify({probe:event.probe,host:sample?.read()}));
       }
     });
     if(benchmark)socket.once('close',()=>benchmark.disconnected(id));
@@ -83,6 +84,7 @@ export async function serve(game,{stream=process.platform==='win32' || process.e
       return true;
     }
     function pixelSink(bytes) {
+      if(bytes.length>1)sample?.frame(socket.bufferedAmount);
       if (socket.readyState!==1 || (bytes.length>1 && socket.bufferedAmount>131072)) return false;
       socket.send(bytes);
       return true;
