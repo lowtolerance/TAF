@@ -110,7 +110,7 @@ Use a separate encoder and decoder per viewer.
   full image. Only accepted packets advance the reference. A missing
   sequence, bad packet or decode backlog invalidates pending work and asks
   for a fresh image. The last valid image stays visible. PiP and exit clear
-  the reference. Each end bounds pending work at three frames. As before,
+  the reference. The server buffers up to four frames and the browser up to three. As before,
   slow writers may skip frames under sustained pressure.
 * Prefix 0 is unchanged raw stereo PCM. Prefix 3 carries a stereo sample-pair
   count and independent blocks of up to 32 sample pairs. The codec stores
@@ -124,3 +124,31 @@ All 31 focused tests passed on Linux and Windows. Both systems also passed
 a deliberately missing delta in Chromium, indexed pixels, mute and stereo
 output, real mouse and touch input, campaign recovery, all three multiplayer
 modes, PiP and lobby return. No production traffic was used.
+
+## Pacing retest
+
+The native loop previously discarded timing debt after late wakes. Passing
+the resulting short intervals to Host_FilterTime could also suppress a
+frame. Linux now sleeps to absolute monotonic deadlines. Both builds step
+simulation at the requested interval, catch up within three ticks and
+resynchronize after longer stalls. The indexed server queue now accommodates
+a frame plus three catch-up ticks. Longer backlogs still shed stale video.
+
+Eight seconds per caller count with the indexed command above gave these
+mean FPS at the session writer. These rates exclude browser presentation.
+
+| Host | 1 | 2 | 4 | 8 | 8 callers incl. audio |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Windows | 30.1 | 30.0 | 30.1 | 30.0 | 47.7 Mbit/s |
+| Linux | 30.1 | 30.1 | 29.7 | 29.6 | 48.0 Mbit/s |
+
+A separate six-second Linux sweep dipped to 27.2 at four callers and
+29.3 at eight. Both eight-caller runs received 30.0 FPS from the engines.
+Lossless comparisons on 180 frames and 132,300 stereo pairs per host
+saved 37.82% on Linux and 40.1% on Windows with exact reconstruction.
+
+A 12-second Linux repeat after video capture finished gave 30.0, 29.7,
+29.5 and 28.9 FPS respectively (eight callers at 47.1 Mbit/s, source
+30.0 FPS). Increasing the libuv thread pool to eight in a separate
+eight-player trial gave 29.1 FPS. Sustained 30 FPS at the writer remains
+unverified under contention.
