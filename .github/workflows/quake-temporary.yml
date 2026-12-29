@@ -138,6 +138,6 @@ jobs:
             if curl -ksS --pinnedpubkey "sha256//$PEER_PROOF" --max-time 4 -o /dev/null https://10.189.91.1:32123/; then break; fi
             sleep 2
           done
-          node bench-browser.js --internet https://10.189.91.1:32123 "$RUNNER_TEMP/browser" 90 29817 stereo "$RUNNER_TEMP/ticket" --verify
+          node bench-browser.js --internet https://10.189.91.1:32123 "$RUNNER_TEMP/browser" 120 29817 stereo "$RUNNER_TEMP/ticket" --verify
       - if: always()
         run: sudo wg show wg0 transfer
