@@ -223,7 +223,7 @@ function absolute(node,area) {
 }
 
 // A single geometry pass feeds painting, semantics, motion and input.
-export function layout(screen, tree, bounds, timelines, components, encoding='utf8') {
+export function layout(screen, tree, bounds, timelines, components, encoding='utf8', client) {
   const {cols:w, rows:h} = screen;
   const root = region({x:0,y:0,w,h,left:0,top:0,right:w,bottom:h},bounds);
   const viewport = geometry(w,h);
@@ -259,7 +259,7 @@ export function layout(screen, tree, bounds, timelines, components, encoding='ut
       if (node.expand) {
         if (scope.depth>=32) throw RangeError('Container nesting limit exceeded');
         const definitions = props.breakpoints ?? scope.definitions;
-        node.inspectSize = geometry(inner.w,inner.h,definitions);
+        node.inspectSize = geometry(inner.w,inner.h,definitions,client);
         local = {...scope,size:node.inspectSize,definitions,depth:scope.depth+1};
         const expand = node.expand;
         node.expand = undefined;

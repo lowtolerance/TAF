@@ -1,26 +1,14 @@
 # Developing a TAF app
 
-Use Node.js 22.5 or newer and npm. Run `npm run dev` in a TAF checkout to explore [SQLite Browser](sqlite.md), Horizon, Signal Atlas, Logbook, Checklist, Office, Stepdeck and TinyCode. Open the URL printed by the command. The default is [http://127.0.0.1:3000](http://127.0.0.1:3000). Stop the server with Ctrl+C.
+[Choose a starter](#start-a-project) · [Write an entry](#write-an-entry) · [Use the preview](#preview-controls) · [Inspect components](#inspect-jsx-components) · [Verify the checkout](#verify-a-checkout)
 
-### Try the reading view
-
-Run `npm run catalog:web -- --locale es` or start a local project with `npx --no-install taf dev src/app.jsx --reader`. Press Shift+Esc to move from the canvas to the text pane and Esc to return. Check the focus, selected row and announcements against your [JSX labels](semantics.md). Use `taf start src/app.jsx --plain` for terminal text and Ctrl+L to repeat the page. See [localization](localization.md) and [translation checks](translation-tools.md) for language packs and narrow layouts.
-
-### Try tracker playback
-
-Run `npm run soundcheck:web` and press **P** before enabling **Sound**. The position advances in silence. Listen for the test pulse when you opt in. Use **M** to mute, **T** to trigger an effect and **S** to stop. See [optional audio and JSX](audio.md) for the terminal, tracker formats and host API.
-
-### Try the mouse
-
-Choose Checklist in the browser preview. Click a tab, use the wheel over the task list, then click a task and choose Toggle. Click New task to focus the editor. The same actions work from the keyboard. The basic and JSX counter starters and the reader menu also opt in.
-
-For an explicit terminal protocol, run `node src/dev/cli.js start examples/reader/app.js --mouse sgr` in the checkout. Try `legacy` for a client that sends three-byte reports or `none` for keyboard-only operation. See [host settings and the event API](widgets.md#enable-mouse-input).
+Follow the [setup instructions](../README.md#run-night-harbor) to install the tools in the TAF repository. The commands below use two folders. Run `npm run create` in **TAF**. Run your app’s commands inside **the new project**.
 
 ## Start a project
 
-For the 1.5 [end-to-end workflow](sdk.md), try `npm run create -- ../set-list --template tsx`.
+For a TypeScript project, follow the [Set List walkthrough](../README.md#build-your-first-app).
 
-For a new component-based UI, start with the JSX counter. From the checkout, choose one of these commands. Each creates a new directory under an existing parent and installs the project. An existing destination is left untouched.
+For JavaScript, choose one command below. The first creates a counter with JSX, a syntax for writing the layout inside your JavaScript. The second builds a counter in plain JavaScript. The last two start with an animated landscape or a bulletin reader. Each command creates a folder next to TAF and leaves existing folders untouched.
 
 ```sh
 npm run create -- ../counter-jsx --template jsx
@@ -31,17 +19,41 @@ npm run create -- ../bulletins --template reader
 
 In the new project, run `npm run dev` for the browser or `npm start` in an interactive terminal. Both call the same exported function. In the counter, press Enter to increment, then Tab and Enter to quit. In Horizon, try the arrow keys, Space and H.
 
-| Template | Entry | Requirements |
-| --- | --- | --- |
-| `basic` (default) | `src/app.js` | Plain JavaScript, offline install |
-| `jsx` | `src/app.jsx` | TypeScript as a development dependency, downloaded if absent from the npm cache |
-| `tsx` | `src/app.tsx` | Set List with a typed data module, same compiler requirement as JSX |
-| `horizon` | `src/app.js` | Animated cell drawing, offline install |
-| `reader` | `src/app.js` | Command menu, plain mode, an app descriptor and a headless test, offline install |
+### What each starter includes
+
+- **Basic** is the default. Edit the counter in `src/app.js`.
+- **JSX** splits the counter between `src/app.jsx` and `src/Counter.jsx`.
+- **TSX** puts Set List in `src/app.tsx` and its cues in `src/cues.ts`.
+- **Horizon** draws an animated landscape in `src/app.js`.
+- **Reader** adds a command menu, plain text mode, an app descriptor and an automated test to the JavaScript starter. See [Build from the reader starter](#build-from-the-reader-starter).
+
+Basic, Horizon and Reader can install offline. JSX and TSX both use the TypeScript compiler during development. If it’s missing from your npm cache, npm downloads it.
 
 The project includes a copy of this TAF version in `vendor/`. Keep that archive and `package-lock.json` with your source. After moving the folder, use `npm ci`. Changes to the original checkout do not update your copy. The framework has no runtime dependencies and npm registry publishing is disabled.
 
-To use a local build in an existing project, run `npm install ../TAF` or install the [release archive](release.md#install-the-release). Run `npx --no-install taf --help` there or use `taf` directly inside npm scripts.
+To use a local build in an existing project, run `npm install ../TAF` or build a local archive with `npm pack --ignore-scripts` in TAF and install the resulting file from your project directory. Run `npx --no-install taf --help` there or use `taf` directly inside npm scripts.
+
+<details>
+<summary><strong>Run a JavaScript menu in one file</strong></summary>
+
+Save this as `menu.mjs` in the TAF folder or a generated project. Run `node menu.mjs` in an interactive terminal.
+
+```js
+import { run, createElement as h, Panel, Menu } from '@lowtolerance/taf'
+
+let count = 0
+await run(({ exit }) =>
+  h(Panel, { title: 'Counter', center: true, w: 26 },
+    h(Menu, { items: [
+      { label: 'Increment (' + count + ')', action: () => { count++ } },
+      { label: 'Quit', action: () => exit() }
+    ] }))
+)
+```
+
+Press **Enter** to increment, then **↓** and **Enter** to quit. This script owns one local terminal. In an app serving multiple people, keep `count` inside the function that starts each session.
+
+</details>
 
 ## Compose a JSX app
 
@@ -96,28 +108,9 @@ Responsive views report up to 128 entries in `view.inspect().layout`. Region num
 the current frame only. Use static names for breakpoints because they appear in diagnostics.
 Keep customer data out of those names.
 
-## Compose the 1.4 kit
-
-From the source checkout, run `npm run kit:web` for the JSX field guide or `npm run kit` for its compiled terminal entry. Open Components in the index, choose a chapter, drag the divider and use F10 to open the menu. The separate `@lowtolerance/taf-kit` package supplies `MenuBar`, `TreeView`, `SplitPane` and `DocumentView`. See `packages/kit/README.md` in the checkout for installation and examples.
-
-When a full-screen renderer returns the same immutable tree repeatedly during a burst, it can request `{coalesceFrames:true, reuseTree:true}`. TAF dispatches every input and skips mounting that identical object only on intermediate coalesced frames. Every presentation, replacement tree and resize still mounts. Office uses this for rapid typing. Leave reuse off for stateful widgets, mutable frames or components whose handlers, layout or focus targets can change without a new tree.
-
-## Stepdeck
-
-In the framework checkout, run `npm run stepdeck:web` and open the local URL. For a terminal, use `npm run stepdeck`. The [JSX app](../examples/stepdeck/app.jsx) runs on a 40×16 grid and enlarges pads on wider or taller screens. Its four patterns are private to the current visit.
-
-1. Choose **Play** or press P. The asterisk marks the current sixteenth note. Browser sound starts off. Use the toolbar's **Sound** button to opt into [preview effects](foundations.md#browser-preview-audio).
-2. Click a pad, or move with the arrows and press Enter. An `x` is a hit and a dot is a rest. Turn a hit on while stopped to audition it. Use M or **Mute** for the selected row. Use +, - or the wheel over the grid to adjust tempo from 40 to 200 BPM.
-3. Press Shift+Tab from the pads to edit the pattern name. F2 opens the bank even while typing. Escape cancels the chooser and returns to the same field. Enter in the field returns to the pads. Use **Bank** to pick a different pattern and **Clear** to erase the selected pattern's hits after confirmation.
-4. Choose **Stats** for the frame count, recent 95th percentile draw time and completed bank visits. Use **Exit** or Escape to return the bank, slot, tempo and mute flags to the host. The CLI discards the result.
-
-The parent stops the [clock](../examples/stepdeck/clock.js) before a confirmation or child visit, when the layout becomes too small and on exit. It stops only voices it owns. A late timer advances directly to the current step. Browser cues follow the host over the preview connection, so timing depends on the event loop and network latency.
-
-The pattern chooser receives a copy of the names and the selected index. `ui.push` gives it exclusive input and an empty service set. It returns the chosen index or `undefined` on cancellation. The parent keeps the editable patterns and grid cursor. See `test/ui/stepdeck.test.js` in the source checkout for cancellation, resize, teardown and per-session state.
-
 ## Build from the reader starter
 
-From a TAF 1.3 checkout, choose a new project directory and run the generated test before editing the app.
+If you already created `bulletins`, open its folder and start at `npm test`. Otherwise, run all four commands from the TAF folder.
 
 ```sh
 npm run create -- ../bulletins --template reader
@@ -215,7 +208,44 @@ In a generated JSX or TSX project, use `npm run dev:hot` for [state-preserving p
 
 The server runs trusted Node.js code with access to your files and environment. Workers isolate in-memory sessions. Your code can still share files and external services. Keep development data disposable. Browser input selects a registered app and sends key and resize events. The preview accepts up to eight sessions, each between 20×8 and 240×80 cells.
 
-Use `npm run dev -- --port 3100` if the default port is busy. The server binds to loopback by default. Use `--host 0.0.0.0` only in a trusted environment with access controls. The development server provides no authentication or TLS. For deployed services, use [a host-supplied transport](../README.md#host-supplied-network-transports).
+Use `npm run dev -- --port 3100` if the default port is busy. The server binds to loopback by default. Use `--host 0.0.0.0` only in a trusted environment with access controls. The development server provides no authentication or TLS. For deployed services, use [a host-supplied transport](session-guide.md#connect-a-caller).
+
+## Try a feature in the examples
+
+Start each exercise in the **TAF repository**. Stop each preview with **Ctrl+C** before launching another.
+
+### Try the reading view
+
+Run `npm run catalog:web -- --locale es` or start a local project with `npx --no-install taf dev src/app.jsx --reader`. Press Shift+Esc to move from the canvas to the text pane and Esc to return. Check the focus, selected row and announcements against your [JSX labels](semantics.md). Use `taf start src/app.jsx --plain` for terminal text and Ctrl+L to repeat the page. See [localization](localization.md) and [translation checks](translation-tools.md) for language packs and narrow layouts.
+
+### Try tracker playback
+
+Run `npm run soundcheck:web` and press **P** before enabling **Sound**. The position advances in silence. Listen for the test pulse when you opt in. Use **M** to mute, **T** to trigger an effect and **S** to stop. See [optional audio and JSX](audio.md) for the terminal, tracker formats and host API.
+
+### Try the mouse
+
+Choose Checklist in the [example gallery](gallery.md#open-the-gallery). Click a tab, use the wheel over the task list, then click a task and choose Toggle. Click New task to focus the editor. The same actions work from the keyboard. The basic and JSX counter starters and the reader menu also opt in.
+
+For an explicit terminal protocol, run `node src/dev/cli.js start examples/reader/app.js --mouse sgr` in the checkout. Try `legacy` for a client that sends three-byte reports or `none` for keyboard-only operation. See [host settings and the event API](widgets.md#enable-mouse-input).
+
+### Use the optional component kit
+
+From the source checkout, run `npm run kit:web` for the JSX field guide or `npm run kit` for its compiled terminal entry. Open Components in the index, choose a chapter, drag the divider and use F10 to open the menu. The separate `@lowtolerance/taf-kit` package supplies `MenuBar`, `TreeView`, `SplitPane` and `DocumentView`. See the [Kit guide](../packages/kit/README.md) in the checkout for installation and examples.
+
+When a full-screen renderer returns the same immutable tree repeatedly during a burst, it can request `{coalesceFrames:true, reuseTree:true}`. TAF dispatches every input and skips mounting that identical object only on intermediate coalesced frames. Every presentation, replacement tree and resize still mounts. Office uses this for rapid typing. Leave reuse off for stateful widgets, mutable frames or components whose handlers, layout or focus targets can change without a new tree.
+
+### Stepdeck
+
+In the framework checkout, run `npm run stepdeck:web` and open the local URL. For a terminal, use `npm run stepdeck`. The [JSX app](../examples/stepdeck/app.jsx) runs on a 40×16 grid and enlarges pads on wider or taller screens. Its four patterns are private to the current visit.
+
+1. Choose **Play** or press P. The asterisk marks the current sixteenth note. Browser sound starts off. Use the toolbar's **Sound** button to opt into [preview effects](foundations.md#browser-preview-audio).
+2. Click a pad, or move with the arrows and press Enter. An `x` is a hit and a dot is a rest. Turn a hit on while stopped to audition it. Use M or **Mute** for the selected row. Use +, - or the wheel over the grid to adjust tempo from 40 to 200 BPM.
+3. Press Shift+Tab from the pads to edit the pattern name. F2 opens the bank even while typing. Escape cancels the chooser and returns to the same field. Enter in the field returns to the pads. Use **Bank** to pick a different pattern and **Clear** to erase the selected pattern's hits after confirmation.
+4. Choose **Stats** for the frame count, recent 95th percentile draw time and completed bank visits. Use **Exit** or Escape to return the bank, slot, tempo and mute flags to the host. The CLI discards the result.
+
+The parent stops the [clock](../examples/stepdeck/clock.js) before a confirmation or child visit, when the layout becomes too small and on exit. It stops only voices it owns. A late timer advances directly to the current step. Browser cues follow the host over the preview connection, so timing depends on the event loop and network latency.
+
+The pattern chooser receives a copy of the names and the selected index. `ui.push` gives it exclusive input and an empty service set. It returns the chosen index or `undefined` on cancellation. The parent keeps the editable patterns and grid cursor. See `test/ui/stepdeck.test.js` in the source checkout for cancellation, resize, teardown and per-session state.
 
 ## Verify a checkout
 

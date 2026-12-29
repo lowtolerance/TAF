@@ -77,7 +77,7 @@ export function makeSauce({ title = '', author = '', group = '', date = new Date
 /** Render an .ans/.asc buffer to a Canvas. Returns {canvas, sauce, text, width}. */
 export function renderArt(buf) {
   const { sauce, data } = parseSauce(Buffer.from(buf));
-  const width = sauce?.width >= 40 && sauce.width <= 200 && sauce.dataType === 1 ? sauce.width : 80;
+  const width = sauce?.width >= 1 && sauce.width <= 300 && sauce.dataType === 1 ? sauce.width : 80;
   const text = decodeArt(data);
   return { canvas: renderArtText(text, width), sauce, text, width };
 }

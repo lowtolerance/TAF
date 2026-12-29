@@ -167,7 +167,15 @@ function buildView({initialFocus, onKey, onResize, onInvalidate, onInspect, onSe
 
   function mount(screen, tree, bounds, draft) {
     const declarations = [];
-    const frame = layout(screen, tree, bounds, declarations, draft, output?.encoding);
+    const client = {
+      pointer:!!pointer && (!output || !!output.mouse),
+      drag:!!pointer && !!output?.mouse && !!output.dragCapable,
+      plain:!!output?.plain,
+      reducedMotion:!!output?.reduced || motion.api.mode !== 'full',
+      keyPhases:!!output?.keyPhases,
+      constrained:['strained','slow','blocked'].includes(output?.quality?.()),
+    };
+    const frame = layout(screen, tree, bounds, declarations, draft, output?.encoding, client);
     const next = new Map(), stops = [];
     const scope = scopeFrame(frame.paintNodes ?? frame.nodes);
     for (const node of frame.nodes) {
