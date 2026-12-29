@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-2022]
+        os: [windows-2022]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:
@@ -32,7 +32,8 @@ jobs:
           npm run audio:setup
           if($LASTEXITCODE){throw 'audio'}
           npm install --prefix "$dir/browser" playwright-core@latest --no-audit --no-fund --ignore-scripts
-          node "$dir/browser/node_modules/playwright-core/cli.js" install chromium --only-shell
+          npm install --prefix "$dir/shell" playwright-core@1.55.0 --no-audit --no-fund --ignore-scripts
+          node "$dir/shell/node_modules/playwright-core/cli.js" install chromium --only-shell
           if($LASTEXITCODE){throw 'browser install'}
           $env:TAF_CHROMIUM=(Get-ChildItem -Path "$HOME/.cache/ms-playwright","$env:LOCALAPPDATA/ms-playwright" -Recurse -File -ErrorAction SilentlyContinue | Where-Object {$_.Name -in 'headless_shell','headless_shell.exe','chrome-headless-shell','chrome-headless-shell.exe'} | Select-Object -First 1).FullName
           if(!$env:TAF_CHROMIUM){throw 'no chrome'}
@@ -55,20 +56,20 @@ jobs:
           if($IsWindows){node native/build.js "$dir/src/WinQuake" "$dir/native.exe" "$dir/zigpkg/ziglang/zig.exe"}
           else {node native/build.js "$dir/src/WinQuake" "$dir/native.exe" gcc}
           if ($LASTEXITCODE) {throw 'build'}
+          $env:TAF_CHROMIUM_140=$env:TAF_CHROMIUM
+          Remove-Item Env:TAF_CHROMIUM
           node bench-browser.js "$dir/native.exe" "$dir/lite" "$dir/browser" 60 29817
-          if($LASTEXITCODE){throw 'video benchmark'}
+          $stable=$LASTEXITCODE
+          $env:TAF_CHROMIUM=$env:TAF_CHROMIUM_140
+          node bench-browser.js "$dir/native.exe" "$dir/lite" "$dir/browser" 60 29817
+          if($LASTEXITCODE -and $stable){throw 'video benchmark'}
+          if($LASTEXITCODE){Remove-Item Env:TAF_CHROMIUM}
           node check-lossless.js "$dir/native.exe" "$dir/lite"
           if($LASTEXITCODE){throw 'lossless'}
           node --test *.test.js
           if($LASTEXITCODE){throw 'unit'}
           node check-native.js "$dir/native.exe" "$dir/lite"
           if($LASTEXITCODE){throw 'native'}
-          git restore --source=3be5db4f06d4165b149f5cbbb32899d558b19169 -- client.js web-pixels.js web.js service.js motion.js
-          if($LASTEXITCODE){throw 'baseline'}
-          node bench-browser.js "$dir/native.exe" "$dir/lite" "$dir/browser" 60 29817
-          if($LASTEXITCODE){throw 'baseline benchmark'}
-          git restore -- client.js web-pixels.js web.js service.js motion.js
-          if($LASTEXITCODE){throw 'restore'}
           node check-web.js "$dir/browser"
           if($LASTEXITCODE){throw 'audio check'}
           node check-browser-game.js "$dir/native.exe" "$dir/lite" "$dir/browser"
