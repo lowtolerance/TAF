@@ -121,20 +121,6 @@ try {
     requestAnimationFrame(sample);
   }
   const pages=[];
-  const assets=new Map();
-  if(remote && dataDir.endsWith('.lhr.life')){
-    const local=await serve({async close(){}});
-    try{
-    for(const path of ['/','/client.js','/worklet.js']){
-      const res=await fetch(local.url+path);
-      const body=Buffer.from(await res.arrayBuffer());
-      console.log('Static asset',path,res.status,body.length);
-      assert.equal(res.status,200);
-      if(path==='/')assert.ok(body.includes('TAF-Quake'));
-      assets.set(host.url+path,{body,contentType:res.headers.get('content-type'),headers:{'content-security-policy':res.headers.get('content-security-policy').replace(local.url.replace('http','ws'),host.url.replace('http','ws'))}});
-    }
-    }finally{await local.close();}
-  }
   for(let i=0;i<8;i++) {
     const context=await browser.newContext({hasTouch:true,viewport:{width:640,height:520}});
     if(remote) await context.addCookies([{name:'__Host-taf',value:ticket,url:host.url+'/',secure:true,httpOnly:true,sameSite:'Lax'}]);
@@ -142,7 +128,8 @@ try {
     const p=await context.newPage();
     p.on('pageerror',e=>{errors.push(e.message);console.error('Page error',i,e.message);});
     if(remote) {
-      for(const [url,asset] of assets)await p.route(url,route=>route.fulfill(asset));
+      if(dataDir.endsWith('.run.pinggy-free.link'))
+        await context.setExtraHTTPHeaders({'X-Pinggy-No-Screen':'1'});
       p.on('websocket',ws=>ws.on('socketerror',err=>console.log('Socket error',i,err)));
       p.on('response',r=>console.log('HTTP',i,r.status(),new URL(r.url()).pathname));
       p.on('requestfailed',r=>console.log('Request failed',i,r.failure()?.errorText));
