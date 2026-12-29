@@ -1,0 +1,49 @@
+name: RC4 continuous 330-minute endurance
+on:
+  push:
+    branches: ['qualification/rc4-endurance-958577c']
+permissions:
+  contents: read
+jobs:
+  endurance:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: 958577ca3b911411df097be8f82315b2847000cf
+          persist-credentials: false
+          path: candidate
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '26.15.1'
+          package-manager-cache: false
+      - name: Verify pin and prepare external duration driver
+        shell: bash
+        run: |
+          set -eu
+          test "$(git -C candidate rev-parse HEAD)" = "958577ca3b911411df097be8f82315b2847000cf"
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          const src=fs.readFileSync('candidate/scripts/soak-w12.mjs','utf8');
+          const driver=src.replace("from './soak-files.mjs'","from './candidate/scripts/soak-files.mjs'")
+            .replace("resolve(import.meta.dirname,'..')","resolve(import.meta.dirname,'candidate')")
+            .replace('90 : 43200','90 : 19800')
+            .replace('12-HOUR WORKLOAD COMPLETE','330-MINUTE WORKLOAD COMPLETE')
+            .replace("stdio:['ignore',stdout,stderr]", "stdio:['ignore',stdout,name==='workload'?'inherit':stderr]");
+          if(driver.includes('43200')||!driver.includes('19800')||driver.includes('12-HOUR')) throw Error('Unexpected driver');
+          fs.writeFileSync('driver.mjs',driver);
+          JS
+      - name: Controls and 200 continuous callers for 19800 seconds
+        run: node driver.mjs results
+      - name: Print results and verify completion
+        if: always()
+        shell: bash
+        run: |
+          for f in results/*.json; do echo "$f"; cat "$f"; done
+          test -s results/complete.json
+          git -C candidate diff --exit-code
