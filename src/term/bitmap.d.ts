@@ -7,6 +7,7 @@ export type GraphicsRequest = GraphicsMode | 'auto';
 
 /** Explicit host assertions. A terminal name alone never grants graphics. */
 export interface BitmapCapabilities extends Partial<RenderCaps> {
+  graphicsDisabled?: boolean;
   kittyGraphics?: boolean;
   sixel?: boolean;
   /** Sixel color registers, from 2 to 256. Default 256. */
@@ -57,8 +58,9 @@ export function rasterFrame(source:{
 export interface AdaptiveDisplay {
   /** Return the selected path. A blocked or invalid frame is skipped. */
   present(frame: BitmapFrame, description?: string): 'kitty' | 'sixel' | 'blocks' | 'plain' | 'skipped';
-  /** After flushing fallback cells. An ordinary flush retires the region. */
-  presentRegion(frame:BitmapFrame, area:BitmapRegion): GraphicsMode | 'skipped';
+  /** After flushing fallback cells. A lazy frame runs only on eligible links.
+   * An ordinary flush retires the region. */
+  presentRegion(frame:BitmapFrame | (() => BitmapFrame), area:BitmapRegion): GraphicsMode | 'skipped';
   release(): void;
 }
 /** Host renderer. Defaults to text and uses only this session's live grants. */

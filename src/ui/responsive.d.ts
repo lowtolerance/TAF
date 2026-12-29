@@ -5,7 +5,7 @@ export interface SizeQuery {
   maxRows?:number;
 }
 export type Breakpoints = Readonly<Record<string,SizeQuery & {
-  readonly client?:Readonly<Partial<Record<'pointer'|'drag'|'plain'|'reducedMotion'|'keyPhases'|'constrained',boolean>>>;
+  readonly client?:Readonly<Partial<Record<'pointer'|'drag'|'plain'|'reducedMotion'|'keyPhases'|'constrained',boolean>> & {color?:16|256|'truecolor'}>;
 }>>;
 export interface ContainerSize {
   readonly cols:number;

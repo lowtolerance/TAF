@@ -92,3 +92,38 @@ pointer layouts. Keep keyboard commands available. Constrained matches strained,
 slow or blocked output. Conditions are sampled on each draw and do not trigger
 a redraw themselves. Raw draw without a view has no client facts, so neither
 true nor false matches an unknown feature. Use matchesSize for dimensions alone.
+
+## Progressive presentation
+
+Start with a complete ANSI composition. Use 0–15 for foreground ink and
+0–7 for backgrounds on classic bold-bright terminals. Keep the focused
+row identifiable by its marker, even if a caller changes the palette.
+
+```js
+import { createProgressiveTheme, presentationTier } from '@lowtolerance/taf';
+import { hex } from '@lowtolerance/taf/term/screen';
+
+const palette = createProgressiveTheme({
+  ansi16: {base: {fg:7,bg:0}, title: {fg:14}, selected: {fg:0,bg:7}},
+  indexed256: {title: {fg:81}},
+  truecolor: {title: {fg:hex('#68eddc')}},
+  graphics: {title: {at:1}}
+});
+const theme = palette(caps);
+const illustration = presentationTier(caps);
+```
+
+The returned themes are immutable. Indexed colors inherit ANSI roles,
+RGB inherits indexed roles and plain readers use the mono theme. A
+host may pass a confirmed Kitty, Sixel or local web mode as the second
+argument. Its graphics patch applies to the actual cell palette, so a
+256-color terminal with Sixel keeps its indexed text. A tier selects
+artwork only. It cannot authorize a writer or initiate negotiation.
+
+A container breakpoint may match `client: {color: 16}`, `256` or
+`'truecolor'` alongside width and motion constraints. This uses the
+session's declared cell color depth. A detached view has no color grant.
+For large detail layers, flush readable cells first, then pass a synchronous
+frame factory to `adaptiveDisplay(...).presentRegion(() => frame, area)`.
+The host checks eligibility before constructing the image and rechecks
+the grant before sending. Leave the cells usable on refusal or pressure.

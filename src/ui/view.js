@@ -171,6 +171,7 @@ function buildView({initialFocus, onKey, onResize, onInvalidate, onInspect, onSe
       pointer:!!pointer && (!output || !!output.mouse),
       drag:!!pointer && !!output?.mouse && !!output.dragCapable,
       plain:!!output?.plain,
+      color:output?.color,
       reducedMotion:!!output?.reduced || motion.api.mode !== 'full',
       keyPhases:!!output?.keyPhases,
       constrained:['strained','slow','blocked'].includes(output?.quality?.()),

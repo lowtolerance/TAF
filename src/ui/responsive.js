@@ -35,7 +35,9 @@ function matchesBreakpoint(size, rule, client) {
   if (!conditions || typeof conditions !== 'object' || Array.isArray(conditions))
     throw TypeError('Expected client conditions');
   for (const [key,value] of Object.entries(conditions)) {
-    if (!['pointer','drag','plain','reducedMotion','keyPhases','constrained'].includes(key) ||
+    if (key === 'color') {
+      if (![16,256,'truecolor'].includes(value)) throw TypeError('Invalid client color');
+    } else if (!['pointer','drag','plain','reducedMotion','keyPhases','constrained'].includes(key) ||
         typeof value !== 'boolean') throw TypeError('Invalid client condition: '+key);
     if (client[key] !== value) match = false;
   }

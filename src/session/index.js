@@ -134,8 +134,8 @@ export class TerminalSession {
       } : undefined,
       bitmapBudget:()=>link.bitmapBytes,
       graphics:() => {
-        const {kittyGraphics,sixel,cellWidth,cellHeight,encoding,color} = transport.caps ?? {};
-        return {sixelColors:transport.caps?.sixelColors,kittyGraphics:link.bitmapBytes > 0 && kittyGraphics,sixel:link.bitmapBytes > 0 && sixel,cellWidth,cellHeight,encoding,color,plain,cells:!!transport.cells};
+        const {kittyGraphics,sixel,cellWidth,cellHeight,encoding,color,graphicsDisabled} = transport.caps ?? {};
+        return {graphicsDisabled,sixelColors:transport.caps?.sixelColors,kittyGraphics:link.bitmapBytes > 0 && kittyGraphics,sixel:link.bitmapBytes > 0 && sixel,cellWidth,cellHeight,encoding,color,plain,cells:!!transport.cells};
       },
       resetReader:plain ? () => this.#plain.clear() : undefined,
       onSemantics:plain ? items => { this.#plain.capture(items); onSemantics?.(items); } : onSemantics,
@@ -609,7 +609,7 @@ export class TerminalSession {
   get bitmapReady() {
     const t = this.#transport;
     return !this.closed && !this.transferring && !this.#plain && !t.cells &&
-      t.caps.encoding !== 'cp437' && t.caps.color !== 16 && this.#link.bitmapBytes > 0 && this.#blocked === undefined;
+      !t.caps.graphicsDisabled && t.caps.encoding !== 'cp437' && t.caps.color !== 16 && this.#link.bitmapBytes > 0 && this.#blocked === undefined;
   }
 
   tryBitmap(bytes) {

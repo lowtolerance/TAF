@@ -29,7 +29,7 @@ function sixelColors({sixelColors=256}) {
 
 // Host assertions only. Never infer graphics support from color depth or keyboard mode.
 export function graphicsMode(caps = {}, request = 'text') {
-  if (!caps || caps.plain || caps.cells || caps.encoding === 'cp437' || caps.color === 16) return 'text';
+  if (!caps || caps.graphicsDisabled || caps.plain || caps.cells || caps.encoding === 'cp437' || caps.color === 16) return 'text';
   if (caps.kittyGraphics === true && ['auto', 'kitty'].includes(request)) return 'kitty';
   if (caps.sixel === true && positive(caps.cellWidth) && positive(caps.cellHeight) && sixelColors(caps)
       && ['auto', 'sixel'].includes(request)) return 'sixel';
@@ -356,7 +356,7 @@ export function adaptiveDisplay(session,{request='text',maxBitmapBytes=maxBytes,
   function presentRegion(frame,area) {
     if (session.closed || session.transferring || output.blocked() || output.bitmap) return 'skipped';
     const {x,y,w,h,fit='contain'} = area ?? {};
-    if (!validFrame(frame) || ![x,y].every(n=>Number.isSafeInteger(n) && n>=0) ||
+    if ((typeof frame!=='function' && !validFrame(frame)) || ![x,y].every(n=>Number.isSafeInteger(n) && n>=0) ||
         !positive(w) || !positive(h) || x+w>session.cols || y+h>session.rows ||
         !['contain','stretch'].includes(fit)) return 'skipped';
     const caps = output.graphics();
@@ -367,6 +367,13 @@ export function adaptiveDisplay(session,{request='text',maxBitmapBytes=maxBytes,
     const measured = positive(caps.cellWidth) && positive(caps.cellHeight);
     const cw = measured ? caps.cellWidth : 8, ch = measured ? caps.cellHeight : 16;
     const ceiling = Math.min(maxBitmapBytes,output.bitmapBudget());
+    if (mode==='sixel' && fit==='stretch' && w*cw*h*ch>maxPixels) return 'text';
+    if (typeof frame==='function') {
+      const image = frame();
+      // The supplier can change or close the session. Recheck grants, writer
+      // pressure, region bounds and ownership before accepting its result.
+      return validFrame(image) ? presentRegion(image,area) : 'skipped';
+    }
     const colors = Math.min(sixelColors(caps),ceiling<=32768 ? 64 : 256);
     const data = encode(mode,id,cw,ch,colors,frame,w,h,true,ceiling,{x,y,fit,web});
     if (!data || !session.tryBitmap(Buffer.from(data,'ascii'))) return 'text';
