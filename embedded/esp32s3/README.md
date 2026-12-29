@@ -65,10 +65,10 @@ Flashing replaces the firmware on the selected board. For a dedicated test board
 
 ### Check the offline pedalboard
 
-1. Disconnect the data cable and power the board from an appropriate independent supply. Boost should start off at 40%, Echo on at 80% and Reverb on at 60%.
+1. Disconnect the data cable and power the board from an appropriate independent supply. Without a saved preset, Boost should start off at 40%, Echo on at 80% and Reverb on at 60%.
 2. Use Up/Down, Previous/Next or the optional dial to select a pedal. Select toggles it. Left and Right adjust its level in 20-point steps between 0% and 100%.
 3. Press Back for the paused summary. Select returns to your current settings. Back again starts over.
-4. Cycle power to verify that the initial settings return. Changes live in RAM and never write flash.
+4. Cycle power to verify that the last saved levels and switches return. Unsaved edits disappear. To save, pause, hold Next and choose Presets → Save for boot.
 
 ### Check the audio path on hardware
 

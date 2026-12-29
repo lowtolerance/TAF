@@ -74,7 +74,7 @@ the internal settings available.
 
 ## E5 · Optional local controls
 
-A2 and normal builds leave both radios off. To build the separate services
+Default A2 and normal builds leave both radios off. For A2 with radios see [the optional profile](A2.md#optional-radio-build). To build the separate services
 profile from this directory with ESP-IDF 5.5.2, use a fresh build directory.
 
 ```sh

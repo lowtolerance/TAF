@@ -1,7 +1,6 @@
 #include "esp_services.h"
 #include "esp_random.h"
 #include "bootloader_random.h"
-#include "host/ble_sm.h"
 #include <unistd.h>
 #include "esp_wifi.h"
 #include "esp_netif.h"
@@ -14,6 +13,10 @@
 #include "nimble/nimble_port.h"
 #include "nimble/nimble_port_freertos.h"
 #include "host/ble_hs.h"
+#include "host/ble_sm.h"
+#ifdef ble_sm_inject_io
+#error "TAF requires NimBLE security manager passkey support"
+#endif
 #include "services/gap/ble_svc_gap.h"
 #include "services/gatt/ble_svc_gatt.h"
 #include <stdio.h>

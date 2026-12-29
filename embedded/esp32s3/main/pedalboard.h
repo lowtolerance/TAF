@@ -8,7 +8,7 @@ typedef struct {
     bool enabled[PEDAL_COUNT], paused;
 } pedalboard;
 
-// Cold boot or explicit restart. State is local to this instance and volatile.
+// Cold boot or explicit restart. The shell may restore effect settings after this reset.
 void pedalboard_start(taf_runtime *runtime, pedalboard *state, taf_draw draw);
 
 enum { PEDAL_UPDATE = 1 };

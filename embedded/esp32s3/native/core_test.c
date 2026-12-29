@@ -144,6 +144,11 @@ static void services(taf_hal hal) {
     taf_close(&shell.core);
     assert(taf_shell_start(&shell,&hal,NULL) && shell.pedal.level[0]==2);
     pedalboard p = shell.pedal;
+    // Never overwrite caller files if launched outside the disposable test directory.
+    FILE *guard = fopen("TAFPED0.BIN","rb");
+    assert(!guard);
+    guard = fopen("TAFPED1.BIN","rb");
+    assert(!guard);
     assert(!taf_export_preset(NULL,&p) && !taf_import_preset(".",&p));
     assert(taf_export_preset(".",&p));
     p.level[0]=4;

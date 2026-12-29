@@ -134,6 +134,10 @@ jobs:
           if-no-files-found: error
           retention-days: 1
   services:
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [services, a2-radio]
     if: github.event.repository.private == false
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -141,16 +145,28 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Build the SD and dual-radio ESP32-S3 panel
+      - name: Build dual-radio ESP32-S3 with SD or A2 audio
         working-directory: embedded/esp32s3
         run: |
           docker run --rm --volume "$PWD:/project" -w /project espressif/idf:v5.5.2 \
             bash -ec '
-              idf.py -B build-services -DIDF_TARGET=esp32s3 -DSDKCONFIG=sdkconfig.services.local -DSDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.services" build
-              for opt in TAF_STANDALONE TAF_SD TAF_REMOTE BT_NIMBLE_ENABLED; do
+              defaults="sdkconfig.defaults;sdkconfig.services"
+              extra=TAF_SD
+              if [ "${{ matrix.profile }}" = a2-radio ]; then
+                defaults="sdkconfig.defaults;sdkconfig.a2;sdkconfig.radio"
+                extra="TAF_A2 TAF_I2S ESPTOOLPY_OCT_FLASH ESPTOOLPY_FLASHSIZE_32MB"
+              fi
+              idf.py -B build-services -DIDF_TARGET=esp32s3 -DSDKCONFIG=sdkconfig.services.local -DSDKCONFIG_DEFAULTS="$defaults" build
+              for opt in TAF_STANDALONE TAF_REMOTE BT_NIMBLE_ENABLED $extra; do
                 grep -q "^#define CONFIG_${opt} 1" build-services/config/sdkconfig.h
               done
               readelf --wide --symbols build-services/taf_panel.elf > build-services/symbols.txt
               grep -qw taf_start_remote build-services/symbols.txt
-              grep -qw taf_mount_sd build-services/symbols.txt
+              grep -qw ble_sm_inject_io build-services/symbols.txt
+              if [ "${{ matrix.profile }}" = a2-radio ]; then
+                grep -qw taf_i2s_start build-services/symbols.txt
+                if grep -qw taf_mount_sd build-services/symbols.txt; then exit 1; fi
+              else
+                grep -qw taf_mount_sd build-services/symbols.txt
+              fi
             '
