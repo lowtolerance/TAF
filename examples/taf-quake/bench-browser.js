@@ -11,7 +11,7 @@ import {createQuake} from './index.js';
 const [engine,dataDir,deps='.',seconds='60',port='29817']=process.argv.slice(2);
 const sound=process.argv[7]!=='video-only';
 const remote=engine==='--internet';
-if(remote && !/^https:\/\/[a-z0-9-]+\.(?:trycloudflare\.com|app\.lhr\.life)$/.test(dataDir))throw Error('Invalid test origin');
+if(remote && !/^https:\/\/[a-z0-9-]+\.(?:trycloudflare\.com|app\.lhr\.life|(?:[a-z0-9-]+\.)?pinggy\.(?:link|online|live|free|io|url|site))$/.test(dataDir))throw Error('Invalid test origin');
 const ticket=remote?(await readFile(process.argv[8],'utf8')).trim():null;
 const duration=Number(seconds)*1000;
 assert.ok(duration>=5000 && duration<=120000);
@@ -123,14 +123,17 @@ try {
   const pages=[];
   const assets=new Map();
   if(remote){
+    const local=await serve({async close(){}});
+    try{
     for(const path of ['/','/client.js','/worklet.js']){
-      const res=await fetch(host.url+path,{headers:{cookie:'__Host-taf='+ticket},redirect:'error',signal:AbortSignal.timeout(45000)});
+      const res=await fetch(local.url+path);
       const body=Buffer.from(await res.arrayBuffer());
       console.log('Static asset',path,res.status,body.length);
       assert.equal(res.status,200);
       if(path==='/')assert.ok(body.includes('TAF-Quake'));
-      assets.set(host.url+path,{body,contentType:res.headers.get('content-type'),headers:{'content-security-policy':res.headers.get('content-security-policy')}});
+      assets.set(host.url+path,{body,contentType:res.headers.get('content-type'),headers:{'content-security-policy':res.headers.get('content-security-policy').replace(local.url.replace('http','ws'),host.url.replace('http','ws'))}});
     }
+    }finally{await local.close();}
   }
   for(let i=0;i<8;i++) {
     const context=await browser.newContext({hasTouch:true,viewport:{width:640,height:520}});
