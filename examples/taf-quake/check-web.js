@@ -17,7 +17,7 @@ try {
   host = await serve({
     async run(session, options) {
       const display = createDisplay(session, options);
-      opened.resolve({session, display, pixelSink:options.pixelSink});
+      opened.resolve({session, display, pixelSink:options.pixelSink,refresh:options.refresh});
       await new Promise(done => session.signal.addEventListener('abort', done, {once:true}));
     },
     async close() {},
@@ -55,7 +55,7 @@ try {
 
   await page.goto(host.url);
   await page.getByText('Connected', {exact:true}).waitFor();
-  const {session, display, pixelSink} = await opened.promise;
+  const {session, display, pixelSink,refresh} = await opened.promise;
   const width = 320, height = 200, rgba = Buffer.alloc(width * height * 4);
   for (let i = 0; i < rgba.length; i += 4) {
     rgba[i] = i & 255;
@@ -72,6 +72,16 @@ try {
   const native = await page.locator('#image').evaluate(c =>
     [...c.getContext('2d').getImageData(0, 0, 1, 1).data]);
   assert.deepEqual(native, [123,56,7,255]);
+  // Skip a dependency. The client must preserve its last complete picture,
+  // request a keyframe and recover even if further deltas arrive first.
+  assert(pixelSink(Buffer.of(2,2,0)));
+  for(let i=0;i<100 && !refresh();i++) await sleep(10);
+  assert.equal(refresh(),1);
+  assert(pixelSink(Buffer.of(2,3,0)));
+  indexed[0]=99;
+  assert(pixelSink(Buffer.concat([header,deflateSync(indexed)])));
+  await page.waitForFunction(()=>document.querySelector('#image').getContext('2d')
+    .getImageData(0,0,1,1).data[0]===99);
   assert(pixelSink(Buffer.of(1)));
   await page.locator('#image').waitFor({state:'hidden'});
   const frame = {width, height, rgba};
