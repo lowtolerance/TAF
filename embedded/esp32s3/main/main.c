@@ -18,6 +18,8 @@
 
 #ifdef CONFIG_TAF_STANDALONE
 #include "pedalboard.h"
+#include "esp_storage.h"
+#include "esp_timer.h"
 #ifdef CONFIG_TAF_I2S
 #include "taf_i2s.h"
 #endif
@@ -200,14 +202,42 @@ static void send_bytes(const uint8_t *data, size_t size) {
 }
 #endif
 
+#ifdef CONFIG_TAF_STANDALONE
+static uint32_t panel_millis(void *context) {
+    (void)context;
+    return (uint32_t)(esp_timer_get_time() / 1000);
+}
+
+static bool panel_input(void *context, uint32_t wait_ms, uint8_t *key) {
+    (void)context;
+    TickType_t ticks = pdMS_TO_TICKS(wait_ms);
+    return xQueueReceive(keys,key,wait_ms && !ticks ? 1 : ticks) == pdTRUE;
+}
+
+#ifdef CONFIG_TAF_I2S
+static bool panel_audio(void *context, unsigned command, const void *data, size_t size) {
+    (void)context;
+    if (command != PEDAL_UPDATE || !data || size != sizeof(pedalboard)) return false;
+    taf_i2s_update(data);
+    return true;
+}
+#endif
+#endif
+
 void app_main(void) {
     init_controls();
     init_lcd();
 #ifdef CONFIG_TAF_STANDALONE
     // Keep both cell planes and app state off the FreeRTOS main task stack.
-    static taf_runtime runtime;
+    static taf_core core;
     static pedalboard state;
-    pedalboard_start(&runtime, &state, draw);
+    taf_hal hal = {.draw=draw, .millis=panel_millis, .input=panel_input};
+    taf_bind_nvs(&hal);
+#ifdef CONFIG_TAF_I2S
+    hal.audio = panel_audio;
+#endif
+    if (!taf_open(&core,&pedal_app,&hal,&state,NULL,0))
+        ESP_ERROR_CHECK(ESP_ERR_INVALID_STATE);
 #ifdef CONFIG_TAF_I2S
     taf_i2s_start(&state);
 #endif
@@ -222,15 +252,12 @@ void app_main(void) {
         ESP_ERROR_CHECK(ESP_ERR_NO_MEM);
 #ifdef CONFIG_TAF_STANDALONE
     // Keep diagnostic logging off the real-time audio task.
-    tap key;
 #ifdef CONFIG_TAF_I2S
     TickType_t last_report = xTaskGetTickCount();
     const TickType_t wait = pdMS_TO_TICKS(1000);
-#else
-    const TickType_t wait = portMAX_DELAY;
 #endif
     for (;;) {
-        if (xQueueReceive(keys, &key, wait)) taf_dispatch(&runtime, key);
+        taf_step(&core,1000);
 #ifdef CONFIG_TAF_I2S
         TickType_t now = xTaskGetTickCount();
         if (now - last_report >= wait) {

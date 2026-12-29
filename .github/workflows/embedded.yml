@@ -63,12 +63,13 @@ jobs:
                 readelf --wide --symbols build/taf_panel.elf > build/symbols.txt
                 if [ "$1" != usb ]; then
                   grep -q "^#define CONFIG_TAF_STANDALONE 1" "$cfg"
-                  grep -qw pedalboard_start build/symbols.txt
+                  grep -qw pedal_app build/symbols.txt
                   grep -qw taf_dispatch build/symbols.txt
+                  grep -qw taf_step build/symbols.txt
                   if grep -qw taf_feed build/symbols.txt; then exit 1; fi
                 else
                   grep -qw taf_feed build/symbols.txt
-                  if grep -qw pedalboard_start build/symbols.txt; then exit 1; fi
+                  if grep -qw pedal_app build/symbols.txt; then exit 1; fi
                 fi
                 if [ "$1" = audio ]; then
                   grep -q "^#define CONFIG_TAF_I2S 1" "$cfg"

@@ -1,5 +1,6 @@
 #include "pedalboard.h"
 #include <string.h>
+#include "taf_ui.h"
 
 #ifdef ESP_PLATFORM
 #include "sdkconfig.h"
@@ -14,7 +15,7 @@ static const pedalboard defaults = {.level = {2,4,3}, .enabled = {false,true,tru
 static const char *const percent[] = {"0%", "20%", "40%", "60%", "80%", "100%"};
 enum { STEPS = 5 };
 
-static bool apply(pedalboard *p, uint8_t key) {
+bool pedalboard_apply(pedalboard *p, uint8_t key) {
 #ifdef CONFIG_TAF_A2
     if (key == TAF_BYPASS) { p->paused = !p->paused; return true; }
 #endif
@@ -35,7 +36,7 @@ static bool apply(pedalboard *p, uint8_t key) {
 }
 
 static bool input(void *state, uint8_t key) {
-    if (!apply(state, key)) return false;
+    if (!pedalboard_apply(state, key)) return false;
 #ifdef CONFIG_TAF_I2S
     // Publish the complete setting before a potentially slow SPI repaint.
     taf_i2s_update(state);
@@ -43,7 +44,7 @@ static bool input(void *state, uint8_t key) {
     return true;
 }
 
-static void render(taf_canvas *screen, const void *state) {
+void pedalboard_view(taf_canvas *screen, const void *state) {
     const pedalboard *p = state;
     taf_center(screen, 1, p->paused ? "PEDALBOARD PAUSED" : "TAF   /   PEDALBOARD", 0xe0);
 #ifdef CONFIG_TAF_I2S
@@ -63,9 +64,14 @@ static void render(taf_canvas *screen, const void *state) {
         char label[] = "       OFF       ";
         memcpy(label, names[i], strlen(names[i]));
         if (p->enabled[i]) memcpy(label + 7, " ON", 3);
-        taf_button(screen, row, label, color);
+
         const unsigned x = (TAF_COLS - (sizeof label - 1) - 4) / 2 + 2 + 12;
-        taf_meter(screen, x, row, STEPS, p->enabled[i] ? p->level[i] : 0, color);
+        const taf_node controls[] = {
+            {.type=TAF_BUTTON, .y=row, .text=label, .color=color},
+            {.type=TAF_METER, .x=x, .y=row, .width=STEPS,
+             .value=p->enabled[i] ? p->level[i] : 0, .color=color}
+        };
+        taf_layout(screen, controls, sizeof controls / sizeof *controls);
     }
     if (p->paused) {
         taf_center(screen, 11, "Select to resume", 11);
@@ -82,7 +88,9 @@ static void render(taf_canvas *screen, const void *state) {
     taf_center(screen, 13, "Up/Down move  L/R level  Enter toggle", 0x4f);
 }
 
+void pedalboard_reset(pedalboard *p) { *p = defaults; }
+
 void pedalboard_start(taf_runtime *runtime, pedalboard *state, taf_draw draw) {
-    *state = defaults;
-    taf_start(runtime, state, render, input, draw);
+    pedalboard_reset(state);
+    taf_start(runtime, state, pedalboard_view, input, draw);
 }

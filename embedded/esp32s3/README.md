@@ -1,5 +1,7 @@
 # TAF on ESP32-S3
 
+See [the embedded core guide](CORE.md) to build a standalone app or port the device drivers.
+
 **Standalone is the default.** After flashing, power the board and the pedalboard opens directly from flash. The C runtime handles audio, controls, state and rendering on the chip. No computer, network or serial connection is required. The default build needs external I²S converters for audio. Disable **Process stereo audio** in menuconfig for a controls-only panel.
 
 The optional **USB client** build displays apps running on a computer. Both builds draw a 40 × 15 grid of CP437 cells with a local 8 × 16 font in 16 colors.
