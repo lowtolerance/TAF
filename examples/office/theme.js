@@ -30,9 +30,17 @@ for (const [name,colors] of Object.entries(modes)) {
 // Classic ANSI uses the high bit of foreground colors for brightness, but
 // its backgrounds have eight colors. Keep text readable on dark accents.
 const classic = new Map();
-export function themeFor(mode, kind, encoding) {
+export function themeFor(mode, kind, encoding, caps) {
   const theme = kind ? themes[mode][kind+'Theme'] : themes[mode];
-  if (encoding !== 'cp437') return theme;
+  if (encoding !== 'cp437' && caps?.color !== 16) {
+    const day = mode === 'day';
+    const accents = caps?.color === 256 ? (day ? [25,22,130,54] : [75,78,215,147])
+      : ['kitty','sixel'].includes(caps?.graphicsMode) && !day ?
+        ['85c5ff','72eda2','ffb581','c8afff'].map(hex) : null;
+    if (!accents) return theme;
+    const colors = Object.fromEntries(kinds.map((name,i)=>[name,accents[i]]));
+    return {...theme,...colors,accent:colors[kind] ?? theme.accent};
+  }
   if (!classic.has(theme)) {
     const colors = mode === 'day'
       ? read({write:'0000aa',grid:'00aa00',deck:'aa5500',base:'aa00aa',select:'0000aa',onSelect:'ffffff',rule:'555555'})

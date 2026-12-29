@@ -65,6 +65,8 @@ export interface AudioState {
   readonly muted:boolean;
 }
 export interface ViewCapabilities {
+  /** Negotiated presentation hint. Does not authorize writes. */
+  readonly graphicsMode?: import('./bitmap.js').GraphicsMode;
   readonly linkQuality: 'normal' | 'strained' | 'slow' | 'blocked';
   readonly maxFPS: number;
   readonly audio: AudioState;

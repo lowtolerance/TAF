@@ -40,7 +40,7 @@ export default async function office(ui) {
   let pair, splitWidth, previous;
 
   const mode = () => app.prefs.mode === 'day' ? 'day' : 'night';
-  app.colors = kind => themeFor(mode(),kind,app.encoding);
+  app.colors = kind => themeFor(mode(),kind,app.encoding,ui.capabilities);
   app.say = (text, error = false) => { message = text; bad = error; };
   app.ask = options => ask(ui,app.colors(doc?.kind ?? 'write'),options);
   app.pick = options => pick(ui,app.colors(doc?.kind ?? 'write'),options);

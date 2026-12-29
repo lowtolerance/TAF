@@ -50,7 +50,10 @@ const compact = ctx => ctx.cols < 70 || ctx.rows < 20;
 const blank = { report: undefined, frame: undefined, steps: [], panX: 0, panY: 0 };
 const reduced = ctx => ctx.motion.mode !== 'full';
 const fileName = state => state.project.files[state.file];
-function Header({ ctx, project, title }) {
+function Header({ ctx, project, title, caps }) {
+    const [ink, sea, rail, gold] = caps?.color === 16 || caps?.encoding === 'cp437'
+        ? [15, 3, 4, 11] : caps?.color === 256 ? [233, 80, 235, 222]
+        : [hex('0c1424'), hex(['kitty', 'sixel'].includes(caps?.graphicsMode) ? '9affed' : '61e5cb'), hex('1a2942'), hex('ffc275')];
     return _jsxs(Row, { h: 1, bg: rail, children: [_jsx(Text, { w: 14, fg: ink, bg: sea, align: "center", children: "  TAF STUDIO  " }), _jsx(Text, { grow: 1, overflow: "ellipsis", children: pad('  ' + safe(title), ctx.cols - 14 - (ctx.cols >= 60 ? 19 : 0)) }), ctx.cols >= 60 && _jsx(Text, { w: 19, align: "end", fg: gold, children: project.mode + '  ' })] });
 }
 function Lines({ lines, w, h, heading, offset, scroll }) {
@@ -128,7 +131,7 @@ function edit(ui, project, name, source, location, changed) {
         const { cols: w, rows: h } = ctx;
         if (w < 40 || h < 10)
             return _jsx(Text, { children: "Resize to 40x10 or Esc" });
-        return _jsxs(Layer, { w: w, h: h, children: [_jsx(Header, { ctx: ctx, project: project, title: (dirty() ? '* ' : '') + name }), _jsx(Editor, { id: "source", accessibleLabel: name, autoFocus: true, w: w, h: h - 3, y: 1, value: text, initialCursor: location, focusStyle: { fg: paper, bg: ink }, readOnly: !project.save, onKeyCapture: guard, textProfile: { width: 'grapheme', encoding: ctx.encoding }, maxLength: 65536, onChange: ({ value }) => { text = value; notice = ''; } }), _jsx(Status, { y: h - 2, w: w, overflow: "ellipsis", children: notice || (project.save ?
+        return _jsxs(Layer, { w: w, h: h, children: [_jsx(Header, { caps: ui.capabilities, ctx: ctx, project: project, title: (dirty() ? '* ' : '') + name }), _jsx(Editor, { id: "source", accessibleLabel: name, autoFocus: true, w: w, h: h - 3, y: 1, value: text, initialCursor: location, focusStyle: { fg: paper, bg: ink }, readOnly: !project.save, onKeyCapture: guard, textProfile: { width: 'grapheme', encoding: ctx.encoding }, maxLength: 65536, onChange: ({ value }) => { text = value; notice = ''; } }), _jsx(Status, { y: h - 2, w: w, overflow: "ellipsis", children: notice || (project.save ?
                         'Ctrl+Z undo  Ctrl+Y redo  Tab controls' : 'Read only  /  Arrows and PgUp PgDn') }), _jsxs(Row, { y: h - 1, gap: 1, children: [project.save && _jsx(Button, { id: "save", disabled: !dirty(), onActivate: save, children: "F2 Save" }), _jsx(Button, { id: "back", onActivate: () => back(ctx), children: "Esc Back" })] })] });
     }, { theme, pointer: true, onKey({ key }, ctx) {
             if (key.name === 'escape')
@@ -628,7 +631,7 @@ async function studio(ui, project) {
             status ||= project.submit ? (state.qualified ? 'Verified. S submits for review.' : 'Press K to qualify before submitting.') :
                 'Local only  /  ' + project.mode;
         }
-        return _jsxs(Layer, { w: w, h: rows, children: [_jsx(Header, { ctx: ctx, project: project, title: project.name }), page ? _jsx(Text, { y: 1, fg: sea, children: "Output" }) :
+        return _jsxs(Layer, { w: w, h: rows, children: [_jsx(Header, { caps: ui.capabilities, ctx: ctx, project: project, title: project.name }), page ? _jsx(Text, { y: 1, fg: sea, children: "Output" }) :
                     _jsx(Tabs, { accessibleLabel: "Studio views", id: 'nav-' + tab, w: w, y: 1, h: 1, selected: tab, items: w < 60 ? ['1 Src', '2 Run', '3 UI', '4 Log', '5 ms', '6 Do'] : tabs, onChange: ({ value }) => select(value), onActivate: ({ value }) => select(value) }), _jsx(Layer, { y: 2, w: w, h: h, children: body }), _jsx(Status, { w: w, y: rows - 2, overflow: "ellipsis", children: ' ' + status }), _jsx(Text, { w: w, y: rows - 1, fg: soft, overflow: "clip", children: ' ' + hint + (page ? '' : mini ? '  ? Keys  Q Quit' : '   ? Keys   Q Quit') })] });
     }
     return runView(ui, render, { theme, pointer: true, async onKey({ key }) {

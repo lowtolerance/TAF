@@ -68,3 +68,23 @@ for (const [label,caps,mode] of [
     assert.equal(wire.take().length,0);
   }
 });
+
+import {runApp} from '@lowtolerance/taf/runtime';
+test('app views see the negotiated mode without gaining transport access',async()=>{
+  for (const [overrides,expected] of [
+    [{},'text'],[{kittyGraphics:true},'kitty'],
+    [{sixel:true,cellWidth:8,cellHeight:16},'sixel'],
+    [{sixel:true},'text'],[{kittyGraphics:true,graphicsDisabled:true},'text'],
+    [{kittyGraphics:true,color:16},'text'],[{kittyGraphics:true,encoding:'cp437'},'text']
+  ]) {
+    const wire=new MemoryTransport({caps:makeCaps('modern',overrides)});
+    const session=new TerminalSession(wire);
+    try {
+      await runApp(session,async ui=>{
+        assert.equal(ui.capabilities.graphicsMode,expected);
+        assert.equal(ui.tryBitmap,undefined);
+        assert.ok(Object.isFrozen(ui.capabilities));
+      });
+    } finally {session.close();}
+  }
+});

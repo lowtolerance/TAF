@@ -50,7 +50,10 @@ const blank = {report:undefined,frame:undefined,steps:[],panX:0,panY:0};
 const reduced = ctx=>ctx.motion.mode!=='full';
 const fileName = state=>state.project.files[state.file];
 
-function Header({ctx,project,title}) {
+function Header({ctx,project,title,caps}) {
+  const [ink,sea,rail,gold] = caps?.color === 16 || caps?.encoding === 'cp437'
+    ? [15,3,4,11] : caps?.color === 256 ? [233,80,235,222]
+    : [hex('0c1424'),hex(['kitty','sixel'].includes(caps?.graphicsMode)?'9affed':'61e5cb'),hex('1a2942'),hex('ffc275')];
   return <Row h={1} bg={rail}>
     <Text w={14} fg={ink} bg={sea} align="center">{"  TAF STUDIO  "}</Text>
     <Text grow={1} overflow="ellipsis">{pad('  '+safe(title),ctx.cols-14-(ctx.cols>=60?19:0))}</Text>
@@ -166,7 +169,7 @@ function edit(ui,project,name,source,location,changed) {
     const {cols:w,rows:h}=ctx;
     if (w<40 || h<10) return <Text>Resize to 40x10 or Esc</Text>;
     return <Layer w={w} h={h}>
-      <Header ctx={ctx} project={project} title={(dirty()?'* ':'')+name}/>
+      <Header caps={ui.capabilities} ctx={ctx} project={project} title={(dirty()?'* ':'')+name}/>
       <Editor id="source" accessibleLabel={name} autoFocus w={w} h={h-3} y={1} value={text} initialCursor={location}
         focusStyle={{fg:paper,bg:ink}} readOnly={!project.save} onKeyCapture={guard} textProfile={{width:'grapheme',encoding:ctx.encoding}} maxLength={65536}
         onChange={({value})=>{text=value;notice='';}}/>
@@ -625,7 +628,7 @@ async function studio(ui,project) {
         'Local only  /  '+project.mode;
     }
     return <Layer w={w} h={rows}>
-      <Header ctx={ctx} project={project} title={project.name}/>
+      <Header caps={ui.capabilities} ctx={ctx} project={project} title={project.name}/>
       {page ? <Text y={1} fg={sea}>Output</Text> :
         <Tabs accessibleLabel="Studio views" id={'nav-'+tab} w={w} y={1} h={1} selected={tab} items={w<60?['1 Src','2 Run','3 UI','4 Log','5 ms','6 Do']:tabs}
           onChange={({value})=>select(value)} onActivate={({value})=>select(value)}/>}
