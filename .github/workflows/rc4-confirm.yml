@@ -1,0 +1,51 @@
+name: RC4 counterbalanced performance confirmation
+on:
+  push:
+    branches: ['validation/rc4-perf-confirm']
+permissions:
+  contents: read
+jobs:
+  compare:
+    name: Confirm on ${{ matrix.os }} Node ${{ matrix.node }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        node: ['24.24.0', '26.15.1']
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          path: checks
+          sparse-checkout: .github/perf
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          path: reference
+          ref: f954b8e9905c636fff39c18d7634ae928a84a572
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          path: frozen
+          ref: 958577ca3b911411df097be8f82315b2847000cf
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          path: candidate
+          ref: 4e05b9f42c83044f3ef5fbafbf358a47cb418270
+      - uses: actions/setup-node@v6
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Confirm refs
+        shell: bash
+        run: |
+          set -eu
+          test "$(git -C reference rev-parse HEAD)" = f954b8e9905c636fff39c18d7634ae928a84a572
+          test "$(git -C frozen rev-parse HEAD)" = 958577ca3b911411df097be8f82315b2847000cf
+          test "$(git -C candidate rev-parse HEAD)" = 4e05b9f42c83044f3ef5fbafbf358a47cb418270
+      - name: Check frame and input parity
+        run: node checks/.github/perf/parity.mjs frozen candidate
+      - name: Compare workloads on this runner
+        run: node checks/.github/perf/confirm.mjs reference frozen candidate
