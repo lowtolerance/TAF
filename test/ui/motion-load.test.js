@@ -72,3 +72,29 @@ test('200 callers keep independent snapshots, budgets and keys while one quarter
   await turn();
   for (const p of peers) assert.equal(p.transport.take().length,0);
 });
+
+test('due cosmetic paints yield to input and withdraw on exit',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const peers=Array.from({length:8},()=>{
+    const tr=new MemoryTransport({cells:true,cols:20,rows:2});
+    const session=new TerminalSession(tr);
+    let frames=0;
+    const spec={id:'intro',tracks:[{target:'label',property:'x',from:0,to:4,durationMs:1000}]};
+    const done=runApp(session,ui=>runView(ui,()=>h(Timeline,{spec},h('text',{id:'label'},'live')),{
+      motion:{fps:20},onFrame(){frames++;},onKey({key},ctx){ctx.exit(key.name);}
+    }));
+    return {tr,session,done,get frames(){return frames;}};
+  });
+  t.after(async()=>{
+    for (const p of peers) p.session.close();
+    await Promise.allSettled(peers.map(p=>p.done));
+  });
+  t.mock.timers.tick(100);
+  await turn();
+  assert.equal(peers.filter(p=>p.frames>1).length,1);
+  for (const p of peers) p.tr.send({name:'escape'});
+  assert.deepEqual(await Promise.all(peers.map(p=>p.done)),peers.map(()=>'escape'));
+  const final=peers.map(p=>p.frames);
+  await turn();
+  assert.deepEqual(peers.map(p=>p.frames),final);
+});

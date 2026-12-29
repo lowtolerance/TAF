@@ -12,7 +12,7 @@ import { inherit, createTheme, roleStyle } from './theme.js';
 // Replace old double-width cells as a unit, including when a later sibling
 // covers only the continuation. Never tear a pair crossing the caller's bounds.
 function writer(screen, bounds, tracker, dx=0, dy=0) {
-  return (x, y, glyph, fg, bg, at, width = 1, tint = false) => {
+  const put = (x, y, glyph, fg, bg, at, width = 1, tint = false) => {
     const i = y * screen.cols + x;
     const left = x > 0 && screen.ch[i] === '';
     const right = x + width < screen.cols && screen.ch[i + width] === '';
@@ -25,6 +25,22 @@ function writer(screen, bounds, tracker, dx=0, dy=0) {
     screen.set(x, y, glyph, fg, bg, at);
     if (width === 2) screen.set(x+1, y, '', fg, bg, at);
   };
+  // Bulk erase only complete spans. Fall back at split wide glyphs and
+  // preserve custom writers, clipped layers and caret occlusion.
+  if (screen.set === Screen.prototype.set && !dx && !dy) {
+    put.blank = (left,right,y,fg,bg,at) => {
+      const start=y*screen.cols+left, end=start+right-left;
+      if (right-left<8 || screen.ch[start]==='' || screen.ch[end]==='') return false;
+      const caret=tracker?.caret;
+      if (caret && caret.y===y && caret.x>=left && caret.x<right) tracker.caret=undefined;
+      for (let i=start;i<end;i++) screen.ch[i]=' ';
+      screen.fg.fill(fg,start,end);
+      screen.bg.fill(bg,start,end);
+      screen.at.fill(at,start,end);
+      return true;
+    };
+  }
+  return put;
 }
 
 // A layer's clip is also a boundary for repairing destination pairs. Keep
@@ -109,6 +125,12 @@ function box(put, area, props, style, kind, theme) {
   const {fg,bg,at} = style;
   for (let row = top; row < bottom; row++) {
     const v = row === y+h-1 ? 2 : row === y ? 0 : 1;
+    const first=Math.max(left,x+1), end=Math.min(right,x+w-1);
+    if (v===1 && props.fillInside!==false && put.blank?.(first,end,row,DEFAULT,bg,0)) {
+      if (left===x) put(left,row,glyphs[3],fg,bg,at);
+      if (right===x+w) put(right-1,row,glyphs[5],fg,bg,at);
+      continue;
+    }
     for (let col = left; col < right; col++) {
       const u = col === x+w-1 ? 2 : col === x ? 0 : 1;
       if (v !== 1 || u !== 1) put(col, row, glyphs[v*3+u], fg, bg, at);
@@ -240,8 +262,10 @@ export function paint(screen, {root,nodes,paintNodes=nodes}, focused, theme = {}
         const span = region(area, {x, y, w, h:1});
         if (span.top >= span.bottom || span.left >= span.right) return;
         const ink = inherit(style, patch ?? {});
-        for (let col = span.left; col < span.right; col++)
-          put(col, span.y, fill, ink.fg, ink.bg, ink.at);
+        if (fill!==' ' || !put.blank?.(span.left,span.right,span.y,ink.fg,ink.bg,ink.at)) {
+          for (let col = span.left; col < span.right; col++)
+            put(col, span.y, fill, ink.fg, ink.bg, ink.at);
+        }
         // A measured run is atomic, including a joined emoji or a fallback.
         // The blank fill above covers any clipped half at either edge.
         if (runs) {
