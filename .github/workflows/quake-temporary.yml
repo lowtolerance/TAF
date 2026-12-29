@@ -31,7 +31,7 @@ jobs:
           npm ci --ignore-scripts --no-audit --no-fund
           npm run audio:setup
           npm install --prefix "$RUNNER_TEMP/browser" playwright-core@latest --no-audit --no-fund --ignore-scripts
-          timeout 165 node "$RUNNER_TEMP/browser/node_modules/playwright-core/cli.js" install --with-deps webkit
+          node "$RUNNER_TEMP/browser/node_modules/playwright-core/cli.js" install --with-deps webkit
       - run: |
           command -v wg || sudo apt-get -qq update
           sudo apt-get -qq install wireguard-tools
@@ -41,7 +41,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           for i in {1..90}; do
-            count=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs" --jq '[.jobs[].steps[] | select(.name=="Synchronize" and .status!="queued")] | length')
+            count=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs" --jq '[.jobs[].steps[] | select(.name=="Synchronize" and (.status=="in_progress" or .status=="completed"))] | length')
             [[ "$count" == 6 ]] && break
             sleep 4
           done
@@ -92,7 +92,7 @@ jobs:
         run: |
           sudo wg set wg0 peer "HgXYWw7ndCkp39rOm3VnpLTCvh+PNPjo8KBY/VvdBkc=" endpoint 40.160.37.56:51828 allowed-ips 10.189.91.1/32 persistent-keepalive 3
           ip route get 10.189.91.1
-          for i in {1..25}; do
+          for i in {1..30}; do
             if curl -ks --pinnedpubkey "sha256//$TAF_TEST_PIN" --max-time 2 -o /dev/null https://10.189.91.1:32123/; then break; fi
             sleep 2
           done
