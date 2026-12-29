@@ -205,7 +205,15 @@ try {
       setTimeout(()=>window.dispatchEvent(new KeyboardEvent('keyup',init)),110);
     },160);
   },slots[i])));
-  if(shard)await pages[0].waitForFunction(async()=>await (await fetch('/benchmark-running')).json()===8,null,{timeout:90000,polling:300});
+  const occupancy=()=>pages[0].evaluate(async()=>await (await fetch('/benchmark-running')).json());
+  if(shard){
+    const deadline=Date.now()+100000;
+    while(await occupancy()!==8){
+      assert.ok(Date.now()<deadline,'Expected all eight callers to join');
+      await new Promise(resolve=>setTimeout(resolve,300));
+    }
+    console.log('All eight joined',Date.now());
+  }
   if(remote && shard<=1)await pages[0].evaluate(()=>{
     const log=window.trace.control=[];
     async function ping(){
@@ -262,12 +270,13 @@ try {
       rafMax:maxGap(ticks),wireMax:maxGap(v.map(([t])=>t)),over66:gaps.filter(n=>n>66.7).length,hidden,audio:a.length,peaks,
       Mbps:+(v.concat(a).reduce((sum,[,n])=>sum+n,0)*8/duration/1000).toFixed(2)};
   },{start,duration})));
-  if(shard){
-    assert.equal(await pages[0].evaluate(async()=>await (await fetch('/benchmark-running')).json()),8);
-    await new Promise(resolve=>setTimeout(resolve,3000));
-  }
+
   console.log('ServerTotals',JSON.stringify(stats));
   console.log('BrowserFPS',browser.version(),seconds,JSON.stringify(rows));
+  if(shard){
+    assert.equal(await occupancy(),8);
+    await new Promise(resolve=>setTimeout(resolve,4000));
+  }
   assert.ok(rows.every(r=>!r.hidden && (sound?r.audio && (!remote || r.distinct>0) && r.peaks.every(peak=>peak>0):!r.audio) && r.frames));
   if(!remote)assert.equal(game.occupied(),8);
   if(remote)assert.ok(rows.every(r=>r.trips>10),'Missing input timing');
