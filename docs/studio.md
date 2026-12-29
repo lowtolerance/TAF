@@ -4,7 +4,7 @@ Studio is a keyboard-first TAF application for exploring examples and working on
 
 ## Try a sample
 
-After `npm ci --ignore-scripts` in the checkout, run `npm run studio` in a terminal or `npm run studio:web` for a loopback browser preview. Studio includes [nine bundled samples](../src/dev/samples.js). The development gallery also includes standalone apps such as Office and Stepdeck. For a local project, explicitly select its directory at startup as described below. Start at 80×25 or larger. A compact layout works down to 40×12. Use `npm run studio -- --plain` for plain output.
+After `npm ci --ignore-scripts` in the checkout, run `npm run studio` in a terminal or `npm run studio:web` for a loopback browser preview. Studio includes [ten bundled samples](../src/dev/samples.js). The development gallery also includes standalone apps such as Office and Stepdeck. For a local project, explicitly select its directory at startup as described below. Start at 80×25 or larger. A compact layout works down to 40×12. Use `npm run studio -- --plain` for plain output.
 
 1. Press **Enter** in Preview to turn Light Table from dawn to night. Press **C** to repeat the interaction on the ANSI16/CP437 profile.
 2. Press **3** to check the focused button, JSX tree and layer geometry. **4** follows the Enter event through activation. **5** shows the frame budget, transport and cleanup counters. Scroll with arrows, Page Up, Page Down, Home or End.
@@ -342,3 +342,18 @@ Use **C** to switch rendered profiles. Press **N** to replay the current keyboar
 Hosted live previews now receive the same encoding, palette, pointer, drag and frame rate limits as local previews. The hosted boundary still withholds the local audio callback. The simulated client remains a separate choice from the host display.
 
 Studio, `taf dev --examples` and `taf api --example` share the [sample list](../src/dev/samples.js). The game sample routes arrow and WASD input through the action map. Clicks use GameViewport picking. Movement remains turn-based and ignores key releases.
+
+## Scene workshop
+
+Open the bundled **Scene workshop** sample with G, then use I to send keys to
+the sample. In the browser you can also open `/studio/project/scene3d/preview`
+on the local Studio server. The white cap marks the selected column. Press Enter
+to select another, N to duplicate, X to remove, C to recolor, and the arrows
+to move across the floor. W and S adjust height. Plus and minus adjust size.
+Use the brackets to scrub the camera path. U undoes an edit, R restores the
+three original objects, and H toggles the key legend. F8 returns to Studio.
+
+The workshop holds up to 12 objects in the caller's session. Closing it discards
+the layout. To reuse a layout in an application, copy the coordinates, scale and
+ink values into the example's initial list. The [scene API](scene3d.md) also
+accepts mesh data and supports rendering a camera move into a cutscene.

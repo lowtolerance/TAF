@@ -274,6 +274,7 @@
   "@lowtolerance/taf/3d":{"declaration":"src/3d/index.d.ts","exports":{
     "Camera":{"category":"type","kind":"interface","spans":[[101,392,4,"src/3d/scene.d.ts"]]},
     "CameraKey":{"category":"type","kind":"interface","spans":[[393,463,16,"src/3d/scene.d.ts"]]},
+    "CameraSequenceOptions":{"category":"type","kind":"interface","spans":[[146,433,5,"src/3d/sequence.d.ts"]]},
     "CellFrame3D":{"category":"type","kind":"interface","spans":[[266,615,9]]},
     "CellLabel":{"category":"type","kind":"interface","spans":[[88,265,4]]},
     "CellViewport3D":{"category":"type","kind":"interface","spans":[[616,781,18]]},
@@ -282,6 +283,7 @@
     "Light3D":{"category":"type","kind":"interface","spans":[[970,1139,36,"src/3d/scene.d.ts"]]},
     "Material":{"category":"type","kind":"interface","spans":[[681,874,24,"src/3d/scene.d.ts"]]},
     "Mesh3D":{"category":"type","kind":"interface","spans":[[875,969,31,"src/3d/scene.d.ts"]]},
+    "OBJOptions":{"category":"type","kind":"interface","spans":[[51,436,3,"src/3d/obj.d.ts"]]},
     "Renderer":{"category":"type","kind":"interface","spans":[[2420,2606,84,"src/3d/scene.d.ts"]]},
     "Scene":{"category":"type","kind":"interface","spans":[[2061,2126,74,"src/3d/scene.d.ts"]]},
     "SceneOptions":{"category":"type","kind":"interface","spans":[[1907,2060,66,"src/3d/scene.d.ts"]]},
@@ -290,9 +292,11 @@
     "Vec2":{"category":"type","kind":"typealias","spans":[[0,45,1,"src/3d/scene.d.ts"]]},
     "Vec3":{"category":"type","kind":"typealias","spans":[[46,99,2,"src/3d/scene.d.ts"]]},
     "ViewportOptions":{"category":"type","kind":"interface","spans":[[782,933,23]]},
+    "bakeCameraSequence":{"category":"value","kind":"function","spans":[[435,655,16,"src/3d/sequence.d.ts"]]},
     "createRenderer":{"category":"value","kind":"function","spans":[[2607,2677,90,"src/3d/scene.d.ts"]]},
     "createScene":{"category":"value","kind":"function","spans":[[2127,2186,75,"src/3d/scene.d.ts"]]},
     "createViewport3D":{"category":"value","kind":"function","spans":[[934,1021,27],[1022,1140,28],[1141,1225,29]]},
+    "importOBJ":{"category":"value","kind":"function","spans":[[438,618,13,"src/3d/obj.d.ts"]]},
     "sampleCamera":{"category":"value","kind":"function","spans":[[464,573,17,"src/3d/scene.d.ts"]]}
   }},
   "@lowtolerance/taf/jsx-runtime":{"declaration":"src/jsx-runtime.d.ts","exports":{

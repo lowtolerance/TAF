@@ -7,7 +7,11 @@ permissions:
 jobs:
   tiers:
     if: github.repository == 'lowtolerance/TAF' && github.event.repository.private == false
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
@@ -17,4 +21,7 @@ jobs:
         with:
           node-version: '24'
           package-manager-cache: false
-      - run: node --test test/3d-scene.test.js test/3d-tiers.test.js test/progressive.test.js
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: node --test test/3d-scene.test.js test/3d-tiers.test.js test/3d-obj.test.js test/3d-sequence.test.js test/3d-studio.test.js test/progressive.test.js
+      - run: npm run check:api
+      - run: npm run check:package

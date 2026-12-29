@@ -168,6 +168,7 @@ In [Signal Atlas](docs/gallery.md#signal-atlas), the station list hands control 
 
 - [Follow the two keypresses in code](docs/session-guide.md#run-signal-atlas-in-memory) before connecting a real client.
 - [Connect over SSH, Telnet or WebSocket](docs/session-guide.md#connect-a-caller) and decide which services the caller can use.
+- Build a [3D scene](docs/scene3d.md) with textured geometry, terminal shading and camera paths. Try [Scene workshop](docs/studio.md#scene-workshop) inside Studio.
 - [Negotiate graphics](docs/client-negotiation.md) for SSH and Telnet callers. The host can show [adaptive image previews](docs/bitmap.md#adaptive-host-graphics) while keeping text menus available.
 - [Add a deep link](docs/deep-links.md) so a menu item and a browser URL can open the same screen. Have the host check access on every visit.
 - [Run a legacy door or transfer a file](docs/session-guide.md#hand-the-connection-to-a-door-or-file-transfer) and return control to the app.

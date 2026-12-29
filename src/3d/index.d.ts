@@ -27,3 +27,6 @@ export interface ViewportOptions {
 export function createViewport3D(options:ViewportOptions & {tier:'graphics'}):Renderer;
 export function createViewport3D(options?:ViewportOptions & {tier?:'ansi16'|'indexed256'|'truecolor'}):CellViewport3D;
 export function createViewport3D(options:ViewportOptions):CellViewport3D | Renderer;
+
+export * from './obj.js';
+export * from './sequence.js';

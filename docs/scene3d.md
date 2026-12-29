@@ -71,3 +71,9 @@ Cell viewports take `cols` and `rows`, defaulting to 80 × 25. They sample a ras
 Allocate one viewport per caller and size. Recreate it when size or tier changes. Frames and their arrays are reused, so copy any bytes you retain before the next render. The raster and each texture are limited to 4,096 per axis and 4,194,304 pixels. Cell viewports also have a 262,144-cell limit. Keep dimensions and scene complexity well below those limits when hosting many callers.
 
 Run `node --test test/3d-scene.test.js` for geometry, clipping, lighting, depth and camera checks.
+
+## Building scenes
+
+- Try the [Studio scene workshop](studio.md#scene-workshop) to move objects, change their appearance and scrub a camera shot.
+- [Import OBJ geometry](scene3d-obj.md) from a string with caller-supplied materials.
+- [Render a camera move into Cutscene frames](scene3d-sequence.md) for reuse by multiple callers.
