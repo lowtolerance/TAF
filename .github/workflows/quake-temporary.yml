@@ -22,13 +22,15 @@ jobs:
         id: init
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq wireguard-tools socat
+          sudo apt-get install -y -qq wireguard-tools socat age
           npm install --prefix "$RUNNER_TEMP/player" playwright-core@latest --no-audit --no-fund --ignore-scripts
           cd "$RUNNER_TEMP"
           umask 077
+          age-keygen -o session.key 2>/dev/null
+          echo "recipient=$(age-keygen -y session.key)" >> "$GITHUB_OUTPUT"
           wg genkey >private
           wg pubkey <private >public
-          python3 - <<'PY'
+          cat >end.py <<'PY'
           import socket,os,struct
           s=socket.socket(socket.AF_INET,socket.SOCK_DGRAM)
           s.bind(('',49841));s.settimeout(2)
@@ -44,27 +46,53 @@ jobs:
               ip=socket.inet_ntoa(bytes(x^y for x,y in zip(v[4:8],q[4:8])))
               port=int.from_bytes(v[2:4],'big')^0x2112
               open(os.environ['GITHUB_OUTPUT'],'a').write('peer='+ip+'-'+str(port)+'-'+__import__('base64').b64decode(open('public').read()).hex()+'\n')
+              open('mapped','w').close()
+              peer=None
+              s.settimeout(.5)
+              while True:
+               if not peer and os.path.exists('remote'):
+                peer=(open('remote').read().strip(),48763)
+               try:
+                data,addr=s.recvfrom(8192)
+                if peer and addr==peer:s.sendto(data,('127.0.0.1',49842))
+                if peer and addr==('127.0.0.1',49842):s.sendto(data,peer)
+               except socket.timeout:
+                if not peer:s.sendto(q,target)
               quit()
            except OSError:pass
           raise Exception('No public mapping')
           PY
+          RUNNER_TRACKING_ID="" python3 end.py >nat.log 2>&1 &
+          for i in {1..30}; do test -e mapped && break; sleep 1; done
+          test -e mapped
           sudo ip link add q9 type wireguard
           sudo ip addr add 10.189.91.2/32 dev q9
-          sudo wg set q9 private-key "$RUNNER_TEMP/private" listen-port 49841 peer "$(echo 6b973219cd736bfb7d3efe438bb68abd017455585e968852741c524add6c0c39 |xxd -r -p|base64)" allowed-ips 10.189.91.1/32
+          sudo wg set q9 private-key "$RUNNER_TEMP/private" listen-port 49842 peer "$(echo 6b973219cd736bfb7d3efe438bb68abd017455585e968852741c524add6c0c39 |xxd -r -p|base64)" allowed-ips 10.189.91.1/32 endpoint 127.0.0.1:49841 persistent-keepalive 3
           sudo ip link set q9 mtu 1280 up
           sudo ip route add 10.189.91.1/32 dev q9
       - uses: actions/upload-artifact@v4
         with:
-          name: peer-${{ steps.init.outputs.peer }}
+          name: peer-${{ steps.init.outputs.peer }}-${{ steps.init.outputs.recipient }}
           path: ${{ runner.temp }}/public
           retention-days: 1
       - name: Eight clients
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          for i in {1..160}; do
+          set +x
+          for i in {1..90}; do
+            if gh api "repos/$GITHUB_REPOSITORY/contents/.github/peer-$GITHUB_RUN_ID?ref=$GITHUB_REF_NAME" --jq .content 2>/dev/null |base64 -d |age -d -i "$RUNNER_TEMP/session.key" >"$RUNNER_TEMP/addr" 2>/dev/null; then
+              mv "$RUNNER_TEMP/addr" "$RUNNER_TEMP/remote"
+              break
+            fi
+            sleep 2
+          done
+          test -s "$RUNNER_TEMP/remote"
+          for i in {1..36}; do
             if sudo wg show q9 latest-handshakes |awk '$2>0 {ok=1}END{exit !ok}'; then break; fi
             sleep 2
           done
-          sudo wg show q9 latest-handshakes
+          sudo wg show q9 latest-handshakes |awk '$2>0 {ok=1}END{exit !ok}'
           for p in 31982 31983; do socat TCP4-LISTEN:$p,bind=127.0.0.1,reuseaddr,fork,nodelay TCP4:10.189.91.1:$p,nodelay & done
           curl -fsS --retry 6 --retry-connrefused --max-time 5 http://127.0.0.1:31982/test-plan -o "$RUNNER_TEMP/plan.json"
           export TAF_BOARD_FIXTURE="file://$RUNNER_TEMP/adapter.mjs" TAF_SPLIT_BROWSER=8
