@@ -32,6 +32,6 @@ const shot = Cutscene({
 
 Use milliseconds for each camera key's `t`. The first sample is at zero. Each duration advances to the next sample. For example, `[100, 150, 400]` samples the camera at 0, 100 and 250 ms, then finishes at 650 ms. To show the exact final pose, give that pose its own hold. Set `smooth: false` for linear interpolation.
 
-The default grid is 80 × 25 with `ansi16` colors. You can also use `indexed256` or `truecolor`. For a live graphics viewport, sample the camera in your normal drawing loop and send the resulting pixels through the host's granted bitmap path.
+Pass optional `labels` and `sprites` just as you would for a [cell viewport](scene3d.md#cell-sprites). The default grid is 80 × 25 with `ansi16` colors. You can also use `indexed256` or `truecolor`. For a live graphics viewport, sample the camera in your normal drawing loop and send the resulting pixels through the host's granted bitmap path.
 
 A sequence accepts 1–127 frames, at most 1,024 columns and 512 rows, and at most 262,144 cells **across all frames**. Each hold is a positive integer in milliseconds. Total playback is limited to 600,000 ms. Each frame owns a detached copy of its cells and coverage. Treat the frame contents as read-only when sharing a sequence among callers.

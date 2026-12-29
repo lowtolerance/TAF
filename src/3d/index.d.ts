@@ -6,6 +6,21 @@ export interface CellLabel {
   /** ANSI foreground 0-15 and background 0-7. */
   color?:number; background?:number; range?:number;
 }
+export type CellPen = readonly [
+  glyph:string, fg:number, bg:number, fg256?:number, bg256?:number, fgRGB?:number, bgRGB?:number
+];
+export interface CellArt {
+  /** Space is transparent. All other keys refer to palette entries. */
+  rows:readonly string[];
+  palette:Readonly<Record<string,CellPen>>;
+}
+export type CellSprite = (CellArt & {screen:readonly [number, number]}) | {
+  x:number; y:number; z:number; height:number;
+  /** Vertical anchor as a fraction of height above the feet. */
+  pivot?:number;
+  range?:number;
+  frames:readonly CellArt[];
+};
 export interface CellFrame3D {
   readonly cols:number;
   readonly rows:number;
@@ -18,7 +33,7 @@ export interface CellFrame3D {
 export interface CellViewport3D {
   readonly width:number;
   readonly height:number;
-  render(scene:Scene,camera?:Camera,labels?:readonly CellLabel[]):CellFrame3D;
+  render(scene:Scene,camera?:Camera,labels?:readonly CellLabel[],sprites?:readonly CellSprite[]):CellFrame3D;
 }
 export interface ViewportOptions {
   tier?:'ansi16'|'indexed256'|'truecolor'|'graphics';

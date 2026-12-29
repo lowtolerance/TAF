@@ -353,6 +353,11 @@ to move across the floor. W and S adjust height. Plus and minus adjust size.
 Use the brackets to scrub the camera path. U undoes an edit, R restores the
 three original objects, and H toggles the key legend. F8 returns to Studio.
 
+Every workshop opens in ANSI 16. Press B to toggle a CP437 inlay on the
+selected column. T cycles through the supported cell tiers. At 80 columns
+or wider, V compares the ANSI view with an enhanced view of the same scene.
+Use T in that view to switch enhancements.
+
 The workshop holds up to 12 objects in the caller's session. Closing it discards
 the layout. To reuse a layout in an application, copy the coordinates, scale and
 ink values into the example's initial list. The [scene API](scene3d.md) also

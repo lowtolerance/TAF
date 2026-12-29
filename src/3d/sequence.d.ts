@@ -1,6 +1,6 @@
 import type {FrameSequence} from '../ui/frames.js';
 import type {CameraKey, Scene} from './scene.js';
-import type {CellLabel} from './index.js';
+import type {CellLabel, CellSprite} from './index.js';
 
 export interface CameraSequenceOptions {
   /** Positive integer milliseconds per frame, including the final hold. */
@@ -9,6 +9,7 @@ export interface CameraSequenceOptions {
   cols?: number;
   rows?: number;
   labels?: readonly CellLabel[];
+  sprites?: readonly CellSprite[];
   smooth?: boolean;
 }
 

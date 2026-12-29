@@ -21,11 +21,26 @@ export interface Texture3D {
   height: number;
   rgba: Uint8ClampedArray | Uint8Array;
 }
+/** Ink values are ANSI indices, xterm indices or packed RGB, by tier. */
+export interface CellMaterial {
+  base: number;
+  shade?: number;
+  light?: number;
+  edge?: number;
+  ink?: number;
+  /** One printable CP437 mark, or a rectangular motif in UV space. */
+  glyph?: string;
+  pattern?: readonly string[];
+  range?: number;
+}
 export interface Material {
+  ansi16?: CellMaterial;
+  indexed256?: Partial<CellMaterial>;
+  truecolor?: Partial<CellMaterial>;
   color?: number;
   texture?: Texture3D;
   repeat?: Vec2;
-  /** 0 receives lighting, 1 keeps the original color. Both receive distance fog. */
+  /** 0 receives lighting, 1 keeps the original color. Graphics receive distance fog. */
   emissive?: number;
 }
 export interface Mesh3D {

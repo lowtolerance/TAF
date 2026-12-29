@@ -151,12 +151,21 @@ function clip(input, count, output, plane, side) {
 }
 
 export function createRenderer(width,height) {
+  return createGeometryPass(width,height,false);
+}
+
+// Both targets use the same camera, clipping planes, intersections and lights.
+// The cell target records the actual surface at each half-cell, with no RGB
+// frame buffer, image sampler, palette fitting or post-process conversion.
+export function createGeometryPass(width,height,cells) {
   dimensions(width,height);
   const pixels = width*height, cx = width/2, cy = height/2;
   const depth = new Float32Array(pixels);
-  const rgba = new Uint8ClampedArray(pixels*4);
-  const result = {width,height,rgba,depth};
+  const rgba = cells ? null : new Uint8ClampedArray(pixels*4);
+  const surfaces = cells ? new Array(pixels) : null;
+  const uv = cells ? new Float32Array(pixels*2) : null;
   const normals = new Float32Array(pixels*4), light = new Float32Array(pixels*3);
+  const result = cells ? {width,height,depth,surfaces,uv,light,normals} : {width,height,rgba,depth};
   const rayX = new Float32Array(width), rayY = new Float32Array(height);
   const original = vertexBuffer(), front = vertexBuffer(), back = vertexBuffer();
   let view = identity, fx, fy, near, far, tx, ty, clipX, clipY;
@@ -171,10 +180,10 @@ export function createRenderer(width,height) {
     const area = (b.sx-ax)*(c.sy-ay)-(b.sy-ay)*(c.sx-ax);
     if (Math.abs(area)<1e-10) return;
     const bx=(c.sy-ay)/area, by=(ax-c.sx)/area, cx=(ay-b.sy)/area, cy=(b.sx-ax)/area;
-    const color = material.color ?? WHITE;
+    const color = cells ? WHITE : material.color ?? WHITE;
     const r = color>>16 & 255, g = color>>8 & 255, blue = color & 255;
     const emission = (material.emissive ?? 0)*255;
-    const tex = material.texture, data = tex?.rgba, tw=tex?.width, th=tex?.height;
+    const tex = cells ? null : material.texture, data = tex?.rgba, tw=tex?.width, th=tex?.height;
     const iz=a.iz, biz=b.iz-iz, ciz=c.iz-iz;
     const uz=a.uz, buz=b.uz-uz, cuz=c.uz-uz;
     const vz=a.vz, bvz=b.vz-vz, cvz=c.vz-vz;
@@ -186,7 +195,11 @@ export function createRenderer(width,height) {
         if (wb < -1e-8 || wc < -1e-8 || wb+wc > 1.00000001) continue;
         const z = 1/(iz + wb*biz + wc*ciz), i = start+x, k=i*4;
         if (Math.fround(z) >= depth[i]) continue;
-        if (data) {
+        if (cells) {
+          surfaces[i]=material;
+          uv[i*2]=(uz + wb*buz + wc*cuz)*z;
+          uv[i*2+1]=(vz + wb*bvz + wc*cvz)*z;
+        } else if (data) {
           const u=(uz + wb*buz + wc*cuz)*z, v=(vz + wb*bvz + wc*cvz)*z;
           const col=Math.min(tw-1,Math.floor((u-Math.floor(u))*tw));
           const row=Math.min(th-1,Math.floor((v-Math.floor(v))*th));
@@ -197,7 +210,7 @@ export function createRenderer(width,height) {
           rgba[k]=r; rgba[k+1]=g; rgba[k+2]=blue;
         }
         depth[i]=z;
-        rgba[k+3]=emission;
+        if (!cells) rgba[k+3]=emission;
         normals[k]=nx; normals[k+1]=ny; normals[k+2]=nz; normals[k+3]=shade;
       }
     }
@@ -249,7 +262,7 @@ export function createRenderer(width,height) {
     const r2=radius*radius, red=(color>>16 & 255)/255, green=(color>>8 & 255)/255, blue=(color & 255)/255;
     for (let j=t; j<b; j++) for (let i=l; i<r; i++) {
       const index=j*width+i, d=depth[index], k=index*4;
-      if (d<minZ || d>maxZ || rgba[k+3]===255) continue;
+      if (d<minZ || d>maxZ || (!cells && rgba[k+3]===255)) continue;
       const dx=x-rayX[i]*d, dy=y-rayY[j]*d, dz=z-d, dist=dx*dx+dy*dy+dz*dz;
       if (dist>=r2) continue;
       const dot=normals[k]*dx+normals[k+1]*dy+normals[k+2]*dz;
@@ -273,7 +286,7 @@ export function createRenderer(width,height) {
       if (z+radius < near || z-radius > far ||
           Math.abs(x)>tx*z+clipX*radius || Math.abs(y)>ty*z+clipY*radius) continue;
       if (lights) { illuminate(x,y,z,radius,item); continue; }
-      const tex=item.material.texture;
+      const tex=cells ? null : item.material.texture;
       if (tex) {
         dimensions(tex.width,tex.height);
         if (tex.rgba?.length !== tex.width*tex.height*4) throw RangeError('Invalid RGBA texture');
@@ -316,10 +329,11 @@ export function createRenderer(width,height) {
     for (let i=0; i<width; i++) rayX[i]=(i+.5-cx)/fx;
     for (let i=0; i<height; i++) rayY[i]=(cy-i-.5)/fy;
     depth.fill(Infinity);
+    if (cells) surfaces.fill(null);
     light.fill(0);
     visit(scene,view,1,false);
     visit(scene,view,1,true);
-    finish(scene);
+    if (!cells) finish(scene);
     return result;
   }
   return {width,height,render};
