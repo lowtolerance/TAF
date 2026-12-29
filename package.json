@@ -23,6 +23,7 @@
     "docs/client-negotiation.md",
     "docs/w10-ecosystem.md",
     "docs/sprites.md",
+    "docs/scene3d.md",
     "docs/tick-audio.md",
     "docs/exchanges.md",
     "docs/packages.md",
@@ -64,6 +65,7 @@
   ],
   "exports": {
     ".": "./src/index.js",
+    "./3d": "./src/3d/index.js",
     "./jsx-runtime": "./src/jsx-runtime.js",
     "./jsx-dev-runtime": "./src/jsx-dev-runtime.js",
     "./term/*": "./src/term/*.js",
