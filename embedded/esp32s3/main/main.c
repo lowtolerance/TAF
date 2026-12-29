@@ -215,6 +215,11 @@ static void send_bytes(const uint8_t *data, size_t size) {
 #endif
 
 #ifdef CONFIG_TAF_STANDALONE
+static uint32_t panel_micros(void *context) {
+    (void)context;
+    return (uint32_t)esp_timer_get_time();
+}
+
 static uint32_t panel_millis(void *context) {
     (void)context;
     return (uint32_t)(esp_timer_get_time() / 1000);
@@ -251,7 +256,7 @@ void app_main(void) {
 #ifdef CONFIG_TAF_SD
     directory = taf_mount_sd();
 #endif
-    taf_hal hal = {.draw=draw, .millis=panel_millis, .input=panel_input};
+    taf_hal hal = {.draw=draw, .millis=panel_millis, .micros=panel_micros, .input=panel_input};
     taf_bind_nvs(&hal);
 #ifdef CONFIG_TAF_I2S
     hal.audio = panel_audio;

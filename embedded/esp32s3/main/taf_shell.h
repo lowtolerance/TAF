@@ -2,9 +2,11 @@
 #include "pedalboard.h"
 
 enum { TAF_HOME = TAF_BYPASS+1, TAF_REMOTE = 0x80 };
-typedef enum { PEDAL, TEMPO, PRESETS, LAUNCHER } taf_page;
+typedef enum { PEDAL, TEMPO, PRESETS, LAUNCHER, DIAGNOSTICS } taf_page;
 typedef struct {
     taf_core core;
+    struct { uint32_t keys, paints, cells, peak_us, last_us, switches; } stats;
+    uint32_t after_wait;
     taf_hal device;
     pedalboard pedal;
     taf_page page, next;

@@ -12,6 +12,7 @@ typedef struct {
     bool (*read)(void *, const char *key, void *dst, size_t exact_size);
     bool (*write)(void *, const char *key, const void *src, size_t size);
     bool (*audio)(void *, unsigned command, const void *data, size_t size);
+    uint32_t (*micros)(void *); // optional profiling clock
 } taf_hal;
 
 typedef enum { TAF_KEY_EVENT, TAF_TIMER_EVENT, TAF_USER_EVENT } taf_kind;

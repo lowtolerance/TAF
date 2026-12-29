@@ -16,17 +16,23 @@ static uint32_t clock_ms(void *ctx) {
     taf_shell *s = ctx;
     return s->device.millis(s->device.context);
 }
+static uint32_t microtime(taf_shell *s) {
+    return s->device.micros ? s->device.micros(s->device.context) : clock_ms(s)*1000u;
+}
 static bool input(void *ctx, uint32_t wait, uint8_t *key) {
     taf_shell *s = ctx;
-    if (!s->device.input(s->device.context,wait,key)) return false;
+    bool ready = s->device.input(s->device.context,wait,key);
+    s->after_wait = microtime(s);
+    if (!ready) return false;
     if (*key & TAF_REMOTE) {
         if (s->page!=TEMPO && (s->page!=PEDAL || s->pedal.paused)) return false;
         *key &= ~TAF_REMOTE;
-        return *key<=TAF_ENTER;
+        if (*key>TAF_ENTER) return false;
     }
+    if (s->page!=DIAGNOSTICS) s->stats.keys++;
     if (*key==TAF_HOME) {
         s->next = LAUNCHER;
-        s->selection = s->page==LAUNCHER ? 0 : s->page;
+        s->selection = s->page>=LAUNCHER ? 0 : s->page;
         return false;
     }
     if (*key==TAF_BYPASS && s->page!=PEDAL) {
@@ -49,6 +55,7 @@ static const char *const names[] = {"Pedalboard","Tempo light","Presets"};
 static bool menu_event(taf_core *c, taf_event e) {
     taf_shell *s = c->state;
     if (e.kind!=TAF_KEY_EVENT) return false;
+    if (e.id==TAF_RIGHT) s->next = DIAGNOSTICS;
     if (e.id==TAF_ENTER) s->next = (taf_page)s->selection;
     return taf_navigate(e.id,&s->selection,3);
 }
@@ -59,7 +66,7 @@ static void menu_view(taf_canvas *v,const void *state) {
     taf_center(v,9,s->pedal.paused ? "PEDAL PAUSED" : "PEDAL ACTIVE",11);
     if (s->wifi) taf_center(v,11,s->wifi,14);
     if (s->ble) taf_center(v,12,s->ble,14);
-    taf_center(v,14,"Select opens    Back to pedal",7);
+    taf_center(v,14,"Select opens   Right stats   Back",7);
 }
 
 static bool tempo_mount(taf_core *c) {
@@ -123,8 +130,33 @@ static void preset_view(taf_canvas *v,const void *state) {
     taf_center(v,14,"Back to apps",7);
 }
 
+static bool diagnostic_event(taf_core *c,taf_event e) {
+    if (e.kind!=TAF_KEY_EVENT || e.id!=TAF_ENTER) return false;
+    taf_shell *s = c->state;
+    s->stats.keys = s->stats.paints = s->stats.cells = 0;
+    s->stats.switches = s->stats.last_us = s->stats.peak_us = 0;
+    return true;
+}
+static void diagnostic_view(taf_canvas *v,const void *state) {
+    const taf_shell *s = state;
+    taf_center(v,1,"TAF   /   UI DIAGNOSTICS",0xe0);
+    const char *const names[] = {"Keys","Paints","Cells sent","Last paint us","Peak paint us",
+                                 "App switches","Shell bytes"};
+    const uint32_t values[] = {s->stats.keys,s->stats.paints,s->stats.cells,s->stats.last_us,
+                               s->stats.peak_us,s->stats.switches,sizeof *s};
+    for (unsigned i=0;i<sizeof values/sizeof *values;i++) {
+        char value[16];
+        snprintf(value,sizeof value,"%lu",(unsigned long)values[i]);
+        taf_text(v,4,i+3,names[i],7);
+        taf_text(v,24,i+3,value,11);
+    }
+    taf_center(v,12,"UI + display, excluding input wait",7);
+    taf_center(v,14,"Select resets    Back to apps",14);
+}
+
 static bool launch(taf_shell *s) {
     static const taf_app apps[] = {
+        [DIAGNOSTICS] = {.event=diagnostic_event,.view=diagnostic_view},
         [TEMPO] = {.mount=tempo_mount,.event=tempo_event,.view=tempo_view},
         [PRESETS] = {.event=preset_event,.view=preset_view},
         [LAUNCHER] = {.event=menu_event,.view=menu_view}
@@ -147,9 +179,20 @@ bool taf_shell_start(taf_shell *s,const taf_hal *device,const char *directory) {
     return launch(s);
 }
 void taf_shell_step(taf_shell *s,uint32_t wait) {
-    taf_step(&s->core,wait);
+    taf_page before = s->page;
+    unsigned cells = taf_step(&s->core,wait);
+    if (before!=DIAGNOSTICS && s->next!=DIAGNOSTICS && s->next!=before) {
+        s->stats.switches++;
+        cells += TAF_CELLS;
+    }
     if (s->next!=s->page && !launch(s)) {
         s->next = PEDAL;
         launch(s);
+    }
+    if (cells && before!=DIAGNOSTICS && s->page!=DIAGNOSTICS) {
+        s->stats.paints++;
+        s->stats.cells += cells;
+        s->stats.last_us = microtime(s)-s->after_wait;
+        if (s->stats.last_us>s->stats.peak_us) s->stats.peak_us = s->stats.last_us;
     }
 }

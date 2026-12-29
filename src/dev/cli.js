@@ -17,6 +17,7 @@ import { stdioTransport } from '../transport/stdio.js';
 
 const usage = `TAF ${manifest.version}
   taf studio [directory [--trust-project] [--write]] [--profile ansi|modern] [--detect] [--mouse sgr|legacy|none] [--plain] [--syncterm-audio] [--syncterm-cache] [--client-report]
+  taf studio --embedded [preview|build|flash] [board] [port --confirm-flash]   (local source checkout)
   taf studio --web [--port 3000] [--size COLSxROWS]   (bundled samples only)
   taf studio DIRECTORY --web --trust-project [--port 3000] [--size COLSxROWS]
   taf create <new-directory> [--template basic|jsx|tsx|horizon|reader]
@@ -50,6 +51,11 @@ loopback for browsing, validation and previews. Saves, builds, tests and archive
 --audio enables app sounds via @lowtolerance/taf-audio. With start, this uses local speakers.`;
 
 async function main() {
+  if (process.argv[2]==='studio' && process.argv[3]==='--embedded') {
+    const entry=new URL('../../embedded/studio.mjs',import.meta.url);
+    if (!existsSync(entry)) throw Error('Embedded Studio requires a TAF source checkout.');
+    return (await import(entry.href)).studio(process.argv.slice(4));
+  }
   if (['api','check','validate','build','test','package','capture','qualify'].includes(process.argv[2]) &&
       !process.argv.slice(3).some(arg=>arg==='--help' || arg==='-h')) {
     const { projectCommand } = await import('./commands.js');

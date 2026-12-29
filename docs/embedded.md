@@ -1,5 +1,7 @@
 # TAF Embedded
 
+See [native Studio, Pico 2, STM32 and diagnostics](../embedded/STUDIO.md) for the local firmware workflow.
+
 TAF Embedded includes a standalone C runtime for the ESP32-S3, a USB client and seven Studio display profiles. The physical target uses a landscape ST7789 SPI display at 320×240. The other six displays are simulator presets.
 
 ## Run the pedalboard offline

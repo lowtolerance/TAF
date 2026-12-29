@@ -1,0 +1,96 @@
+# Native devices in TAF Studio
+
+Use a trusted local checkout, Node 24 and a C11 compiler (cc on Linux,
+MinGW GCC on Windows, or set CC to a compiler executable). Install repository
+dependencies with npm ci --ignore-scripts. Hosted Studio sessions have no
+access to these commands. Run from the repository root in an interactive
+terminal at least 72 columns by 22 rows.
+
+## E7 · Edit, preview, build and flash
+
+```sh
+npm run studio -- --embedded preview a2
+npm run studio -- --embedded build a2
+```
+
+The equivalent shortcut is npm run studio:embedded -- preview a2.
+Choose a2, esp32s3, rp2350 or stm32. The preview compiles the actual C
+shell for your computer. It simulates display, buttons, timers and a RAM
+preset slot. It does not drive sound, GPIO, radios or removable media.
+Edit embedded/esp32s3/main/pedalboard.c or taf_shell.c in your editor.
+Saving C or header files in that folder recompiles the local preview.
+A successful reload starts fresh. A compiler error leaves the last good
+preview running. Never use untrusted C sources.
+
+| Input | Action |
+| --- | --- |
+| Arrows, Enter, Escape | Navigate, select, back |
+| Tab, Shift+Tab | Next, previous |
+| H, B | Apps, A2 bypass |
+| R | Reboot the preview and keep the simulated saved preset |
+| C | Compile board firmware with the selected toolchain |
+| Q | Close the preview |
+
+Build prints a fresh output directory under the OS temporary directory.
+Copy binaries you want to retain before clearing temporary files.
+For ESP32-S3 use an activated ESP-IDF 5.5.2 environment. A2 selects
+sdkconfig.defaults plus sdkconfig.a2. The generic esp32s3 profile uses
+sdkconfig.defaults only. Both are offline. Use the [A2 guide](esp32s3/A2.md)
+for the 32 MB octal flash profile and UART requirements.
+
+Flash is a separate command. It compiles again before writing, requires
+the exact port and replaces firmware on the selected board. For example,
+only after checking that COM8 is the intended A2 service UART, run
+
+```sh
+npm run studio -- --embedded flash a2 COM8 --confirm-flash
+```
+
+On Linux substitute the actual port such as /dev/ttyACM0. There is no
+automatic port selection, reset on save, or upload after a failed compile.
+
+## E8 · Pico 2 and Nucleo-F411RE
+
+Install Arduino CLI and the matching core. In the Arduino board manager
+configure the relevant index or pass it to the CLI as shown.
+
+```sh
+arduino-cli core update-index --additional-urls https://github.com/earlephilhower/arduino-pico/releases/download/global/package_rp2040_index.json
+arduino-cli core install rp2040:rp2040@4.6.1 --additional-urls https://github.com/earlephilhower/arduino-pico/releases/download/global/package_rp2040_index.json
+npm run studio -- --embedded build rp2350
+
+arduino-cli core update-index --additional-urls https://github.com/stm32duino/BoardManagerFiles/raw/main/package_stmicroelectronics_index.json
+arduino-cli core install STMicroelectronics:stm32@2.10.1 --additional-urls https://github.com/stm32duino/BoardManagerFiles/raw/main/package_stmicroelectronics_index.json
+npm run studio -- --embedded build stm32
+```
+
+The ARM ports run the shared native shell with an ST7789 320×240 display,
+eight active-low switches, 16-color CP437 rendering, EEPROM-backed presets
+and the visual tempo app. They are controls-only builds. I2S effects,
+relay switching and radio services remain ESP32-S3 features.
+
+| Signal | Pico 2 (RP2350) | Nucleo-F411RE |
+| --- | --- | --- |
+| SPI MOSI / SCLK | GP19 / GP18 | D11 / D13 |
+| CS / DC / reset | GP17 / GP20 / GP21 | D10 / A0 / A1 |
+| Up / Down / Left / Right | GP2–GP5 | D2–D5 |
+| Select / Back / Next / Previous | GP6–GP9 | D6–D9 |
+
+Use a compatible 3.3 V logic panel with zero offset. Connect each switch
+between its input and common ground. Use the board core's upload tools
+and drivers. A first Pico upload can require BOOTSEL and the generated UF2.
+Only attach the intended target when using the Nucleo ST-LINK uploader.
+Bench check rotation, colors, every key, preset recall across power loss
+and the 900 ms Next hold before relying on a new board.
+
+## E9 · UI diagnostics
+
+Hold Next for Apps, then Right for a snapshot. Select clears it. Back
+returns to Apps. Values follow the active shell across app changes.
+Paints count steps that transmitted cells, including full app switches.
+Cells count 8×16 character cells, not SPI bytes. Last and peak microseconds
+measure elapsed UI handling plus synchronous display work after input wait.
+The initial boot frame and diagnostic display updates are excluded.
+Shell bytes is sizeof(taf_shell), excluding driver buffers, stack, DSP and
+heap. Counters wrap at 32 bits. Preview timing excludes terminal output.
+Use the separate I2S UART counters for audio deadlines.

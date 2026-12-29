@@ -170,3 +170,31 @@ jobs:
                 grep -qw taf_mount_sd build-services/symbols.txt
               fi
             '
+  arm:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: rp2350
+            core: rp2040:rp2040@4.6.1
+            index: https://github.com/earlephilhower/arduino-pico/releases/download/global/package_rp2040_index.json
+          - target: stm32
+            core: STMicroelectronics:stm32@2.10.1
+            index: https://github.com/stm32duino/BoardManagerFiles/raw/main/package_stmicroelectronics_index.json
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: arduino/setup-arduino-cli@v2
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24.x'
+          package-manager-cache: false
+      - name: Compile the native shell and ST7789 drivers
+        run: |
+          arduino-cli core update-index --additional-urls "${{ matrix.index }}"
+          arduino-cli core install "${{ matrix.core }}" --additional-urls "${{ matrix.index }}"
+          node embedded/studio.mjs build "${{ matrix.target }}"
