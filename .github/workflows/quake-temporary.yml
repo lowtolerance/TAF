@@ -11,14 +11,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04]
+        os: [ubuntu-24.04, windows-2022]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-          fetch-depth: 6
+          fetch-depth: 15
       - uses: actions/setup-node@v6
         with:
           node-version: '24'
@@ -32,19 +32,23 @@ jobs:
           npm run audio:setup
           if($LASTEXITCODE){throw 'audio'}
           npm install --prefix "$dir/browser" playwright-core@1.55.0 --no-audit --no-fund --ignore-scripts
+          node "$dir/browser/node_modules/playwright-core/cli.js" install chromium --only-shell
+          if($LASTEXITCODE){throw 'browser install'}
+          $env:TAF_CHROMIUM=(Get-ChildItem -Path "$HOME/.cache/ms-playwright","$env:LOCALAPPDATA/ms-playwright" -Recurse -File -ErrorAction SilentlyContinue | Where-Object {$_.Name -in 'headless_shell','headless_shell.exe','chrome-headless-shell','chrome-headless-shell.exe'} | Select-Object -First 1).FullName
+          if(!$env:TAF_CHROMIUM){throw 'no chrome'}
           cd $dir
           function DownloadArchive($url,$name) {
           curl -fsSL --retry 2 $url -o "$name.zip"
           if($LASTEXITCODE){throw $name}
           New-Item -ItemType Directory $name|Out-Null
-          unzip -q "$name.zip" -d scratch
-          Move-Item scratch/*/* $name
+          if($IsWindows){tar -xf "$name.zip" --strip-components 1 -C $name}
+          else {unzip -q "$name.zip" -d scratch; Move-Item scratch/*/* $name}
           if($LASTEXITCODE){throw $name}
           }
           DownloadArchive https://codeload.github.com/id-Software/Quake/zip/bf4ac424ce754894ac8f1dae6a3981954bc9852d src
           (Invoke-RestMethod 'https://api.github.com/repos/lavenderdotpet/LibreQuake/releases/tags/v0.09-beta').assets | Where-Object {$_.size -eq 55987573} | ForEach-Object {curl -fsSL $_.browser_download_url -o lite.zip}
           if((Get-FileHash lite.zip).Hash -ne '428e736b2f01d953e09a08c60bee975bdc4a0ac2219e97fa095c8af41754da83'){throw 'fixture'}
-          unzip -q lite.zip
+          if($IsWindows){tar -xf lite.zip} else {unzip -q lite.zip}
           if($IsWindows){python -m pip install ziglang==0.13.0 --target zigpkg > pip.log}
           
           cd "$env:GITHUB_WORKSPACE/examples/taf-quake"
