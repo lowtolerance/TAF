@@ -10,7 +10,8 @@ import {createQuake} from './index.js';
 const [engine,dataDir,origin,digest]=process.argv.slice(2);
 const direct=origin==='https://10.189.91.1:32123';
 const tls=direct?{key:await readFile(process.env.TAF_TEST_KEY),cert:await readFile(process.env.TAF_TEST_CERT)}:undefined;
-if((!direct && !/^https:\/\/[a-z0-9-]+\.(?:trycloudflare\.com|app\.lhr\.life|run\.pinggy-free\.link)$/.test(origin))||!/^[a-f0-9]{64}$/.test(digest))
+const digests=digest?.split(',')??[];
+if((!direct && !/^https:\/\/[a-z0-9-]+\.(?:trycloudflare\.com|app\.lhr\.life|run\.pinggy-free\.link)$/.test(origin))||!digests.length || digests.length>8 || !digests.every(d=>/^[a-f0-9]{64}$/.test(d)))
   throw Error('Expected isolated test origin and one-run cookie digest');
 const saveDir=await mkdtemp(join(tmpdir(),'taf-wan-'));
 // Reset high-water marks at each accepted input probe, keeping the
@@ -46,12 +47,12 @@ try{
       audioSink(b){const ok=caller.audioSink(b);if(!ok)info.audioRejected++;return ok;},
       pixelSink(b){const ok=caller.pixelSink(b);if(!ok)info.videoRejected++;return ok;}
     });
-  }},{benchmark:{localPeer:direct && process.env.TAF_LOCAL_PEER==='1',tls,origin,measure,disconnected(id){
+  }},{benchmark:{localPeer:direct && process.env.TAF_LOCAL_PEER==='1',tls,origin,measure,occupied:()=>game.occupied(),disconnected(id){
     const info=active.get(id);
     if(info)info.beforeClose=[info.audioRejected,info.videoRejected];
   },authorize(req){
     const token=/(?:^|;\s*)__Host-taf=([a-f0-9]{64})(?:;|$)/.exec(req.headers.cookie??'')?.[1];
-    return !!token && createHash('sha256').update(token).digest('hex')===digest;
+    return !!token && digests.includes(createHash('sha256').update(token).digest('hex'));
   }}});
   console.log('Ready');
   let peak=0;

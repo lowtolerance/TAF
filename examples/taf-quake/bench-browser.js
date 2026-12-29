@@ -23,6 +23,9 @@ const ticket=remote?(await readFile(process.argv[8],'utf8')).trim():null;
 const duration=Number(seconds)*1000;
 assert.ok(duration>=5000 && duration<=120000);
 const mixed=direct && process.argv.includes('--profiles');
+const shard=mixed?Number(process.env.TAF_Q7_SHARD??0):0;
+assert.ok(Number.isInteger(shard) && shard>=0 && shard<=4);
+const slots=shard?[shard-1,shard+3]:[0,1,2,3,4,5,6,7];
 const {chromium,webkit,devices}=createRequire(resolve(deps,'package.json'))('playwright-core');
 const browser=await chromium.launch(process.env.TAF_CHROMIUM?
   {executablePath:process.env.TAF_CHROMIUM,args}:{channel:'chrome',args});
@@ -150,7 +153,7 @@ try {
     requestAnimationFrame(sample);
   }
   const pages=[];
-  for(let i=0;i<8;i++) {
+  for(const i of slots) {
     const profile=mixed?(i<4?'Desktop Chrome':i<6?'iPhone 13':'iPad (gen 7)'):null;
     const touch=mixed && i>=4;
     const engine=touch && mobile?mobile:browser;
@@ -186,7 +189,7 @@ try {
     else await joinGame(p);
   }
   async function joinGame(p){
-    if(mixed && pages.indexOf(p)>=4)await p.getByRole('button',{name:'3',exact:true}).tap();
+    if(mixed && slots[pages.indexOf(p)]>=4)await p.getByRole('button',{name:'3',exact:true}).tap();
     else await p.keyboard.press('3');
     await p.locator('#image').waitFor();
   }
@@ -201,8 +204,9 @@ try {
       window.dispatchEvent(new KeyboardEvent('keydown',init));
       setTimeout(()=>window.dispatchEvent(new KeyboardEvent('keyup',init)),110);
     },160);
-  },i)));
-  if(remote)await pages[0].evaluate(()=>{
+  },slots[i])));
+  if(shard)await pages[0].waitForFunction(async()=>await (await fetch('/benchmark-running')).json()===8,null,{timeout:90000,polling:300});
+  if(remote && shard<=1)await pages[0].evaluate(()=>{
     const log=window.trace.control=[];
     async function ping(){
       const t=performance.now();
@@ -258,6 +262,10 @@ try {
       rafMax:maxGap(ticks),wireMax:maxGap(v.map(([t])=>t)),over66:gaps.filter(n=>n>66.7).length,hidden,audio:a.length,peaks,
       Mbps:+(v.concat(a).reduce((sum,[,n])=>sum+n,0)*8/duration/1000).toFixed(2)};
   },{start,duration})));
+  if(shard){
+    assert.equal(await pages[0].evaluate(async()=>await (await fetch('/benchmark-running')).json()),8);
+    await new Promise(resolve=>setTimeout(resolve,3000));
+  }
   console.log('ServerTotals',JSON.stringify(stats));
   console.log('BrowserFPS',browser.version(),seconds,JSON.stringify(rows));
   assert.ok(rows.every(r=>!r.hidden && (sound?r.audio && (!remote || r.distinct>0) && r.peaks.every(peak=>peak>0):!r.audio) && r.frames));

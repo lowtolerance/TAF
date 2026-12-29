@@ -42,6 +42,8 @@ export async function serve(game,{stream=process.platform==='win32' || process.e
   const server=benchmark?.tls?createTLS(benchmark.tls):createServer();
   server.on('request',(req,res)=>{
     if(!allowed(req))return res.writeHead(404).end();
+    if(benchmark?.occupied && req.method==='GET' && req.url==='/benchmark-running')
+      return res.writeHead(200,{'Cache-Control':'no-store','Content-Type':'application/json'}).end(JSON.stringify(benchmark.occupied()));
     if(benchmark && req.method==='GET' && req.url==='/benchmark-ping')
       return res.writeHead(204,{'Cache-Control':'no-store'}).end();
     if(stream && req.url==='/output')return attachStream(req,res,url,peers);
