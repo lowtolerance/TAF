@@ -1,8 +1,11 @@
 import {motionDecode,vectorBytes} from './motion.js';
 
 async function inflate(bytes,expected) {
-  const reader=new Blob([bytes]).stream()
-    .pipeThrough(new DecompressionStream('deflate')).getReader();
+  const stream=new DecompressionStream('deflate');
+  const writer=stream.writable.getWriter();
+  const reader=stream.readable.getReader();
+  const wrote=Promise.all([writer.write(bytes),writer.close()]);
+  wrote.catch(()=>{});
   const data=new Uint8Array(expected);
   let pos=0;
   try {
@@ -12,6 +15,7 @@ async function inflate(bytes,expected) {
       data.set(value,pos);
       pos+=value.length;
     }
+    await wrote;
   } finally {await reader.cancel();}
   if(pos!==expected) throw Error('Truncated frame');
   return data;
@@ -53,16 +57,21 @@ export function pixelDecoder() {
   };
 }
 
+const surfaces=new WeakMap();
 export async function decodePixels(bytes,decode=pixelDecoder()) {
   const {width,height,indexed:data}=await decode(bytes);
   return canvas=>{
     if(canvas.width!==width) canvas.width=width;
     if(canvas.height!==height) canvas.height=height;
     const ctx=canvas.getContext('2d',{alpha:false});
-    const image=ctx.createImageData(width,height);
+    let image=surfaces.get(canvas);
+    if(!image || image.width!==width || image.height!==height) {
+      image=ctx.createImageData(width,height);
+      surfaces.set(canvas,image);
+    }
     expand(data,image.data);
     ctx.putImageData(image,0,0);
-    Object.assign(canvas.style,{left:'0%',top:'0%',width:'100%',height:'100%',objectFit:'contain'});
+    if(canvas.hidden || canvas.style.objectFit!=='contain') Object.assign(canvas.style,{left:'0%',top:'0%',width:'100%',height:'100%',objectFit:'contain'});
     canvas.hidden=false;
   };
 }

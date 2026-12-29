@@ -225,7 +225,7 @@ export async function createService({engine,dataDir,saveDir,game='id1',map='star
       const input=createInput({press:client.press,look:client.look,action});
       reader=openInput(session,input,caller);
       timer=setInterval(input.tick,1000/fps);
-      caller.ready?.({pid:client.pid,slot:p.slot,stats:view.stats});
+      caller.ready?.({pid:client.pid,slot:p.slot,fps,stats:view.stats});
       while(!signal.aborted) {
         try {input.handle(await reader.read(undefined,signal));}
         catch(error) {if(!signal.aborted) throw error;}
@@ -280,7 +280,7 @@ export async function createService({engine,dataDir,saveDir,game='id1',map='star
     p.watchers.add(view);
     viewers++;
     try {
-      caller.ready?.({slot,stats:view.stats});
+      caller.ready?.({slot,fps,stats:view.stats});
       while(!signal.aborted) {
         const key=await session.key(1000,signal);
         if(!checkAccess()) break;

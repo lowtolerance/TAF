@@ -76,15 +76,15 @@ export async function serve(game) {
       socket.send(bytes);
       return true;
     }
-    function announce(message,mode) {
+    function announce(message,mode,fps) {
       if (socket.readyState===1 && socket.bufferedAmount<262144)
-        socket.send(JSON.stringify({message,mode}));
+        socket.send(JSON.stringify({message,mode,fps}));
     }
     const job=Promise.resolve().then(()=>game.run(session,{
       id,name:'P'+id.slice(0,7),audioSink,pixelSink,webRegion:true,deltaPixels:true,refresh:()=>revision,
       notice:message=>announce(message),
       lobby:()=>announce('Connected','lobby'),
-      ready:({pid})=>pid ? announce('Playing','playing') : announce('Watching','watching'),
+      ready:({pid,fps})=>pid ? announce('Playing','playing',fps) : announce('Watching','watching',fps),
     }))
       .catch(error=>{if(!session.closed) console.error('TAF-Quake session failed',error);})
       .finally(()=>{jobs.delete(job); session.close();});

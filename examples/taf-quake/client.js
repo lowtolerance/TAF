@@ -73,10 +73,28 @@ socket.onopen=()=>{
 };
 // Deltas depend on the preceding accepted image. Bound the backlog and
 // request an independent frame instead of painting against a stale reference.
-const pending=[];
+const pending=[],ready=[];
+let animation=0,due=0,period=1000/30;
+function present(time) {
+  animation=0;
+  if(!ready.length) return;
+  if(time>=due-2 || ready.length>2) {
+    ready.shift()(image);
+    due=due && Math.abs(time-due)<period/2 ? due+period : time+period;
+  }
+  if(ready.length) animation=requestAnimationFrame(present);
+}
+function enqueue(draw) {
+  if(ready.length>=8) ready.shift();
+  ready.push(draw);
+  if(!animation) animation=requestAnimationFrame(present);
+}
 let decode=pixelDecoder(),decoding=false,generation=0,direct=false,waiting=false;
 function invalidate() {
   generation++;
+  cancelAnimationFrame(animation);
+  animation=due=0;
+  ready.length=0;
   pending.length=0;
   decode=pixelDecoder();
 }
@@ -96,10 +114,10 @@ async function pixels(bytes) {
     if (bytes.length===1) return clearDirect();
     if (!direct) {overlay.clear();direct=true;}
     waiting=false;
-    if (pending.length) invalidate();
+    if(pending.length>=16) invalidate();
   } else {
     if (waiting) return;
-    if (!direct || pending.length>=3) return resync();
+    if (!direct || pending.length>=16) return resync();
   }
   pending.push(bytes);
   if (decoding) return;
@@ -109,7 +127,7 @@ async function pixels(bytes) {
       const current=generation, frame=pending.shift();
       try {
         const draw=await decodePixels(frame,decode);
-        if (current===generation) draw(image);
+        if (current===generation) enqueue(draw);
       } catch {
         if (current===generation) resync();
       }
@@ -118,7 +136,8 @@ async function pixels(bytes) {
 }
 socket.onmessage=event=>{
   if (typeof event.data==='string') {
-    const {message,mode}=JSON.parse(event.data);
+    const {message,mode,fps}=JSON.parse(event.data);
+    if(fps>=10 && fps<=60) period=1000/fps;
     status.textContent=message;
     if (mode) {
       controls(mode==='playing' ? movement : choices);
