@@ -1,14 +1,16 @@
 // Disposable internet benchmark only. No game data or account state is
-// served. An external HTTPS reverse proxy must target this loopback port.
+// served. Direct TLS binds only to the isolated benchmark peer interface.
 import {createHash} from 'node:crypto';
-import {mkdtemp,rm} from 'node:fs/promises';
+import {mkdtemp,rm,readFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {serve} from './web.js';
 import {createQuake} from './index.js';
 
 const [engine,dataDir,origin,digest]=process.argv.slice(2);
-if(!/^https:\/\/[a-z0-9-]+\.(?:trycloudflare\.com|app\.lhr\.life|run\.pinggy-free\.link)$/.test(origin)||!/^[a-f0-9]{64}$/.test(digest))
+const direct=origin==='https://10.189.91.1:32123';
+const tls=direct?{key:await readFile(process.env.TAF_TEST_KEY),cert:await readFile(process.env.TAF_TEST_CERT)}:undefined;
+if((!direct && !/^https:\/\/[a-z0-9-]+\.(?:trycloudflare\.com|app\.lhr\.life|run\.pinggy-free\.link)$/.test(origin))||!/^[a-f0-9]{64}$/.test(digest))
   throw Error('Expected isolated test origin and one-run cookie digest');
 const saveDir=await mkdtemp(join(tmpdir(),'taf-wan-'));
 // Reset high-water marks at each accepted input probe, keeping the
@@ -44,7 +46,7 @@ try{
       audioSink(b){const ok=caller.audioSink(b);if(!ok)info.audioRejected++;return ok;},
       pixelSink(b){const ok=caller.pixelSink(b);if(!ok)info.videoRejected++;return ok;}
     });
-  }},{benchmark:{origin,measure,disconnected(id){
+  }},{benchmark:{tls,origin,measure,disconnected(id){
     const info=active.get(id);
     if(info)info.beforeClose=[info.audioRejected,info.videoRejected];
   },authorize(req){

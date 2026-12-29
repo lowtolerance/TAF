@@ -11,13 +11,20 @@ import {createQuake} from './index.js';
 const [engine,dataDir,deps='.',seconds='60',port='29817']=process.argv.slice(2);
 const sound=process.argv[7]!=='video-only';
 const remote=engine==='--internet';
-if(remote && !/^https:\/\/[a-z0-9-]+\.(?:trycloudflare\.com|app\.lhr\.life|run\.pinggy-free\.link)$/.test(dataDir))throw Error('Invalid test origin');
+const direct=remote && dataDir==='https://10.189.91.1:32123';
+const args=['--disable-gpu'];
+if(direct){
+  const pin=process.env.TAF_TEST_PIN;
+  assert.match(pin,/^[a-zA-Z0-9+/]{43}=$/);
+  args.push('--ignore-certificate-errors-spki-list='+pin);
+}
+if(remote && !direct && !/^https:\/\/[a-z0-9-]+\.(?:trycloudflare\.com|app\.lhr\.life|run\.pinggy-free\.link)$/.test(dataDir))throw Error('Invalid test origin');
 const ticket=remote?(await readFile(process.argv[8],'utf8')).trim():null;
 const duration=Number(seconds)*1000;
 assert.ok(duration>=5000 && duration<=120000);
 const {chromium}=createRequire(resolve(deps,'package.json'))('playwright-core');
 const browser=await chromium.launch(process.env.TAF_CHROMIUM?
-  {executablePath:process.env.TAF_CHROMIUM,args:['--disable-gpu']}:{channel:'chrome',args:['--disable-gpu']});
+  {executablePath:process.env.TAF_CHROMIUM,args}:{channel:'chrome',args});
 const saveDir=await mkdtemp(join(tmpdir(),'tafq-fps-'));
 let host;
 const errors=[];
@@ -242,6 +249,8 @@ try {
   if(process.argv.includes('--verify')){
     if(process.platform==='win32' || process.env.TAF_TEST_STREAM==='1')
       assert.ok(rows.every(r=>r.streaming),'Unexpected stream fallback');
+    if(direct)assert.ok(rows.every(r=>r.path.matched===r.path.sent && !r.path.audioRejected && !r.path.videoRejected),
+      'Incomplete input probes or media rejected during gameplay');
     assert.ok(stats.every(s=>!s.videoRejected && (!sound || !s.audioRejected)),
       'Backpressure rejected a media write');
     assert.ok(rows.every(r=>r.fps>=29.95 && r.fps<=30.05 && r.p95<=50 && r.max<=100),

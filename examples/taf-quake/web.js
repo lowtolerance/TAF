@@ -2,6 +2,7 @@ import {StreamServer,attachStream} from './stream-socket.js';
 import {encodePCM} from './pcm-codec.js';
 // Disposable browser host. Keep it on loopback and use real account IDs in a BBS.
 import {createServer} from 'node:http';
+import {createServer as createTLS} from 'node:https';
 import {createHash, randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {fileURLToPath,pathToFileURL} from 'node:url';
@@ -38,7 +39,8 @@ export async function serve(game,{stream=process.platform==='win32' || process.e
   assets.set('/',html);
   let url,authority;
   const allowed=req=>req.headers.host===authority && (!benchmark || benchmark.authorize(req));
-  const server=createServer((req,res)=>{
+  const server=benchmark?.tls?createTLS(benchmark.tls):createServer();
+  server.on('request',(req,res)=>{
     if(!allowed(req))return res.writeHead(404).end();
     if(benchmark && req.method==='GET' && req.url==='/benchmark-ping')
       return res.writeHead(204,{'Cache-Control':'no-store'}).end();
@@ -139,7 +141,7 @@ export async function serve(game,{stream=process.platform==='win32' || process.e
   });
   await new Promise((ok,fail)=>{
     server.once('error',fail);
-    server.listen(benchmark?32123:0,'127.0.0.1',()=>{server.off('error',fail);ok();});
+    server.listen(benchmark?32123:0,benchmark?.tls?'10.189.91.1':'127.0.0.1',()=>{server.off('error',fail);ok();});
   });
   url=benchmark?.origin??'http://127.0.0.1:'+server.address().port;
   authority=new URL(url).host;
