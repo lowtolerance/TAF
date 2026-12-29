@@ -1,14 +1,29 @@
-// Keep the receiver talking during a large binary message. On Windows
-// loopback a stalled TCP send queue can otherwise block both media tracks.
-// ws reassembles the fragments into the original single message. The protocol
-// allows control frames between fragments and browsers answer automatically.
-export function mediaWrites(ws,windows=process.platform==='win32') {
-  function send(bytes) {
-    if(!windows) return ws.send(bytes);
-    for(let pos=0;pos<bytes.length;pos+=8192){
-      ws.ping();
-      ws.send(bytes.subarray(pos,pos+8192),{fin:pos+8192>=bytes.length});
+// A little-endian length, with the high bit marking a JSON status message.
+// Unlike a WebSocket message, a fetch chunk can end in the middle of any field.
+export const maxOutput=2*1024*1024;
+export function streamParser(receive){
+  const header=new Uint8Array(4),view=new DataView(header.buffer);
+  const decoder=new TextDecoder();
+  let used=0,body,text;
+  return chunk=>{
+    let pos=0;
+    while(pos<chunk.length){
+      const target=body??header;
+      const count=Math.min(target.length-used,chunk.length-pos);
+      target.set(chunk.subarray(pos,pos+count),used);
+      pos+=count;
+      used+=count;
+      if(used!==target.length)continue;
+      used=0;
+      if(body){
+        receive(text?decoder.decode(body):body.buffer);
+        body=undefined;
+      } else {
+        const word=view.getUint32(0,true),length=word&0x7fffffff;
+        if(!length || length>maxOutput)throw RangeError('Invalid output size');
+        text=word>=0x80000000;
+        body=new Uint8Array(length);
+      }
     }
-  }
-  return {audio:send,video:send};
+  };
 }

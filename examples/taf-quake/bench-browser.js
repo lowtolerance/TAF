@@ -75,12 +75,14 @@ try {
     window.WebSocket=class extends WebSocket {
       constructor(...args){
         super(...args);
-        this.addEventListener('message',e=>{
-          if(typeof e.data==='string')return;
-          const b=new Uint8Array(e.data);
+        const count=data=>{
+          if(typeof data==='string')return;
+          const b=new Uint8Array(data);
           if(b[0]===1||b[0]===2)trace.wire.push([performance.now(),b.length]);
           if(b[0]===0||b[0]===3)trace.audio.push([performance.now(),b.length]);
-        });
+        };
+        this.addEventListener('message',e=>count(e.data));
+        this.addEventListener('stream-packet',e=>{trace.streaming=true;count(e.detail);});
       }
     };
     let seen=0;
@@ -138,7 +140,7 @@ try {
     const peaks=[1,2].map(channel=>+Math.max(0,...levels.map(p=>p[channel])).toFixed(4));
     const gaps=times.slice(1).map((t,i)=>t-times[i]).sort((a,b)=>a-b);
     const ms=q=>Math.round(gaps[Math.floor(q*(gaps.length-1))]*10)/10;
-    return {received:v.length,draw:draw.filter(within).length,frames:times.length,
+    return {streaming:!!window.trace.streaming,received:v.length,draw:draw.filter(within).length,frames:times.length,
       fps:+(times.length*1000/duration).toFixed(2),p95:ms(.95),p99:ms(.99),max:ms(1),
       rafMax:maxGap(ticks),wireMax:maxGap(v.map(([t])=>t)),over66:gaps.filter(n=>n>66.7).length,hidden,audio:a.length,peaks,
       Mbps:+(v.concat(a).reduce((sum,[,n])=>sum+n,0)*8/duration/1000).toFixed(2)};

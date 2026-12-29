@@ -1,4 +1,4 @@
-import {mediaWrites} from './media-writes.js';
+import {StreamServer,attachStream} from './stream-socket.js';
 import {encodePCM} from './pcm-codec.js';
 // Disposable browser host. Keep it on loopback and use real account IDs in a BBS.
 import {createServer} from 'node:http';
@@ -6,7 +6,6 @@ import {createHash, randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {build} from 'esbuild';
-import {WebSocketServer} from 'ws';
 import {attachWebTransport} from '@lowtolerance/taf/transport/web';
 import {TerminalSession} from '@lowtolerance/taf/session';
 import {validPCM} from './web-audio.js';
@@ -28,10 +27,10 @@ function normalize({name,ch,id,phase,col,row,dx,dy,buttons}) {
     return {name,phase};
 }
 
-export async function serve(game) {
+export async function serve(game,{stream=process.platform==='win32' || process.env.TAF_TEST_STREAM==='1'}={}) {
   const [{outputFiles},html]=await Promise.all([
     build({entryPoints:{client:path('client.js'),worklet:path('../../packages/audio/src/web/worklet.js')},
-      outdir:'.',bundle:true,write:false,format:'esm',platform:'browser',
+      define:{TAF_STREAM:JSON.stringify(stream)},outdir:'.',bundle:true,write:false,format:'esm',platform:'browser',
       alias:{'@lowtolerance/taf/audio':path('../../src/services/audio.js')}}),
     readFile(path('client.html')),
   ]);
@@ -39,11 +38,12 @@ export async function serve(game) {
   assets.set('/',html);
   let url;
   const server=createServer((req,res)=>{
+    if(stream && req.url==='/output')return attachStream(req,res,url,peers);
     if (req.headers.host!==url?.slice(7) || req.method!=='GET' || !assets.has(req.url))
       return res.writeHead(404).end();
     res.writeHead(200,{
       'Cache-Control':'no-store',
-      'Content-Security-Policy':"default-src 'none'; script-src 'self'; media-src blob:; style-src 'unsafe-inline'; connect-src "+url.replace('http:','ws:')+"; frame-ancestors 'none'",
+      'Content-Security-Policy':"default-src 'none'; script-src 'self'; media-src blob:; style-src 'unsafe-inline'; connect-src 'self' "+url.replace('http:','ws:')+"; frame-ancestors 'none'",
       'Content-Type':req.url==='/' ? 'text/html; charset=utf-8' : 'text/javascript',
       'X-Content-Type-Options':'nosniff',
     });
@@ -52,13 +52,14 @@ export async function serve(game) {
 
   const peers=new Map(), jobs=new Set();
   const wss=attachWebTransport({
-    server,WebSocketServer,allowEvents:true,
+    server,WebSocketServer:StreamServer,allowEvents:true,
     verifyClient:({origin,req})=>origin===url && req.headers.host===url.slice(7) &&
       /^tafquake-[a-f0-9]{32}$/.test(req.headers['sec-websocket-protocol']??'') && peers.size<16,
     resolvePeer:req=>req.peer,
   },transport=>{
     const {socket,id}=peers.get(transport.remote);
-    const output=mediaWrites(socket);
+    const peer=peers.get(transport.remote);
+    peer.offered=false;
     transport.caps.kittyGraphics=true;
     const session=new TerminalSession(transport);
     let consent=false, revision=0;
@@ -70,12 +71,12 @@ export async function serve(game) {
     });
     function audioSink(pcm) {
       if (!consent || !validPCM(pcm) || socket.readyState!==1 || socket.bufferedAmount>65536) return false;
-      output.audio(encodePCM(pcm));
+      socket.send(encodePCM(pcm));
       return true;
     }
     function pixelSink(bytes) {
       if (socket.readyState!==1 || (bytes.length>1 && socket.bufferedAmount>131072)) return false;
-      output.video(bytes);
+      socket.send(bytes);
       return true;
     }
     function announce(message,mode,fps) {
@@ -98,7 +99,24 @@ export async function serve(game) {
   wss.prependListener('connection',(socket,req)=>{
     const id=createHash('sha256').update(socket.protocol).digest('hex');
     req.peer=randomUUID();
-    peers.set(req.peer,{socket,id});
+    const peer={socket,id,offered:false};
+    peers.set(req.peer,peer);
+    if(stream)socket.once('message',data=>{
+      // This listener precedes the transport's hello handling.
+      let hello;
+      try {hello=JSON.parse(data.toString());}catch{return;}
+      if(hello?.t==='output'){
+        peer.offered=true;
+        socket.send(JSON.stringify({offer:req.peer}));
+        socket.prependOnceListener('message',next=>{
+          let ack;
+          try {ack=JSON.parse(next.toString());}catch{return;}
+          if(peer.offered===false && peer.response && ack?.t==='hello' && ack.stream===true)
+            socket.output=peer.response;
+          else peer.response?.end();
+        });
+      }
+    });
     socket.once('close',()=>peers.delete(req.peer));
   });
   await new Promise((ok,fail)=>{

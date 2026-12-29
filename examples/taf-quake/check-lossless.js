@@ -33,14 +33,20 @@ try {
 
 assert.ok(frames.length>100 && sounds.length>100);
 let oldVideo=0,newVideo=0,oldAudio=0,newAudio=0;
+// Framing estimate for one HTTP/1.1 chunk per media message, excluding
+// connection setup, control traffic and TCP/IP on both transports.
+const headerBytes=n=>n<126?2:n<65536?4:10;
+const streamBytes=n=>n+4+(n+4).toString(16).length+4;
+let legacyWire=0,windowsWire=0;
 const legacy=pixelEncoder(),optimized=pixelEncoder({deltaPixels:true});
 const decode=pixelDecoder();
 const before=Buffer.alloc(width*height*4),after=Buffer.alloc(before.length);
 for(const frame of frames) {
-  await legacy.send(frame,b=>{oldVideo+=b.length;});
+  await legacy.send(frame,b=>{oldVideo+=b.length;legacyWire+=b.length+headerBytes(b.length);});
   let packet;
   await optimized.send(frame,b=>{packet=b;});
   newVideo+=packet.length;
+  windowsWire+=streamBytes(packet.length);
   const result=await decode(packet);
   assert.ok(frame.indexed.equals(result.indexed),'Palette or index mismatch');
   expand(frame.indexed,before);
@@ -50,11 +56,14 @@ for(const frame of frames) {
 for(const bytes of sounds) {
   const packet=encodePCM(bytes);
   oldAudio+=bytes.length+1;
+  legacyWire+=bytes.length+1+headerBytes(bytes.length+1);
+  windowsWire+=streamBytes(packet.length);
   newAudio+=packet.length;
   assert.ok(bytes.equals(decodePCM(packet)),'Stereo sample mismatch');
 }
 console.log(JSON.stringify({frames:frames.length,pixels:width*height*frames.length,
   stereoPairs:(oldAudio-sounds.length)/4,oldVideo,newVideo,oldAudio,newAudio,
+  legacyWire,windowsWire,windowsWireSavedPercent:+(100*(1-windowsWire/legacyWire)).toFixed(2),
   savedPercent:+(100*(1-(newVideo+newAudio)/(oldVideo+oldAudio))).toFixed(2)}));
 
 // Measure sustained encoder throughput with no dropped frames. Eight

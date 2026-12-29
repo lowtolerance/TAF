@@ -1,31 +1,45 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mediaWrites} from './media-writes.js';
-import {WebSocket,WebSocketServer} from 'ws';
 import {once} from 'node:events';
+import {WebSocket} from 'ws';
+import {serve} from './web.js';
+import {streamParser,maxOutput} from './media-writes.js';
 
-test('a fragmented frame remains one exact binary message with stereo on either side',async t=>{
-  const server=new WebSocketServer({host:'127.0.0.1',port:0});
-  await once(server,'listening');
-  const connected=once(server,'connection');
-  const client=new WebSocket('ws://127.0.0.1:'+server.address().port);
-  t.after(()=>{client.terminate();server.close();});
-  const [socket]=await connected;
-  const output=mediaWrites(socket,true);
-  const packets=[Buffer.of(3,1,2),Buffer.alloc(16384,19),Buffer.alloc(33000,42),Buffer.of(1)];
-  const received=[];
-  const done=Promise.withResolvers();
-  client.on('message',data=>{
-    received.push(data);
-    if(received.length===packets.length)done.resolve();
-  });
-  output.audio(packets[0]);
-  for(const p of packets.slice(1))output.video(p);
-  await done.promise;
-  assert.deepEqual(received,packets);
+test('output preserves every boundary across split and joined fetch chunks',()=>{
+  const received=[],parse=streamParser(value=>received.push(value));
+  const data=Buffer.from([2,0,0,0,1,3,2,0,0,128,123,125]);
+  for(const byte of data)parse(Uint8Array.of(byte));
+  parse(data);
+  assert.deepEqual(received,[Uint8Array.of(1,3).buffer,'{}',Uint8Array.of(1,3).buffer,'{}']);
 });
-test('other hosts keep the original write',()=>{
-  const data=Buffer.alloc(32768),sent=[];
-  mediaWrites({send:b=>sent.push(b)},false).video(data);
-  assert.deepEqual(sent,[data]);
+test('output rejects oversized or empty messages before allocating',()=>{
+  for(const n of [0,maxOutput+1,0x80000000]){
+    const b=Buffer.alloc(4);
+    b.writeUInt32LE(n);
+    assert.throws(()=>streamParser(()=>{})(b),RangeError);
+  }
+});
+test('output requires the right origin and one live single-use ticket',{timeout:6000},async t=>{
+  const host=await serve({async run(session,caller){
+    caller.lobby();
+    await once(session.signal,'abort');
+  },async close(){}},{stream:true});
+  const socket=new WebSocket(host.url.replace('http','ws')+'/ws','tafquake-'+'1'.repeat(32),{origin:host.url});
+  t.after(async()=>{socket.terminate();await host.close();});
+  await once(socket,'open');
+  socket.send(JSON.stringify({t:'output'}));
+  const {offer}=JSON.parse((await once(socket,'message'))[0]);
+  assert.ok(offer);
+  const post=(origin,ticket)=>fetch(host.url+'/output',{method:'POST',headers:{origin,'x-taf-stream':ticket}});
+  assert.equal((await post('https://example.invalid',offer)).status,404);
+  assert.equal((await post(host.url,'invalid')).status,404);
+  const response=await post(host.url,offer);
+  assert.equal(response.status,200);
+  assert.equal((await post(host.url,offer)).status,404);
+  socket.send(JSON.stringify({t:'hello',stream:true}));
+  const reader=response.body.getReader(),messages=[],parse=streamParser(data=>messages.push(data));
+  while(!messages.length)parse((await reader.read()).value);
+  assert.equal(JSON.parse(messages[0]).message,'Connected');
+  socket.close();
+  assert.equal((await reader.read()).done,true);
 });

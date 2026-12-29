@@ -1,3 +1,4 @@
+import {streamParser} from './media-writes.js';
 import {decodePCM} from './pcm-codec.js';
 import {decodePixels,pixelDecoder} from './web-pixels.js';
 import {Terminal} from '@xterm/headless';
@@ -66,11 +67,41 @@ el('sound').addEventListener('click',async()=>{
   } else status.textContent='Audio unavailable. Try again.';
   screen.focus();
 },{signal});
-socket.onopen=()=>{
-  socket.send(JSON.stringify({t:'hello',cols:80,rows:25,reducedMotion:matchMedia('(prefers-reduced-motion: reduce)').matches}));
+function hello(stream){
+  socket.send(JSON.stringify({t:'hello',cols:80,rows:25,stream,reducedMotion:matchMedia('(prefers-reduced-motion: reduce)').matches}));
   status.textContent='Connected';
   screen.focus();
+}
+socket.onopen=()=>{
+  if(TAF_STREAM)socket.send(JSON.stringify({t:'output'}));
+  else hello(false);
 };
+async function openOutput(offer){
+  // Fall back before hello if the browser has exhausted its HTTP slots.
+  const controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),900);
+  const stop=()=>controller.abort();
+  signal.addEventListener('abort',stop,{once:true});
+  let reader;
+  try {
+    const response=await fetch('/output',{method:'POST',headers:{'X-TAF-Stream':offer},signal:controller.signal});
+    if(response.ok)reader=response.body?.getReader();
+  } catch {} finally {clearTimeout(timer);}
+  if(signal.aborted)return;
+  if(!reader){hello(false);return;}
+  hello(true);
+  const parse=streamParser(data=>{
+    if(typeof data!=='string')socket.dispatchEvent(new CustomEvent('stream-packet',{detail:data}));
+    receive(data);
+  });
+  try {
+    for(;;){
+      const {done,value}=await reader.read();
+      if(done || signal.aborted)break;
+      parse(value);
+    }
+  } catch {} finally {socket.close();}
+}
 // Deltas depend on the preceding accepted image. Bound the backlog and
 // request an independent frame instead of painting against a stale reference.
 const pending=[],ready=[];
@@ -134,9 +165,11 @@ async function pixels(bytes) {
     }
   } finally {decoding=false;}
 }
-socket.onmessage=event=>{
-  if (typeof event.data==='string') {
-    const {message,mode,fps}=JSON.parse(event.data);
+socket.onmessage=event=>receive(event.data);
+function receive(data){
+  if (typeof data==='string') {
+    const {message,mode,fps,offer}=JSON.parse(data);
+    if(offer)return void openOutput(offer);
     if(fps>=10 && fps<=60) period=1000/fps;
     status.textContent=message;
     if (mode) {
@@ -145,7 +178,7 @@ socket.onmessage=event=>{
     }
     return;
   }
-  const bytes=new Uint8Array(event.data);
+  const bytes=new Uint8Array(data);
   if (bytes[0]===0 || bytes[0]===3) {
     try { stream?.push(decodePCM(bytes)); } catch { /* Packet-local audio fault. */ }
   }
