@@ -125,11 +125,11 @@ a deliberately missing delta in Chromium, indexed pixels, mute and stereo
 output, real mouse and touch input, campaign recovery, all three multiplayer
 modes, PiP and lobby return. No production traffic was used.
 
-## Pacing retest
+## First pacing retest (superseded)
 
 The native loop previously discarded timing debt after late wakes. Passing
 the resulting short intervals to Host_FilterTime could also suppress a
-frame. Linux now sleeps to absolute monotonic deadlines. Both builds step
+frame. Linux now sleeps to absolute monotonic deadlines. Both builds at that revision step
 simulation at the requested interval, catch up within three ticks and
 resynchronize after longer stalls. The indexed server queue now accommodates
 a frame plus three catch-up ticks. Longer backlogs still shed stale video.
@@ -152,3 +152,42 @@ A 12-second Linux repeat after video capture finished gave 30.0, 29.7,
 30.0 FPS). Increasing the libuv thread pool to eight in a separate
 eight-player trial gave 29.1 FPS. Sustained 30 FPS at the writer remains
 unverified under contention.
+
+## Eight-caller recovery retest
+
+Run from this directory with the same Lite data and an isolated UDP range.
+
+```sh
+node bench.js ENGINE DATA lq_e0m1 dm indexed 60 29501 eight
+```
+
+A Linux diagnostic run with seven catch-up ticks and an eight-frame queue
+showed a 448 ms event-loop delay, 28.9 FPS at the source, 28.3 FPS at
+the session writer and 16–48 frames discarded per caller. Replaying
+overdue ticks immediately made recovery compete with compression.
+
+The native scheduler retains at most one second of debt and spaces
+recovery ticks by at least half a nominal interval. Fixed simulation
+steps preserve game speed after brief stalls. Longer stalls resynchronize
+instead of replaying an unbounded queue. A larger zlib output buffer
+reduces callbacks without changing compression level or pixel format.
+The first paced minute with eight queue slots reached 30.0 source FPS
+but three callers overflowed once each. The final indexed queue caps
+pending payload at 16 frames or 1 MiB per caller, whichever comes first.
+It drops the stale backlog on overflow. Non-indexed paths keep one slot.
+
+Two 60-second Linux runs averaged 30.0 FPS for the slowest caller and
+30.0 FPS overall, with zero queue drops on all eight streams. Combined
+payload including stereo was 43.8 and 41.1 Mbit/s. The second run recorded
+1,802–1,804 frames per caller over the actual timer window. The largest
+event-loop delays were 99.5 and 345.5 ms. These are session writer rates.
+Recovery cannot guarantee even 33 ms spacing or browser presentation
+during a host pause. Audio and video replay verified 132,300 stereo
+pairs and 11,520,000 pixels exactly, saving 38.03% versus legacy.
+
+The [standard Windows Server 2022 run](https://github.com/lowtolerance/TAF/actions/runs/52534173539)
+measured 30.0 FPS per caller, 1,801 frames each, zero queue drops,
+21.7 ms maximum loop delay and 43.4 Mbit/s combined over the same nominal
+minute. Its exact replay saved 39.04%. Both platforms passed 31 focused
+tests and native campaign, deathmatch, team and co-op checks. Linux also
+passed the Chromium gameplay and stereo checks.
