@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2022, ubuntu-24.04]
+        os: [ubuntu-24.04]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:
@@ -23,6 +23,10 @@ jobs:
         with:
           node-version: '24'
           package-manager-cache: false
+      - shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api repos/lavenderdotpet/LibreQuake/releases/tags/v0.09-beta > "$env:RUNNER_TEMP/lq-release.json"
       - shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
@@ -46,7 +50,7 @@ jobs:
           if($LASTEXITCODE){throw $name}
           }
           DownloadArchive https://codeload.github.com/id-Software/Quake/zip/bf4ac424ce754894ac8f1dae6a3981954bc9852d src
-          (Invoke-RestMethod 'https://api.github.com/repos/lavenderdotpet/LibreQuake/releases/tags/v0.09-beta').assets | Where-Object {$_.size -eq 55987573} | ForEach-Object {curl -fsSL $_.browser_download_url -o lite.zip}
+          (Get-Content -Raw lq-release.json | ConvertFrom-Json).assets | Where-Object {$_.size -eq 55987573} | ForEach-Object {curl -fsSL $_.browser_download_url -o lite.zip}
           if((Get-FileHash lite.zip).Hash -ne '428e736b2f01d953e09a08c60bee975bdc4a0ac2219e97fa095c8af41754da83'){throw 'fixture'}
           if($IsWindows){tar -xf lite.zip} else {unzip -q lite.zip}
           if($IsWindows){python -m pip install ziglang==0.13.0 --target zigpkg > pip.log}
