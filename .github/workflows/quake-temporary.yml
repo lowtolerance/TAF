@@ -1,0 +1,47 @@
+name: Quake Linux internet diagnostics
+on:
+  push:
+    branches: ['experimental/taf-1.7-quake']
+    paths: ['.github/workflows/quake-temporary.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  direct:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        side: [1, 2]
+    steps:
+      - id: key
+        run: |
+          sudo apt-get -qq update
+          sudo apt-get -qq install wireguard-tools
+          umask 077
+          wg genkey > "$RUNNER_TEMP/key"
+          echo "key=$(wg pubkey < "$RUNNER_TEMP/key")" >> "$GITHUB_OUTPUT"
+          echo "addr=$(curl -4fsS --retry 2 https://api.ipify.org)" >> "$GITHUB_OUTPUT"
+          sudo ip link add wg0 type wireguard
+          sudo wg set wg0 private-key "$RUNNER_TEMP/key" listen-port 51820
+          sudo ip addr add 10.189.91.${{ matrix.side }}/24 dev wg0
+          sudo ip link set wg0 mtu 1380 up
+      - name: peer ${{ steps.key.outputs.addr }} ${{ steps.key.outputs.key }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          other=$((3-${{ matrix.side }}))
+          for i in {1..40}; do
+            line=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs" --jq ".jobs[] | select(.name==\"direct ($other)\") | .steps[].name" | grep -E '^peer [0-9.]+ [a-zA-Z0-9+/]{43}=$' || true)
+            [[ -z "$line" ]] || break
+            sleep 3
+          done
+          read -r _ addr key <<< "$line"
+          test -n "$key"
+          sudo wg set wg0 peer "$key" endpoint "$addr:51820" allowed-ips "10.189.91.$other/32" persistent-keepalive 3
+          ping -c 4 -w 40 -W 2 "10.189.91.$other" || true
+          sudo wg show wg0
+          test "$(sudo wg show wg0 latest-handshakes | cut -f2)" -gt 0
+          sleep 10
