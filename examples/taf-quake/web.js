@@ -40,6 +40,8 @@ export async function serve(game,{stream=process.platform==='win32' || process.e
   const allowed=req=>req.headers.host===authority && (!benchmark || benchmark.authorize(req));
   const server=createServer((req,res)=>{
     if(!allowed(req))return res.writeHead(404).end();
+    if(benchmark && req.method==='GET' && req.url==='/benchmark-ping')
+      return res.writeHead(204,{'Cache-Control':'no-store'}).end();
     if(stream && req.url==='/output')return attachStream(req,res,url,peers);
     if (req.method!=='GET' || !assets.has(req.url))
       return res.writeHead(404).end();
@@ -79,13 +81,19 @@ export async function serve(game,{stream=process.platform==='win32' || process.e
     });
     if(benchmark)socket.once('close',()=>benchmark.disconnected(id));
     function audioSink(pcm) {
-      if (!consent || !validPCM(pcm) || socket.readyState!==1 || socket.bufferedAmount>65536) return false;
+      if (!consent || !validPCM(pcm) || socket.readyState!==1 || socket.bufferedAmount>65536) {
+        sample?.rejectAudio();
+        return false;
+      }
       socket.send(encodePCM(pcm));
       return true;
     }
     function pixelSink(bytes) {
       if(bytes.length>1)sample?.frame(socket.bufferedAmount);
-      if (socket.readyState!==1 || (bytes.length>1 && socket.bufferedAmount>131072)) return false;
+      if (socket.readyState!==1 || (bytes.length>1 && socket.bufferedAmount>131072)) {
+        sample?.rejectVideo();
+        return false;
+      }
       socket.send(bytes);
       return true;
     }

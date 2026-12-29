@@ -151,7 +151,7 @@ try {
       if(dataDir.endsWith('.run.pinggy-free.link'))
         await context.setExtraHTTPHeaders({'X-Pinggy-No-Screen':'1'});
       p.on('websocket',ws=>ws.on('socketerror',err=>console.log('Socket error',i,err)));
-      p.on('response',r=>console.log('HTTP',i,r.status(),new URL(r.url()).pathname));
+      p.on('response',r=>!r.url().endsWith('/benchmark-ping') && console.log('HTTP',i,r.status(),new URL(r.url()).pathname));
       p.on('requestfailed',r=>console.log('Request failed',i,r.failure()?.errorText));
     }
     const response=await p.goto(host.url,{timeout:90000});
@@ -182,6 +182,18 @@ try {
       setTimeout(()=>window.dispatchEvent(new KeyboardEvent('keyup',init)),110);
     },160);
   },i)));
+  if(remote)await pages[0].evaluate(()=>{
+    const log=window.trace.control=[];
+    async function ping(){
+      const t=performance.now();
+      try{
+        const response=await fetch('/benchmark-ping',{cache:'no-store',signal:AbortSignal.timeout(10000)});
+        log.push([t,performance.now()-t,response.status===204]);
+      }catch{log.push([t,performance.now()-t,false]);}
+      setTimeout(ping,500);
+    }
+    ping();
+  });
   const start=Date.now()+3500;
   await new Promise(done=>setTimeout(done,duration+4000));
   const rows=await Promise.all(pages.map(p=>p.evaluate(({start,duration})=>{
@@ -202,7 +214,12 @@ try {
     // offset. These are excess delays, never absolute one-way times.
     const samples=matched.filter(x=>x[2]);
     const spread=values=>values.length?Math.round(Math.max(...values)-Math.min(...values)):null;
+    const control=window.trace.control?.filter(([t])=>within(t));
     const path={
+      audioRejected:samples.reduce((n,x)=>n+x[2].audio,0),
+      videoRejected:samples.reduce((n,x)=>n+x[2].video,0),
+      control:control?.map(([t,ms,ok])=>[Math.round(t-begin),Math.round(ms),ok]),
+      slow:matched.sort((a,b)=>b[1]-a[1]).slice(0,5).map(([t,ms])=>[Math.round(t-begin),Math.round(ms)]),
       sent:window.trace.sent.filter(within).length,matched:samples.length,
       upSpread:spread(samples.map(([t,,h])=>h.at-t)),
       downSpread:spread(samples.map(([t,rtt,h])=>t+rtt-h.at)),

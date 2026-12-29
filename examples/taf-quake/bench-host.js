@@ -14,8 +14,10 @@ const saveDir=await mkdtemp(join(tmpdir(),'taf-wan-'));
 // Reset high-water marks at each accepted input probe, keeping the
 // previous frame time so a stall spanning two probes is still recorded.
 function measure(){
-  let last, gap=0, queue=0;
+  let last, gap=0, queue=0, audio=0, video=0;
   return {
+    rejectAudio(){audio++;},
+    rejectVideo(){video++;},
     frame(bytes){
       const now=performance.now();
       if(last!==undefined)gap=Math.max(gap,now-last);
@@ -23,8 +25,8 @@ function measure(){
       last=now;
     },
     read(){
-      const result={at:performance.now(),gap:Math.round(gap),queue};
-      gap=queue=0;
+      const result={at:performance.now(),gap:Math.round(gap),queue,audio,video};
+      gap=queue=audio=video=0;
       return result;
     }
   };
