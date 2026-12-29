@@ -31,7 +31,7 @@ jobs:
           $dir=$env:RUNNER_TEMP
           npm run audio:setup
           if($LASTEXITCODE){throw 'audio'}
-          npm install --prefix "$dir/browser" playwright-core@1.55.0 --no-audit --no-fund --ignore-scripts
+          npm install --prefix "$dir/browser" playwright-core@latest --no-audit --no-fund --ignore-scripts
           node "$dir/browser/node_modules/playwright-core/cli.js" install chromium --only-shell
           if($LASTEXITCODE){throw 'browser install'}
           $env:TAF_CHROMIUM=(Get-ChildItem -Path "$HOME/.cache/ms-playwright","$env:LOCALAPPDATA/ms-playwright" -Recurse -File -ErrorAction SilentlyContinue | Where-Object {$_.Name -in 'headless_shell','headless_shell.exe','chrome-headless-shell','chrome-headless-shell.exe'} | Select-Object -First 1).FullName
@@ -45,6 +45,9 @@ jobs:
           [IO.File]::WriteAllText($p,$body)
           $p=(Resolve-Path ../../packages/audio/src/web/unlock.js).Path
           $body=[IO.File]::ReadAllText($p).Replace('context = next;', "context = next; console.log('context',context.state);context.addEventListener('statechange',()=>console.log('state',next.state));")
+          [IO.File]::WriteAllText($p,$body)
+          $p=(Resolve-Path ../../packages/audio/src/web/player.js).Path
+          $body=[IO.File]::ReadAllText($p).Replace('await resume(context);',"await resume(context);console.log('resumed');").Replace('node = new Node(context', "console.log('loaded');node = new Node(context").Replace('node = await mixHere', "console.log('fallback');node = await mixHere")
           [IO.File]::WriteAllText($p,$body)
           node check-web.js "$dir/browser"
           $shell=$LASTEXITCODE
