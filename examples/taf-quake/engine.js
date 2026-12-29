@@ -1,6 +1,5 @@
 // Trusted host only. Each process gets a fresh working directory and a
 // length-delimited stdout pipe. No terminal strings cross into the console.
-import {expand} from './web-pixels.js';
 import {spawn} from 'node:child_process';
 import {resolve} from 'node:path';
 
@@ -40,7 +39,7 @@ export function launch(executable, cwd, options, {frame,audio,log,observe}={}) {
     stdio:['pipe','pipe','pipe'],env:process.platform==='win32'?{SystemRoot:process.env.SystemRoot}:{}});
   const ended=new AbortController();
   const {signal}=ended;
-  let pending, ready=false, playing=false, stopping=false, last=performance.now();
+  let pending, ready=false, playing=false, stopping=false, last=performance.now(), connected=false;
   let startOK,startFail;
   const started=new Promise((ok,fail)=>{startOK=ok;startFail=fail;});
   const closed=new Promise(done=>child.once('close',(code,reason)=>{
@@ -64,12 +63,16 @@ export function launch(executable, cwd, options, {frame,audio,log,observe}={}) {
   child.on('error',fail);
   child.stdin.on('error',fail);
   child.stdout.on('error',fail);
-  child.stderr.on('data',chunk=>log?.(chunk.toString('utf8')));
+  child.stderr.on('error',fail);
+  child.stderr.on('data',chunk=>{
+    try {log?.(chunk.toString('utf8'));} catch(error) {fail(error);}
+  });
   const decode=parser(width*height+768,(type,data)=>{
     last=performance.now();
     if(type==='R') ready=true;
     if(type==='C') playing=true;
-    if(ready && (mode==='dedicated'||playing)) {
+    if(!connected && ready && (mode==='dedicated'||playing)) {
+      connected=true;
       clearTimeout(startup);
       startOK();
     }
@@ -77,16 +80,7 @@ export function launch(executable, cwd, options, {frame,audio,log,observe}={}) {
       const [x,y,z,yaw,pitch]=[0,4,8,12,16].map(i=>data.readInt32LE(i)/100);
       observe({x,y,z,yaw,pitch,ammo:data.readInt32LE(20)});
     }
-    if(type==='I' && playing) {
-      let pixels;
-      frame?.({width,height,indexed:data,get rgba(){
-        if(!pixels) {
-          pixels=Buffer.allocUnsafe(width*height*4);
-          expand(data,pixels);
-        }
-        return pixels;
-      }});
-    }
+    if(type==='I' && playing) frame?.({width,height,indexed:data});
     if(type==='A' && playing) audio?.(data);
     if(type==='S'||type==='L') {
       if(type!==pending?.type) throw Error('Unexpected checkpoint acknowledgement');

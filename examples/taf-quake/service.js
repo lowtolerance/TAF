@@ -35,7 +35,8 @@ function video(session,options) {
     try {
       const area=options.region?.(session);
       const caps=capabilitiesFor(session);
-      if(!area && options.pixelSink && !caps.plain && !caps.cells && frame.indexed) {
+      if(session.transferring) return;
+      if(!area && options.request!=='text' && options.pixelSink && !caps.plain && !caps.cells && frame.indexed) {
         const now=performance.now();
         const fps=options.reducedMotion||caps.reducedMotion ? Math.min(3,caps.maxFPS) : caps.maxFPS;
         if(!fps || (fps<60 && now-last<1000/fps)) return;
@@ -47,7 +48,7 @@ function video(session,options) {
           if(next) scheduled??=setImmediate(paint);
           try {
             if(err) throw err;
-            if(options.region?.(session)) return;
+            if(session.closed || session.transferring || options.region?.(session)) return;
             const header=Buffer.of(1,0,0,0,0);
             header.writeUInt16LE(frame.width,1);
             header.writeUInt16LE(frame.height,3);
@@ -190,6 +191,7 @@ export async function createService({engine,dataDir,saveDir,game='id1',map='star
         view.signal,...(server?[server.signal]:[])]);
       const interrupt=()=>{if(!p.live) void client.stop();};
       signal.addEventListener('abort',interrupt,{once:true});
+      signal.throwIfAborted();
       await client.started;
       if(resume && !await client.checkpoint('L')) throw Error('Could not resume');
       signal.throwIfAborted();
@@ -227,8 +229,7 @@ export async function createService({engine,dataDir,saveDir,game='id1',map='star
       stop.abort();
       clearInterval(timer);
       try {
-        reader?.close();
-        view?.release();
+        try {reader?.close();} finally {view?.release();}
       } finally {
         await busy;
         await client?.stop();
@@ -242,6 +243,23 @@ export async function createService({engine,dataDir,saveDir,game='id1',map='star
     if(!list(caller).some(p=>p.slot===slot)) throw Error('View unavailable');
     const p=[...players.values()].find(p=>p.slot===slot);
     let pip=false;
+    function dashboard() {
+      const {screen,cols,rows}=session;
+      screen.clear();
+      if(pip) {
+        screen.put(0,0,'Watching '+p.name+'    F Full    Q Leave',{fg:14});
+        if(cols>=20 && rows>=8) {
+          const width=cols-Math.min(40,Math.floor(cols/2))-1;
+          const put=(y,line,fg)=>screen.put(0,y,line.slice(0,width),{fg});
+          put(2,'ARENA   '+players.size+'/'+maxPlayers,6);
+          const views=list(caller);
+          for(const [i,item] of views.slice(0,rows-5).entries())
+            put(i+3,(item.slot===slot?'> ':'  ')+item.name+' / '+item.rule,item.slot===slot?15:7);
+          put(rows-1,'F Full    Q Lobby',14);
+        }
+      }
+      session.flush();
+    }
     const checkAccess=()=>canWatch(caller.id,p.id)===true;
     const view=video(session,{...caller,audioSink:undefined,audioService:undefined,
       region:s=>{
@@ -257,15 +275,16 @@ export async function createService({engine,dataDir,saveDir,game='id1',map='star
       while(!signal.aborted) {
         const key=await session.key(1000,signal);
         if(!checkAccess()) break;
-        if(!key) continue;
+        if(!key || key.name==='resize') {
+          if(pip && (key || session.cols>=20 && session.rows>=8)) dashboard();
+          continue;
+        }
         const ch=key.ch?.toLowerCase();
         if(key.phase==='release') continue;
         if(ch==='q'||key.name==='escape') break;
         if(ch==='p'||ch==='f') {
           pip=ch==='p';
-          session.screen.clear();
-          if(pip) session.screen.put(0,0,'Watching '+p.name+'    F Full    Q Leave');
-          session.flush();
+          dashboard();
         }
       }
     } catch(error) {if(!signal.aborted) throw error;}

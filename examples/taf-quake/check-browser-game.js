@@ -57,6 +57,18 @@ try {
   await second.keyboard.press('3');
   await status(second,'Playing');
   assert.equal(game.occupied(),2);
+  await second.locator('#image').waitFor();
+  const spawn=states[1];
+  await second.locator('#screen').click();
+  await second.waitForFunction(()=>document.pointerLockElement===document.querySelector('#screen'));
+  await second.mouse.move(715,400,{steps:4});
+  await second.mouse.down();
+  await second.mouse.up();
+  for(let i=0;i<60 && (spawn.ammo===states[1].ammo || spawn.yaw===states[1].yaw);i++)
+    await second.waitForTimeout(40);
+  assert.notEqual(states[1].yaw,spawn.yaw,'pointer lock must turn the player');
+  assert.ok(states[1].ammo<spawn.ammo,'mouse click must fire');
+  await second.evaluate(()=>document.exitPointerLock());
   const viewer=await open();
   await viewer.keyboard.press('w');
   await status(viewer,'Watching');
@@ -77,7 +89,7 @@ try {
   await status(second,'Connected');
   assert.equal(game.occupied(),0);
   assert.deepEqual(errors,[]);
-  console.log('PASS Chromium',browser.version(),'campaign touch fire, restore, two DM players, live viewer, PiP, full view, lobby');
+  console.log('PASS Chromium',browser.version(),'campaign touch fire, restore, two DM players, mouse look/fire, live viewer, PiP, full view, lobby');
 } finally {
   await browser.close();
   await host?.close();
