@@ -48,10 +48,10 @@ try {
     trace.peaks=[];
     trace.latency=[];
     const connect=AudioNode.prototype.connect;
-    const tapped=new WeakSet();
+    const tapped=new WeakMap();
     AudioNode.prototype.connect=function(destination,...args){
       if(destination instanceof AudioDestinationNode && !tapped.has(this.context)){
-        tapped.add(this.context);
+        trace.node=this.constructor.name;
         const split=this.context.createChannelSplitter(2);
         const meters=[0,1].map(channel=>{
           const meter=this.context.createAnalyser();
@@ -65,9 +65,13 @@ try {
             return peak;
           };
         });
-        connect.call(this,split);
+        tapped.set(this.context,split);
         setInterval(()=>trace.peaks.push([performance.now(),meters[0](),meters[1]()]),100);
       }
+      // The fallback mixer creates a new short-lived source for each
+      // buffer. Meter every source feeding this context's destination.
+      if(destination instanceof AudioDestinationNode)
+        connect.call(this,tapped.get(this.context));
       return connect.call(this,destination,...args);
     };
     const proto=CanvasRenderingContext2D.prototype,put=proto.putImageData;
@@ -179,7 +183,7 @@ try {
     const ms=q=>Math.round(gaps[Math.floor(q*(gaps.length-1))]*10)/10;
     const trips=window.trace.latency.filter(([t])=>within(t)).map(([,ms])=>ms).sort((a,b)=>a-b);
     const trip=q=>Math.round(trips[Math.floor((trips.length-1)*q)]*10)/10;
-    return {trips:trips.length,rtt50:trip(.5),rtt95:trip(.95),rttMax:trip(1),streaming:!!window.trace.streaming,received:v.length,draw:draw.filter(within).length,frames:times.length,
+    return {node:window.trace.node,trips:trips.length,rtt50:trip(.5),rtt95:trip(.95),rttMax:trip(1),streaming:!!window.trace.streaming,received:v.length,draw:draw.filter(within).length,frames:times.length,
       fps:+(times.length*1000/duration).toFixed(2),p95:ms(.95),p99:ms(.99),max:ms(1),
       rafMax:maxGap(ticks),wireMax:maxGap(v.map(([t])=>t)),over66:gaps.filter(n=>n>66.7).length,hidden,audio:a.length,peaks,
       Mbps:+(v.concat(a).reduce((sum,[,n])=>sum+n,0)*8/duration/1000).toFixed(2)};
