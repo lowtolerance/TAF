@@ -67,7 +67,9 @@ el('sound').addEventListener('click',async()=>{
   } else status.textContent='Audio unavailable. Try again.';
   screen.focus();
 },{signal});
+let streamed=false;
 function hello(stream){
+  streamed=stream;
   socket.send(JSON.stringify({t:'hello',cols:80,rows:25,stream,reducedMotion:matchMedia('(prefers-reduced-motion: reduce)').matches}));
   status.textContent='Connected';
   screen.focus();
@@ -109,9 +111,20 @@ let animation=0,due=0,period=1000/30;
 function present(time) {
   animation=0;
   if(!ready.length) return;
-  if(time>=due-2 || ready.length>2) {
+  // HTTP chunks can straddle adjacent display refreshes. Start half a
+  // source interval behind on that path, then preserve the phase across
+  // small arrival variations. Never wait for another packet to start.
+  const cushion=streamed && period>=25;
+  if(cushion && !due && ready.length===1) due=time+period/2;
+  const burst=ready.length>(cushion?3:2);
+  if(time>=due-2 || burst) {
     ready.shift()(image);
-    due=due && Math.abs(time-due)<period/2 ? due+period : time+period;
+    if(cushion){
+      // Recover a burst one refresh at a time without accumulating latency.
+      due=burst || time-due>=period ? time+period : due+period;
+    } else {
+      due=due && Math.abs(time-due)<period/2 ? due+period : time+period;
+    }
   }
   if(ready.length) animation=requestAnimationFrame(present);
 }

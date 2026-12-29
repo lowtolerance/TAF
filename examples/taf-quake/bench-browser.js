@@ -151,6 +151,10 @@ try {
   assert.equal(game.occupied(),8);
   assert.deepEqual(errors,[]);
   if(process.argv.includes('--verify')){
+    if(process.platform==='win32' || process.env.TAF_TEST_STREAM==='1')
+      assert.ok(rows.every(r=>r.streaming),'Unexpected stream fallback');
+    assert.ok(stats.every(s=>!s.videoRejected && (!sound || !s.audioRejected)),
+      'Backpressure rejected a media write');
     assert.ok(rows.every(r=>r.fps>=29.95 && r.fps<=30.05 && r.p95<=50 && r.max<=100),
       'Expected 30 FPS, p95 gap <=50 ms and no gap above 100 ms on every page');
   }
