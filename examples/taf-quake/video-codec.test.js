@@ -108,3 +108,18 @@ test('packed palette expansion matches RGBA byte order for every index',async()=
   expand(frame,bytes);
   assert.deepEqual(packed,bytes);
 });
+
+test('viewer reuse preserves the entire pending draw queue across ring wraps',async()=>{
+  const {readyLimit}=await import('./web-pixels.js');
+  const encode=pixelEncoder({deltaPixels:true}),decode=pixelDecoder({viewer:true});
+  const pending=[];
+  for(let i=0;i<50;i++){
+    const frame=picture(17,i<31?320:328);
+    frame.indexed[850]=Math.floor(i/2);
+    frame.indexed[7]^=Math.floor(i/5);
+    const result=await decode(await packet(encode,frame));
+    pending.push([frame.indexed,result.indexed]);
+    for(const [expected,actual] of pending)assert.ok(expected.equals(actual));
+    if(pending.length>readyLimit)pending.shift();
+  }
+});
