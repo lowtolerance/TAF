@@ -22,7 +22,7 @@ function checkInt(n,min,max) {
 function video(session,options) {
   const output=createDisplay(session,options);
   const pending=[];
-  const capacity=options.deltaPixels?3:1;
+  const capacity=options.deltaPixels?4:1;
   let scheduled,closed=false,encoding=false,pixels=false,last=-Infinity,sixelDue=0;
   const encoder=pixelEncoder(options);
   function clearPixels() {

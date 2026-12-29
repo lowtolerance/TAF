@@ -291,14 +291,23 @@ int main(int argc, char **argv) {
     started = 1;
     packet('R', NULL, 0);
     int connected = 0;
-    double last = Sys_FloatTime(), due = last;
+    // Separate wall-clock scheduling from simulation. A late wake followed
+    // by a short interval otherwise trips Host_FilterTime's 72 Hz guard.
+    // Recover up to three missed ticks, never replay an unbounded stall.
+    const double elapsed = 1.0 / fps;
+    double due = Sys_FloatTime();
     for (;;) {
-        due += 1.0 / fps;
+        due += elapsed;
         double now;
-        while ((now = Sys_FloatTime()) < due) Sys_Sleep();
-        if (now > due + 1.0 / fps) due = now;
-        double elapsed = fmin(0.1, now - last);
-        last = now;
+        while ((now = Sys_FloatTime()) < due) {
+#ifdef _WIN32
+            Sys_Sleep();
+#else
+            extern void taf_wait_until(double);
+            taf_wait_until(due);
+#endif
+        }
+        if (now - due > 3 * elapsed) due = now;
         if (!isDedicated) consume(elapsed);
         Host_Frame(elapsed);
         if (isDedicated) continue;

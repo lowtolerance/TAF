@@ -218,3 +218,12 @@ int UDP_AddrCompare(struct qsockaddr *a, struct qsockaddr *b) {
     // Clients with different ephemeral ports must never drop each other.
     return memcmp(a, b, 8) ? -1 : 0;
 }
+
+#ifndef _WIN32
+void taf_wait_until(double deadline) {
+    struct timespec target;
+    target.tv_sec = (time_t)deadline;
+    target.tv_nsec = (long)((deadline - target.tv_sec) * 1e9);
+    while (clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &target, NULL) == EINTR) {}
+}
+#endif
