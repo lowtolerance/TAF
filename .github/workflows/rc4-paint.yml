@@ -1,0 +1,24 @@
+name: RC4 paint verification
+on:
+  push:
+    branches: ['qualification/rc4-paint-958577c']
+permissions:
+  contents: read
+jobs:
+  paint:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: 958577ca3b911411df097be8f82315b2847000cf
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '26.15.1'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run kit:setup
+      - run: npm run audio:setup
+      - run: node --test test/ui/layout.test.js test/ui/motion-load.test.js test/ui/motion.test.js
+      - run: node --expose-gc scripts/bench-responsive.mjs --w10 --soak --seconds=180
+      - run: node --expose-gc scripts/bench-mixed.js --seed=42 --cycles=10
