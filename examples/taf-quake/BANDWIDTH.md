@@ -110,7 +110,7 @@ Use a separate encoder and decoder per viewer.
   full image. Only accepted packets advance the reference. A missing
   sequence, bad packet or decode backlog invalidates pending work and asks
   for a fresh image. The last valid image stays visible. PiP and exit clear
-  the reference. The server buffers up to four frames and the browser up to three. As before,
+  the reference. The server buffers up to eight frames and the browser up to three. As before,
   slow writers may skip frames under sustained pressure.
 * Prefix 0 is unchanged raw stereo PCM. Prefix 3 carries a stereo sample-pair
   count and independent blocks of up to 32 sample pairs. The codec stores

@@ -17,12 +17,12 @@ function checkInt(n,min,max) {
 }
 
 // Absorb short bursts from the engine pipe without adding a playback delay.
-// If a viewer falls behind, retain only the freshest pending frame.
+// On overflow discard the backlog and retain the newest frame.
 // A stalled terminal must not delay engine input, sound or another viewer.
 function video(session,options) {
   const output=createDisplay(session,options);
   const pending=[];
-  const capacity=options.deltaPixels?4:1;
+  const capacity=options.deltaPixels?8:1;
   let scheduled,closed=false,encoding=false,pixels=false,last=-Infinity,sixelDue=0;
   const encoder=pixelEncoder(options);
   function clearPixels() {
@@ -31,7 +31,7 @@ function video(session,options) {
     pixels=false;
   }
   const stop=new AbortController();
-  const stats={received:0,shown:0,pcmBytes:0,modes:{}};
+  const stats={received:0,shed:0,shown:0,pcmBytes:0,modes:{}};
   function paint() {
     scheduled=undefined;
     if(closed || session.closed || !pending.length) return;
@@ -82,7 +82,10 @@ function video(session,options) {
     frame(frame) {
       if(closed) return;
       stats.received++;
-      if(pending.length===capacity) pending.length=0;
+      if(pending.length===capacity) {
+        stats.shed+=pending.length;
+        pending.length=0;
+      }
       pending.push(frame);
       schedule();
     },

@@ -293,21 +293,24 @@ int main(int argc, char **argv) {
     int connected = 0;
     // Separate wall-clock scheduling from simulation. A late wake followed
     // by a short interval otherwise trips Host_FilterTime's 72 Hz guard.
-    // Recover up to three missed ticks, never replay an unbounded stall.
+    // Repay short scheduling stalls at no more than twice normal speed.
+    // Abandon debt beyond one second (e.g. machine suspend).
     const double elapsed = 1.0 / fps;
-    double due = Sys_FloatTime();
+    double due = Sys_FloatTime(), earliest = due;
     for (;;) {
         due += elapsed;
         double now;
-        while ((now = Sys_FloatTime()) < due) {
+        double wake = due > earliest ? due : earliest;
+        while ((now = Sys_FloatTime()) < wake) {
 #ifdef _WIN32
             Sys_Sleep();
 #else
             extern void taf_wait_until(double);
-            taf_wait_until(due);
+            taf_wait_until(wake);
 #endif
         }
-        if (now - due > 3 * elapsed) due = now;
+        if (now - due > 1.0) due = now;
+        earliest = now + elapsed * 0.5;
         if (!isDedicated) consume(elapsed);
         Host_Frame(elapsed);
         if (isDedicated) continue;

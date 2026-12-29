@@ -11,7 +11,7 @@ import {createService} from './service.js';
 
 const [engine,dataDir,map='start',rule='dm',mode='web',seconds='4',port='29500']=process.argv.slice(2);
 if(!engine||!dataDir||!(+seconds>=1&&+seconds<=60)) throw Error(
-  'node bench.js ENGINE DATA [MAP] [solo|dm|team|coop] [indexed|legacy|web|sixel|ansi] [SECONDS] [PORT]');
+  'node bench.js ENGINE DATA [MAP] [solo|dm|team|coop] [indexed|legacy|web|sixel|ansi] [SECONDS] [PORT] [eight]');
 const saveDir=await mkdtemp(join(tmpdir(),'tafq-bench-'));
 const game=await createService({engine,dataDir,map,saveDir,port:Number(port),maxPlayers:8});
 const rounded=n=>Math.round(n*10)/10;
@@ -67,7 +67,8 @@ async function run(count) {
       audioKBps:avg(audio.map(n=>n/1000)),
       totalMbps:rounded(bytes.reduce((v,n,i)=>v+n+audio[i],0)*8/1e6),
       nodeCPUPercent:rounded((used.user+used.system)/duration/10000),nodeRSSMiB:rounded(process.memoryUsage().rss/1048576),
-      clientRSSMiB,loopP95ms:rounded(loop.percentile(95)/1e6)}));
+      clientRSSMiB,loopMaxMs:rounded(loop.max/1e6),shed:clients.map((c,i)=>c.stats.shed-before[i].shed),
+      loopP95ms:rounded(loop.percentile(95)/1e6)}));
   } finally {
     loop.disable();
     clearInterval(motion);
@@ -77,5 +78,5 @@ async function run(count) {
     for(const r of done) if(r.status==='rejected') throw r.reason;
   }
 }
-try {for(const n of [1,2,4,8]) await run(n);}
+try {for(const n of (process.argv[9]==="eight"?[8]:[1,2,4,8])) await run(n);}
 finally {await game.close();await rm(saveDir,{force:true,recursive:true});}

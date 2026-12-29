@@ -5,7 +5,8 @@ import {promisify} from 'node:util';
 import {motionEncode} from './motion.js';
 
 const compress=promisify(deflate);
-const zlibOptions={level:1};
+// Fit a typical 320x200 payload in one output chunk to avoid callbacks mid-frame.
+const zlibOptions={level:1,chunkSize:65536};
 const palette=768;
 
 export function pixelEncoder({deltaPixels=false,refresh}={}) {
