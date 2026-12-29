@@ -9,6 +9,7 @@ import {serve} from './web.js';
 import {createQuake} from './index.js';
 
 const [engine,dataDir,deps='.',seconds='60',port='29817']=process.argv.slice(2);
+const sound=process.argv[7]!=='video-only';
 const duration=Number(seconds)*1000;
 assert.ok(duration>=5000 && duration<=120000);
 const {chromium}=createRequire(resolve(deps,'package.json'))('playwright-core');
@@ -53,23 +54,17 @@ try {
   }
   const pages=[];
   for(let i=0;i<8;i++) {
-    const context=await browser.newContext({viewport:{width:640,height:520}});
+    const context=await browser.newContext({hasTouch:true,viewport:{width:640,height:520}});
     await context.addInitScript(instrument);
     const p=await context.newPage();
     p.on('pageerror',e=>{errors.push(e.message);console.error('Page error',i,e.message);});
     await p.goto(host.url);
     await p.waitForFunction(()=>document.querySelector('#status').textContent==='Connected');
     await p.bringToFront();
-    await p.locator('#sound').press('Enter');
-    await p.waitForFunction(()=>document.querySelector('#sound').textContent==='Mute' ||
-      document.querySelector('#status').textContent.includes('Audio unavailable'),null,{timeout:8000})
-      .catch(async error=>{
-        console.error('Sound activation',i,await p.evaluate(()=>[document.hidden,
-          document.activeElement.id,document.querySelector('#status').textContent,
-          document.querySelector('#sound').textContent]));
-        throw error;
-      });
-    assert.equal(await p.locator('#sound').textContent(),'Mute','audio for page '+i);
+    if(sound) {
+      await p.locator('#sound').tap();
+      await p.getByRole('button',{name:'Mute',exact:true}).waitFor({timeout:8000});
+    }
     await p.keyboard.press('3');
     await p.locator('#image').waitFor();
     pages.push(p);
@@ -99,7 +94,7 @@ try {
       Mbps:+(v.concat(a).reduce((sum,[,n])=>sum+n,0)*8/duration/1000).toFixed(2)};
   },{start,duration})));
   console.log('BrowserFPS',browser.version(),seconds,JSON.stringify(rows));
-  assert.ok(rows.every(r=>!r.hidden && r.audio && r.frames));
+  assert.ok(rows.every(r=>!r.hidden && (sound?r.audio:!r.audio) && r.frames));
   assert.equal(game.occupied(),8);
   assert.deepEqual(errors,[]);
 } finally {
