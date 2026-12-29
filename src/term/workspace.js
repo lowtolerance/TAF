@@ -7,6 +7,8 @@ export function workspace({owner,apps,load,save,now=Date.now,ttl=86400000,limit=
   const ids=Object.keys(apps);
   if (!ids.length || ids.length>9 || ids.some(id=>! /^[a-z][a-z0-9-]{0,31}$/.test(id)))
     throw RangeError('Expected one to nine registered tasks');
+  if (ids.some(id=>typeof apps[id].open!=='function' && typeof apps[id].paint!=='function'))
+    throw TypeError('A task needs open or paint');
   const initial={version:1,owner,active:null,items:[],inside:false};
   const app=id=>ids.includes(id) ? apps[id] : undefined;
   function decode(raw) {
@@ -27,8 +29,11 @@ export function workspace({owner,apps,load,save,now=Date.now,ttl=86400000,limit=
   const raw=load(owner);
   try { data=decode(raw); } catch { /* malformed or obsolete checkpoint */ }
   data??=initial;
-  let closed=false;
+  let closed=false,busy=false;
+  const allowed=id=>!apps[id].available || apps[id].available()===true;
+  const idle=()=>{if(busy) throw Error('Task in progress');};
   function change(fn) {
+    idle();
     if (closed) throw Error('Workspace detached');
     const draft=structuredClone(data);
     fn(draft,now());
@@ -42,11 +47,13 @@ export function workspace({owner,apps,load,save,now=Date.now,ttl=86400000,limit=
   const find=(state,id)=>state.items.find(item=>item.id===id);
   return Object.freeze({
     get available(){return data.items.length<limit;},
+    get hosted(){return !!(data.active && app(data.active).open);},
     get active(){return data.active;},
     get interrupted(){return data.inside;},
     list(){
       return ids.map(id=>{
         const item=find(data,id), a=apps[id];
+        if(!allowed(id)) return {id,title:a.title,status:'locked',detail:''};
         return {id,title:a.title,status:!item?'start':data.inside && data.active===id?'active':
           a.background?'background':'suspended',detail:item?a.summary?.(structuredClone(item.state),now())??'':''};
       });
@@ -55,6 +62,7 @@ export function workspace({owner,apps,load,save,now=Date.now,ttl=86400000,limit=
     leave(){change(d=>{d.inside=false;});},
     select(id){
       if (id!==null && !app(id)) throw RangeError('Unknown task');
+      if (id!==null && !allowed(id)) throw Error('Task unavailable');
       change((d,t)=>{
         if (id!==null && !find(d,id)) {
           if (d.items.length>=limit) throw RangeError('Task limit reached');
@@ -69,19 +77,44 @@ export function workspace({owner,apps,load,save,now=Date.now,ttl=86400000,limit=
         if (d.active===id) d.active=null;
       });
     },
+    async launch(ui){
+      idle();
+      const id=data.active;
+      if (closed || !data.inside || !id || !apps[id].open) throw Error('No hosted task');
+      ui.signal?.throwIfAborted();
+      if (!allowed(id)) { this.select(null);return 'locked'; }
+      let result;
+      busy=true;
+      try { result=await apps[id].open(ui); }
+      finally { busy=false; }
+      // An adapter may handle the disconnect itself. Leave the last
+      // foreground checkpoint intact when the transport went away.
+      ui.signal?.throwIfAborted();
+      if (result==='parked') { this.select(null);return 'parked'; }
+      this.stop(id);
+      return 'closed';
+    },
+    async discard(id){
+      idle();
+      if (closed || !find(data,id) || !allowed(id)) throw Error('Task unavailable');
+      busy=true;
+      try { await apps[id].stop?.(); }
+      finally { busy=false; }
+      this.stop(id);
+    },
     dispatch(key){
-      if (!data.inside || !data.active) return;
+      if (!data.inside || !data.active || !allowed(data.active)) return;
       change((d,t)=>apps[d.active].input?.(find(d,d.active).state,key,t));
     },
     tick(){
-      if (closed) return;
-      const due=data.items.filter(({id})=>apps[id].tick && (apps[id].background || (data.inside && id===data.active)));
+      if (closed || busy) return;
+      const due=data.items.filter(({id})=>apps[id].tick && allowed(id) && (apps[id].background || (data.inside && id===data.active)));
       if (due.length) change((d,t)=>{
         for (const {id} of due) apps[id].tick(find(d,id).state,t);
       });
     },
     paint(screen){
-      if (closed || !data.inside || !data.active) return;
+      if (closed || !data.inside || !data.active || this.hosted || !allowed(data.active)) return;
       apps[data.active].paint(screen,structuredClone(find(data,data.active).state),now());
     },
     detach(){closed=true;},
@@ -90,14 +123,22 @@ export function workspace({owner,apps,load,save,now=Date.now,ttl=86400000,limit=
 
 // The calling host can wrap read() for its own interrupt policy. A timeout
 // samples current state once, never queues missed seconds or opens a reader.
-export async function taskSwitcher(ui,desk,{title='TASKS',read=ms=>ui.key(ms)}={}) {
+export async function taskSwitcher(ui,desk,{title='TASKS',initialTask,read=ms=>ui.key(ms),onError}={}) {
   let selected=0,confirm=false,notice='',next=performance.now()+1000;
   function open(row) {
-    if (row.status==='start' && !desk.available) notice='Task limit reached. Close one with X.';
+    if (!row || row.status==='locked') notice='Task unavailable';
+    else if (row.status==='start' && !desk.available) notice='Task limit reached. Close one with X.';
     else desk.select(row.id);
   }
   const clean=s=>String(s).replace(/[\x00-\x1f\x7f-\x9f]/g,' ');
   desk.enter();
+  let direct=initialTask!==undefined;
+  if (direct) {
+    const row=desk.list().find(r=>r.id===initialTask);
+    if(desk.active) desk.select(null);
+    open(row);
+    if (!desk.active) direct=false;
+  }
   for (;;) {
     if (performance.now()>=next) { desk.tick(); next=performance.now()+1000; }
     const rows=desk.list(),s=ui.screen;
@@ -105,6 +146,24 @@ export async function taskSwitcher(ui,desk,{title='TASKS',read=ms=>ui.key(ms)}={
     s.clear({bg:0});s.hideCursor();
     if (desk.active) {
       selected=rows.findIndex(r=>r.id===desk.active);
+      if (rows[selected].status==='locked') {
+        desk.select(null);notice='Task unavailable';direct=false;continue;
+      }
+      if (desk.hosted) {
+        let result;
+        try { result=await desk.launch(ui); }
+        catch(error) {
+          ui.signal?.throwIfAborted();
+          if (!onError) throw error;
+          onError(error,desk.active);
+          desk.select(null);
+          notice='Could not open task';
+        }
+        if (result==='closed' && direct) {desk.leave();return;}
+        if (result==='locked') notice='Task unavailable';
+        direct=false;
+        continue;
+      }
       desk.paint(s);
       line(s.rows-1,'F7 / Esc  Tasks',14);
     } else {
@@ -114,7 +173,7 @@ export async function taskSwitcher(ui,desk,{title='TASKS',read=ms=>ui.key(ms)}={
         const i=top+j, focus=i===selected;
         line(j+2,(i+1)+' '+title.padEnd(14)+' '+status.padEnd(10)+' '+detail,focus?0:7,focus?11:0);
       });
-      line(s.rows-2,confirm?'Discard this task? Y / N':'Enter open   X close   Esc back',confirm?12:14);
+      line(s.rows-2,confirm?'Close this task? Y / N':'Enter open   X close   Esc back',confirm?12:14);
       line(s.rows-1,notice || rows[selected].detail,notice?12:7);
     }
     ui.flush();
@@ -124,15 +183,22 @@ export async function taskSwitcher(ui,desk,{title='TASKS',read=ms=>ui.key(ms)}={
     if (['resize','refresh'].includes(k.name)) continue;
     const ch=k.name==='char'?k.ch.toLowerCase():'';
     if (confirm) {
-      if (ch==='y') desk.stop(rows[selected].id);
+      if (ch==='y') {
+        try { await desk.discard(rows[selected].id); }
+        catch(error) {
+          ui.signal?.throwIfAborted();
+          onError?.(error,rows[selected].id);
+          notice='Could not close task';
+        }
+      }
       confirm=false;
     } else if (k.name==='escape'||k.name==='f7') {
       if (!desk.active) {desk.leave();return;}
-      desk.select(null);
+      desk.select(null);direct=false;
     } else if (desk.active) desk.dispatch(k);
     else if (k.name==='up'||k.name==='down')
       selected=(selected+(k.name==='up'?-1:1)+rows.length)%rows.length;
-    else if (ch==='x' && rows[selected].status!=='start') confirm=true;
+    else if (ch==='x' && !['start','locked'].includes(rows[selected].status)) confirm=true;
     else if (k.name==='enter') open(rows[selected]);
     else if (/^[1-9]$/.test(ch) && rows[Number(ch)-1]) open(rows[Number(ch)-1]);
   }
