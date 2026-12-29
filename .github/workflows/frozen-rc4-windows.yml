@@ -1,0 +1,52 @@
+name: Frozen RC4 Windows checks
+on:
+  push:
+    branches: ['validation/rc4-958577c-win']
+permissions:
+  contents: read
+jobs:
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['22.5.0', '22.x', '24.24.0', '26.15.1']
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 958577ca3b911411df097be8f82315b2847000cf
+          path: TAF
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: TAF
+      - run: npm run verify
+        working-directory: TAF
+      - uses: actions/checkout@v4
+        if: always() && !startsWith(matrix.node, '22')
+        with:
+          repository: lowtolerance/TAF-Retro
+          ref: d26c18a8fbaa7a32f746ce56df04ddf518bbcab7
+          path: Retro
+          persist-credentials: false
+      - if: always() && !startsWith(matrix.node, '22')
+        working-directory: Retro
+        run: |
+          git config --global url."https://github.com/".insteadOf ssh://git@github.com/
+          npm ci --ignore-scripts --no-audit --no-fund
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm test
+      - uses: actions/checkout@v4
+        if: always() && !startsWith(matrix.node, '22')
+        with:
+          ref: f954b8e9905c636fff39c18d7634ae928a84a572
+          path: baseline
+          persist-credentials: false
+      - if: always() && !startsWith(matrix.node, '22')
+        run: |
+          node --expose-gc baseline/scripts/bench-callers.js > base.json
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node --expose-gc TAF/scripts/bench-callers.js --baseline=base.json
