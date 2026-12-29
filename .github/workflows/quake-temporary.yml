@@ -91,7 +91,7 @@ jobs:
         run: |
           sudo wg set wg0 peer "HgXYWw7ndCkp39rOm3VnpLTCvh+PNPjo8KBY/VvdBkc=" endpoint 40.160.37.56:51828 allowed-ips 10.189.91.1/32 persistent-keepalive 3
           ip route get 10.189.91.1
-          for i in {1..35}; do
+          for i in {1..40}; do
             if curl -ks --pinnedpubkey "sha256//$TAF_TEST_PIN" --max-time 2 -o /dev/null https://10.189.91.1:32123/; then break; fi
             sleep 2
           done
