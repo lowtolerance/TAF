@@ -76,6 +76,7 @@ export async function serve(game,{stream=process.platform==='win32' || process.e
           socket.send(JSON.stringify({probe:event.probe}));
       }
     });
+    if(benchmark)socket.once('close',()=>benchmark.disconnected(id));
     function audioSink(pcm) {
       if (!consent || !validPCM(pcm) || socket.readyState!==1 || socket.bufferedAmount>65536) return false;
       socket.send(encodePCM(pcm));

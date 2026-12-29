@@ -14,16 +14,20 @@ const saveDir=await mkdtemp(join(tmpdir(),'taf-wan-'));
 let host;
 try{
   const game=await createQuake({engine,dataDir,saveDir,map:'lq_e0m1',maxPlayers:8,port:29817});
-  const stats=[];
+  const stats=[],active=new Map();
   host=await serve({...game,run(session,caller){
     const info={audioRejected:0,videoRejected:0};
     stats.push(info);
+    active.set(caller.id,info);
     return game.run(session,{...caller,
       ready(state){info.engine=state.stats;caller.ready(state);},
       audioSink(b){const ok=caller.audioSink(b);if(!ok)info.audioRejected++;return ok;},
       pixelSink(b){const ok=caller.pixelSink(b);if(!ok)info.videoRejected++;return ok;}
     });
-  }},{benchmark:{origin,authorize(req){
+  }},{benchmark:{origin,disconnected(id){
+    const info=active.get(id);
+    if(info)info.beforeClose=[info.audioRejected,info.videoRejected];
+  },authorize(req){
     const token=/(?:^|;\s*)__Host-taf=([a-f0-9]{64})(?:;|$)/.exec(req.headers.cookie??'')?.[1];
     return !!token && createHash('sha256').update(token).digest('hex')===digest;
   }}});

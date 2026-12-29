@@ -53,11 +53,13 @@ try {
       if(destination instanceof AudioDestinationNode && !tapped.has(this.context)){
         trace.node=this.constructor.name;
         const split=this.context.createChannelSplitter(2);
+        const samples=[];
         const meters=[0,1].map(channel=>{
           const meter=this.context.createAnalyser();
           meter.fftSize=512;
           split.connect(meter,channel);
           const data=new Float32Array(meter.fftSize);
+          samples.push(data);
           return ()=>{
             meter.getFloatTimeDomainData(data);
             let peak=0;
@@ -66,7 +68,13 @@ try {
           };
         });
         tapped.set(this.context,split);
-        setInterval(()=>trace.peaks.push([performance.now(),meters[0](),meters[1]()]),100);
+        setInterval(()=>{
+          const left=meters[0](),right=meters[1]();
+          let delta=0;
+          for(let i=0;i<samples[0].length;i++)
+            delta=Math.max(delta,Math.abs(samples[0][i]-samples[1][i]));
+          trace.peaks.push([performance.now(),left,right,delta]);
+        },100);
       }
       // The fallback mixer creates a new short-lived source for each
       // buffer. Meter every source feeding this context's destination.
@@ -183,14 +191,14 @@ try {
     const ms=q=>Math.round(gaps[Math.floor(q*(gaps.length-1))]*10)/10;
     const trips=window.trace.latency.filter(([t])=>within(t)).map(([,ms])=>ms).sort((a,b)=>a-b);
     const trip=q=>Math.round(trips[Math.floor((trips.length-1)*q)]*10)/10;
-    return {node:window.trace.node,trips:trips.length,rtt50:trip(.5),rtt95:trip(.95),rttMax:trip(1),streaming:!!window.trace.streaming,received:v.length,draw:draw.filter(within).length,frames:times.length,
+    return {distinct:levels.filter(p=>p[3]>.001).length,node:window.trace.node,trips:trips.length,rtt50:trip(.5),rtt95:trip(.95),rttMax:trip(1),streaming:!!window.trace.streaming,received:v.length,draw:draw.filter(within).length,frames:times.length,
       fps:+(times.length*1000/duration).toFixed(2),p95:ms(.95),p99:ms(.99),max:ms(1),
       rafMax:maxGap(ticks),wireMax:maxGap(v.map(([t])=>t)),over66:gaps.filter(n=>n>66.7).length,hidden,audio:a.length,peaks,
       Mbps:+(v.concat(a).reduce((sum,[,n])=>sum+n,0)*8/duration/1000).toFixed(2)};
   },{start,duration})));
   console.log('ServerTotals',JSON.stringify(stats));
   console.log('BrowserFPS',browser.version(),seconds,JSON.stringify(rows));
-  assert.ok(rows.every(r=>!r.hidden && (sound?r.audio && r.peaks.every(peak=>peak>0):!r.audio) && r.frames));
+  assert.ok(rows.every(r=>!r.hidden && (sound?r.audio && (!remote || r.distinct>0) && r.peaks.every(peak=>peak>0):!r.audio) && r.frames));
   if(!remote)assert.equal(game.occupied(),8);
   if(remote)assert.ok(rows.every(r=>r.trips>10),'Missing input timing');
   assert.deepEqual(errors,[]);
