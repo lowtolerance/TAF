@@ -110,7 +110,7 @@ Use a separate encoder and decoder per viewer.
   full image. Only accepted packets advance the reference. A missing
   sequence, bad packet or decode backlog invalidates pending work and asks
   for a fresh image. The last valid image stays visible. PiP and exit clear
-  the reference. The server buffers up to 16 frames (1 MiB maximum) and the browser up to three. As before,
+  the reference. The server buffers up to 16 frames (1 MiB maximum) and the browser queues up to 16 packets plus 12 decoded frames. As before,
   slow writers may skip frames under sustained pressure.
 * Prefix 0 is unchanged raw stereo PCM. Prefix 3 carries a stereo sample-pair
   count and independent blocks of up to 32 sample pairs. The codec stores
@@ -174,7 +174,7 @@ reduces callbacks without changing compression level or pixel format.
 The first paced minute with eight queue slots reached 30.0 source FPS
 but three callers overflowed once each. The final indexed queue caps
 pending payload at 16 frames or 1 MiB per caller, whichever comes first.
-It drops the stale backlog on overflow. Non-indexed paths keep one slot.
+The subsequent browser fix evicts only the oldest pending frame on overflow. Non-indexed paths keep one slot.
 
 Two 60-second Linux runs averaged 30.0 FPS for the slowest caller and
 30.0 FPS overall, with zero queue drops on all eight streams. Combined

@@ -22,7 +22,7 @@ try {
   const game=await createQuake({engine,dataDir,saveDir,map:'lq_e0m1',maxPlayers:8,port:Number(port)});
   host=await serve(game);
   function instrument(){
-    const trace=window.trace={draw:[],visible:[],wire:[],audio:[],hidden:0};
+    const trace=window.trace={draw:[],visible:[],ticks:[],wire:[],audio:[],hidden:0};
     const proto=CanvasRenderingContext2D.prototype,put=proto.putImageData;
     proto.putImageData=function(...args){
       const result=put.apply(this,args);
@@ -42,6 +42,7 @@ try {
     };
     let seen=0;
     function sample(){
+      trace.ticks.push(performance.now());
       const canvas=document.getElementById('image');
       if(trace.draw.length!==seen && canvas && !canvas.hidden){
         if(document.hidden) trace.hidden++;
@@ -82,15 +83,19 @@ try {
   const start=Date.now()+3500;
   await new Promise(done=>setTimeout(done,duration+4000));
   const rows=await Promise.all(pages.map(p=>p.evaluate(({start,duration})=>{
-    const {visible,wire,audio,draw,hidden}=window.trace;
+    const {visible,ticks,wire,audio,draw,hidden}=window.trace;
     const begin=start-performance.timeOrigin;
     const within=t=>t>=begin && t<begin+duration;
     const times=visible.filter(within),v=wire.filter(([t])=>within(t)),a=audio.filter(([t])=>within(t));
+    const maxGap=all=>{
+      const points=all.filter(within);
+      return Math.round(Math.max(0,...points.slice(1).map((t,i)=>t-points[i])));
+    };
     const gaps=times.slice(1).map((t,i)=>t-times[i]).sort((a,b)=>a-b);
     const ms=q=>Math.round(gaps[Math.floor(q*(gaps.length-1))]*10)/10;
     return {received:v.length,draw:draw.filter(within).length,frames:times.length,
       fps:+(times.length*1000/duration).toFixed(2),p95:ms(.95),p99:ms(.99),max:ms(1),
-      over66:gaps.filter(n=>n>66.7).length,hidden,audio:a.length,
+      rafMax:maxGap(ticks),wireMax:maxGap(v.map(([t])=>t)),over66:gaps.filter(n=>n>66.7).length,hidden,audio:a.length,
       Mbps:+(v.concat(a).reduce((sum,[,n])=>sum+n,0)*8/duration/1000).toFixed(2)};
   },{start,duration})));
   console.log('BrowserFPS',browser.version(),seconds,JSON.stringify(rows));

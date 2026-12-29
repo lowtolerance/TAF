@@ -41,6 +41,16 @@ function adapt(file, text) {
   // Keep array indexing within a row under modern optimizers.
   if (file === 'model.c') text = text.replaceAll('->vecs[0][j]', '->vecs[j/4][j%4]')
   if (file === 'r_part.c') text = text.replaceAll('avelocities[0][i]', 'avelocities[i/3][i%3]')
+  // Save text is already NUL-terminated in the engine string table. Send
+  // it straight to fprintf, avoiding the legacy 256-byte formatting buffer.
+  if (file === 'pr_edict.c') {
+    const start=text.indexOf('char *PR_UglyValueString (')
+    const end=text.indexOf('return line;',start)
+    if(start<0 || end<0) throw Error('Unrecognized save formatter')
+    const formatter=text.slice(start,end).replace(/sprintf \(line, "%s", (pr_strings \+ [^)]+)\);\s*break;/g,'return $1;')
+    if(formatter.match(/return pr_strings/g)?.length!==3) throw Error('Unrecognized save strings')
+    text=text.slice(0,start)+formatter+text.slice(end)
+  }
   // Report actual engine completion, including a failed flush on save.
   if (file === 'host_cmd.c') {
     const save = /fclose \(f\);\s*Con_Printf \("done\.\\n"\);/
