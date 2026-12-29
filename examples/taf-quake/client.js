@@ -46,7 +46,10 @@ const overlay=createWebDisplay(image,{
 });
 
 // Per-tab local save capability. Keep it out of URLs and page content.
-const secret=sessionStorage.tafQuake ??= 'tafquake-'+crypto.randomUUID().replaceAll('-','');
+const ticket=location.hash.slice(1);
+const embedded=/^tafquake-[a-f0-9]{32}$/.test(ticket);
+if(embedded)history.replaceState(null,'','/');
+const secret=embedded ? ticket : (sessionStorage.tafQuake ??= 'tafquake-'+crypto.randomUUID().replaceAll('-',''));
 const socket=new WebSocket(location.origin.replace(/^http/,'ws')+'/ws',secret);
 socket.binaryType='arraybuffer';
 function send(data) {
@@ -194,6 +197,7 @@ socket.onclose=()=>{
   audio.close();
   term.dispose();
   status.textContent='Disconnected';
+  if(embedded)return;
   const retry=document.createElement('button');
   retry.textContent='Reconnect';
   retry.onclick=()=>location.reload();

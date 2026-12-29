@@ -1,0 +1,22 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {EventEmitter} from 'node:events';
+import {admissions} from './admission.js';
+test('account tickets cannot be replayed, retained on hangup or issued twice',()=>{
+  assert.throws(()=>admissions('http://example.com'));
+  const access=admissions('http://localhost:1234');
+  const account={id:'42',name:'Snake'};
+  const a=access.issue(account);
+  assert.throws(()=>access.issue(account));
+  let ended=0;
+  const socket=Object.assign(new EventEmitter(),{terminate(){ended++;}});
+  assert.equal(access.claim(a.key,socket).id,'42');
+  assert.equal(access.claim(a.key,socket),undefined);
+  a.close();
+  assert.equal(ended,1);
+  const b=access.issue(account);
+  socket.emit('close');
+  assert.ok(access.has(b.key));
+  access.close();
+  assert.ok(!access.has(b.key));
+});

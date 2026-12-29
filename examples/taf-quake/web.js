@@ -1,3 +1,4 @@
+import {admissions} from './admission.js';
 import {StreamServer,attachStream} from './stream-socket.js';
 import {encodePCM} from './pcm-codec.js';
 // Disposable browser host. Keep it on loopback and use real account IDs in a BBS.
@@ -28,7 +29,8 @@ function normalize({name,ch,id,phase,col,row,dx,dy,buttons}) {
     return {name,phase};
 }
 
-export async function serve(game,{stream=process.platform==='win32' || process.env.TAF_TEST_STREAM==='1',benchmark}={}) {
+export async function serve(game,{boardOrigin,stream=process.platform==='win32' || process.env.TAF_TEST_STREAM==='1',benchmark}={}) {
+  const access=boardOrigin===undefined?null:admissions(boardOrigin);
   const [{outputFiles},html]=await Promise.all([
     build({entryPoints:{'pixel-worker':path('pixel-worker.js'),client:path('client.js'),worklet:path('../../packages/audio/src/web/worklet.js')},
       define:{TAF_STREAM:JSON.stringify(stream)},outdir:'.',bundle:true,write:false,format:'esm',platform:'browser',
@@ -51,7 +53,7 @@ export async function serve(game,{stream=process.platform==='win32' || process.e
       return res.writeHead(404).end();
     res.writeHead(200,{
       'Cache-Control':'no-store',
-      'Content-Security-Policy':"default-src 'none'; script-src 'self'; worker-src 'self'; media-src blob:; style-src 'unsafe-inline'; connect-src 'self' "+url.replace(/^http/,'ws')+"; frame-ancestors 'none'",
+      'Content-Security-Policy':"default-src 'none'; script-src 'self'; worker-src 'self'; media-src blob:; style-src 'unsafe-inline'; connect-src 'self' "+url.replace(/^http/,'ws')+"; frame-ancestors "+(boardOrigin??"'none'"),
       'Content-Type':req.url==='/' ? 'text/html; charset=utf-8' : 'text/javascript',
       'X-Content-Type-Options':'nosniff',
     });
@@ -62,12 +64,13 @@ export async function serve(game,{stream=process.platform==='win32' || process.e
   const wss=attachWebTransport({
     server,WebSocketServer:StreamServer,allowEvents:true,
     verifyClient:({origin,req})=>origin===url && allowed(req) &&
-      /^tafquake-[a-f0-9]{32}$/.test(req.headers['sec-websocket-protocol']??'') && peers.size<16,
+      /^tafquake-[a-f0-9]{32}$/.test(req.headers['sec-websocket-protocol']??'') && (!access || access.has(req.headers['sec-websocket-protocol'])) && peers.size<16,
     resolvePeer:req=>req.peer,
   },transport=>{
     const {socket,id}=peers.get(transport.remote);
     const peer=peers.get(transport.remote);
     peer.started=true;
+    peer.account?.started();
     peer.offered=false;
     transport.caps.kittyGraphics=true;
     const session=new TerminalSession(transport);
@@ -106,10 +109,10 @@ export async function serve(game,{stream=process.platform==='win32' || process.e
         socket.send(JSON.stringify({message,mode,fps}));
     }
     const job=Promise.resolve().then(()=>game.run(session,{
-      id,name:'P'+id.slice(0,7),audioSink,pixelSink,webRegion:true,deltaPixels:true,refresh:()=>revision,
+      id,name:peer.account?.name??'P'+id.slice(0,7),audioSink,pixelSink,webRegion:true,deltaPixels:true,refresh:()=>revision,
       notice:message=>announce(message),
       lobby:()=>announce('Connected','lobby'),
-      ready:({pid,fps})=>pid ? announce('Playing','playing',fps) : announce('Watching','watching',fps),
+      ready:({pid,fps})=>{peer.account?.ready({pid,fps});return pid ? announce('Playing','playing',fps) : announce('Watching','watching',fps);},
     }))
       .catch(error=>{if(!session.closed) console.error('TAF-Quake session failed',error);})
       .finally(()=>{jobs.delete(job); session.close();});
@@ -119,9 +122,11 @@ export async function serve(game,{stream=process.platform==='win32' || process.e
   // The random browser secret belongs to one tab. Only a derived ID reaches
   // the save store. A request-local key distinguishes simultaneous sockets.
   wss.prependListener('connection',(socket,req)=>{
-    const id=createHash('sha256').update(socket.protocol).digest('hex');
+    const account=access?.claim(socket.protocol,socket);
+    if(access && !account)throw Error('Unadmitted visitor');
+    const id=account?.id??createHash('sha256').update(socket.protocol).digest('hex');
     req.peer=randomUUID();
-    const peer={socket,id,offered:false};
+    const peer={socket,id,account,offered:false};
     peers.set(req.peer,peer);
     if(stream)socket.once('message',data=>{
       // This listener precedes the transport's hello handling.
@@ -149,7 +154,12 @@ export async function serve(game,{stream=process.platform==='win32' || process.e
   authority=new URL(url).host;
   return {
     url,
+    admit:access && (account=>{
+      const {key,...visit}=access.issue(account);
+      return {...visit,url:url+'/#'+key};
+    }),
     async close() {
+      access?.close();
       const stopped=new Promise(resolve=>server.close(resolve));
       wss.close();
       for(const {socket} of peers.values()) socket.terminate();

@@ -36,6 +36,8 @@ const errors=[];
 try {
   const game=remote?null:await createQuake({engine,dataDir,saveDir,map:'lq_e0m1',maxPlayers:8,port:Number(port)});
   const stats=[];
+  const adapter=process.env.TAF_BOARD_FIXTURE ? await import(process.env.TAF_BOARD_FIXTURE) : null;
+  const boardOrigin=adapter?.origin??(process.argv.includes('--admission')?'http://127.0.0.1:8080':undefined);
   host=remote?{url:dataDir,close(){}}:await serve({...game,run(session,caller) {
     const counts={audioRejected:0,videoRejected:0};
     stats.push(counts);
@@ -52,7 +54,7 @@ try {
         return accepted;
       },
     });
-  }});
+  }},{boardOrigin});
   function instrument(remote){
     const trace=window.trace={draw:[],visible:[],ticks:[],wire:[],audio:[],hidden:0};
     // Tap the actual mix just before the destination. No test signal or
@@ -176,7 +178,8 @@ try {
       p.on('response',r=>!r.url().endsWith('/benchmark-ping') && console.log('HTTP',i,r.status(),new URL(r.url()).pathname));
       p.on('requestfailed',r=>console.log('Request failed',i,r.failure()?.errorText));
     }
-    const response=await p.goto(host.url,{timeout:90000});
+    const visit=adapter?await adapter.enter(host,i,saveDir):boardOrigin?host.admit({id:'test-'+i,name:'Caller'+i}):null;
+    const response=await p.goto(visit?.url??host.url,{timeout:90000});
     assert.equal(response.status(),200);
     await p.waitForFunction(()=>document.querySelector('#status')?.textContent==='Connected');
     await p.bringToFront();
@@ -278,7 +281,7 @@ try {
     assert.equal(await occupancy(),8);
     await new Promise(resolve=>setTimeout(resolve,4000));
   }
-  assert.ok(rows.every(r=>!r.hidden && (sound?r.audio && (!remote || r.distinct>0) && r.peaks.every(peak=>peak>0):!r.audio) && r.frames));
+  assert.ok(rows.every(r=>!r.hidden && (sound?r.audio && (!(remote || boardOrigin) || r.distinct>0) && r.peaks.every(peak=>peak>0):!r.audio) && r.frames));
   if(!remote)assert.equal(game.occupied(),8);
   if(remote)assert.ok(rows.every(r=>r.trips>10),'Missing input timing');
   assert.deepEqual(errors,[]);
