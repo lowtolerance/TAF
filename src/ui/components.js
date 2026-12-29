@@ -170,6 +170,8 @@ function sync(result) {
   return result;
 }
 
+function hasHooks(instance) { return instance.hooks.length > 0; }
+
 function finish(errors) {
   if (errors.length === 1) throw errors[0];
   if (errors.length) throw new AggregateError(errors, 'Multiple component effects failed');
@@ -188,6 +190,9 @@ export function componentRuntime(wake, restore, debug) {
     const old = instances;
     root = frame?.node;
     instances = frame?.instances ?? [];
+    // Identity and inspection still advance for hook-free components.
+    // There is nothing to retain or retire when both frames lack hooks.
+    if (!instances.some(hasHooks) && !old.some(hasHooks)) return;
     const retained = new Set();
     for (const instance of instances) {
       for (const hook of instance.hooks) {

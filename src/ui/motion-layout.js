@@ -45,7 +45,7 @@ function place(node, root, effect) {
 // ancestors at their destination so keyboard focus and the caret stay visible.
 export function applyMotion({nodes,root}, effects, focused, budget, limit) {
   if (!effects.size) return;
-  const fixed = new Set();
+  const fixed = focused ? new Set() : undefined;
   for (let node = focused; node; node = node.parent) fixed.add(node);
   for (const node of nodes) {
     const effect = effects.get(node.id);
@@ -61,7 +61,7 @@ export function applyMotion({nodes,root}, effects, focused, budget, limit) {
       }
       const {owner,transition} = effect;
       if (transition && effect[transition] < 1 && node.type === 'surface' &&
-          props.outgoingFrame && node.visible && !fixed.has(node)) {
+          props.outgoingFrame && node.visible && !fixed?.has(node)) {
         const prior = owner.previous?.get(node.id) ?? props.outgoingFrame;
         const {cols,rows} = surfaceFrame({frame:prior,children:[]});
         const size = props.frame.cols*props.frame.rows;
@@ -81,7 +81,7 @@ export function applyMotion({nodes,root}, effects, focused, budget, limit) {
         effect[transition] = 1;
       }
     }
-    if (fixed.has(node)) continue;
+    if (fixed?.has(node)) continue;
     if (node.parent?.displacement || effect?.x || effect?.y ||
         effect?.wipe < 1 || effect?.slide < 1 || effect?.wipeDown < 1 ||
         effect?.slideDown < 1 || effect?.cut < 1 || effect?.dissolve < 1)
