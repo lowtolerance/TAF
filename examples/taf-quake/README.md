@@ -1,0 +1,147 @@
+# TAF-Quake · 1.7 experiment
+
+A trusted host can lend a TAF TerminalSession to an external software-rendered
+WinQuake process, then take it back at the lobby exit. The example lives on the
+1.7 experimental branch. The framework package version, exports and existing
+applications are unchanged. No engine binary or game data is included.
+
+## Try it locally
+
+1. In this branch's root, run `npm ci --ignore-scripts --no-audit --no-fund` and
+   `npm run audio:setup`. Use Node 24 or 26. Change to `examples/taf-quake`.
+2. Follow [the native build](native/README.md) with the pinned external GPL
+   engine checkout. Keep the executable, data and saves outside the repository.
+3. Put trusted, compatible PAKs in `DATA/id1/pak0.pak`, `pak1.pak` and so on.
+   Use your own files. The reproducible test fixture is the independent
+   [LibreQuake Lite 0.09-beta release](https://github.com/lavenderdotpet/LibreQuake/releases/tag/v0.09-beta).
+   Its extracted `lite` folder is DATA. The test ZIP SHA-256 was
+   `428e736b2f01d953e09a08c60bee975bdc4a0ac2219e97fa095c8af41754da83`.
+4. Run either entry point below, substituting absolute paths. The last two
+   arguments are optional. Use a free range of three consecutive UDP ports.
+
+```sh
+node web.js ENGINE DATA SAVES start 26000
+node local.js ENGINE DATA SAVES start 26000
+```
+
+Open the printed loopback URL for the web example. Open independent tabs
+for different callers. A browser tab holds a random identifier in session
+storage for reloads on the same origin. A new port or a lost tab can make
+a preview save inaccessible. The local terminal uses one identity, local.
+A BBS must supply its own stable authenticated account ID. The example web
+server is for a private test machine only.
+
+### Playing
+
+| Key | Lobby |
+| --- | --- |
+| 1 / 2 | New solo campaign / resume last valid checkpoint |
+| 3 / 4 | Deathmatch / co-op |
+| 5 / 6 | Teamplay, red / blue |
+| S | Offer a silent spectator view for multiplayer, initially off |
+| Arrows / W | Select a shared view / watch |
+| P / F while watching | Arena roster with picture-in-picture / full screen |
+| Q or Escape | Return to lobby, then return to the host |
+
+Move with WASD, turn with the arrows, look up or down with Page Up or Page Down.
+Hold R to run. Jump with Space, fire with F or left click, change weapons with
+1–8 or Enter, and hold Tab for scores. Click the browser canvas to capture the
+mouse. Right click jumps. On terminals with mouse reporting, drag to aim and
+fire, or Shift-drag to aim. Legacy keyboard reports produce taps. On touch
+screens, use the keypad, drag to aim, tap to shoot or hold a second finger to
+fire. Use Menu keys to switch to save and load controls. Enable sound from
+the page after connecting.
+
+F5 saves and F9 loads in solo. Save before leaving. Death or an intermission
+can prevent a save. A new campaign does not replace an old checkpoint until
+you save it. Each successful save rotates one validated previous generation.
+Resume falls back to it if the current file is missing or fails its checksum.
+Checksums detect damage only. Keep the directory private and backed up.
+There is no multiplayer campaign save or automatic save on disconnect.
+
+## Host integration
+
+```js
+import { createQuake } from './examples/taf-quake/index.js';
+
+const door = await createQuake({
+  engine, dataDir, saveDir,
+  port: 26000, maxPlayers: 4, maxSpectators: 8,
+  // Example choices for LibreQuake Lite
+  maps: {solo:'start',dm:'lq_e0m1',team:'lq_e0m1',coop:'start'},
+  canWatch: (viewerId, playerId) => policy.allows(viewerId, playerId),
+});
+
+// In the host's existing input handoff, one call per connected account.
+await door.run(session, {id: String(account.id), name: account.handle});
+
+// At host shutdown, after stopping admission
+await door.close();
+```
+
+Create one service per host, share it across callers, and stop the parent
+reader while it owns a session. The example expects this TAF tree, including
+its internal pointer and key-phase ownership hooks. Keep this adapter outside
+untrusted application code. `run` returns without closing the terminal.
+`play(session,caller,{rule,team,share,resume})`, `list(caller)` and
+`watch(session,caller,slot)` support a custom lobby. Each rule gets a separate
+on-demand dedicated process. The three ports are deathmatch, co-op and teamplay
+in order. Servers stay up between games until shutdown or failure. A fresh
+join can restart a failed server. Existing players must rejoin. The global
+seat limit includes solo clients. Spectators do not run another engine.
+
+Use only reviewed game directories. `game` defaults to `id1`. A mod adds
+`DATA/<game>/pak0.pak` and consecutive files up to pak9. Put compatible
+QuakeC and BSPs inside the packs. The native engine's original limits apply.
+Choose an appropriate map per rule. For example, LibreQuake Lite's
+`lq_e0m1` has no co-op starts. The port and content must be consistent across
+all clients. Replace data only with the service stopped. Changing pack bytes
+selects a different save namespace. Each process copies or reflinks the packs
+to a temporary directory. Budget disk space accordingly. Use a low-privilege
+account, private temporary storage and a dedicated network namespace or
+isolated machine. The legacy engine trusts local peers and content. Port
+forwarding and untrusted caller uploads are outside this experiment.
+
+### Presentation and controls
+
+* Default native resolution is 320 × 200 at 30 ticks/s. Set width to an
+  8-pixel multiple in 320–640, height to 200–480, and fps to 10–60. This is
+  a host setting. Each session adapts presentation to geometry, motion
+  settings, grants and writer pressure. Screen readers get a status description,
+  without spatial game narration.
+* TAF selects Kitty, Sixel or text from the actual session grants. The trusted
+  browser example additionally accepts bounded, asynchronously compressed
+  indexed frames via `pixelSink`. The server retains one pending frame per
+  viewer during compression. The browser invalidates pending decodes on exit.
+  PiP keeps a cell fallback under a reserved region. Slow Sixel links have a
+  separate presentation cap. Input edges and native simulation continue.
+* The engine mixes positional effects to little-endian stereo PCM at 22,050 Hz.
+  Supply either an optional TAF Audio `audioService` or a consent-checked
+  `audioSink`. The browser uses the effects bus, unlocks on a gesture and
+  drops backlogged audio. Ordinary terminals and spectators are silent.
+  No soundtrack or CD playback is included.
+* Callers can supply `touch` with a subscribe method, `ready`, `notice` and
+  `lobby` callbacks. Only the trusted host receives diagnostics such as PID,
+  state from `observe` and native stderr from `log`. Never relay stderr to a
+  terminal or accept raw engine commands. See [web.js](web.js) for the
+  validated per-session transport and [client.js](client.js) for focus loss.
+
+## Validation
+
+Run these inside this example. The native and browser-game checks assume
+the specific free test fixture above. They create disposable save roots.
+The optional browser checks take a directory with playwright-core installed.
+They default to Chrome, or set TAF_CHROMIUM to a Chromium executable.
+
+```sh
+node --test *.test.js
+node check-native.js ENGINE DATA
+node check-web.js PLAYWRIGHT_DIRECTORY
+node check-browser-game.js ENGINE DATA PLAYWRIGHT_DIRECTORY
+node baseline.js
+node bench.js ENGINE DATA lq_e0m1 dm indexed 6 29501
+```
+
+The last command accepts solo, dm, team or coop and a presentation of
+indexed, web (Kitty), sixel or ansi. Choose a compatible map. See
+[measurements and limits](BENCHMARKS.md) for the scope of the tests.
