@@ -268,3 +268,61 @@ and no gaps over 66.7 ms. It passed the browser sound, gameplay and burst
 checks. The exact replay saved 39.87%. Different browser binaries and
 runners cannot establish a universal release cutoff or guarantee. In
 particular, newer Windows Chrome with stereo still needs investigation.
+
+## Windows output transport follow-up
+
+A 22-second control run could not reliably reproduce the Windows stall.
+During a longer failure, animation callbacks were still running and native
+queues reported zero discards, while several WebSocket send queues hit
+the existing backpressure limits hundreds of times. Audio as well as
+video was rejected. Grouping writes and adding WebSocket ping frames
+did not reliably solve this. Neither experiment is enabled.
+
+The Windows loopback host now uses a same-origin HTTP response negotiated
+over the caller's WebSocket. The socket continues to carry input. A four-byte
+length prefix preserves packet boundaries independently of fetch chunking.
+This change removes the dependency on WebSocket send throughput for the
+bulk stream. The measurements do not establish the underlying OS or browser
+cause. Linux still uses the original WebSocket transport.
+
+Windows uses a one-shot wake timer. At 30 FPS, the streamed client allows
+a half-frame startup margin (about 17 ms, quantized to the display refresh)
+when only one frame is ready. It holds timing phase across small variations
+and catches up if more than three images are queued. This changes pacing
+without resizing the image, interpolating frames or changing compression.
+The control and audio paths do not wait for the video margin.
+
+The replay's windowsWireSavedPercent includes estimated HTTP/1.1 framing
+for one chunk per media packet, relative to the previous single-message
+WebSocket header plus legacy payload. Actual chunk boundaries may vary.
+Both estimates exclude TCP/IP, one-time negotiation, input and keepalives.
+
+### Final eight-caller stereo verification
+
+[Run 52548898058](https://github.com/lowtolerance/TAF/actions/runs/52548898058)
+tested b3e6dec5 with only the temporary runner definition added. The
+standard Windows Server 2022 and Ubuntu 24.04 hosts each ran installed
+Chrome and Chromium Headless Shell separately for 90 seconds per browser.
+Each run used eight isolated contexts, simultaneous deathmatch, stereo
+enabled by touch and software rendering. All Windows clients used the new
+stream. Linux retained WebSocket output. All four runs passed the same
+strict gate described in the README.
+
+| Host and browser | Visible FPS per caller | Highest caller p95 | Maximum gap | Aggregate media payload |
+| --- | ---: | ---: | ---: | ---: |
+| Windows Chrome 159 | 29.99–30.00 | 35.0 ms | 51.8 ms | 17.00 Mbit/s |
+| Windows Chromium 161 | 29.99–30.00 | 35.4 ms | 66.7 ms | 16.46 Mbit/s |
+| Linux Chrome 158 | 30.00 | 36.5 ms | 73.5 ms | 16.05 Mbit/s |
+| Linux Chromium 161 | 29.99–30.00 | 36.9 ms | 54.9 ms | 18.44 Mbit/s |
+
+Aggregates sum per-page rounded rates for this workload. All pages showed
+2,699–2,700 visible updates, and every left and right analyser detected
+signal. No server media writes were rejected and no engine frames were
+shed by the server queues. Window boundaries can split the receipt, draw
+and observation of a frame. These measurements cover loopback and canvas
+presentation, not external network delays or physical display scanout.
+
+All 36 tests passed on each OS, as did the native, web and browser gameplay
+checks. Each matched replay verified 11,520,000 pixels and 132,300 stereo
+pairs exactly. Windows saved 38.15% in media payload (38.09% including
+estimated framing), and Linux saved 38.89% in payload.

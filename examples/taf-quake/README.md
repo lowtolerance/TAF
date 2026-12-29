@@ -179,3 +179,39 @@ tracks the longest interval between animation callbacks, including those
 without a new image. wireMax tracks the longest gap in page-side packet
 arrival. Mbps includes video and enabled sound payloads only. The results
 depend on the machine running the browser as well as the game server.
+
+### Windows browser output
+
+The bundled Windows loopback host offers a separate streaming HTTP
+response for ordered output. WebSocket input, connection lifetime and
+keepalives remain in place. Only the bundled client asks for a ticket.
+The ticket is single use, bound to its live socket and accepted only in
+a same-origin POST header before the terminal hello. No ticket goes into
+the URL. The client commits to the response only after receiving headers.
+If negotiation takes over 900 ms, the client falls back to the original
+socket. A full HTTP connection pool can cause this when many tabs use
+one browser profile. A broken active stream ends its session rather than
+replaying a partial delta chain on a different channel. Linux keeps the
+existing socket path. Set TAF_TEST_STREAM=1 to exercise the Windows path
+in a local Linux test.
+
+The HTTP stream uses a four-byte little-endian length with the high bit
+set for UTF-8 JSON status messages. The other messages contain the exact
+terminal, video or stereo payload. Length and output limits are checked
+before allocation. Compression, consent, per-viewer references, input
+validation and backpressure limits are unchanged. Native Windows clients
+use a process-local high-resolution waitable timer when available. No
+system-wide timer settings are changed.
+
+Run the strict session test with a current Playwright Core and Chrome.
+
+```sh
+node bench-browser.js ENGINE DATA DEPS 90 29817 stereo --verify
+```
+
+The test samples the left and right Web Audio outputs before the destination,
+requires both to carry signal and reports server queue drops separately
+from rejected socket writes. The optional timing gate checks every client
+for 29.95–30.05 visible FPS, a 95th-percentile interval at most 50 ms and
+a maximum interval at most 100 ms. The peak check confirms playback on
+both channels. The separate lossless replay checks every source sample.
