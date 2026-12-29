@@ -293,24 +293,59 @@ function surface(caps,request,id,budget) {
   };
 }
 
-// Center two vertical samples per character. Screen owns palette projection,
+// Screen owns palette projection,
 // CP437 encoding, wide-cell retirement, diffing and last-cell avoidance.
-function blocks(screen,frame,cw,ch) {
+// Every source pixel contributes. Integer boundaries partition odd and pitched
+// frames without gaps. Replicate the nearest sample when magnifying.
+const quadrants = ['▀','▘','▝','▀','▖','▌','▞','▛','▗','▚','▐','▜','▄','▙','▟','▀'];
+function blocks(screen,frame,cw,ch,caps,hud) {
   const {width,height,pitch=width,pixels} = frame;
-  const fit = Math.min(screen.cols*cw/width,screen.rows*ch/height);
+  const available = screen.rows - (hud && screen.rows>2 ? 1 : 0);
+  const fit = Math.min(screen.cols*cw/width,available*ch/height);
   const cols = Math.max(1,Math.round(width*fit/cw));
   const rows = Math.max(1,Math.round(height*fit/ch));
-  const left = Math.floor((screen.cols-cols)/2), top = Math.floor((screen.rows-rows)/2);
-  function sample(x,y) {
-    const v = pixels[Math.floor(y*height/(rows*2))*pitch + Math.floor(x*width/cols)];
-    return rgb((v>>11)*255/31,((v>>5)&63)*255/63,(v&31)*255/31);
+  const left = Math.floor((screen.cols-cols)/2), top = Math.floor((available-rows)/2);
+  const quad = caps.encoding==='utf8' && !caps.cells && width>=2*cols;
+  const nx = quad ? 2*cols : cols;
+  const samples = new Int32Array(16);
+  function sample(x,y,i) {
+    const x0=Math.floor(x*width/nx), x1=Math.max(x0+1,Math.floor((x+1)*width/nx));
+    const y0=Math.floor(y*height/(2*rows)), y1=Math.max(y0+1,Math.floor((y+1)*height/(2*rows)));
+    let r=0,g=0,b=0;
+    for(let j=y0;j<y1;j++) for(let k=j*pitch+x0;k<j*pitch+x1;k++){
+      const v=pixels[k], a=v>>11, d=(v>>5)&63, e=v&31;
+      r+=a*a; g+=d*d; b+=e*e;
+    }
+    // Approximate linear light with gamma 2 rather than averaging dark sRGB.
+    const n=(x1-x0)*(y1-y0);
+    samples[i]=r=Math.round(Math.sqrt(r/n)*255/31);
+    samples[i+1]=g=Math.round(Math.sqrt(g/n)*255/63);
+    samples[i+2]=b=Math.round(Math.sqrt(b/n)*255/31);
+    samples[i+3]=2*r+4*g+b;
+    return rgb(r,g,b);
   }
   screen.clear();
   screen.hideCursor();
-  for (let y=0;y<rows;y++) for (let x=0;x<cols;x++)
-    screen.set(left+x,top+y,'▀',sample(x,2*y),sample(x,2*y+1));
+  for(let y=0;y<rows;y++) for(let x=0;x<cols;x++){
+    if(!quad){
+      screen.set(left+x,top+y,'▀',sample(x,2*y,0),sample(x,2*y+1,4));
+      continue;
+    }
+    sample(x*2,y*2,0); sample(x*2+1,y*2,4);
+    sample(x*2,y*2+1,8); sample(x*2+1,y*2+1,12);
+    // Split at mean luminance, retaining horizontal chroma edges on ties.
+    const sum=samples[3]+samples[7]+samples[11]+samples[15];
+    let mask=0,n=0,r=0,g=0,b=0,u=0,v=0,w=0;
+    for(let i=0;i<16;i+=4){
+      if(4*samples[i+3]>sum || (4*samples[i+3]===sum && i<8)){
+        mask|=1<<(i/4); n++;r+=samples[i];g+=samples[i+1];b+=samples[i+2];
+      }else{u+=samples[i];v+=samples[i+1];w+=samples[i+2];}
+    }
+    const m=4-n;
+    screen.set(left+x,top+y,quadrants[mask],rgb(r/n,g/n,b/n),rgb(u/m,v/m,w/m));
+  }
+  if(hud && available<screen.rows)screen.put(0,available,hud.slice(0,screen.cols-1),{fg:15,bg:0});
 }
-
 // Bind to the actual session. No caller-supplied profile can upgrade its grants.
 export function adaptiveDisplay(session,{request='text',maxBitmapBytes=maxBytes,id=731,webRegion=false}={}) {
   const output = presentation.get(session);
@@ -325,7 +360,7 @@ export function adaptiveDisplay(session,{request='text',maxBitmapBytes=maxBytes,
     active?.release(session);
     active = signature = undefined;
   }
-  function present(frame,description='Image') {
+  function present(frame,description='Image',hud='') {
     if (session.closed || session.transferring || output.blocked()) return 'skipped';
     if (!validFrame(frame)) { release(); return 'skipped'; }
     if (output.plain) {
@@ -346,7 +381,7 @@ export function adaptiveDisplay(session,{request='text',maxBitmapBytes=maxBytes,
     if (output.blocked() || session.closed) return 'skipped';
     if (active?.present(session,frame)) return mode;
     if (session.closed) return 'skipped';
-    blocks(session.screen,frame,cw,ch);
+    blocks(session.screen,frame,cw,ch,caps,hud);
     session.flush();
     return 'blocks';
   }

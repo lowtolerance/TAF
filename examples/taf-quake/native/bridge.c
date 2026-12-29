@@ -341,9 +341,9 @@ int main(int argc, char **argv) {
                 last_frags = frags;
             }
             const float *pos = cl_entities[cl.viewentity].origin;
-            int32_t state[6] = {pos[0] * 100, pos[1] * 100, pos[2] * 100,
+            int32_t state[8] = {pos[0] * 100, pos[1] * 100, pos[2] * 100,
                 cl.viewangles[YAW] * 100, cl.viewangles[PITCH] * 100,
-                cl.stats[STAT_AMMO]};
+                cl.stats[STAT_AMMO],cl.stats[STAT_HEALTH],cl.stats[STAT_ARMOR]};
             packet('T', state, sizeof state);
         }
         connected = signed_on;

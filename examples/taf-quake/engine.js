@@ -17,7 +17,7 @@ export function parser(frameBytes, receive) {
         type=String.fromCharCode(header[0]);
         const size=header.readUInt32LE(1);
         if(type==='A' ? size===0 || size>44100 || size%4 :
-            size!==({R:0,C:0,T:24,F:4,N:25,I:frameBytes,S:1,L:1})[type])
+            !(type==="T" && size===32) && size!==({R:0,C:0,T:24,F:4,N:25,I:frameBytes,S:1,L:1})[type])
           throw Error('Malformed engine packet');
         payload=Buffer.allocUnsafe(size);
       }
@@ -80,7 +80,7 @@ export function launch(executable, cwd, options, {frame,audio,log,observe,score,
     if(type==='N') level?.(data.toString('ascii').split('\0')[0]);
     if(type==='T' && observe) {
       const [x,y,z,yaw,pitch]=[0,4,8,12,16].map(i=>data.readInt32LE(i)/100);
-      observe({x,y,z,yaw,pitch,ammo:data.readInt32LE(20)});
+      observe({x,y,z,yaw,pitch,ammo:data.readInt32LE(20),...(data.length===32?{health:data.readInt32LE(24),armor:data.readInt32LE(28)}:{})});
     }
     if(type==='I' && playing) frame?.({width,height,indexed:data});
     if(type==='A' && playing) audio?.(data);

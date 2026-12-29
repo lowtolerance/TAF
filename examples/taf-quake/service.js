@@ -40,7 +40,7 @@ function video(session,options) {
     const frame=pending.shift();
     try {
       const area=options.region?.(session);
-      const caps=capabilitiesFor(session);
+      const caps=(options.terminal?.viewFor??capabilitiesFor)(session);
       if(session.transferring) return;
       if(!area && options.request!=='text' && options.pixelSink && !caps.plain && !caps.cells && frame.indexed) {
         const now=performance.now();
@@ -267,11 +267,15 @@ export async function createService({engine,dataDir,saveDir,game='id1',map='star
       if(resume && !await disk.restore()) return {message:'No valid checkpoint'};
       lifetime.signal.throwIfAborted();
       session.signal.throwIfAborted();
-      view=video(session,caller);
+      view=video(session,caller.pixelSink ? caller : {...caller,hud:cols=>{
+        const {health="?",armor="?",ammo="?"}=p.status??{};
+        return cols<38 ? `HP ${health} A ${armor} M ${ammo} F ${p.frags??0}`
+          : `HP ${health}  Armor ${armor}  Ammo ${ammo}  Frags ${p.frags??0}`;
+      }});
       p.view=view;
       p.observe=caller.observe;
       client=p.client??=launch(engine,disk.cwd,options(server?'client':'solo',rule,name,team),{
-        log,observe:state=>p.observe?.(state),score:n=>{p.frags=n;},audio:bytes=>p.view?.audio(bytes),
+        log,observe:state=>{p.status=state;p.observe?.(state);},score:n=>{p.frags=n;},audio:bytes=>p.view?.audio(bytes),
         frame(frame) {
           p.view?.frame(frame);
           for(const watcher of p.watchers) watcher.frame(frame);

@@ -1,4 +1,5 @@
 // Trusted host adapter. The caller owns the TerminalSession and all grants.
+import {presentation} from '../../src/session/presentation.js';
 import {adaptiveDisplay} from '@lowtolerance/taf/term/bitmap';
 import {capabilitiesFor} from '@lowtolerance/taf/term/client';
 import {rgb} from '@lowtolerance/taf/term/screen';
@@ -59,18 +60,19 @@ function preview(screen, {width, height, pixels}, {x, y, w, h}) {
 }
 
 export function createDisplay(session, {
-  request = 'auto', imageId: id = 1791, webRegion = false, maxBitmapBytes,
+  terminal, hud, request = 'auto', imageId: id = 1791, webRegion = false, maxBitmapBytes,
   reducedMotion = false, audioService, audioSink, now = () => performance.now(),
 } = {}) {
   if (audioService && audioSink) throw TypeError('Choose one audio output');
-  const display = adaptiveDisplay(session, {request, id, webRegion, maxBitmapBytes});
-  const stream = audioService && !capabilitiesFor(session).plain ? pcmStream(audioService) : undefined;
+  const {displayFor=adaptiveDisplay,viewFor=capabilitiesFor,outputs=presentation}=terminal??{};
+  const display = displayFor(session, {request, id, webRegion, maxBitmapBytes});
+  const stream = audioService && !viewFor(session).plain ? pcmStream(audioService) : undefined;
   const palette = new Uint16Array(256);
   let released = false, pixels, last = -Infinity, geometry;
 
   function draw(frame, description, area) {
     if (released || session.closed || session.transferring) return 'skipped';
-    const view = capabilitiesFor(session);
+    const view = viewFor(session);
     if (view.linkQuality === 'blocked') return 'skipped';
     if (!valid(frame) || (area && !reserved(session.screen, area))) {
       display.release();
@@ -78,14 +80,16 @@ export function createDisplay(session, {
     }
     const size = [view.cols, view.rows, area?.x, area?.y, area?.w, area?.h].join('/');
     const time = now();
-    const fps = reducedMotion || view.reducedMotion ? Math.min(3, view.maxFPS) : view.maxFPS;
-    if (size === geometry && fps > 0 && fps < 60 && time - last < 1000 / fps) return 'skipped';
+    const rate = !area && hud && !view.cells && !view.plain
+      ? outputs.get(session)?.motionFPS?.() ?? view.maxFPS : view.maxFPS;
+    const fps = reducedMotion || view.reducedMotion ? Math.min(3, rate) : rate;
+    if (size === geometry && fps > 0 && fps < (hud ? 30 : 60) && time - last < 1000 / fps - (hud && fps>=10 ? 3 : 0)) return 'skipped';
 
     const bitmap = convert(frame, pixels, palette);
     pixels = bitmap.pixels;
-    last = time;
+    last = hud && fps>=10 && fps<30 && size===geometry ? Math.max(time-1000/fps*0.6,last+1000/fps) : time;
     geometry = size;
-    if (!area || view.plain) return display.present(bitmap, description);
+    if (!area || view.plain) return display.present(bitmap, description, hud?.(view.cols));
     preview(session.screen, bitmap, area);
     session.flush();
     const mode = display.presentRegion(bitmap, area);
@@ -94,7 +98,7 @@ export function createDisplay(session, {
 
   function audio(pcm) {
     if (released || session.closed || session.transferring || !validPCM(pcm) ||
-        capabilitiesFor(session).plain) return false;
+        viewFor(session).plain) return false;
     // Audio can be denied or disappear independently of the input/video loop.
     try {
       if (stream) return stream.push(pcm);

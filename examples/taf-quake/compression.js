@@ -16,7 +16,7 @@ if(!isMainThread && workerData==='quake-compress'){
 }
 export function compressors(count=2){
   const lanes=Array.from({length:count},()=>{
-    const worker=new Worker(new URL(import.meta.url),{workerData:'quake-compress'});
+    const worker=new Worker(new URL(import.meta.url),{workerData:'quake-compress',execArgv:[]});
     const jobs=[];
     let failed;
     const fail=error=>{

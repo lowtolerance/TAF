@@ -1,0 +1,43 @@
+name: Q10 terminal verification
+on:
+  push:
+    branches: [experimental/taf-1.7-quake-q10]
+    paths: ['.github/workflows/q10-terminal.yml']
+permissions:
+  contents: read
+jobs:
+  windows:
+    if: github.repository == 'lowtolerance/TAF' && github.event.repository.private == false
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Build test fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run audio:setup
+          git init source
+          git -C source fetch --depth 1 https://github.com/id-Software/Quake.git bf4ac424ce754894ac8f1dae6a3981954bc9852d
+          git -C source checkout --detach FETCH_HEAD
+          curl -fsSL --retry 3 https://api.github.com/repos/lavenderdotpet/LibreQuake/releases/tags/v0.09-beta -o release.json
+          asset=$(node -p "require('./release.json').assets.find(x=>/lite.*zip$/i.test(x.name)).browser_download_url")
+          curl -fsSL --retry 3 "$asset" -o lite.zip
+          echo '428e736b2f01d953e09a08c60bee975bdc4a0ac2219e97fa095c8af41754da83  lite.zip' | sha256sum -c -
+          unzip -q lite.zip
+          node examples/taf-quake/native/build.js source/WinQuake engine.exe gcc
+      - name: Verify clients
+        shell: bash
+        run: |
+          set -euo pipefail
+          for p in ssh telnet; do
+            for profile in mixed classic; do
+              node examples/taf-quake/bench-terminal.js engine.exe lite "$p" 15 "$profile"
+            done
+          done

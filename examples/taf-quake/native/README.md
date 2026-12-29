@@ -71,7 +71,7 @@ one ASCII type byte and an unsigned 32-bit little-endian payload length.
 | A | Signed 16-bit little-endian stereo PCM at 22,050 Hz, left channel first. |
 | F | One signed 32-bit little-endian frag count from the local multiplayer score entry |
 | N | Current dedicated server level, a zero-padded 25-byte name |
-| T | Six signed 32-bit little-endian values. X, Y, Z, yaw and pitch scaled by 100, then current ammo. |
+| T | Eight signed 32-bit little-endian values. X, Y, Z, yaw and pitch scaled by 100, then ammo, health and armor. Older six-value reports are accepted. |
 | S | One byte, 1 after a successful save and file close, 0 on refusal or failure. |
 | L | One byte, 1 after successful reload and renewed C, 0 on refusal or failure. |
 

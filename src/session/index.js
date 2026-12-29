@@ -142,6 +142,7 @@ export class TerminalSession {
       blocked:() => this.#blocked !== undefined,
       // Full snapshots are charged by area. Classic byte clients start slow.
       quality:() => this.#blocked !== undefined ? 'blocked' : link.quality,
+      motionFPS:() => link.fps(transport.caps.encoding === "cp437" ? 20 : 30),
       fps:() => link.fps(transport.cells ? Math.max(1,Math.floor(40000/(this.cols*this.rows)))
         : transport.caps.encoding === 'cp437' ? 5 : 60),
     };

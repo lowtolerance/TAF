@@ -56,7 +56,7 @@ export function rasterFrame(source:{
 
 export interface AdaptiveDisplay {
   /** Return the selected path. A blocked or invalid frame is skipped. */
-  present(frame: BitmapFrame, description?: string): 'kitty' | 'sixel' | 'blocks' | 'plain' | 'skipped';
+  present(frame: BitmapFrame, description?: string, hud?: string): 'kitty' | 'sixel' | 'blocks' | 'plain' | 'skipped';
   /** After flushing fallback cells. An ordinary flush retires the region. */
   presentRegion(frame:BitmapFrame, area:BitmapRegion): GraphicsMode | 'skipped';
   release(): void;
