@@ -141,7 +141,7 @@ export async function serve(game,{stream=process.platform==='win32' || process.e
   });
   await new Promise((ok,fail)=>{
     server.once('error',fail);
-    server.listen(benchmark?32123:0,benchmark?.tls?'10.189.91.1':'127.0.0.1',()=>{server.off('error',fail);ok();});
+    server.listen(benchmark?32123:0,benchmark?.tls && !benchmark.localPeer?'10.189.91.1':'127.0.0.1',()=>{server.off('error',fail);ok();});
   });
   url=benchmark?.origin??'http://127.0.0.1:'+server.address().port;
   authority=new URL(url).host;

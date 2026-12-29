@@ -22,9 +22,11 @@ if(remote && !direct && !/^https:\/\/[a-z0-9-]+\.(?:trycloudflare\.com|app\.lhr\
 const ticket=remote?(await readFile(process.argv[8],'utf8')).trim():null;
 const duration=Number(seconds)*1000;
 assert.ok(duration>=5000 && duration<=120000);
-const {chromium}=createRequire(resolve(deps,'package.json'))('playwright-core');
+const mixed=direct && process.argv.includes('--profiles');
+const {chromium,webkit,devices}=createRequire(resolve(deps,'package.json'))('playwright-core');
 const browser=await chromium.launch(process.env.TAF_CHROMIUM?
   {executablePath:process.env.TAF_CHROMIUM,args}:{channel:'chrome',args});
+const mobile=mixed && !process.argv.includes('--chrome-only') ? await webkit.launch() : null;
 const saveDir=await mkdtemp(join(tmpdir(),'tafq-fps-'));
 let host;
 const errors=[];
@@ -149,10 +151,19 @@ try {
   }
   const pages=[];
   for(let i=0;i<8;i++) {
-    const context=await browser.newContext({hasTouch:true,viewport:{width:640,height:520}});
+    const profile=mixed?(i<4?'Desktop Chrome':i<6?'iPhone 13':'iPad (gen 7)'):null;
+    const touch=mixed && i>=4;
+    const engine=touch && mobile?mobile:browser;
+    const config=profile?{...devices[profile]}:{hasTouch:true,viewport:{width:640,height:520}};
+    if(profile)assert.ok(config.viewport,profile);
+    // For WebKit the isolated peer is authenticated by WireGuard. The
+    // runner verifies the certificate pin before opening any contexts.
+    if(engine===mobile)config.ignoreHTTPSErrors=true;
+    const context=await engine.newContext(config);
     if(remote) await context.addCookies([{name:'__Host-taf',value:ticket,url:host.url+'/',secure:true,httpOnly:true,sameSite:'Lax'}]);
     await context.addInitScript(instrument,remote);
     const p=await context.newPage();
+    if(profile)console.log('Profile',i,profile,engine.version(),config.viewport);
     p.on('pageerror',e=>{errors.push(e.message);console.error('Page error',i,e.message);});
     if(remote) {
       if(dataDir.endsWith('.run.pinggy-free.link'))
@@ -166,7 +177,8 @@ try {
     await p.waitForFunction(()=>document.querySelector('#status')?.textContent==='Connected');
     await p.bringToFront();
     if(sound) {
-      await p.locator('#sound').tap();
+      if(mixed && !touch)await p.locator('#sound').click();
+      else await p.locator('#sound').tap();
       await p.getByRole('button',{name:'Mute',exact:true}).waitFor({timeout:remote?30000:8000});
     }
     pages.push(p);
@@ -174,7 +186,8 @@ try {
     else await joinGame(p);
   }
   async function joinGame(p){
-    await p.keyboard.press('3');
+    if(mixed && pages.indexOf(p)>=4)await p.getByRole('button',{name:'3',exact:true}).tap();
+    else await p.keyboard.press('3');
     await p.locator('#image').waitFor();
   }
   // Finish downloading all clients before any of them starts streaming.
@@ -234,8 +247,13 @@ try {
       queued:Math.max(0,...samples.map(x=>x[2].queue))
     };
     const trips=matched.map(([,ms])=>ms).sort((a,b)=>a-b);
+    const next=matched.map(([t,ms])=>{
+      const frame=visible.find(f=>f>=t+ms);
+      return frame===undefined?null:frame-t;
+    }).filter(n=>n!==null).sort((a,b)=>a-b);
+    const afterAck=q=>Math.round(next[Math.floor((next.length-1)*q)]*10)/10;
     const trip=q=>Math.round(trips[Math.floor((trips.length-1)*q)]*10)/10;
-    return {path,distinct:levels.filter(p=>p[3]>.001).length,node:window.trace.node,trips:trips.length,rtt50:trip(.5),rtt95:trip(.95),rttMax:trip(1),streaming:!!window.trace.streaming,received:v.length,draw:draw.filter(within).length,frames:times.length,
+    return {afterAck50:afterAck(.5),afterAck95:afterAck(.95),path,distinct:levels.filter(p=>p[3]>.001).length,node:window.trace.node,trips:trips.length,rtt50:trip(.5),rtt95:trip(.95),rttMax:trip(1),streaming:!!window.trace.streaming,received:v.length,draw:draw.filter(within).length,frames:times.length,
       fps:+(times.length*1000/duration).toFixed(2),p95:ms(.95),p99:ms(.99),max:ms(1),
       rafMax:maxGap(ticks),wireMax:maxGap(v.map(([t])=>t)),over66:gaps.filter(n=>n>66.7).length,hidden,audio:a.length,peaks,
       Mbps:+(v.concat(a).reduce((sum,[,n])=>sum+n,0)*8/duration/1000).toFixed(2)};
@@ -257,6 +275,7 @@ try {
       'Expected 30 FPS, p95 gap <=50 ms and no gap above 100 ms on every page');
   }
 } finally {
+  await mobile?.close();
   await browser.close();
   await host?.close();
   await rm(saveDir,{recursive:true,force:true});

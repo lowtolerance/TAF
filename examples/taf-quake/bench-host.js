@@ -46,7 +46,7 @@ try{
       audioSink(b){const ok=caller.audioSink(b);if(!ok)info.audioRejected++;return ok;},
       pixelSink(b){const ok=caller.pixelSink(b);if(!ok)info.videoRejected++;return ok;}
     });
-  }},{benchmark:{tls,origin,measure,disconnected(id){
+  }},{benchmark:{localPeer:direct && process.env.TAF_LOCAL_PEER==='1',tls,origin,measure,disconnected(id){
     const info=active.get(id);
     if(info)info.beforeClose=[info.audioRejected,info.videoRejected];
   },authorize(req){
