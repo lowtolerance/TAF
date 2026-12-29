@@ -1,0 +1,143 @@
+name: Quake browser delivery
+on:
+  push:
+    branches: ['experimental/taf-1.7-quake']
+    paths: ['.github/workflows/quake-temporary.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  host:
+    name: host (${{ matrix.os }})
+    if: github.event.repository.private == false
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 13
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 20
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api repos/lavenderdotpet/LibreQuake/releases/tags/v0.09-beta > "$env:RUNNER_TEMP/lq-release.json"
+      - shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          npm ci --ignore-scripts --no-audit --no-fund
+          if ($LASTEXITCODE) {throw 'npm'}
+          $dir=$env:RUNNER_TEMP
+          npm run audio:setup
+          if($LASTEXITCODE){throw 'audio'}
+          cd $dir
+          function DownloadArchive($url,$name) {
+          curl -fsSL --retry 2 $url -o "$name.zip"
+          if($LASTEXITCODE){throw $name}
+          New-Item -ItemType Directory $name|Out-Null
+          if($IsWindows){tar -xf "$name.zip" --strip-components 1 -C $name}
+          else {unzip -q "$name.zip" -d scratch; Move-Item scratch/*/* $name}
+          if($LASTEXITCODE){throw $name}
+          }
+          DownloadArchive https://codeload.github.com/id-Software/Quake/zip/bf4ac424ce754894ac8f1dae6a3981954bc9852d src
+          (Get-Content -Raw lq-release.json | ConvertFrom-Json).assets | Where-Object {$_.size -eq 55987573} | ForEach-Object {curl -fsSL $_.browser_download_url -o lite.zip}
+          if((Get-FileHash lite.zip).Hash -ne '428e736b2f01d953e09a08c60bee975bdc4a0ac2219e97fa095c8af41754da83'){throw 'fixture'}
+          if($IsWindows){tar -xf lite.zip} else {unzip -q lite.zip}
+          if($IsWindows){python -m pip install ziglang==0.13.0 --target zigpkg > pip.log}
+          
+          cd "$env:GITHUB_WORKSPACE/examples/taf-quake"
+          if($IsWindows){node native/build.js "$dir/src/WinQuake" "$dir/native.exe" "$dir/zigpkg/ziglang/zig.exe"}
+          else {node native/build.js "$dir/src/WinQuake" "$dir/native.exe" gcc}
+          if ($LASTEXITCODE) {throw 'build'}
+      - id: route
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd $env:RUNNER_TEMP
+          Remove-Item Env:GH_TOKEN
+          node -e "const fd=require('fs').openSync('route.log','w');require('child_process').spawn('ssh',['-T','-o','StrictHostKeyChecking=accept-new','-o','BatchMode=yes','-o','ServerAliveInterval=15','-R','80:127.0.0.1:32123','nokey@localhost.run'],{detached:true,stdio:['ignore',fd,fd]}).unref()"
+          for($i=0;$i -lt 60;$i++){
+            Start-Sleep 1
+            if((Get-Content -Raw route.log) -match 'https://[a-z0-9-]+\.lhr\.life'){
+              "addr=$($Matches[0])" >> $env:GITHUB_OUTPUT
+              exit 0
+            }
+          }
+          Get-Content route.log -First 16
+          throw 'Route failed'
+      - name: endpoint ${{ steps.route.outputs.addr }}
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ORIGIN: ${{ steps.route.outputs.addr }}
+        run: |
+          $dir=$env:RUNNER_TEMP
+          for($i=0;$i -lt 90;$i++){
+            $jobs=(gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID/jobs?per_page=100" | ConvertFrom-Json).jobs
+            $peer=$jobs | Where-Object {$_.name -eq 'callers (${{ matrix.os }})'}
+            $label=$peer.steps.name | Where-Object {$_ -match '^ticket [a-f0-9]{64}$'} | Select-Object -First 1
+            if($label){break}
+            if($peer.status -eq 'completed'){throw 'Peer stopped'}
+            Start-Sleep 4
+          }
+          if(!$label){throw 'Peer timeout'}
+          Remove-Item Env:GH_TOKEN
+          $value=$label.Split(' ')[1]
+          cd examples/taf-quake
+          node bench-host.js "$dir/native.exe" "$dir/lite" "$env:ORIGIN" "$value"
+  callers:
+    name: callers (${{ matrix.os }})
+    if: github.event.repository.private == false
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 13
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 20
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - id: secret
+        shell: pwsh
+        run: |
+          cd $env:RUNNER_TEMP
+          node -e "const c=require('crypto'),f=require('fs'),t=c.randomBytes(32).toString('hex');f.writeFileSync('ticket',t);f.appendFileSync(process.env.GITHUB_OUTPUT,'hash='+c.createHash('sha256').update(t).digest('hex')+'\n')"
+      - name: ticket ${{ steps.secret.outputs.hash }}
+        shell: pwsh
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm install --prefix "$env:RUNNER_TEMP/browser" playwright-core@latest --no-audit --no-fund --ignore-scripts
+      - shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $dir=$env:RUNNER_TEMP
+          for($i=0;$i -lt 90;$i++){
+            $jobs=(gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID/jobs?per_page=100" | ConvertFrom-Json).jobs
+            $peer=$jobs | Where-Object {$_.name -eq 'host (${{ matrix.os }})'}
+            $label=$peer.steps.name | Where-Object {$_ -match '^endpoint https://[a-z0-9-]+\.lhr\.life$'} | Select-Object -First 1
+            if($label){break}
+            if($peer.status -eq 'completed'){throw 'Peer stopped'}
+            Start-Sleep 4
+          }
+          if(!$label){throw 'Peer timeout'}
+          Remove-Item Env:GH_TOKEN
+          $value=$label.Split(' ')[1]
+          cd examples/taf-quake
+          node -e "const t=require('fs').readFileSync(process.argv[2],'utf8');(async()=>{for(let i=0;i<25;i++){try{const r=await fetch(process.argv[1],{redirect:'error',headers:{cookie:'__Host-taf='+t},signal:AbortSignal.timeout(5000)});console.log(r.status);if(r.ok)return}catch(e){console.log(e.cause?.code)} await new Promise(r=>setTimeout(r,2500))}process.exit(1)})()" "$value" "$dir/ticket"
+          if($LASTEXITCODE){throw 'Route unreachable'}
+          node bench-browser.js --internet "$value" "$dir/browser" 90 29817 stereo "$dir/ticket"
