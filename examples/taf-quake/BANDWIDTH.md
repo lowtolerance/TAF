@@ -191,3 +191,80 @@ measured 30.0 FPS per caller, 1,801 frames each, zero queue drops,
 minute. Its exact replay saved 39.04%. Both platforms passed 31 focused
 tests and native campaign, deathmatch, team and co-op checks. Linux also
 passed the Chromium gameplay and stereo checks.
+
+## Browser presentation
+
+The server benchmark cannot detect images overwritten between browser
+refreshes. The web client now inflates typed arrays directly, reuses the
+canvas image, decodes residuals into their final buffer and expands pixels
+using packed palette lookups on little-endian hosts. It queues decoded
+images separately from the ordered compressed stream. Each animation
+callback presents at most one image. The client follows the engine's
+announced period and uses spare refreshes to recover a burst. Clearing a
+view cancels scheduled presentation as well as invalidating stale decodes.
+The browser regression sends six back-to-back palette changes and verifies
+each color appears in order on a different refresh.
+
+Eight headless Chromium 140 callers, measured at the visible canvas over
+60 seconds with sound off, using the same runner for a 15-second baseline
+per OS. Each row covers the range of individual callers. For commands and
+metric definitions see [the browser benchmark](README.md#browser-delivery-with-eight-real-clients).
+
+| Platform | FPS | Earlier p95 gap | New p95 gap | Worst gap | Gaps over 66.7 ms total |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Ubuntu 24.04 | 29.97–30.00 | 37.9–49.0 ms | 34.8–38.9 ms | 122.1 ms | 2 |
+| Windows Server 2022 | 29.98–30.00 | 49.6–50.4 ms | 34.7–35.4 ms | 66.1 ms | 0 |
+
+Each page received 1,800 video packets. Across the eight callers, Linux
+showed 14,396 updates and Windows 14,395. Window boundaries, scheduling
+and frames still in flight affect these counts. The Linux page with the
+122.1 ms gap also saw a 108 ms gap between animation callbacks and 119 ms
+between packets. The lossless replay saved 38.45% and 39.90% respectively,
+with no changes to indices, palette entries or stereo samples. The video
+and replay measurements preceded a separate hosted audio startup timeout.
+The shorter baseline is useful for typical spacing, not comparing maxima.
+
+### Final matched stereo runs
+
+The [paired browser run](https://github.com/lowtolerance/TAF/actions/runs/52539197864)
+used Chromium Headless Shell 161.0.8219.4 and an updated Playwright Core.
+Both builds ran for 60 seconds on the same runner per OS, with sound on in
+each of eight independent contexts. The benchmark ran the new client first
+and then restored the browser and transport code from 3be5db4f for comparison.
+The patched native save formatter was common to both. Save, restore, native
+multiplayer and Chromium checks are configured for the updated application. The
+matched lossless comparison uses identical frames and samples, whereas
+live sessions can show different scenes and therefore use different bandwidth.
+
+On Ubuntu 24.04 both versions showed 1,800 updates per client (30.00 FPS).
+The mean of the eight per-client p95 frame intervals fell from 38.52 to
+34.93 ms. The largest gap fell from 69.0 to 56.4 ms. One gap exceeded
+66.7 ms before and none after. The matched replay saved 40.43%.
+
+These are isolated loopback tests. On a separate shared Linux workspace,
+a stereo run measured 29.65–29.80 FPS, and a heavily contended repeat
+measured 21.00–22.02 FPS. In the latter, animation callbacks themselves
+paused for up to 1.88 seconds and page-side packet arrivals for up to
+2.01 seconds. A bounded buffer can absorb ordinary jitter but cannot paint
+during a browser scheduling pause. These figures do not establish a WAN
+latency guarantee or a minimum hardware specification.
+
+In the corresponding Windows Server 2022 Chromium 161 run with audio,
+the new client averaged 13.38 FPS across all eight callers. Two clients
+received 30 FPS, while six received only 5.97–10.10 FPS. Incoming audio
+also fell on those six. The longest browser animation callback interval
+was 41 ms, whereas the longest gap between incoming video packets was
+1,224 ms. The old-client run lost seven connections, invalidating that
+comparison. These results do not isolate a specific cause. The lossless
+replay saved 40.07%, and all 32 focused tests and native checks passed.
+
+A [Windows follow-up](https://github.com/lowtolerance/TAF/actions/runs/52540252340)
+used the updated test driver on a single runner with stereo enabled for both
+60-second runs. Installed Chrome 159.0.8154.59 averaged 24.04 FPS
+(12.75–30.03 per caller). Chromium Headless Shell 140.0.7339.16 averaged
+29.99 FPS (29.98–30.00 per caller). The shell received 1,800 packets per
+caller and showed 1,799–1,800 updates each, with a maximum gap of 56.4 ms
+and no gaps over 66.7 ms. It passed the browser sound, gameplay and burst
+checks. The exact replay saved 39.87%. Different browser binaries and
+runners cannot establish a universal release cutoff or guarantee. In
+particular, newer Windows Chrome with stereo still needs investigation.

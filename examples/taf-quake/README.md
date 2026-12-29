@@ -150,3 +150,32 @@ node bench.js ENGINE DATA lq_e0m1 dm indexed 6 29501
 The last command accepts solo, dm, team or coop and a presentation of
 indexed (lossless deltas), legacy (full frames), web (Kitty), sixel or ansi. Choose a compatible map. See
 [bandwidth results](BANDWIDTH.md) and the original [measurements and limits](BENCHMARKS.md).
+
+### Browser delivery with eight real clients
+
+From this directory, use a separate DEPS directory containing Playwright Core.
+Install Chromium there and point TAF_CHROMIUM at its headless shell, or use
+installed Chrome. Supply absolute paths for ENGINE, DATA and DEPS.
+
+```sh
+node bench-browser.js ENGINE DATA DEPS 60 29817
+node bench-browser.js ENGINE DATA DEPS 60 29817 video-only
+```
+
+Each Chromium context joins the same deathmatch with its own identity and
+repeatedly turns, moves and fires. The default run enables stereo by touch
+and requires audio packets. The second command leaves sound off. Both use
+software rendering and 640×520 viewports with the native 320×200 image.
+After warmup, all callers share one timed window. The benchmark counts
+incoming video packets, main canvas pixel writes and animation callbacks
+observing a newly written visible image. A burst of writes between refreshes
+counts once. At a window boundary these counters may differ by one or more
+frames in flight. The final count is the basis for FPS. It measures browser
+delivery up to the visible canvas, excluding physical display scanout.
+
+Intervals are in milliseconds. Compare p95 and p99 to the 33.3 ms frame
+period. The over66 counter flags gaps longer than two periods. rafMax
+tracks the longest interval between animation callbacks, including those
+without a new image. wireMax tracks the longest gap in page-side packet
+arrival. Mbps includes video and enabled sound payloads only. The results
+depend on the machine running the browser as well as the game server.
