@@ -237,9 +237,7 @@ export class TerminalSession {
       this.#listen('data', data => {
         if ((typeof data !== 'string' && !(data instanceof Uint8Array)) || data.length > 65536) return this.close();
         if (this.#mode) return this.#mode.input(data);
-        if (this.#strings) this.#strings.input(data);
-        else this.#decoder.write(data);
-        if (this.closed) this.#decoder.reset(); // overflow in the middle of a paste
+        this.#receive(data);
       });
     }
     this.#listen('resize', ({cols, rows}) => {
@@ -326,6 +324,56 @@ export class TerminalSession {
     this.#listeners.push([name, fn]);
   }
 
+  // Keep burst input compact until the reader has room. Never schedule a
+  // timer per chunk or create an unbounded second queue of decoded keys.
+  #burst = [];
+  #buffered = 0;
+
+  #overflow() {
+    this.#output.debug?.pressure('overflows');
+    if (this.#stats) this.#stats.overflows++;
+    return this.close();
+  }
+
+  #decode(data) {
+    if (this.#strings) this.#strings.input(data);
+    else this.#decoder.write(data);
+    if (this.closed) this.#decoder.reset();
+  }
+
+  #receive(data) {
+    if (!data.length) return;
+    // Preserve small, explicitly constrained queues and ordinary typing.
+    if (this.#maxKeys < 1024 || (!this.#buffered && data.length + this.#queue.length <= 768))
+      return this.#decode(data);
+    const size = typeof data === 'string' ? Buffer.byteLength(data) : data.length;
+    if (this.#buffered + size > 16384) return this.#overflow();
+    // A terminal can fragment a single paste into many tiny writes.
+    if (this.#burst.length >= 256) {
+      const strings = typeof this.#burst[0] === 'string';
+      if (!this.#burst.every(chunk => (typeof chunk === 'string') === strings))
+        return this.#overflow();
+      this.#burst = [strings ? this.#burst.join('') : Buffer.concat(this.#burst)];
+    }
+    this.#burst.push(typeof data === 'string' ? data : Buffer.from(data));
+    this.#buffered += size;
+    this.#drainInput();
+  }
+
+  #drainInput() {
+    while (!this.closed && this.#burst.length && this.#queue.length <= 512) {
+      const data = this.#burst[0];
+      let n = Math.min(data.length, 256);
+      if (typeof data === 'string' && n < data.length &&
+          /[\uD800-\uDBFF]/.test(data[n-1])) n--;
+      const part = data.slice(0,n);
+      if (n === data.length) this.#burst.shift();
+      else this.#burst[0] = data.slice(n);
+      this.#buffered -= typeof part === 'string' ? Buffer.byteLength(part) : n;
+      this.#decode(part);
+    }
+  }
+
   #push(key) {
     if (this.closed) return;
     if (this.#plain && key.name === 'l' && key.ctrl === true) {
@@ -344,9 +392,7 @@ export class TerminalSession {
       if (move >= 0) this.#queue.splice(move,1);
     }
     if (this.#queue.length >= this.#maxKeys) {
-      this.#output.debug?.pressure('overflows');
-      if (this.#stats) this.#stats.overflows++;
-      return this.close();
+      return this.#overflow();
     }
     if (this.#stats) {
       this.#stats.queueHighWater = Math.max(this.#stats.queueHighWater, this.#queue.length+1);
@@ -370,6 +416,8 @@ export class TerminalSession {
     if (ms !== undefined && (!Number.isInteger(ms) || ms < 0 || ms > 0x7fffffff)) {
       return Promise.reject(new RangeError('Invalid input timeout'));
     }
+    if (this.#buffered && this.#queue.length <= 256) this.#drainInput();
+    if (this.closed) return Promise.reject(new Disconnected());
     if (this.#queue.length) return Promise.resolve(this.#deliver(this.#queue.shift()));
     // Preview time may stop. Only input waits and view paints follow it.
     // The transport's blocked-write safety timeout stays on the host clock.
@@ -417,6 +465,7 @@ export class TerminalSession {
     this.#strings?.reset();
     this.#decoder.reset();
     const resize = this.#queue.some(k => k.name === 'resize');
+    this.#burst.length = this.#buffered = 0;
     this.#queue.length = 0;
     if (resize) this.#queue.push({name:'resize'});
     this.#dirty = false;
@@ -610,6 +659,7 @@ export class TerminalSession {
     this.#plain?.clear();
     if (this.#blocked !== undefined) this.#clock.clearTimeout(this.#blocked);
     this.#controls.length = this.#controlBytes = 0;
+    this.#burst.length = this.#buffered = 0;
     this.#queue.length = 0;
     try {
       this.#beforeClose?.(); // capture the return location before app unwinding
