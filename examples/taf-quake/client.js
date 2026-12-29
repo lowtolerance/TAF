@@ -45,7 +45,7 @@ const overlay=createWebDisplay(image,{
 
 // Per-tab local save capability. Keep it out of URLs and page content.
 const secret=sessionStorage.tafQuake ??= 'tafquake-'+crypto.randomUUID().replaceAll('-','');
-const socket=new WebSocket('ws://'+location.host+'/ws',secret);
+const socket=new WebSocket(location.origin.replace(/^http/,'ws')+'/ws',secret);
 socket.binaryType='arraybuffer';
 function send(data) {
   if (socket.readyState===WebSocket.OPEN) socket.send(JSON.stringify({t:'x',d:data}));
@@ -181,7 +181,8 @@ async function pixels(bytes) {
 socket.onmessage=event=>receive(event.data);
 function receive(data){
   if (typeof data==='string') {
-    const {message,mode,fps,offer}=JSON.parse(data);
+    const {message,mode,fps,offer,probe}=JSON.parse(data);
+    if(probe)return void socket.dispatchEvent(new CustomEvent('input-reply',{detail:probe}));
     if(offer)return void openOutput(offer);
     if(fps>=10 && fps<=60) period=1000/fps;
     status.textContent=message;

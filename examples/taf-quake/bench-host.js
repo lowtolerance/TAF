@@ -1,0 +1,42 @@
+// Disposable internet benchmark only. No game data or account state is
+// served. An external HTTPS reverse proxy must target this loopback port.
+import {createHash} from 'node:crypto';
+import {mkdtemp,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {serve} from './web.js';
+import {createQuake} from './index.js';
+
+const [engine,dataDir,origin,digest]=process.argv.slice(2);
+if(!/^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/.test(origin)||!/^[a-f0-9]{64}$/.test(digest))
+  throw Error('Expected isolated test origin and one-run cookie digest');
+const saveDir=await mkdtemp(join(tmpdir(),'taf-wan-'));
+let host;
+try{
+  const game=await createQuake({engine,dataDir,saveDir,map:'lq_e0m1',maxPlayers:8,port:29817});
+  const stats=[];
+  host=await serve({...game,run(session,caller){
+    const info={audioRejected:0,videoRejected:0};
+    stats.push(info);
+    return game.run(session,{...caller,
+      ready(state){info.engine=state.stats;caller.ready(state);},
+      audioSink(b){const ok=caller.audioSink(b);if(!ok)info.audioRejected++;return ok;},
+      pixelSink(b){const ok=caller.pixelSink(b);if(!ok)info.videoRejected++;return ok;}
+    });
+  }},{benchmark:{origin,authorize(req){
+    const token=/(?:^|;\s*)__Host-taf=([a-f0-9]{64})(?:;|$)/.exec(req.headers.cookie??'')?.[1];
+    return !!token && createHash('sha256').update(token).digest('hex')===digest;
+  }}});
+  console.log('Ready');
+  let peak=0;
+  for(let i=0;i<480;i++){
+    await new Promise(resolve=>setTimeout(resolve,1000));
+    peak=Math.max(peak,game.occupied());
+    if(peak===8 && !game.occupied())break;
+  }
+  console.log('ServerTotals',JSON.stringify(stats));
+  if(peak!==8)throw Error('Did not reach eight players');
+}finally{
+  await host?.close();
+  await rm(saveDir,{recursive:true,force:true});
+}

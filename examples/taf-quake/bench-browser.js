@@ -3,13 +3,16 @@
 import {createRequire} from 'node:module';
 import {resolve,join} from 'node:path';
 import {tmpdir} from 'node:os';
-import {mkdtemp,rm} from 'node:fs/promises';
+import {mkdtemp,rm,readFile} from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import {serve} from './web.js';
 import {createQuake} from './index.js';
 
 const [engine,dataDir,deps='.',seconds='60',port='29817']=process.argv.slice(2);
 const sound=process.argv[7]!=='video-only';
+const remote=engine==='--internet';
+if(remote && !/^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/.test(dataDir))throw Error('Invalid test origin');
+const ticket=remote?(await readFile(process.argv[8],'utf8')).trim():null;
 const duration=Number(seconds)*1000;
 assert.ok(duration>=5000 && duration<=120000);
 const {chromium}=createRequire(resolve(deps,'package.json'))('playwright-core');
@@ -19,9 +22,9 @@ const saveDir=await mkdtemp(join(tmpdir(),'tafq-fps-'));
 let host;
 const errors=[];
 try {
-  const game=await createQuake({engine,dataDir,saveDir,map:'lq_e0m1',maxPlayers:8,port:Number(port)});
+  const game=remote?null:await createQuake({engine,dataDir,saveDir,map:'lq_e0m1',maxPlayers:8,port:Number(port)});
   const stats=[];
-  host=await serve({...game,run(session,caller) {
+  host=remote?{url:dataDir,close(){}}:await serve({...game,run(session,caller) {
     const counts={audioRejected:0,videoRejected:0};
     stats.push(counts);
     return game.run(session,{...caller,
@@ -38,11 +41,12 @@ try {
       },
     });
   }});
-  function instrument(){
+  function instrument(remote){
     const trace=window.trace={draw:[],visible:[],ticks:[],wire:[],audio:[],hidden:0};
     // Tap the actual mix just before the destination. No test signal or
     // change to the playback path. Sample each channel independently.
     trace.peaks=[];
+    trace.latency=[];
     const connect=AudioNode.prototype.connect;
     const tapped=new WeakSet();
     AudioNode.prototype.connect=function(destination,...args){
@@ -75,6 +79,24 @@ try {
     window.WebSocket=class extends WebSocket {
       constructor(...args){
         super(...args);
+        if(remote){
+          let sequence=0;
+          const sent=new Map();
+          this.addEventListener('input-reply',event=>{
+            const now=performance.now(),start=sent.get(event.detail);
+            if(start!==undefined)trace.latency.push([start,now-start]);
+            sent.delete(event.detail);
+          });
+          this.send=value=>{
+            const packet=JSON.parse(value);
+            if(packet.t==='x' && packet.d?.phase==='press'){
+              packet.d.probe=++sequence;
+              sent.set(sequence,performance.now());
+              value=JSON.stringify(packet);
+            }
+            super.send(value);
+          };
+        }
         const count=data=>{
           if(typeof data==='string')return;
           const b=new Uint8Array(data);
@@ -101,10 +123,12 @@ try {
   const pages=[];
   for(let i=0;i<8;i++) {
     const context=await browser.newContext({hasTouch:true,viewport:{width:640,height:520}});
-    await context.addInitScript(instrument);
+    if(remote) await context.addCookies([{name:'__Host-taf',value:ticket,url:host.url+'/',secure:true,httpOnly:true,sameSite:'Lax'}]);
+    await context.addInitScript(instrument,remote);
     const p=await context.newPage();
     p.on('pageerror',e=>{errors.push(e.message);console.error('Page error',i,e.message);});
-    await p.goto(host.url);
+    const response=await p.goto(host.url);
+    assert.equal(response.status(),200);
     await p.waitForFunction(()=>document.querySelector('#status').textContent==='Connected');
     await p.bringToFront();
     if(sound) {
@@ -115,7 +139,7 @@ try {
     await p.locator('#image').waitFor();
     pages.push(p);
   }
-  assert.equal(game.occupied(),8);
+  if(!remote)assert.equal(game.occupied(),8);
   await Promise.all(pages.map((p,i)=>p.evaluate(i=>{
     let tick=i;
     setInterval(()=>{
@@ -140,7 +164,9 @@ try {
     const peaks=[1,2].map(channel=>+Math.max(0,...levels.map(p=>p[channel])).toFixed(4));
     const gaps=times.slice(1).map((t,i)=>t-times[i]).sort((a,b)=>a-b);
     const ms=q=>Math.round(gaps[Math.floor(q*(gaps.length-1))]*10)/10;
-    return {streaming:!!window.trace.streaming,received:v.length,draw:draw.filter(within).length,frames:times.length,
+    const trips=window.trace.latency.filter(([t])=>within(t)).map(([,ms])=>ms).sort((a,b)=>a-b);
+    const trip=q=>Math.round(trips[Math.floor((trips.length-1)*q)]*10)/10;
+    return {trips:trips.length,rtt50:trip(.5),rtt95:trip(.95),rttMax:trip(1),streaming:!!window.trace.streaming,received:v.length,draw:draw.filter(within).length,frames:times.length,
       fps:+(times.length*1000/duration).toFixed(2),p95:ms(.95),p99:ms(.99),max:ms(1),
       rafMax:maxGap(ticks),wireMax:maxGap(v.map(([t])=>t)),over66:gaps.filter(n=>n>66.7).length,hidden,audio:a.length,peaks,
       Mbps:+(v.concat(a).reduce((sum,[,n])=>sum+n,0)*8/duration/1000).toFixed(2)};
@@ -148,7 +174,8 @@ try {
   console.log('ServerTotals',JSON.stringify(stats));
   console.log('BrowserFPS',browser.version(),seconds,JSON.stringify(rows));
   assert.ok(rows.every(r=>!r.hidden && (sound?r.audio && r.peaks.every(peak=>peak>0):!r.audio) && r.frames));
-  assert.equal(game.occupied(),8);
+  if(!remote)assert.equal(game.occupied(),8);
+  if(remote)assert.ok(rows.every(r=>r.trips>10),'Missing input timing');
   assert.deepEqual(errors,[]);
   if(process.argv.includes('--verify')){
     if(process.platform==='win32' || process.env.TAF_TEST_STREAM==='1')

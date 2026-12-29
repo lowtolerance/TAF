@@ -27,7 +27,7 @@ function normalize({name,ch,id,phase,col,row,dx,dy,buttons}) {
     return {name,phase};
 }
 
-export async function serve(game,{stream=process.platform==='win32' || process.env.TAF_TEST_STREAM==='1'}={}) {
+export async function serve(game,{stream=process.platform==='win32' || process.env.TAF_TEST_STREAM==='1',benchmark}={}) {
   const [{outputFiles},html]=await Promise.all([
     build({entryPoints:{client:path('client.js'),worklet:path('../../packages/audio/src/web/worklet.js')},
       define:{TAF_STREAM:JSON.stringify(stream)},outdir:'.',bundle:true,write:false,format:'esm',platform:'browser',
@@ -36,14 +36,16 @@ export async function serve(game,{stream=process.platform==='win32' || process.e
   ]);
   const assets=new Map(outputFiles.map(file=>['/'+file.path.split(/[\\/]/).at(-1),file.contents]));
   assets.set('/',html);
-  let url;
+  let url,authority;
+  const allowed=req=>req.headers.host===authority && (!benchmark || benchmark.authorize(req));
   const server=createServer((req,res)=>{
+    if(!allowed(req))return res.writeHead(404).end();
     if(stream && req.url==='/output')return attachStream(req,res,url,peers);
-    if (req.headers.host!==url?.slice(7) || req.method!=='GET' || !assets.has(req.url))
+    if (req.method!=='GET' || !assets.has(req.url))
       return res.writeHead(404).end();
     res.writeHead(200,{
       'Cache-Control':'no-store',
-      'Content-Security-Policy':"default-src 'none'; script-src 'self'; media-src blob:; style-src 'unsafe-inline'; connect-src 'self' "+url.replace('http:','ws:')+"; frame-ancestors 'none'",
+      'Content-Security-Policy':"default-src 'none'; script-src 'self'; media-src blob:; style-src 'unsafe-inline'; connect-src 'self' "+url.replace(/^http/,'ws')+"; frame-ancestors 'none'",
       'Content-Type':req.url==='/' ? 'text/html; charset=utf-8' : 'text/javascript',
       'X-Content-Type-Options':'nosniff',
     });
@@ -53,7 +55,7 @@ export async function serve(game,{stream=process.platform==='win32' || process.e
   const peers=new Map(), jobs=new Set();
   const wss=attachWebTransport({
     server,WebSocketServer:StreamServer,allowEvents:true,
-    verifyClient:({origin,req})=>origin===url && req.headers.host===url.slice(7) &&
+    verifyClient:({origin,req})=>origin===url && allowed(req) &&
       /^tafquake-[a-f0-9]{32}$/.test(req.headers['sec-websocket-protocol']??'') && peers.size<16,
     resolvePeer:req=>req.peer,
   },transport=>{
@@ -68,7 +70,11 @@ export async function serve(game,{stream=process.platform==='win32' || process.e
       if (event.name==='refresh') { revision++; return; }
       if (event.name==='sound') { consent=event.enabled===true; return; }
       const item=normalize(event);
-      if (item) session.post(item);
+      if (item) {
+        session.post(item);
+        if(benchmark && event.phase==='press' && integer(event.probe,1,1000000) && socket.readyState===1 && socket.bufferedAmount<65536)
+          socket.send(JSON.stringify({probe:event.probe}));
+      }
     });
     function audioSink(pcm) {
       if (!consent || !validPCM(pcm) || socket.readyState!==1 || socket.bufferedAmount>65536) return false;
@@ -122,9 +128,10 @@ export async function serve(game,{stream=process.platform==='win32' || process.e
   });
   await new Promise((ok,fail)=>{
     server.once('error',fail);
-    server.listen(0,'127.0.0.1',()=>{server.off('error',fail);ok();});
+    server.listen(benchmark?32123:0,'127.0.0.1',()=>{server.off('error',fail);ok();});
   });
-  url='http://127.0.0.1:'+server.address().port;
+  url=benchmark?.origin??'http://127.0.0.1:'+server.address().port;
+  authority=new URL(url).host;
   return {
     url,
     async close() {

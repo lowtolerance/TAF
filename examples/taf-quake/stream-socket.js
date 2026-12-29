@@ -31,7 +31,7 @@ export class StreamServer extends WebSocketServer {
 export function attachStream(req,res,origin,peers){
   const peer=peers.get(req.headers['x-taf-stream']);
   if(req.headers['transfer-encoding'] || Number(req.headers['content-length']??0)!==0 ||
-     req.method!=='POST'||req.headers.host!==origin.slice(7)||req.headers.origin!==origin||
+     req.method!=='POST'||req.headers.host!==new URL(origin).host||req.headers.origin!==origin||
      !peer?.offered || peer.socket.readyState!==1 || peer.socket.output){
     res.writeHead(404).end();
     return;
