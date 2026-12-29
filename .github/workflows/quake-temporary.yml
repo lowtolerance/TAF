@@ -25,10 +25,21 @@ jobs:
         with:
           node-version: '24'
           package-manager-cache: false
-      - id: key
-        run: |
+      - run: |
           command -v wg || sudo apt-get -qq update
           sudo apt-get -qq install wireguard-tools
+      - id: key
+        name: Wait for pair
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          other=$((3-${{ matrix.side }}))
+          for i in {1..40}; do
+            status=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs" --jq ".jobs[] | select(.name==\"direct (${{ matrix.pair }}, $other)\") | .steps[] | select(.name==\"Wait for pair\") | .status")
+            [[ "$status" == in_progress || "$status" == completed ]] && break
+            sleep 2
+          done
+          unset GH_TOKEN
           umask 077
           wg genkey > "$RUNNER_TEMP/key"
           echo "key=$(wg pubkey < "$RUNNER_TEMP/key")" >> "$GITHUB_OUTPUT"
@@ -83,7 +94,7 @@ jobs:
           read -r _ addr key proof <<< "$line"
           test -n "$key"
           sudo wg set wg0 peer "$key" endpoint "$addr" allowed-ips "10.189.91.$other/32" persistent-keepalive 3
-          ping -c 4 -w 20 -W 2 "10.189.91.$other" || true
+          ping -c 4 -w 35 -W 2 "10.189.91.$other" || true
           sudo wg show wg0
           test "$(sudo wg show wg0 latest-handshakes | cut -f2)" -gt 0
           echo "PEER_PROOF=$proof" >> "$GITHUB_ENV"
