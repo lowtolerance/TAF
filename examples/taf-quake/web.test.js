@@ -71,3 +71,36 @@ test('loopback page serves only its client, scopes input and streams opted-in au
   assert.equal(ids[0],ids[2]);
   assert.notEqual(ids[0],ids[1]);
 });
+
+test('proxied admission enforces separate HTTPS origins, Host and a single-use socket',async t=>{
+  const {createServer}=await import('node:net');
+  const {get}=await import('node:http');
+  const probe=createServer().listen(0,'127.0.0.1');
+  await once(probe,'listening');
+  const listenPort=probe.address().port;
+  await new Promise(r=>probe.close(r));
+  const boardOrigin='https://board.example', publicOrigin='https://game.example';
+  const game={async close(){},async run(){}};
+  await assert.rejects(serve(game,{boardOrigin,publicOrigin:boardOrigin,listenPort}),/separate/);
+  await assert.rejects(serve(game,{boardOrigin,publicOrigin:'http://game.example',listenPort}),/separate/);
+  await assert.rejects(serve(game,{publicOrigin,listenPort}),/requires/);
+  const host=await serve(game,{boardOrigin,publicOrigin,listenPort});
+  t.after(()=>host.close());
+  const base='http://127.0.0.1:'+listenPort;
+  assert.equal((await fetch(base)).status,404);
+  const headers={Host:'game.example'};
+  const res=await new Promise((ok,fail)=>get(base,{headers},ok).on('error',fail));
+  assert.equal(res.statusCode,200);
+  res.resume();
+  const policy=res.headers['content-security-policy'];
+  assert.ok(policy.includes('frame-ancestors '+boardOrigin) && policy.includes('wss://game.example'));
+  const visit=host.admit({id:'example',name:'Demo'});
+  assert.equal(new URL(visit.url).origin,publicOrigin);
+  const connect=origin=>new WebSocket(base.replace('http','ws')+'/ws',visit.url.split('#')[1],{origin,headers});
+  assert.match((await once(connect(boardOrigin),'error'))[0].message,/401/);
+  const first=connect(publicOrigin);
+  await once(first,'open');
+  assert.match((await once(connect(publicOrigin),'error'))[0].message,/401/);
+  first.terminate();
+  await visit.done;
+});

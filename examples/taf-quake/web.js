@@ -30,8 +30,10 @@ function normalize({name,ch,id,phase,col,row,dx,dy,buttons}) {
     return {name,phase};
 }
 
-export async function serve(game,{boardOrigin,stream=process.platform==='win32' || process.env.TAF_TEST_STREAM==='1',benchmark}={}) {
-  const access=boardOrigin===undefined?null:admissions(boardOrigin);
+export async function serve(game,{boardOrigin,publicOrigin,listenPort=0,stream=process.platform==='win32' || process.env.TAF_TEST_STREAM==='1',benchmark}={}) {
+  if(publicOrigin!==undefined && (!boardOrigin || benchmark || !integer(listenPort,1024,65535)))
+    throw Error('A proxied game requires a board and a dedicated loopback port');
+  const access=boardOrigin===undefined?null:admissions(boardOrigin,publicOrigin);
   const [{outputFiles},html]=await Promise.all([
     build({entryPoints:{'pixel-worker':path('pixel-worker.js'),client:path('client.js'),worklet:path('../../packages/audio/src/web/worklet.js')},
       define:{TAF_STREAM:JSON.stringify(stream)},outdir:'.',bundle:true,write:false,format:'esm',platform:'browser',
@@ -151,9 +153,9 @@ export async function serve(game,{boardOrigin,stream=process.platform==='win32' 
   });
   await new Promise((ok,fail)=>{
     server.once('error',fail);
-    server.listen(benchmark?32123:0,benchmark?.tls && !benchmark.localPeer?'10.189.91.1':'127.0.0.1',()=>{server.off('error',fail);ok();});
+    server.listen(benchmark?32123:listenPort,benchmark?.tls && !benchmark.localPeer?'10.189.91.1':'127.0.0.1',()=>{server.off('error',fail);ok();});
   });
-  url=benchmark?.origin??'http://127.0.0.1:'+server.address().port;
+  url=publicOrigin??benchmark?.origin??'http://127.0.0.1:'+server.address().port;
   authority=new URL(url).host;
   return {
     url,

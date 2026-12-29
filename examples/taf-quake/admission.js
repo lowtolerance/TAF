@@ -2,9 +2,13 @@ import {randomUUID} from 'node:crypto';
 
 // One visit per authenticated account. A board hangup invalidates both
 // unclaimed tickets and active streams, even before the transport hello.
-export function admissions(origin) {
+export function admissions(origin,publicOrigin) {
   const parent=new URL(origin);
-  if(parent.origin!==origin || !['127.0.0.1','localhost','[::1]'].includes(parent.hostname)
+  if(publicOrigin!==undefined){
+    const game=new URL(publicOrigin);
+    if(parent.protocol!=='https:' || game.protocol!=='https:' || parent.origin!==origin ||
+       game.origin!==publicOrigin || origin===publicOrigin)throw Error('Expected separate HTTPS origins');
+  }else if(parent.origin!==origin || !['127.0.0.1','localhost','[::1]'].includes(parent.hostname)
     || parent.protocol!=='http:') throw Error('Expected a local board origin');
   const pending=new Map(), active=new Map();
   function issue({id,name,ready}) {
