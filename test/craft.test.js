@@ -1,0 +1,121 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { setTimeout as delay } from 'node:timers/promises';
+import { TerminalSession } from '@lowtolerance/taf/session';
+import { runApp } from '@lowtolerance/taf/runtime';
+import { makeCaps } from '@lowtolerance/taf/term/caps';
+import { MemoryTransport } from '@lowtolerance/taf/transport/memory';
+import { bitmapSurface } from '@lowtolerance/taf/term/bitmap';
+import craft from '../examples/craft/app.js';
+
+function start(t,caps,{graphics=true,capacity=16,plain=false,cells=false}={}) {
+  const wire=new MemoryTransport({caps,cols:80,rows:25,capacity,cells});
+  let label='', failure;
+  const session=new TerminalSession(wire,{plain,keyPhases:cells,
+    bitmap:graphics ? bitmapSurface(caps,'auto') : undefined,
+    onSemantics:items=>{label=items.map(item=>item.label).join(' ');}});
+  const done=runApp(session,ui=>craft(ui,{graphics})).catch(error=>{failure=error;});
+  t.after(async()=>{session.close(); await done;});
+  async function until(check) {
+    const end=performance.now()+5000;
+    while(!check(label)) {
+      if(failure) throw failure;
+      if(performance.now()>end) assert.fail('No matching frame: '+label);
+      await delay(5);
+    }
+  }
+  const send=s=>wire.send(cells ? s : Buffer.from(s));
+  async function quit() {
+    send(cells ? {name:'char',ch:'q'} : 'q');
+    await done;
+    if(failure) throw failure;
+    assert.equal(session.reading,false);
+  }
+  return {wire,session,send,quit,until,label:()=>label,
+    screen:()=>session.screen.ch.join(''), bytes:()=>Buffer.concat(wire.take()).toString('latin1')};
+}
+
+for(const [tier,caps,signature] of [
+  ['ansi16',makeCaps('ansi'),/TAF-CRAFT/],
+  ['indexed256',makeCaps('modern',{color:256}),/38;5;/],
+  ['truecolor',makeCaps('modern'),/38;2;/],
+  ['graphics',makeCaps('modern',{kittyGraphics:true}),/\x1b_Ga=T,.*?s=320,v=180,/],
+  ['sixel',makeCaps('modern',{sixel:true,cellWidth:8,cellHeight:16}),/\x1bP0;0;0q/],
+]) test(tier+' plays through a TAF byte session and returns to ANSI cells',async t=>{
+  const game=start(t,caps);
+  await game.until(label=>label.includes('Crystal at'));
+  const bytes=game.bytes();
+  assert.match(bytes,signature);
+  if(tier==='ansi16') {
+    assert.doesNotMatch(bytes,/\x1b_G|[34]8;[25];/);
+    assert.ok(game.session.screen.bg.every(k=>k>=0 && k<8));
+  }
+  if(tier==='indexed256') assert.doesNotMatch(bytes,/[34]8;2;/);
+  game.send('f');
+  await game.until(s=>s.includes('Stone at') && s.includes('Mined Crystal'));
+  game.send('4e');
+  await game.until(s=>s.includes('Wood at') && s.includes('Placed Wood'));
+  assert.match(game.bytes(),tier==='ansi16' ? /WOOD/ : signature);
+  game.send('t');
+  await game.until(()=>game.screen().slice(0,80).endsWith(' 16 '));
+  if(tier==='graphics') assert.match(game.bytes(),/\x1b_Ga=d/);
+  assert.ok(game.screen().includes('WOOD'));
+  game.wire.resize(40,14);
+  await game.until(()=>game.screen().length===560 && game.screen().includes('H HELP'));
+  game.send('h');
+  await game.until(()=>game.screen().includes('CONTROLS'));
+  game.send('fh');
+  await game.until(()=>game.screen().includes('TAF-CRAFT'));
+  assert.match(game.label(),/Wood at/);
+  game.send('w');
+  await game.until(s=>s.includes('0.5, 12.0, 0.9'));
+  game.send('\x1b[C');
+  await game.until(s=>s.includes('Heading 5.'));
+  await game.quit();
+});
+
+test('plain text and no bitmap host retain independently usable controls',async t=>{
+  const caps=makeCaps('modern',{kittyGraphics:true});
+  const a=start(t,caps,{plain:true}), b=start(t,caps,{graphics:false});
+  await a.until(s=>s.includes('Crystal'));
+  await b.until(s=>s.includes('Crystal'));
+  const plain=a.bytes();
+  assert.match(plain,/H help/);
+  assert.doesNotMatch(plain,/\x1b/);
+  assert.match(b.bytes(),/TAF-CRAFT/);
+  a.send('f');
+  await a.until(s=>s.includes('Mined Crystal'));
+  assert.match(b.label(),/Crystal at/);
+  await Promise.all([a.quit(),b.quit()]);
+});
+
+test('blocked writer recovers the latest edit without losing input',async t=>{
+  const game=start(t,makeCaps('ansi'),{capacity:1});
+  await game.until(s=>s.includes('Crystal'));
+  game.send('f2e');
+  await game.until(s=>s.includes('Placed Earth'));
+  assert.match(game.bytes(),/TAF-CRAFT/);
+  let delta='';
+  await game.until(()=>{delta+=game.bytes();return delta.includes('EARTH');});
+  assert.equal(game.session.closed,false);
+  await game.quit();
+});
+
+test('held movement stops on release and jump lands',async t=>{
+  const game=start(t,makeCaps('web'),{cells:true,graphics:false,capacity:100});
+  await game.until(s=>s.includes('Crystal'));
+  const revision=game.wire.take()[0].actionRevision;
+  assert.ok(revision);
+  const phase=(ch,phase)=>game.send({name:'char',ch,phase,actionRevision:revision});
+  phase('w','press');
+  await game.until(s=>!s.includes('0.5, 12.0, 0.5'));
+  phase('w','release');
+  await delay(80);
+  const rest=game.label();
+  await delay(140);
+  assert.equal(game.label(),rest);
+  game.send({name:'char',ch:' '});
+  await game.until(s=>s.includes('0.5, 13.'));
+  await game.until(s=>s===rest);
+  await game.quit();
+});
