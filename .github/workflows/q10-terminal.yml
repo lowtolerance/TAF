@@ -30,7 +30,8 @@ jobs:
           asset=$(node -p "require('./release.json').assets.find(x=>/lite.*zip$/i.test(x.name)).browser_download_url")
           curl -fsSL --retry 3 "$asset" -o lite.zip
           echo '428e736b2f01d953e09a08c60bee975bdc4a0ac2219e97fa095c8af41754da83  lite.zip' | sha256sum -c -
-          unzip -q lite.zip
+          7z x -y lite.zip > /dev/null
+          export PATH="/c/mingw64/bin:/c/msys64/mingw64/bin:$PATH"
           node examples/taf-quake/native/build.js source/WinQuake engine.exe gcc
       - name: Verify clients
         shell: bash
