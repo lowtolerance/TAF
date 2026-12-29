@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5]
     env:
       TAF_Q7_SHARD: ${{ matrix.shard }}
       TAF_TEST_PIN: 'DS4R1HY425hbSCUiA3tzt4B5+yttwOlnItE9DyL4Zyo='
@@ -42,7 +42,7 @@ jobs:
         run: |
           for i in {1..45}; do
             count=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs" --jq '[.jobs[].steps[] | select(.name=="Synchronize" and .status!="queued")] | length')
-            [[ "$count" == 4 ]] && break
+            [[ "$count" == 5 ]] && break
             sleep 4
           done
           unset GH_TOKEN
@@ -87,16 +87,33 @@ jobs:
           sudo wg set wg0 private-key "$RUNNER_TEMP/key" listen-port 51820
           sudo ip addr add 10.189.91.$((1+TAF_Q7_SHARD))/24 dev wg0
           sudo ip link set wg0 mtu 1380 up
-      - name: peer ${{ steps.key.outputs.addr }} ${{ steps.key.outputs.key }} ${{ steps.key.outputs.proof }}
+      - id: route
+        name: peer ${{ steps.key.outputs.addr }} ${{ steps.key.outputs.key }} ${{ steps.key.outputs.proof }}
         run: |
           sudo wg set wg0 peer "HgXYWw7ndCkp39rOm3VnpLTCvh+PNPjo8KBY/VvdBkc=" endpoint 40.160.37.56:51828 allowed-ips 10.189.91.1/32 persistent-keepalive 3
           ip route get 10.189.91.1
-          for i in {1..40}; do
+          for i in {1..15}; do
             if curl -ks --pinnedpubkey "sha256//$TAF_TEST_PIN" --max-time 2 -o /dev/null https://10.189.91.1:32123/; then break; fi
             sleep 2
           done
           sudo wg show wg0
-          curl -ksS --pinnedpubkey "sha256//$TAF_TEST_PIN" --max-time 4 -o /dev/null https://10.189.91.1:32123/
+          if curl -ksS --pinnedpubkey "sha256//$TAF_TEST_PIN" --max-time 4 -o /dev/null https://10.189.91.1:32123/; then echo "state=ready" >> "$GITHUB_OUTPUT"; else echo "state=offline" >> "$GITHUB_OUTPUT"; fi
+      - name: result ${{ steps.route.outputs.state }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for i in {1..50}; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs" --jq '.jobs[] | .name as $n | .steps[] | select(.name=="result ready" or .name=="result offline") | [$n,.name] | @tsv' | sort > "$RUNNER_TEMP/results"
+            if [[ $(wc -l < "$RUNNER_TEMP/results") == 5 ]];then break;fi
+            sleep 3
+          done
+          unset GH_TOKEN
+          cat "$RUNNER_TEMP/results"
+          test "$(wc -l < "$RUNNER_TEMP/results")" = 5
+          test "$(grep -c ready "$RUNNER_TEMP/results")" -ge 4
+          slot=$(grep ready "$RUNNER_TEMP/results" | awk -v n="($TAF_Q7_SHARD)" '$2==n{print NR}')
+          if [[ -z "$slot" || "$slot" -gt 4 ]];then echo "No callers assigned";exit 0;fi
+          export TAF_Q7_SHARD="$slot"
           cd examples/taf-quake
           node bench-browser.js --internet https://10.189.91.1:32123 "$RUNNER_TEMP/browser" 120 29817 stereo "$RUNNER_TEMP/ticket" --profiles --verify
       - if: always()
