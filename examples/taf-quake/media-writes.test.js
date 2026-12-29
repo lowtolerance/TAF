@@ -1,33 +1,31 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {EventEmitter} from 'node:events';
 import {mediaWrites} from './media-writes.js';
+import {WebSocket,WebSocketServer} from 'ws';
+import {once} from 'node:events';
 
-function fixture(t){
-  t.mock.timers.enable({apis:['setTimeout']});
-  const log=[],ws=new EventEmitter();
-  ws.send=data=>log.push(data);
-  const media=mediaWrites({cork:()=>log.push('hold'),uncork:()=>log.push('flush')},ws);
-  return {log,ws,media};
-}
-
-test('paired audio and video retain message boundaries and one flush',t=>{
-  const {log,media}=fixture(t);
-  media.audio('a'); media.audio('b'); media.video('v');
-  t.mock.timers.tick(20);
-  media.video('next');
-  assert.deepEqual(log,['hold','a','b','v','flush','next']);
+test('a fragmented frame remains one exact binary message with stereo on either side',async t=>{
+  const server=new WebSocketServer({host:'127.0.0.1',port:0});
+  await once(server,'listening');
+  const connected=once(server,'connection');
+  const client=new WebSocket('ws://127.0.0.1:'+server.address().port);
+  t.after(()=>{client.terminate();server.close();});
+  const [socket]=await connected;
+  const output=mediaWrites(socket,true);
+  const packets=[Buffer.of(3,1,2),Buffer.alloc(16384,19),Buffer.alloc(33000,42),Buffer.of(1)];
+  const received=[];
+  const done=Promise.withResolvers();
+  client.on('message',data=>{
+    received.push(data);
+    if(received.length===packets.length)done.resolve();
+  });
+  output.audio(packets[0]);
+  for(const p of packets.slice(1))output.video(p);
+  await done.promise;
+  assert.deepEqual(received,packets);
 });
-test('sound does not wait indefinitely for video or extend the deadline',t=>{
-  const {log,media,ws}=fixture(t);
-  media.audio(1); t.mock.timers.tick(7); media.audio(2);
-  t.mock.timers.tick(1);
-  media.audio(3); ws.emit('close'); t.mock.timers.tick(10);
-  assert.deepEqual(log,['hold',1,2,'flush','hold',3,'flush']);
-});
-test('a send error releases the pending batch',t=>{
-  const {media,log,ws}=fixture(t);
-  ws.send=()=>{throw Error('offline');};
-  assert.throws(()=>media.audio(1),/offline/);
-  assert.deepEqual(log,['hold','flush']);
+test('other hosts keep the original write',()=>{
+  const data=Buffer.alloc(32768),sent=[];
+  mediaWrites({send:b=>sent.push(b)},false).video(data);
+  assert.deepEqual(sent,[data]);
 });

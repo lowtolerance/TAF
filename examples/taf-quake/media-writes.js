@@ -1,28 +1,14 @@
-// One writer per connection. The native mixer emits PCM just ahead of
-// the image. Flush the two websocket messages in one TCP write when the
-// encoder finishes promptly, without changing either message on the wire.
-export function mediaWrites(network,ws) {
-  let timer;
-  function flush(){
-    if(timer===undefined) return;
-    clearTimeout(timer);
-    timer=undefined;
-    network.uncork();
+// Keep the receiver talking during a large binary message. On Windows
+// loopback a stalled TCP send queue can otherwise block both media tracks.
+// ws reassembles the fragments into the original single message. The protocol
+// allows control frames between fragments and browsers answer automatically.
+export function mediaWrites(ws,windows=process.platform==='win32') {
+  function send(bytes) {
+    if(!windows) return ws.send(bytes);
+    for(let pos=0;pos<bytes.length;pos+=8192){
+      ws.ping();
+      ws.send(bytes.subarray(pos,pos+8192),{fin:pos+8192>=bytes.length});
+    }
   }
-  ws.once('close',flush);
-  return {
-    audio(bytes) {
-      if(timer===undefined) {
-        network.cork();
-        timer=setTimeout(flush,8);
-      }
-      try { ws.send(bytes); }
-      catch(error) { flush(); throw error; }
-    },
-    video(bytes) {
-      try { ws.send(bytes); }
-      finally { flush(); }
-    },
-    flush,
-  };
+  return {audio:send,video:send};
 }
