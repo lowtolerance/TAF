@@ -72,7 +72,7 @@ export async function decodePixels(bytes,decode=pixelDecoder()) {
     expand(data,image.data);
     ctx.putImageData(image,0,0);
     if(canvas.hidden || canvas.style.objectFit!=='contain') Object.assign(canvas.style,{left:'0%',top:'0%',width:'100%',height:'100%',objectFit:'contain'});
-    canvas.hidden=false;
+    if(canvas.hidden) canvas.hidden=false;
   };
 }
 

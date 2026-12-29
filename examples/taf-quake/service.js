@@ -17,7 +17,7 @@ function checkInt(n,min,max) {
 }
 
 // Absorb short bursts from the engine pipe without adding a playback delay.
-// On overflow discard the backlog and retain the newest frame.
+// Evict only the oldest unencoded frame on a transient overflow.
 // A stalled terminal must not delay engine input, sound or another viewer.
 function video(session,options) {
   const output=createDisplay(session,options);
@@ -85,8 +85,8 @@ function video(session,options) {
       if(closed) return;
       stats.received++;
       if(pending.length>=capacity(frame)) {
-        stats.shed+=pending.length;
-        pending.length=0;
+        stats.shed++;
+        pending.shift();
       }
       pending.push(frame);
       schedule();

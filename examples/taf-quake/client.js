@@ -85,7 +85,7 @@ function present(time) {
   if(ready.length) animation=requestAnimationFrame(present);
 }
 function enqueue(draw) {
-  if(ready.length>=8) ready.shift();
+  if(ready.length>=12) ready.shift();
   ready.push(draw);
   if(!animation) animation=requestAnimationFrame(present);
 }

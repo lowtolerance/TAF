@@ -56,12 +56,19 @@ try {
     const context=await browser.newContext({viewport:{width:640,height:520}});
     await context.addInitScript(instrument);
     const p=await context.newPage();
-    p.on('pageerror',e=>errors.push(e.message));
+    p.on('pageerror',e=>{errors.push(e.message);console.error('Page error',i,e.message);});
     await p.goto(host.url);
     await p.waitForFunction(()=>document.querySelector('#status').textContent==='Connected');
-    await p.locator('#sound').click();
+    await p.bringToFront();
+    await p.locator('#sound').press('Enter');
     await p.waitForFunction(()=>document.querySelector('#sound').textContent==='Mute' ||
-      document.querySelector('#status').textContent.includes('Audio unavailable'));
+      document.querySelector('#status').textContent.includes('Audio unavailable'),null,{timeout:8000})
+      .catch(async error=>{
+        console.error('Sound activation',i,await p.evaluate(()=>[document.hidden,
+          document.activeElement.id,document.querySelector('#status').textContent,
+          document.querySelector('#sound').textContent]));
+        throw error;
+      });
     assert.equal(await p.locator('#sound').textContent(),'Mute','audio for page '+i);
     await p.keyboard.press('3');
     await p.locator('#image').waitFor();
