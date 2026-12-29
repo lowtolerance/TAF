@@ -1,3 +1,4 @@
+import {textHUD} from './hud.js';
 import {pixelEncoder} from './video-codec.js';
 import {capabilitiesFor} from '@lowtolerance/taf/term/client';
 import {catalog,workspace} from './storage.js';
@@ -69,6 +70,7 @@ function video(session,options) {
       // Limit it to 15 Hz or one eighth of a JS thread, whichever is lower.
       if(mode==='sixel') sixelDue=before+Math.max(1000/15,8*(performance.now()-before));
       if(mode!=='skipped') {
+        options.onDisplay?.(mode);
         stats.shown++;
         stats.modes[mode]=(stats.modes[mode]??0)+1;
       }
@@ -271,7 +273,16 @@ export async function createService({engine,dataDir,saveDir,game='id1',map='star
       if(resume && !await disk.restore()) return {message:'No valid checkpoint'};
       lifetime.signal.throwIfAborted();
       session.signal.throwIfAborted();
-      view=video(session,caller.pixelSink ? caller : {...caller,hud:cols=>{
+      const panel=caller.terminal?.textHUD && !caller.pixelSink ? textHUD() : null;
+      let textMode;
+      if(panel && p.status)panel.observe(p.status);
+      p.panel=panel;
+      view=video(session,caller.pixelSink ? caller : {...caller,
+        onDisplay(mode){
+          const enabled=!!panel && mode==='blocks';
+          if(enabled!==textMode){client.textHUD(enabled);textMode=enabled;}
+        },hud:cols=>{
+        if(panel)return (screen,row)=>panel.paint(screen,row,p.frags);
         const {health="?",armor="?",ammo="?"}=p.status??{};
         return cols<38 ? `HP ${health} A ${armor} M ${ammo} F ${p.frags??0}`
           : `HP ${health}  Armor ${armor}  Ammo ${ammo}  Frags ${p.frags??0}`;
@@ -281,7 +292,7 @@ export async function createService({engine,dataDir,saveDir,game='id1',map='star
       report(held?'Rejoining game…':'Starting engine…');
       client=p.client??=launch(engine,disk.cwd,options(server?'client':'solo',rule,name,team),{
         onReady:()=>report(resume?'Loading checkpoint…':'Entering map…'),
-        log,observe:state=>{p.status=state;p.observe?.(state);},score:n=>{p.frags=n;},audio:bytes=>p.view?.audio(bytes),
+        log,observe:state=>{p.status=state;p.panel?.observe(state);p.observe?.(state);},score:n=>{p.frags=n;},audio:bytes=>p.view?.audio(bytes),
         frame(frame) {
           p.view?.frame(frame);
           for(const watcher of p.watchers) watcher.frame(frame);
@@ -293,6 +304,7 @@ export async function createService({engine,dataDir,saveDir,game='id1',map='star
       signal.addEventListener('abort',interrupt,{once:true});
       signal.throwIfAborted();
       await client.started;
+      if(held && caller.pixelSink)client.textHUD(false);
       if(!view.stats.shown)report('Waiting for first frame…');
       if(resume && !await client.checkpoint('L')) throw Error('Could not resume');
       signal.throwIfAborted();
@@ -332,7 +344,7 @@ export async function createService({engine,dataDir,saveDir,game='id1',map='star
       const retain=reconnectMs && p.live && server && session.signal.aborted &&
         !stop.signal.aborted && !client.signal.aborted && !server.signal.aborted && !lifetime.signal.aborted;
       p.live=false;
-      p.view=p.observe=null;
+      p.view=p.panel=p.observe=null;
       stop.abort();
       clearInterval(timer);
       try {

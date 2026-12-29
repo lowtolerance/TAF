@@ -84,6 +84,7 @@ export function ansiScene(){
         pair(screen,left+x+k,top+(y>>1),history[i],history[i+w],classic);
       x+=run;
     }
-    if(hud && available<screen.rows)screen.put(0,available,hud.slice(0,screen.cols-1),{fg:15,bg:0});
+    if(typeof hud==="function" && available<screen.rows)hud(screen,available);
+    else if(hud && available<screen.rows)screen.put(0,available,hud.slice(0,screen.cols-1),{fg:15,bg:0});
   };
 }

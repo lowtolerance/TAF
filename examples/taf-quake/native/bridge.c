@@ -177,6 +177,22 @@ static void command(char *line) {
             Cbuf_AddText(va("changelevel %s\n", line + 2));
         return;
     }
+    if (!strcmp(line, "H 1") || !strcmp(line, "H 0")) {
+        static int text;
+        static float size, aim;
+        if (line[2]=='1' && !text) {
+            size = Cvar_VariableValue("viewsize");
+            aim = Cvar_VariableValue("crosshair");
+            Cvar_SetValue("viewsize",120);
+            Cvar_SetValue("crosshair",0);
+            text = 1;
+        } else if (line[2]=='0' && text) {
+            Cvar_SetValue("viewsize",size);
+            Cvar_SetValue("crosshair",aim);
+            text = 0;
+        }
+        return;
+    }
     if (sscanf(line, "K %d %d", &a, &b) == 2) {
         if (a < 0 || a > 255 || !bindings[a]) return;
         if ((held[a] ^ (edges[a] & 1)) != !!b) {
@@ -341,9 +357,11 @@ int main(int argc, char **argv) {
                 last_frags = frags;
             }
             const float *pos = cl_entities[cl.viewentity].origin;
-            int32_t state[8] = {pos[0] * 100, pos[1] * 100, pos[2] * 100,
+            int32_t state[15] = {pos[0] * 100, pos[1] * 100, pos[2] * 100,
                 cl.viewangles[YAW] * 100, cl.viewangles[PITCH] * 100,
-                cl.stats[STAT_AMMO],cl.stats[STAT_HEALTH],cl.stats[STAT_ARMOR]};
+                cl.stats[STAT_AMMO],cl.stats[STAT_HEALTH],cl.stats[STAT_ARMOR],
+                cl.stats[STAT_ACTIVEWEAPON], cl.items, cl.stats[STAT_SHELLS],
+                cl.stats[STAT_NAILS], cl.stats[STAT_ROCKETS], cl.stats[STAT_CELLS], cl.intermission};
             packet('T', state, sizeof state);
         }
         connected = signed_on;

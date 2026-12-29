@@ -346,7 +346,8 @@ function blocks(screen,frame,cw,ch,caps,hud,compact) {
     const m=4-n;
     screen.set(left+x,top+y,quadrants[mask],rgb(r/n,g/n,b/n),rgb(u/m,v/m,w/m));
   }
-  if(hud && available<screen.rows)screen.put(0,available,hud.slice(0,screen.cols-1),{fg:15,bg:0});
+  if(typeof hud==="function" && available<screen.rows)hud(screen,available);
+  else if(hud && available<screen.rows)screen.put(0,available,hud.slice(0,screen.cols-1),{fg:15,bg:0});
 }
 // Bind to the actual session. No caller-supplied profile can upgrade its grants.
 export function adaptiveDisplay(session,{request='text',maxBitmapBytes=maxBytes,id=731,webRegion=false}={}) {

@@ -17,7 +17,7 @@ export function parser(frameBytes, receive) {
         type=String.fromCharCode(header[0]);
         const size=header.readUInt32LE(1);
         if(type==='A' ? size===0 || size>44100 || size%4 :
-            !(type==="T" && size===32) && size!==({R:0,C:0,T:24,F:4,N:25,I:frameBytes,S:1,L:1})[type])
+            !(type==="T" && (size===32 || size===60)) && size!==({R:0,C:0,T:24,F:4,N:25,I:frameBytes,S:1,L:1})[type])
           throw Error('Malformed engine packet');
         payload=Buffer.allocUnsafe(size);
       }
@@ -80,7 +80,10 @@ export function launch(executable, cwd, options, {frame,audio,log,observe,score,
     if(type==='N') level?.(data.toString('ascii').split('\0')[0]);
     if(type==='T' && observe) {
       const [x,y,z,yaw,pitch]=[0,4,8,12,16].map(i=>data.readInt32LE(i)/100);
-      observe({x,y,z,yaw,pitch,ammo:data.readInt32LE(20),...(data.length===32?{health:data.readInt32LE(24),armor:data.readInt32LE(28)}:{})});
+      observe({x,y,z,yaw,pitch,ammo:data.readInt32LE(20),...(data.length>=32?{health:data.readInt32LE(24),armor:data.readInt32LE(28)}:{}),
+        ...(data.length===60?{weapon:data.readInt32LE(32),items:data.readUInt32LE(36),
+          shells:data.readInt32LE(40),nails:data.readInt32LE(44),rockets:data.readInt32LE(48),
+          cells:data.readInt32LE(52),intermission:data.readInt32LE(56)}:{})});
     }
     if(type==='I' && playing) frame?.({width,height,indexed:data});
     if(type==='A' && playing) audio?.(data);
@@ -106,6 +109,7 @@ export function launch(executable, cwd, options, {frame,audio,log,observe,score,
         throw Error('Invalid arena map');
       write('N '+map);
     },
+    textHUD(enabled) { write(enabled ? "H 1" : "H 0"); },
     press(key,down) {
       if(Number.isInteger(key) && key>=0 && key<=255) write('K '+key+' '+Number(!!down));
     },
