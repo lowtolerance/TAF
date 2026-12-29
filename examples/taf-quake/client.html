@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>TAF-Quake · Local test</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100dvh;background:#070811;color:#eceef7;font:15px system-ui,sans-serif;display:grid;align-content:center;justify-items:center}
+header,footer,nav{width:min(96vw,980px);display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:.6rem 0}
+header strong{font:bold 1.15rem monospace;color:#f3b878}#status{color:#acb5c8;flex:1}
+button{padding:10px 14px;background:#151e32;color:inherit;border:1px solid #3e4861;font:inherit;border-radius:6px;touch-action:none;user-select:none}
+button:focus-visible,button:hover,button[data-held]{outline:2px solid #f3b878;background:#263550}
+main{width:min(96vw,95dvh,980px);aspect-ratio:1.6;position:relative;background:black;border:1px solid #3e4861}
+canvas{position:absolute;touch-action:none}#screen{width:100%;height:100%}#image{pointer-events:none;image-rendering:pixelated}
+nav{justify-content:center}footer{font-size:.9rem;color:#acb5c8;justify-content:center}
+@media(max-height:540px){footer{display:none}header,nav{margin:3px 0}button{padding:6px}main{width:min(96vw,108dvh)}}
+</style></head>
+<body>
+<header><strong>TAF-Quake</strong><span id="status" role="status">Connecting…</span><button id="sound">Enable sound</button></header>
+<main><canvas id="screen" tabindex="0" aria-label="Terminal"></canvas><canvas id="image" hidden></canvas></main>
+<nav id="pad" aria-label="Game controls"></nav>
+<footer>WASD move · Click to capture mouse · F fire · Space jump · F5 save · F9 load · Q leave</footer>
+<script type="module" src="/client.js"></script>
+</body></html>

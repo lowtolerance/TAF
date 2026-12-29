@@ -1,0 +1,132 @@
+// Disposable browser host. Keep it on loopback and use real account IDs in a BBS.
+import {createServer} from 'node:http';
+import {createHash, randomUUID} from 'node:crypto';
+import {readFile} from 'node:fs/promises';
+import {fileURLToPath,pathToFileURL} from 'node:url';
+import {build} from 'esbuild';
+import {WebSocketServer} from 'ws';
+import {attachWebTransport} from '@lowtolerance/taf/transport/web';
+import {TerminalSession} from '@lowtolerance/taf/session';
+import {validPCM} from './web-audio.js';
+
+const path=name=>fileURLToPath(new URL(name,import.meta.url));
+const integer=(x,min,max)=>Number.isInteger(x) && x>=min && x<=max;
+
+// Use the transport's bounded input channel. No arbitrary JSON object is
+// posted into the host queue, and no event carries a file, account or command.
+function normalize({name,ch,id,phase,col,row,dx,dy,buttons}) {
+  if (name==='blur') return {name};
+  if (name==='mouse' && integer(dx,-2048,2048) && integer(dy,-2048,2048) && integer(buttons,0,31))
+    return {name,dx,dy,buttons};
+  if (name==='touch' && integer(id,0,1) && ['down','move','up','cancel'].includes(phase) &&
+      integer(col,0,299) && integer(row,0,119)) return {name,id,phase,col,row};
+  if (!['press','release','tap'].includes(phase)) return;
+  if (name==='char' && typeof ch==='string' && /^[a-z1-8 ]$/.test(ch)) return {name,ch,phase};
+  if (['tab','enter','escape','up','down','left','right','pageup','pagedown','f5','f9'].includes(name))
+    return {name,phase};
+}
+
+export async function serve(game) {
+  const [{outputFiles},html]=await Promise.all([
+    build({entryPoints:{client:path('client.js'),worklet:path('../../packages/audio/src/web/worklet.js')},
+      outdir:'.',bundle:true,write:false,format:'esm',platform:'browser',
+      alias:{'@lowtolerance/taf/audio':path('../../src/services/audio.js')}}),
+    readFile(path('client.html')),
+  ]);
+  const assets=new Map(outputFiles.map(file=>['/'+file.path.split(/[\\/]/).at(-1),file.contents]));
+  assets.set('/',html);
+  let url;
+  const server=createServer((req,res)=>{
+    if (req.headers.host!==url?.slice(7) || req.method!=='GET' || !assets.has(req.url))
+      return res.writeHead(404).end();
+    res.writeHead(200,{
+      'Cache-Control':'no-store',
+      'Content-Security-Policy':"default-src 'none'; script-src 'self'; media-src blob:; style-src 'unsafe-inline'; connect-src "+url.replace('http:','ws:')+"; frame-ancestors 'none'",
+      'Content-Type':req.url==='/' ? 'text/html; charset=utf-8' : 'text/javascript',
+      'X-Content-Type-Options':'nosniff',
+    });
+    res.end(assets.get(req.url));
+  });
+
+  const peers=new Map(), jobs=new Set();
+  const wss=attachWebTransport({
+    server,WebSocketServer,allowEvents:true,
+    verifyClient:({origin,req})=>origin===url && req.headers.host===url.slice(7) &&
+      /^tafquake-[a-f0-9]{32}$/.test(req.headers['sec-websocket-protocol']??'') && peers.size<16,
+    resolvePeer:req=>req.peer,
+  },transport=>{
+    const {socket,id}=peers.get(transport.remote);
+    transport.caps.kittyGraphics=true;
+    const session=new TerminalSession(transport);
+    let consent=false;
+    transport.on('event',event=>{
+      if (event.name==='sound') { consent=event.enabled===true; return; }
+      const item=normalize(event);
+      if (item) session.post(item);
+    });
+    function audioSink(pcm) {
+      if (!consent || !validPCM(pcm) || socket.readyState!==1 || socket.bufferedAmount>65536) return false;
+      // A leading NUL distinguishes stereo PCM from the UTF-8 terminal stream.
+      socket.send(Buffer.concat([Buffer.of(0),pcm]));
+      return true;
+    }
+    function pixelSink(bytes) {
+      if (socket.readyState!==1 || (bytes.length>1 && socket.bufferedAmount>131072)) return false;
+      socket.send(bytes);
+      return true;
+    }
+    function announce(message,mode) {
+      if (socket.readyState===1 && socket.bufferedAmount<262144)
+        socket.send(JSON.stringify({message,mode}));
+    }
+    const job=Promise.resolve().then(()=>game.run(session,{
+      id,name:'P'+id.slice(0,7),audioSink,pixelSink,webRegion:true,
+      notice:message=>announce(message),
+      lobby:()=>announce('Connected','lobby'),
+      ready:({pid})=>pid ? announce('Playing','playing') : announce('Watching','watching'),
+    }))
+      .catch(error=>{if(!session.closed) console.error('TAF-Quake session failed',error);})
+      .finally(()=>{jobs.delete(job); session.close();});
+    jobs.add(job);
+    return job;
+  });
+  // The random browser secret belongs to one tab. Only a derived ID reaches
+  // the save store. A request-local key distinguishes simultaneous sockets.
+  wss.prependListener('connection',(socket,req)=>{
+    const id=createHash('sha256').update(socket.protocol).digest('hex');
+    req.peer=randomUUID();
+    peers.set(req.peer,{socket,id});
+    socket.once('close',()=>peers.delete(req.peer));
+  });
+  await new Promise((ok,fail)=>{
+    server.once('error',fail);
+    server.listen(0,'127.0.0.1',()=>{server.off('error',fail);ok();});
+  });
+  url='http://127.0.0.1:'+server.address().port;
+  return {
+    url,
+    async close() {
+      const stopped=new Promise(resolve=>server.close(resolve));
+      wss.close();
+      for(const {socket} of peers.values()) socket.terminate();
+      await Promise.allSettled(jobs);
+      await game.close();
+      await stopped;
+    },
+  };
+}
+
+if (process.argv[1] && pathToFileURL(process.argv[1]).href===import.meta.url) {
+  const [engine,dataDir,saveDir,map,port]=process.argv.slice(2);
+  if (!saveDir) throw Error('Usage: node examples/taf-quake/web.js ENGINE DATADIR SAVEDIR [MAP] [PORT]');
+  const {createQuake}=await import('./index.js');
+  const game=await createQuake({engine,dataDir,saveDir,map,port:port ? Number(port) : undefined});
+  try {
+    const host=await serve(game);
+    console.log('TAF-Quake listening on '+host.url);
+    let closing;
+    const stop=()=>closing ??= host.close();
+    process.once('SIGINT',stop);
+    process.once('SIGTERM',stop);
+  } catch(error) {await game.close(); throw error;}
+}
