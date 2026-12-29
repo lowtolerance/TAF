@@ -448,9 +448,10 @@
     "truncate":{"category":"value","kind":"function","spans":[[98,158,3]]}
   }},
   "@lowtolerance/taf/term/workspace":{"declaration":"src/term/workspace.d.ts","exports":{
-    "WorkspaceTask":{"category":"type","kind":"interface","spans":[[83,392,3]]},
-    "taskSwitcher":{"category":"value","kind":"function","spans":[[928,1146,23]]},
-    "workspace":{"category":"value","kind":"function","spans":[[393,927,13]]}
+    "WorkspaceTask":{"category":"type","kind":"interface","spans":[[219,633,6]]},
+    "WorkspaceView":{"category":"type","kind":"interface","spans":[[83,218,3]]},
+    "taskSwitcher":{"category":"value","kind":"function","spans":[[1293,1519,31]]},
+    "workspace":{"category":"value","kind":"function","spans":[[634,1292,19]]}
   }},
   "@lowtolerance/taf/session":{"declaration":"src/session/index.d.ts","exports":{
     "ByteTransport":{"category":"type","kind":"interface","spans":[[964,1250,27]]},

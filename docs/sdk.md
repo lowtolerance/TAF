@@ -304,3 +304,21 @@ timer is restored. Recheck permissions when constructing the registry.
 Use short synchronous callbacks and never persist credentials or grants.
 The default cap is six tasks, 32768 serialized code units and a 24-hour
 resume window. Expiry prevents restoration and does not erase storage.
+
+### 1.7 experimental hosted tasks (Wave 7.1)
+
+For an existing interactive application, register an async open(ui) in
+place of paint. The switcher yields the only input reader until open
+returns. Return 'parked' to keep the task and show the list. Return
+normally to remove its entry. An initialTask option opens a named app
+directly and returns to the parent on normal exit. A dropped connection
+leaves the active task selected for the next authorized session.
+
+Use available() to check current access. Locked rows hide their summaries.
+Use summary() to report live progress. The host owns background services,
+their cancellation on disconnect, and safe, account-scoped app recovery.
+Never replay an operation on open. Supply stop() for explicit close with
+X and Y. Use desk.discard(id) to await cleanup before dropping the entry.
+desk.stop(id) only forgets a checkpoint. Keep cleanup idempotent in case
+storage fails. Provide onError(error,id) for local diagnostics and recovery
+to the switcher. Keep sensitive details off the terminal.
