@@ -111,8 +111,11 @@ forwarding and untrusted caller uploads are outside this experiment.
   without spatial game narration.
 * TAF selects Kitty, Sixel or text from the actual session grants. The trusted
   browser example additionally accepts bounded, asynchronously compressed
-  indexed frames via `pixelSink`. The server retains one pending frame per
-  viewer during compression. The browser invalidates pending decodes on exit.
+  indexed frames via `pixelSink`. The example web client and server use the
+  [lossless delta protocol](BANDWIDTH.md) together. Other hosts keep the
+  original independent frames unless they opt in. On the optimized path
+  the server retains up to three pending frames per viewer during bursts.
+  The browser invalidates pending decodes on exit.
   PiP keeps a cell fallback under a reserved region. Slow Sixel links have a
   separate presentation cap. Input edges and native simulation continue.
 * The engine mixes positional effects to little-endian stereo PCM at 22,050 Hz.
@@ -138,10 +141,12 @@ node --test *.test.js
 node check-native.js ENGINE DATA
 node check-web.js PLAYWRIGHT_DIRECTORY
 node check-browser-game.js ENGINE DATA PLAYWRIGHT_DIRECTORY
+node check-lossless.js ENGINE DATA lq_e0m1
 node baseline.js
+node bench.js ENGINE DATA lq_e0m1 dm legacy 6 29501
 node bench.js ENGINE DATA lq_e0m1 dm indexed 6 29501
 ```
 
 The last command accepts solo, dm, team or coop and a presentation of
-indexed, web (Kitty), sixel or ansi. Choose a compatible map. See
-[measurements and limits](BENCHMARKS.md) for the scope of the tests.
+indexed (lossless deltas), legacy (full frames), web (Kitty), sixel or ansi. Choose a compatible map. See
+[bandwidth results](BANDWIDTH.md) and the original [measurements and limits](BENCHMARKS.md).

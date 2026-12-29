@@ -1,5 +1,8 @@
 # TAF-Quake measurements · December 29, 2026
 
+For the current lossless web path see [bandwidth results](BANDWIDTH.md).
+These are the original independent-frame measurements.
+
 The example defaults to four players across all modes. Eight is a tested
 short concurrency point. Measure again on the intended host before raising
 the limit. At eight moving players the measured indexed video and stereo
@@ -33,7 +36,7 @@ Code revision `8859b988`. Native software rendering and a single dedicated
 server with independent client processes. LibreQuake Lite 0.09-beta, map
 `lq_e0m1`, 320 × 200 at 30 Hz. One half-second warmup and six seconds per
 caller count. Inputs alternate turning with periodic fire and movement.
-`node bench.js ENGINE DATA lq_e0m1 dm indexed 6 29501`
+`node bench.js ENGINE DATA lq_e0m1 dm legacy 6 29501`
 
 * Debian 13 x86-64, Node 24.24.0 and GCC 14 in an isolated workspace.
 * Windows 11 x64, Node 26.15.1 and Zig 0.13 in a temporary checkout.
