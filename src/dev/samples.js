@@ -9,4 +9,5 @@ export const samples = [
   ['Charts and meters','charts',['charts','meters']],
   ['Messages and presence','social',['presence','notifications','spectator']],
   ['Game and cutscene','game',['game','viewport','actions','cutscene']],
+  ['Control Panel','panel',['embedded','controls','responsive']],
 ];

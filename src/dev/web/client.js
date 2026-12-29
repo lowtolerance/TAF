@@ -419,7 +419,7 @@ const shortcuts = {
   studio:[
     ['F8','f8','Studio'],['Esc','escape'],['↑','up'],['↓','down'],['←','left'],['→','right'],
     ['Space',' '],['Tab','tab'],['Enter','enter'],['2','2','Preview'],['I','i','Keys'],['L','l','Live'],
-    ['.','.','Step'],['P','p','Pause'],['Q','q','Stop / quit'],
+    ['.','.','Step'],['P','p','Pause'],['Q','q','Stop / quit'],['D','d','Devices'],
   ],
   database:[['F2','f2','Data'],['F3','f3','Schema'],['F4','f4','SQL editor'],['F5','f5','Run'],['F6','f6','Plan'],['F7','f7','History'],['F8','f8','Chart'],['Esc','escape','Back']],
   sunset:[['←','left','Previous'],['→','right','Next'],['Space',' ','Pause / play'],['H','h','Toggle info'],['Q','q','Quit']],
@@ -554,12 +554,13 @@ function controls(app,custom) {
     app.path.includes('tinycode/') ? 'gallery' : app.path.includes('harbor/') ? 'harbor' :
     /kit[\\/]example[\\/]workspace\.jsx?$/.test(app.path) ? 'workspace' : app.icon;
   if (!config.hot) $('reloadHelp').textContent = layout==='studio'
-    ? 'In Preview, I sends keys to the app and F8 returns to Studio. In Live, press F8 for tools, then P to pause or resume, period to step, or Q to stop. Esc goes to the app while it has the keyboard.'
+    ? 'D simulates the app on a device. X opens the device demo in the gallery. In Preview, I sends keys to the app and F8 returns to Studio. In Live, press F8 for tools, then P to pause or resume, period to step, or Q to stop. Esc goes to the app while it has the keyboard.'
     : reloadHint;
   $("glyphOpen").hidden=layout!=="studio";
   $("fxOpen").hidden=layout!=="studio";
   box.classList.toggle('custom',!!custom);
   const bindings=custom?.map(({label,key})=>[label,key]) ?? (shortcuts[layout] ?? shortcuts.code).slice();
+  if (!custom && layout==='studio' && config.links?.['/studio']===current) bindings.push(['X','x','Device demo']);
   if (database() && matchMedia('(pointer: coarse)').matches)
     bindings.push(['↑','up'],['↓','down'],['←','left'],['→','right'],['Enter','enter'],['Tab','tab']);
   for (const [label,name,hint] of bindings) {

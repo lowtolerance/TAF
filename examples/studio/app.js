@@ -9,6 +9,7 @@ import { hex } from '@lowtolerance/taf/term/screen';
 import { referenceProject, localProject } from './project.js';
 import { adjustStep, captureDrag, describeStep, inputStep, studioKey, previewFrame, profiles, profileLabel, settings, simulate, sizes } from './preview.js';
 import { inspectionLines, wrap } from './inspect.js';
+import { simulateDevices } from './devices.js';
 const ink = hex('0c1424'), paper = hex('e6edf8'), sea = hex('61e5cb'), soft = hex('a6b7d2');
 const rail = hex('1a2942'), gold = hex('ffc275'), violet = hex('c6abff');
 const theme = createTheme({
@@ -17,13 +18,15 @@ const theme = createTheme({
 });
 const tabs = ['1 Files', '2 Preview', '3 Tree', '4 Trace', '5 Stats', '6 Tools'];
 const titles = ['Sources', 'Preview', 'Components', 'Event trace', 'Performance', 'Project tools'];
-const keys = hosted => [
+const keys = (hosted, demo) => [
     ...hosted ? [
         'K  Qualify and package. S submits the verified package for independent review.',
         'Esc or Ctrl+G cancels a queued or running job. Saving requires a new qualification.',
     ] : [],
     '1  Browse sources. Enter opens the file. F2 saves a writable draft. Esc returns.',
     '2  Preview the saved app. Enter activates the focused control. J sends Tab. Click a cell to send a click.',
+    'D  Simulate the current app on an embedded device. [ and ] switch panels. Esc returns.',
+    ...demo ? ['X  Open the Control Panel device demo in the bundled gallery.'] : [],
     '3  Inspect the component tree, selected values, focus and layout.',
     '4  Follow input through routing, effects and frames.',
     '5  Inspect frame cost, budgets and transport counters.',
@@ -81,7 +84,8 @@ function Deck({ ctx, state, w, h, act, pointer }) {
     const { project, report, frame, steps } = state;
     const { cols, rows, profile } = settings(state);
     const wide = !compact(ctx), side = wide ? Math.min(31, Math.floor(w / 3)) : 0;
-    const controls = [['i', 'Send keys'], ['l', 'Live app'], ['.', '+' + state.interval + ' ms'], [',', 'Next frame'], ['[', 'Smaller step'], [']', 'Larger step'],
+    const controls = [['i', 'Send keys'], ['l', 'Live app'], ['d', 'Devices'], ...(project.samples ? [['x', 'Device demo']] : []),
+        ['.', '+' + state.interval + ' ms'], [',', 'Next frame'], ['[', 'Smaller step'], [']', 'Larger step'],
         ['enter', 'Enter'], ['j', 'Tab'], ['c', 'Profile'], ['z', 'Size'], ['m', 'Motion'], ['r', 'Reset']];
     const last = steps.at(-1);
     const heading = profileLabel[profile] + '  ' + cols + 'x' + rows;
@@ -410,7 +414,7 @@ async function studio(ui, project) {
                 return sheet(item.name + ' / ' + item.props, lines);
             }
             if (key === '?')
-                return sheet('Keyboard', keys(!!project.submit));
+                return sheet('Keyboard', keys(!!project.submit, project.samples));
             if (key === 'p' && project.samples) {
                 const { default: plasma } = await import('../bitmap/app.js');
                 await ui.push(plasma);
@@ -465,6 +469,15 @@ async function studio(ui, project) {
                 sheet(summary[task], lines);
                 if (task === 'qualify' && state.qualified)
                     state.sheet.submit = true;
+                return;
+            }
+            if (key === 'd' || (key === 'x' && project.samples)) {
+                if (!project.live) {
+                    state.notice = 'Reopen with --trust-project to run';
+                    return;
+                }
+                const target = key === 'x' ? referenceProject(samples.findIndex(([, folder]) => folder === 'panel')) : project;
+                await ui.push(child => simulateDevices(child, target, state.reduced || reduced(ctx), theme));
                 return;
             }
             if (key === 'l' && !project.live) {
@@ -595,8 +608,8 @@ async function studio(ui, project) {
         const { cols, rows: sy, profile } = settings(state);
         const tools = Object.keys(jobs).filter(job => project[job]);
         const toolNames = [...tools.map(job => jobs[job][0]), 'A  Component reference', 'Y  Test audio', '?  Keyboard guide'];
-        const hints = mini ? ['Enter open file', 'I keys  L live  . step', 'Arrows scroll', 'Arrows scroll', 'Arrows scroll', 'Enter run'] :
-            ['Enter open  E editor  2 preview', 'I keys  L live  . +' + state.interval + 'ms  [] step  C profile  N plain  Z size  F full',
+        const hints = mini ? ['Enter open file', project.samples ? 'D devices  X demo  I keys' : 'D devices  I keys  L live', 'Arrows scroll', 'Arrows scroll', 'Arrows scroll', 'Enter run'] :
+            ['Enter open  E editor  2 preview', 'D devices  I keys  L live  . +' + state.interval + 'ms  C profile  Z size  F full',
                 'Arrows scroll  2 preview', 'Arrows scroll  End latest', 'Arrows scroll  2 preview', 'Enter run  1 files'];
         let body, status = state.notice, hint = hints[tab];
         if (page || (tab >= 2 && tab <= 4)) {
@@ -620,7 +633,7 @@ async function studio(ui, project) {
         else if (tab === 1) {
             body = _jsx(Deck, { state, ctx, act, w, h, pointer });
             status ||= profileLabel[profile] + '  ' + cols + 'x' + sy + '  /  ' + (state.report?.exited ? 'App exited. R resets' : 'Step ' + state.steps.length)
-                + (state.reduced ? '  /  Still' : '') + (!mini && project.samples ? '  /  G sample  P plasma' : '');
+                + (state.reduced ? '  /  Still' : '') + (!mini && project.samples ? '  /  G sample  X device demo' : '');
         }
         else {
             body = _jsxs(Layer, { w: w, h: h, children: [_jsx(Text, { x: 1, fg: gold, children: "Project tools" }), _jsx(List, { id: "tools", accessibleLabel: "Project tools", autoFocus: true, y: 2, h: Math.min(h - 2, toolNames.length), w: w, items: toolNames, selected: state.tool, onChange: ({ value }) => { state.tool = value; }, onActivate: ({ value }) => act(toolNames[value][0].toLowerCase()) }), h > 3 + toolNames.length && _jsx(Text, { x: 1, y: 3 + toolNames.length, w: w - 2, h: h - 3 - toolNames.length, wrap: "word", fg: soft, children: project.samples ? 'Test both ANSI and web. Open a project with taf studio DIR to build and package.' :

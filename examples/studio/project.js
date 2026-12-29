@@ -76,7 +76,7 @@ export function referenceProject(index=0) {
     const {default:app} = await import(url);
     return captureApp(app,options);
   };
-  const source = folder==='bitmap' ? 'app.js' : 'app.jsx';
+  const source = ['bitmap','panel'].includes(folder) ? 'app.js' : 'app.jsx';
   return {
     name,mode:'Samples',samples:samples.map(([label])=>label),index,
     files:[folder+'/'+source], read:()=>({text:readFileSync(new URL(source,url),'utf8').replaceAll('\r\n','\n')}),

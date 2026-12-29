@@ -1,0 +1,80 @@
+menu "TAF Embedded panel"
+    config TAF_MOSI
+        int "SPI data out GPIO"
+        range 0 48
+        default 11
+    config TAF_SCLK
+        int "SPI clock GPIO"
+        range 0 48
+        default 12
+    config TAF_CS
+        int "SPI chip select GPIO"
+        range 0 48
+        default 10
+    config TAF_DC
+        int "LCD data/command GPIO"
+        range 0 48
+        default 9
+    config TAF_RST
+        int "LCD reset GPIO"
+        range 0 48
+        default 14
+    config TAF_SPI_MHZ
+        int "SPI clock (MHz)"
+        range 1 40
+        default 20
+    config TAF_INVERT
+        bool "Invert panel colors"
+        default y
+    config TAF_BGR
+        bool "Use BGR element order"
+        default n
+    config TAF_ROTATE
+        bool "Rotate 180 degrees"
+        default n
+    config TAF_UP
+        int "Up GPIO"
+        range 0 48
+        default 4
+    config TAF_DOWN
+        int "Down GPIO"
+        range 0 48
+        default 5
+    config TAF_LEFT
+        int "Left GPIO"
+        range 0 48
+        default 6
+    config TAF_RIGHT
+        int "Right GPIO"
+        range 0 48
+        default 7
+    config TAF_ENTER
+        int "Select GPIO"
+        range 0 48
+        default 15
+    config TAF_ESCAPE
+        int "Back GPIO"
+        range 0 48
+        default 16
+    config TAF_TAB
+        int "Next GPIO"
+        range 0 48
+        default 1
+    config TAF_BACKTAB
+        int "Previous GPIO"
+        range 0 48
+        default 2
+    config TAF_ENCODER
+        bool "Enable quadrature encoder (Down / Up)"
+        default n
+    config TAF_ENC_A
+        int "Encoder A GPIO"
+        depends on TAF_ENCODER
+        range 0 48
+        default 17
+    config TAF_ENC_B
+        int "Encoder B GPIO"
+        depends on TAF_ENCODER
+        range 0 48
+        default 18
+endmenu
