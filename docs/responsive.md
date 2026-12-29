@@ -70,3 +70,25 @@ W9b playheads follow their existing timeline ID and revision. Timelines with no 
 The session's existing resize path updates the screen and invalidates pointer capture. The view builds a fresh layout on the same input loop. The renderer measures ordinary children, allocates width, calculates wrapped line heights and distributes remaining height. At each explicit boundary it then resolves the deferred JSX once against the assigned inner rectangle. It never measures alternate branches, iterates toward a fixed point or commits speculative effects. At most 32 nested boundaries are allowed. Weight redistribution sorts constrained items by saturation and shrink priority. Work depends on the submitted tree, text length and sibling counts. Keep long feeds paginated.
 
 Paint, motion, keyboard traversal, semantic snapshots and pointer routing share that geometry. The [developer inspector](development.md#inspect-responsive-layouts) reports clipped regions and intrinsic content overflow. These are diagnostics, so a deliberately scrolling list may report overflow. A hidden region has no entry. Use `npm run bench:responsive -- --seconds=180` to repeat the 200-session simulation from the repository.
+
+## Client conditions in live views
+
+Combine local dimensions and effective view features in a Container's breakpoints.
+
+```js
+const breakpoints = {
+  tight: { maxRows: 14 },
+  spaciousTargets: { minRows: 18, client: { pointer: true } },
+  simple: { client: { plain: true } },
+  still: { client: { reducedMotion: true } },
+  economy: { client: { constrained: true } },
+}
+```
+
+Use responsive={{ spaciousTargets: { gap: 1 }, tight: { gap: 0 } }} on a child stack.
+All conditions in a rule must match. Later active rules win. The other boolean
+conditions are drag and keyPhases. Enable pointer handling on runView to use
+pointer layouts. Keep keyboard commands available. Constrained matches strained,
+slow or blocked output. Conditions are sampled on each draw and do not trigger
+a redraw themselves. Raw draw without a view has no client facts, so neither
+true nor false matches an unknown feature. Use matchesSize for dimensions alone.

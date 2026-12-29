@@ -27,7 +27,22 @@ const compact = Object.freeze(['compact']);
 const standard = Object.freeze(['standard']);
 const wide = Object.freeze(['wide']);
 
-export function geometry(cols,rows,definitions=defaultBreakpoints) {
+function matchesBreakpoint(size, rule, client) {
+  if (!rule || typeof rule !== 'object' || Array.isArray(rule) || !Object.hasOwn(rule,'client'))
+    return matchesSize(size,rule);
+  const {client:conditions,...dimensions} = rule;
+  let match = matchesSize(size,dimensions);
+  if (!conditions || typeof conditions !== 'object' || Array.isArray(conditions))
+    throw TypeError('Expected client conditions');
+  for (const [key,value] of Object.entries(conditions)) {
+    if (!['pointer','drag','plain','reducedMotion','keyPhases','constrained'].includes(key) ||
+        typeof value !== 'boolean') throw TypeError('Invalid client condition: '+key);
+    if (client[key] !== value) match = false;
+  }
+  return match;
+}
+
+export function geometry(cols,rows,definitions=defaultBreakpoints,client={}) {
   if (definitions===defaultBreakpoints)
     return Object.freeze({cols,rows,active:cols<80 ? compact : cols<120 ? standard : wide});
   if (!definitions || typeof definitions !== 'object' || Array.isArray(definitions))
@@ -37,7 +52,7 @@ export function geometry(cols,rows,definitions=defaultBreakpoints) {
   const size = {cols,rows};
   const active = names.filter(name => {
     if (!/^[a-zA-Z][a-zA-Z0-9_-]{0,31}$/.test(name)) throw TypeError('Invalid breakpoint name');
-    return matchesSize(size,definitions[name]);
+    return matchesBreakpoint(size,definitions[name],client);
   });
   return Object.freeze({cols,rows,active:Object.freeze(active)});
 }
