@@ -50,7 +50,7 @@ export function pixelDecoder() {
       const data=await inflate(bytes.subarray(3),palette+width*height+vectorBytes(width,height));
       indexed=new Uint8Array(base.length);
       indexed.set((palette?data:base).subarray(0,768));
-      indexed.set(motionDecode(data.subarray(palette),base.subarray(768),width,height),768);
+      motionDecode(data.subarray(palette),base.subarray(768),width,height,indexed.subarray(768));
     }
     sequence=bytes[1];
     return previous={width,height,indexed};
@@ -76,7 +76,16 @@ export async function decodePixels(bytes,decode=pixelDecoder()) {
   };
 }
 
+const littleEndian=new Uint8Array(Uint32Array.of(1).buffer)[0]===1;
 export function expand(data,rgba) {
+  if(littleEndian && !(rgba.byteOffset%4)) {
+    const colors=new Uint32Array(256);
+    for(let i=0,j=0;i<256;i++,j+=3)
+      colors[i]=data[j]|data[j+1]<<8|data[j+2]<<16|0xff000000;
+    const pixels=new Uint32Array(rgba.buffer,rgba.byteOffset,rgba.byteLength/4);
+    for(let i=0;i<pixels.length;i++) pixels[i]=colors[data[i+768]];
+    return;
+  }
   for(let i=768,j=0;i<data.length;i++) {
     const idx=data[i]*3;
     rgba[j++]=data[idx];

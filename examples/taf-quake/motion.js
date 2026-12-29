@@ -56,20 +56,25 @@ export function motionEncode(a,p,w,h,table=new Int32Array(32768)) {
   return result;
 }
 
-export function motionDecode(data,p,w,h) {
+export function motionDecode(data,p,w,h,a=new Uint8Array(w*h)) {
   const offset=vectorBytes(w,h), n=w*h;
   if(data.length!==n+offset||p.length!==n) throw Error('Wrong motion frame length');
   const vectors=new DataView(data.buffer,data.byteOffset,offset);
-  const a=new Uint8Array(n);
+  if(a.length!==n) throw Error("Wrong motion output length");
   let k=0;
   for(let y=0;y<h;y+=16) for(let x=0;x<w;x+=16,k+=2) {
     const cols=Math.min(16,w-x),rows=Math.min(16,h-y);
     const start=x+y*w,end=start+rows*w;
     const d=vectors.getInt16(k,true);
     if(d!==raw && (start+d<0||end-w+cols+d>n)) throw Error('Invalid motion vector');
+    if(d===raw) {
+      for(let j=start;j<end;j+=w) for(let i=j;i<j+cols;i++) a[i]=data[i+offset];
+      continue;
+    }
     for(let j=start;j<end;j+=w) for(let i=j;i<j+cols;i++) {
-      const pred=d===raw?0:p[i+d], v=data[i+offset];
-      a[i]=v===0?pred:v-(v<=pred);
+      const pred=p[i+d], v=data[i+offset];
+      // Scalar arithmetic avoids an unpredictable branch on each residual.
+      a[i]=v-(v<=pred)+(v===0)*(pred+1);
     }
   }
   return a;

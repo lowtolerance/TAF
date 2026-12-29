@@ -20,8 +20,7 @@ const errors=[];
 try {
   const game=await createQuake({engine,dataDir,saveDir,map:'lq_e0m1',maxPlayers:8,port:Number(port)});
   host=await serve(game);
-  const context=await browser.newContext({viewport:{width:640,height:520}});
-  await context.addInitScript(()=>{
+  function instrument(){
     const trace=window.trace={draw:[],visible:[],wire:[],audio:[],hidden:0};
     const proto=CanvasRenderingContext2D.prototype,put=proto.putImageData;
     proto.putImageData=function(...args){
@@ -51,18 +50,23 @@ try {
       requestAnimationFrame(sample);
     }
     requestAnimationFrame(sample);
-  });
-  const pages=await Promise.all(Array.from({length:8},async()=>{
+  }
+  const pages=[];
+  for(let i=0;i<8;i++) {
+    const context=await browser.newContext({viewport:{width:640,height:520}});
+    await context.addInitScript(instrument);
     const p=await context.newPage();
     p.on('pageerror',e=>errors.push(e.message));
     await p.goto(host.url);
     await p.waitForFunction(()=>document.querySelector('#status').textContent==='Connected');
     await p.locator('#sound').click();
-    await p.getByRole('button',{name:'Mute',exact:true}).waitFor();
+    await p.waitForFunction(()=>document.querySelector('#sound').textContent==='Mute' ||
+      document.querySelector('#status').textContent.includes('Audio unavailable'));
+    assert.equal(await p.locator('#sound').textContent(),'Mute','audio for page '+i);
     await p.keyboard.press('3');
     await p.locator('#image').waitFor();
-    return p;
-  }));
+    pages.push(p);
+  }
   assert.equal(game.occupied(),8);
   await Promise.all(pages.map((p,i)=>p.evaluate(i=>{
     let tick=i;

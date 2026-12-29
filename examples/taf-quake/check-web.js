@@ -82,6 +82,25 @@ try {
   assert(pixelSink(Buffer.concat([header,deflateSync(indexed)])));
   await page.waitForFunction(()=>document.querySelector('#image').getContext('2d')
     .getImageData(0,0,1,1).data[0]===99);
+  // A burst of dependent palette changes must span separate browser
+  // refreshes. Sampling the canvas also catches a shared stale palette.
+  await page.evaluate(()=>{
+    const ctx=document.querySelector('#image').getContext('2d');
+    const samples=window.burst=[];
+    function sample() {
+      const red=ctx.getImageData(0,0,1,1).data[0];
+      if(red!==99 && samples.at(-1)!==red) samples.push(red);
+      if(red!==105) requestAnimationFrame(sample);
+    }
+    requestAnimationFrame(sample);
+  });
+  for(let i=1;i<=6;i++) {
+    indexed[0]=99+i;
+    assert(pixelSink(Buffer.concat([Buffer.of(2,i,3),indexed.subarray(0,768)])));
+  }
+  await page.waitForFunction(()=>window.burst.at(-1)===105);
+  assert.deepEqual(await page.evaluate(()=>window.burst),[100,101,102,103,104,105]);
+  assert.equal(refresh(),1);
   assert(pixelSink(Buffer.of(1)));
   await page.locator('#image').waitFor({state:'hidden'});
   const frame = {width, height, rgba};

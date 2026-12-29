@@ -98,3 +98,13 @@ test('reject out-of-bounds references, overlong repeats and truncated payloads',
   await assert.rejects(decode(Buffer.of(2,1,9)),/Unknown/);
   await assert.rejects(decode(Buffer.of(2,1,2,255,255)));
 });
+
+test('packed palette expansion matches RGBA byte order for every index',async()=>{
+  const {expand}=await import('./web-pixels.js');
+  const frame=Uint8Array.from({length:1024},(_,i)=>(i*19+17)&255);
+  const packed=new Uint8ClampedArray(1024);
+  const bytes=new Uint8ClampedArray(1025).subarray(1);
+  expand(frame,packed);
+  expand(frame,bytes);
+  assert.deepEqual(packed,bytes);
+});
