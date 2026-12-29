@@ -1,0 +1,18 @@
+name: Quake Linux internet diagnostics
+on:
+  push:
+    branches: ['experimental/taf-1.7-quake']
+    paths: ['.github/workflows/quake-temporary.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  client:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      TAF_TEST_PIN: 'DS4R1HY425hbSCUiA3tzt4B5+yttwOlnItE9DyL4Zyo='
+      TAF_Q7_ORIGIN: https://40.160.37.56:32123
+    steps:
+      - run: curl -kvsS --pinnedpubkey "sha256//$TAF_TEST_PIN" --max-time 10 -o /dev/null "$TAF_Q7_ORIGIN/" || test $? -eq 22
