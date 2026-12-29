@@ -67,7 +67,8 @@ async function run(count) {
       audioKBps:avg(audio.map(n=>n/1000)),
       totalMbps:rounded(bytes.reduce((v,n,i)=>v+n+audio[i],0)*8/1e6),
       nodeCPUPercent:rounded((used.user+used.system)/duration/10000),nodeRSSMiB:rounded(process.memoryUsage().rss/1048576),
-      clientRSSMiB,loopMaxMs:rounded(loop.max/1e6),shed:clients.map((c,i)=>c.stats.shed-before[i].shed),
+      clientRSSMiB,frames:clients.map((c,i)=>c.stats.shown-before[i].shown),
+      loopMaxMs:rounded(loop.max/1e6),shed:clients.map((c,i)=>c.stats.shed-before[i].shed),
       loopP95ms:rounded(loop.percentile(95)/1e6)}));
   } finally {
     loop.disable();

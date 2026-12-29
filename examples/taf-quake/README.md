@@ -114,7 +114,7 @@ forwarding and untrusted caller uploads are outside this experiment.
   indexed frames via `pixelSink`. The example web client and server use the
   [lossless delta protocol](BANDWIDTH.md) together. Other hosts keep the
   original independent frames unless they opt in. On the optimized path
-  the server retains up to eight pending frames per viewer during bursts.
+  the server retains up to 16 pending indexed frames (1 MiB of payload maximum) per viewer during bursts.
   The browser invalidates pending decodes on exit.
   PiP keeps a cell fallback under a reserved region. Slow Sixel links have a
   separate presentation cap. Input edges and native simulation continue.

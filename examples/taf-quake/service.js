@@ -22,7 +22,9 @@ function checkInt(n,min,max) {
 function video(session,options) {
   const output=createDisplay(session,options);
   const pending=[];
-  const capacity=options.deltaPixels?8:1;
+  // Cap burst storage at 16 frames or 1 MiB of indexed payload.
+  const capacity=frame=>options.deltaPixels
+    ? Math.max(1,Math.min(16,Math.floor(1048576/frame.indexed.byteLength))) : 1;
   let scheduled,closed=false,encoding=false,pixels=false,last=-Infinity,sixelDue=0;
   const encoder=pixelEncoder(options);
   function clearPixels() {
@@ -82,7 +84,7 @@ function video(session,options) {
     frame(frame) {
       if(closed) return;
       stats.received++;
-      if(pending.length===capacity) {
+      if(pending.length>=capacity(frame)) {
         stats.shed+=pending.length;
         pending.length=0;
       }
