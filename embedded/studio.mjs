@@ -6,13 +6,14 @@ import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {createInterface,emitKeypressEvents} from 'node:readline';
 import {pathToFileURL} from 'node:url';
-import {buildPanel,panelSource} from './compiler.mjs';
+import {appDir} from './portable.mjs';
+import {buildEmbedded,panelSource} from './compiler.mjs';
 import {build,root,native,sources,targets} from './targets.mjs';
 import {decodeCP437} from '../src/term/cp437.js';
 
 export function compile(target,dir) {
   if (!targets.includes(target)) throw Error('Unknown preview target');
-  buildPanel();
+  buildEmbedded();
   const win=process.platform==='win32';
   const out=join(dir,win?'preview.exe':'preview');
   const flags=target.startsWith('a2')?['-DCONFIG_TAF_A2=1','-DCONFIG_TAF_I2S=1']:
@@ -83,10 +84,13 @@ async function preview(target) {
     debounce=setTimeout(reload,250);
   };
   const watcher=watch(native,(_,file)=>{
-    if (!file || (file!=='pedal_program.h' && /\.[ch]$/.test(file))) schedule();
+    if (!file || (!['portable_apps.h','pedal_program.h'].includes(file) && /\.[ch]$/.test(file))) schedule();
   });
   const jsxWatcher=watch(new URL('.',panelSource),(_,file)=>{
     if (!file || file==='app.jsx') schedule();
+  });
+  const appsWatcher=watch(appDir,(_,file)=>{
+    if (!file || file.endsWith('.jsx')) schedule();
   });
   const tick=setInterval(()=>send(-1),50);
   emitKeypressEvents(tty);
@@ -112,7 +116,7 @@ async function preview(target) {
     });
   } finally {
     closed=true;
-    clearTimeout(debounce); clearInterval(tick); watcher.close(); jsxWatcher.close();
+    clearTimeout(debounce); clearInterval(tick); watcher.close(); jsxWatcher.close(); appsWatcher.close();
     tty.setRawMode(false);tty.pause();
     process.stdout.write('\x1b[?25h\x1b[?1049l');
     await stop(active);

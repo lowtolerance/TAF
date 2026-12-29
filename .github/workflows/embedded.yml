@@ -120,9 +120,9 @@ jobs:
         working-directory: .
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
-          rm examples/panel/app.js embedded/esp32s3/main/pedal_program.h
+          rm examples/panel/app.js examples/portable/*.js embedded/esp32s3/main/pedal_program.h embedded/esp32s3/main/portable_apps.h
           npm run build:panel
-          git diff --exit-code -- examples/panel/app.js embedded/esp32s3/main/pedal_program.h
+          git diff --exit-code -- examples/panel/app.js examples/portable/*.js embedded/esp32s3/main/pedal_program.h embedded/esp32s3/main/portable_apps.h
       - name: Test A2 relay timing and input
         run: |
           cc -std=c11 -O2 -Wall -Wextra -Werror -DCONFIG_TAF_A2=1 -Imain main/taf_native.c main/pedalboard.c native/a2_test.c -o /tmp/a2test

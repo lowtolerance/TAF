@@ -203,3 +203,69 @@ Commit the generated examples/panel/app.js and
 embedded/esp32s3/main/pedal_program.h with the source. Both carry the same
 source digest. A standalone IDF export can use the generated header without
 Node. Only the native adapters and the generated C run on the board.
+
+## E11 · Portable JSX apps
+
+Write a default component in examples/portable using a lowercase filename,
+for example practice.jsx. Run `npm run build:portable` to compile all of
+them, then `npm run portable -- practice` to launch one on the desktop.
+Use `npm run studio -- --embedded preview a2` for the native simulation.
+Press H, move down to the app and press Enter. Saving a JSX file restarts
+the preview. Build firmware with `npm run studio -- --embedded build a2`.
+The boot app remains the pedalboard. On the device, hold Next to open Apps.
+The list scrolls in groups of five. Back returns to the list and the A2
+footswitch toggles bypass and returns to the pedal from any portable app.
+
+Try the [sound check](../examples/portable/checklist.jsx) and
+[scorekeeper](../examples/portable/scorekeeper.jsx) with these commands.
+
+```sh
+npm run portable -- checklist
+npm run portable -- scorekeeper
+```
+
+Here is a complete third app.
+
+```jsx
+export default function Practice() {
+  let minutes = 0;
+  return (
+    <layer title="Practice">
+      <text y={2} fg={14}>{`Minutes  ${minutes}`}</text>
+      <meter y={4} x={5} w={30} max={30} value={minutes} fg={10} />
+      <button id="add" y={7} onActivate={() => minutes = minutes + 1}
+        onLeft={() => minutes = minutes - 1}>Add minute</button>
+      <button id="reset" y={9} onActivate={() => minutes = 0}>Reset</button>
+    </layer>
+  );
+}
+```
+
+The portable compiler parses this bounded subset without evaluating source.
+Desktop output uses TAF runView and native output uses the C app lifecycle.
+Each visit starts fresh. The active app has its own state storage separate
+from the pedal. Layout is fixed at 40×15. Use a desktop terminal at least
+that large. Source order controls focus. Up, Down, Tab and Shift+Tab wrap.
+Enter activates, Left and Right run optional handlers, and Q or Escape exits
+on desktop. Remote radio input remains limited to the pedal and tempo app.
+
+| Construct | Supported form |
+| --- | --- |
+| Component | One default function with no parameters. Declare local state and return a layer with a unique title. |
+| State | Up to 16 boolean or integer let variables with literal initializers. Integer arithmetic saturates at 0 and 9999. |
+| Layout | Nested layer with x, y, w and h relative to its parent. Up to six levels and 32 nonoverlapping widgets. |
+| Text | One line of printable ASCII, a conditional label or a template with up to six substitutions. Set align to start, center or end. |
+| Button | Full row with unique id, onActivate and optional onLeft and onRight arrow functions. Up to 12 buttons. |
+| Meter | Integer value and a positive literal max. The bar saturates at max. |
+| Color | Literal fg and bg palette indexes from 0 through 15. |
+| Expressions | Local references, literals, +, -, !, comparisons, strict equality, boolean operators and ternaries. Boolean addition counts completed tasks. |
+| Actions | One assignment or a block with up to 16 sequential assignments. |
+
+The compiler rejects unsupported syntax with the source location. Imports,
+hooks, arbitrary calls, asynchronous work and dynamic lists require porting.
+New app names use lowercase letters, digits and hyphens. The firmware registry
+contains 1 to 16 apps sorted by filename. Commit the generated .js siblings
+and embedded/esp32s3/main/portable_apps.h. When removing a source, also remove
+its generated .js file and rebuild. The source registry controls installation.
+Run `npm run check:jsx` to check for drift and `node embedded/check-portable.mjs`
+to compare desktop and native cells and exercise invalid inputs.

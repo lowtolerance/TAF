@@ -1,6 +1,8 @@
 #include "taf_shell.h"
 #include "taf_presets.h"
 #include <stdio.h>
+#include <string.h>
+#include "portable_apps.h"
 
 bool taf_remote_key(const uint8_t *data, size_t len, uint8_t *out) {
     if (!data || !out || len!=1 || *data<TAF_UP+'0' || *data>TAF_ENTER+'0') return false;
@@ -32,7 +34,7 @@ static bool input(void *ctx, uint32_t wait, uint8_t *key) {
     if (s->page!=DIAGNOSTICS) s->stats.keys++;
     if (*key==TAF_HOME) {
         s->next = LAUNCHER;
-        s->selection = s->page>=LAUNCHER ? 0 : s->page;
+        if (s->page!=PORTABLE) s->selection = s->page>=LAUNCHER ? 0 : s->page;
         return false;
     }
     if (*key==TAF_BYPASS && s->page!=PEDAL) {
@@ -52,17 +54,27 @@ static bool audio(void *ctx,unsigned op,const void *data,size_t n) {
 }
 
 static const char *const names[] = {"Pedalboard","Tempo light","Presets"};
+enum { BUILTINS = sizeof names / sizeof *names, MENU_COUNT = BUILTINS + PORTABLE_COUNT };
 static bool menu_event(taf_core *c, taf_event e) {
     taf_shell *s = c->state;
     if (e.kind!=TAF_KEY_EVENT) return false;
     if (e.id==TAF_RIGHT) s->next = DIAGNOSTICS;
-    if (e.id==TAF_ENTER) s->next = (taf_page)s->selection;
-    return taf_navigate(e.id,&s->selection,3);
+    if (e.id==TAF_ENTER) s->next = s->selection<BUILTINS ? (taf_page)s->selection : PORTABLE;
+    return taf_navigate(e.id,&s->selection,MENU_COUNT);
 }
 static void menu_view(taf_canvas *v,const void *state) {
     const taf_shell *s = state;
     taf_center(v,1,"TAF   /   APPS",0xe0);
-    for (unsigned i=0;i<3;i++) taf_button(v,3+i*2,names[i],s->selection==i ? 0x1f : 7);
+    unsigned first=(s->selection/5)*5;
+    for (unsigned i=first;i<MENU_COUNT && i<first+5;i++) {
+        const char *title=i<BUILTINS ? names[i] : portable_apps[i-BUILTINS].title;
+        taf_button(v,3+i-first,title,s->selection==i ? 0x1f : 7);
+    }
+    if (MENU_COUNT>5) {
+        char page[24];
+        snprintf(page,sizeof page,"%u / %u",first/5+1,(unsigned)((MENU_COUNT+4)/5));
+        taf_center(v,8,page,7);
+    }
     taf_center(v,9,s->pedal.paused ? "PEDAL PAUSED" : "PEDAL ACTIVE",11);
     if (s->wifi) taf_center(v,11,s->wifi,14);
     if (s->ble) taf_center(v,12,s->ble,14);
@@ -165,6 +177,11 @@ static bool launch(taf_shell *s) {
     s->page = s->next;
     s->status = NULL;
     taf_hal h = {.context=s,.draw=s->device.draw,.input=input,.millis=clock_ms,.audio=audio};
+    if (s->page==PORTABLE) {
+        if (s->selection<BUILTINS || s->selection>=MENU_COUNT) return false;
+        const taf_app *portable=&portable_apps[s->selection-BUILTINS].app;
+        return taf_open(&s->core,portable,&h,&s->portable,NULL,0);
+    }
     taf_app app = s->page==PEDAL ? pedal_app : apps[s->page];
     // The shell owns the retained pedal. Never cold-reset it on app reentry.
     if (s->page==PEDAL) app.mount = NULL;

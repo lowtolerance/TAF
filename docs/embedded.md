@@ -4,6 +4,11 @@ See [native Studio, Pico 2, STM32 and diagnostics](../embedded/STUDIO.md) for th
 
 TAF Embedded includes a standalone C runtime for the ESP32-S3, a USB client and seven Studio display profiles. The physical target uses a landscape ST7789 SPI display at 320×240. The other six displays are simulator presets.
 
+## Portable JSX apps
+
+Start with `npm run portable -- checklist` or `npm run portable -- scorekeeper`.
+The [portable compiler guide](../embedded/STUDIO.md#e11--portable-jsx-apps) covers shared state, controls, layout and installing another app in the firmware launcher.
+
 ## One pedalboard for desktop and A2
 
 Edit [examples/panel/app.jsx](../examples/panel/app.jsx). From a source checkout

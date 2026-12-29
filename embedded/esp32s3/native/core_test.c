@@ -114,7 +114,8 @@ static void services(taf_hal hal) {
     tap(TAF_HOME);
     tap(TAF_REMOTE|TAF_ENTER);
     assert(shell.page==LAUNCHER);
-    tap(TAF_UP);
+    tap(TAF_DOWN);
+    tap(TAF_DOWN);
     tap(TAF_ENTER);
     assert(shell.page==PRESETS);
     tap(TAF_REMOTE|TAF_ENTER);

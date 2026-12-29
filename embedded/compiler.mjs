@@ -1,6 +1,7 @@
 // E10. Parse literal JSX without evaluating application code. Both backends
 // consume the same validated widget tree and state transition definitions.
 import ts from 'typescript';
+import {buildApps} from './portable.mjs';
 import {readFileSync,writeFileSync,existsSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
 import {createHash} from 'node:crypto';
@@ -170,5 +171,9 @@ export function buildPanel(check=false) {
     writeFileSync(url,content);
   }
 }
+export function buildEmbedded(check=false) {
+  buildApps(check);
+  buildPanel(check);
+}
 if (process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href)
-  buildPanel(process.argv.includes('--check'));
+  buildEmbedded(process.argv.includes('--check'));
