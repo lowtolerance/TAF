@@ -1,6 +1,6 @@
 #pragma once
 
-#include "taf_client.h"
+#include "taf_panel.h"
 #include "taf_font.h"
 
 enum { GLYPH_W = 8, GLYPH_H = 16, SPAN_PIXELS = TAF_COLS * GLYPH_W * GLYPH_H };

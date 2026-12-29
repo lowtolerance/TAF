@@ -1,4 +1,3 @@
-#include <stdatomic.h>
 #include "sdkconfig.h"
 #include "esp_attr.h"
 #include "esp_err.h"
@@ -7,7 +6,6 @@
 #include "esp_lcd_panel_vendor.h"
 #include "driver/gpio.h"
 #include "driver/spi_master.h"
-#include "driver/usb_serial_jtag.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 #include "freertos/semphr.h"
@@ -15,24 +13,47 @@
 #include "controls.h"
 #include "raster.h"
 
+#ifdef CONFIG_TAF_STANDALONE
+#include "pedalboard.h"
+#else
+#include <stdatomic.h>
+#include "driver/usb_serial_jtag.h"
+#include "taf_client.h"
 #ifdef CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG_ENABLED
 #error "Reserve USB Serial/JTAG for TAF. Disable both primary and secondary USB consoles."
+#endif
 #endif
 
 static esp_lcd_panel_handle_t panel;
 static SemaphoreHandle_t done;
 static DMA_ATTR uint16_t pixels[SPAN_PIXELS];
 static QueueHandle_t keys;
+
+#ifdef CONFIG_TAF_STANDALONE
+// Local taps survive every intervening redraw and are consumed in order.
+typedef uint8_t tap;
+enum { TAP_CAPACITY = 32 };
+static void enqueue(uint8_t key) {
+    xQueueSend(keys, &key, 0);
+}
+#else
 static taf_client client;
 typedef struct { unsigned frame; uint8_t key; } tap;
+enum { TAP_CAPACITY = 8 };
 // Zero until a FULL is acknowledged, then the last acknowledged sequence + 1.
 static atomic_uint visible;
 
+static void enqueue(uint8_t key) {
+    tap event = {atomic_load(&visible), key};
+    if (event.frame) xQueueSend(keys, &event, 0);
+}
+
 static void send_taps(void) {
     tap event;
-    for (unsigned i = 0; i < 8 && xQueueReceive(keys, &event, 0); i++)
+    for (unsigned i = 0; i < TAP_CAPACITY && xQueueReceive(keys, &event, 0); i++)
         if (event.frame == client.seq + 1u) taf_tap(&client, event.key);
 }
+#endif
 
 static bool finished(esp_lcd_panel_io_handle_t io, esp_lcd_panel_io_event_data_t *event, void *ctx) {
     BaseType_t wake = pdFALSE;
@@ -44,11 +65,13 @@ static void draw(unsigned col, unsigned row, const uint8_t *cells, unsigned coun
     raster(pixels, cells, count);
     ESP_ERROR_CHECK(esp_lcd_panel_draw_bitmap(panel, col * GLYPH_W, row * GLYPH_H,
         (col + count) * GLYPH_W, (row + 1) * GLYPH_H, pixels));
-    // Pixel transfers run asynchronously. Never reuse the span or ACK early.
+    // Pixel transfers run asynchronously. Never reuse the span early.
     if (!xSemaphoreTake(done, pdMS_TO_TICKS(500))) ESP_ERROR_CHECK(ESP_ERR_TIMEOUT);
+#ifndef CONFIG_TAF_STANDALONE
     // A full refresh can span several input scans. Send taps before ACK so
     // they still belong to the frame that was visible when they were sampled.
     if (client.synced) send_taps();
+#endif
 }
 
 static void init_lcd(void) {
@@ -87,20 +110,12 @@ static void init_lcd(void) {
 #ifdef CONFIG_TAF_INVERT
     ESP_ERROR_CHECK(esp_lcd_panel_invert_color(panel, true));
 #endif
-    uint8_t blank[TAF_COLS * 2] = {0};
-    for (unsigned row = 0; row < TAF_ROWS; row++) draw(0, row, blank, TAF_COLS);
-    ESP_ERROR_CHECK(esp_lcd_panel_disp_on_off(panel, true));
 }
 
 static const int buttons[] = {
     CONFIG_TAF_UP, CONFIG_TAF_DOWN, CONFIG_TAF_LEFT,
     CONFIG_TAF_RIGHT, CONFIG_TAF_ENTER, CONFIG_TAF_ESCAPE, CONFIG_TAF_TAB, CONFIG_TAF_BACKTAB
 };
-
-static void enqueue(uint8_t key) {
-    tap event = {atomic_load(&visible), key};
-    if (event.frame) xQueueSend(keys, &event, 0);
-}
 
 #ifdef CONFIG_TAF_ENCODER
 static unsigned encoder(void) {
@@ -143,21 +158,41 @@ static void init_controls(void) {
     cfg.pin_bit_mask |= pin_bit(CONFIG_TAF_ENC_B, reserved | cfg.pin_bit_mask, false);
 #endif
     ESP_ERROR_CHECK(gpio_config(&cfg));
-    keys = xQueueCreate(8, sizeof(tap));
-    if (!keys || xTaskCreate(sample, "taf-input", 2048, NULL, 3, NULL) != pdPASS)
-        ESP_ERROR_CHECK(ESP_ERR_NO_MEM);
+    keys = xQueueCreate(TAP_CAPACITY, sizeof(tap));
+    if (!keys) ESP_ERROR_CHECK(ESP_ERR_NO_MEM);
 }
 
+#ifndef CONFIG_TAF_STANDALONE
 static void send_bytes(const uint8_t *data, size_t size) {
     // The host can unplug. A missed ACK triggers its bounded full refresh retry.
     usb_serial_jtag_write_bytes(data, size, pdMS_TO_TICKS(20));
 }
+#endif
 
 void app_main(void) {
-    client.draw = draw;
-    client.send = send_bytes;
     init_controls();
     init_lcd();
+#ifdef CONFIG_TAF_STANDALONE
+    // Keep both cell planes and app state off the FreeRTOS main task stack.
+    static taf_runtime runtime;
+    static pedalboard state;
+    pedalboard_start(&runtime, &state, draw);
+#else
+    client.draw = draw;
+    client.send = send_bytes;
+    uint8_t blank[TAF_COLS * 2] = {0};
+    for (unsigned row = 0; row < TAF_ROWS; row++) draw(0, row, blank, TAF_COLS);
+#endif
+    ESP_ERROR_CHECK(esp_lcd_panel_disp_on_off(panel, true));
+    if (xTaskCreate(sample, "taf-input", 2048, NULL, 3, NULL) != pdPASS)
+        ESP_ERROR_CHECK(ESP_ERR_NO_MEM);
+#ifdef CONFIG_TAF_STANDALONE
+    // The app task sleeps until the GPIO sampler reports a button or detent.
+    tap key;
+    for (;;) {
+        if (xQueueReceive(keys, &key, portMAX_DELAY)) taf_dispatch(&runtime, key);
+    }
+#else
     usb_serial_jtag_driver_config_t usb = {.rx_buffer_size = 4096, .tx_buffer_size = 256};
     ESP_ERROR_CHECK(usb_serial_jtag_driver_install(&usb));
     taf_resync(&client);
@@ -176,4 +211,5 @@ void app_main(void) {
         }
         send_taps();
     }
+#endif
 }

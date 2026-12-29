@@ -1,6 +1,7 @@
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
+#include "taf_client.h"
 #include "controls.h"
 #include "raster.h"
 

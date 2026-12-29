@@ -1,4 +1,11 @@
 menu "TAF Embedded panel"
+    config TAF_STANDALONE
+        bool "Run the pedalboard locally at power-on"
+        default y
+        help
+            Boot the native pedalboard from flash and drive the screen and
+            controls locally. No USB host or network connection is required.
+            Disable to build the tethered USB Serial/JTAG client instead.
     config TAF_MOSI
         int "SPI data out GPIO"
         range 0 48

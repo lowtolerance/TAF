@@ -50,14 +50,38 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Build the ESP32-S3 client in ESP-IDF
+      - name: Build standalone and USB firmware with and without the encoder
         working-directory: embedded/esp32s3
         run: |
           docker run --rm --volume "$PWD:/project" -w /project espressif/idf:v5.5.2 \
             bash -ec '
               idf.py set-target esp32s3
-              idf.py build
+              check_build() {
+                echo "Checking $1 firmware with encoder $2"
+                idf.py build
+                cfg=build/config/sdkconfig.h
+                readelf --wide --symbols build/taf_panel.elf > build/symbols.txt
+                if [ "$1" = standalone ]; then
+                  grep -q "^#define CONFIG_TAF_STANDALONE 1" "$cfg"
+                  grep -qw pedalboard_start build/symbols.txt
+                  grep -qw taf_dispatch build/symbols.txt
+                  if grep -qw taf_feed build/symbols.txt; then exit 1; fi
+                else
+                  grep -qw taf_feed build/symbols.txt
+                  if grep -qw pedalboard_start build/symbols.txt; then exit 1; fi
+                fi
+                if [ "$2" = on ]; then
+                  grep -q "^#define CONFIG_TAF_ENCODER 1" "$cfg"
+                elif grep -q "^#define CONFIG_TAF_ENCODER 1" "$cfg"; then
+                  exit 1
+                fi
+                echo "Verified $1 with encoder $2"
+              }
+              check_build standalone off
               sed -i "s/^# CONFIG_TAF_ENCODER is not set$/CONFIG_TAF_ENCODER=y/" sdkconfig
-              idf.py build
-              grep -q "^#define CONFIG_TAF_ENCODER 1" build/config/sdkconfig.h
+              check_build standalone on
+              sed -i "s/^CONFIG_TAF_STANDALONE=y$/# CONFIG_TAF_STANDALONE is not set/" sdkconfig
+              check_build usb on
+              sed -i "s/^CONFIG_TAF_ENCODER=y$/# CONFIG_TAF_ENCODER is not set/" sdkconfig
+              check_build usb off
             '

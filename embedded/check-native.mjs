@@ -13,13 +13,14 @@ const cwd=fileURLToPath(new URL('esp32s3/',import.meta.url));
 const dir=mkdtempSync(join(tmpdir(),'taf-panel-'));
 const win=process.platform==='win32';
 const cc=process.env.CC || (win?'gcc':'cc');
-function compile(name) {
+function compile(name,sources=['main/taf_client.c']) {
   const binary=join(dir,name+(win?'.exe':''));
   execFileSync(cc,['-std=c11','-O2','-Wall','-Wextra','-Werror','-Imain',
-    'main/taf_client.c','native/'+name+'.c','-o',binary],{cwd,stdio:'inherit'});
+    ...sources,'native/'+name+'.c','-o',binary],{cwd,stdio:'inherit'});
   return binary;
 }
 try {
+  execFileSync(compile('runtime',['main/taf_native.c','main/pedalboard.c']),[],{stdio:'inherit'});
   execFileSync(compile('selftest'),[],{stdio:'inherit'});
   const binary=compile('harness');
   const before=await captureApp(demo,{cols:panel.cols,rows:panel.rows});

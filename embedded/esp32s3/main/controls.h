@@ -1,6 +1,6 @@
 #pragma once
 
-#include "taf_client.h"
+#include "taf_panel.h"
 
 typedef struct {
     uint8_t history[8];

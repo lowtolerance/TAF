@@ -1,6 +1,24 @@
 # TAF Embedded
 
-Run a TAF app on a computer and use a small device for its screen and controls. The experimental branch includes seven Studio profiles, a simulated pedalboard and firmware for **one physical target**, an ESP32-S3 with a landscape ST7789 SPI display. The other six displays are simulator presets. Standalone execution of arbitrary JavaScript on the microcontroller is outside this implementation.
+TAF Embedded includes a standalone C runtime for the ESP32-S3, a USB client and seven Studio display profiles. The physical target uses a landscape ST7789 SPI display at 320×240. The other six displays are simulator presets.
+
+## Run the pedalboard offline
+
+A fresh firmware build boots into the native pedalboard. After flashing, only power, the display and the input controls are needed. Use the [board guide](../embedded/esp32s3/README.md) to check the wiring, configure ESP-IDF and build or flash a dedicated test board. For an existing build check that **Run the pedalboard locally at power-on** is enabled in menuconfig.
+
+Select Boost, Echo or Reverb with Up and Down. Press Select to toggle it and adjust its level with Left and Right. Back pauses the app. Select resumes, while a second Back resets the pedals. Settings live in RAM and reset on power loss. This is a simulation of the controls and meters, without audio processing.
+
+To run the actual C implementation without a board, [compile the desktop demo](../embedded/esp32s3/native/README.md) with a C11 compiler. It uses standard input and output. It can run from an empty working directory without a connection or supporting files.
+
+### How a native app works
+
+The [runtime API](../embedded/esp32s3/main/taf_native.h) is a C subset for this 40×15 panel. Applications supply their own C state, input handler and renderer. The [pedalboard](../embedded/esp32s3/main/pedalboard.c) implements the same interaction as the [Studio sample](../examples/panel/app.js). Other JavaScript or JSX apps still need a host.
+
+1. Allocate the runtime and app state in static storage. Call `taf_start` with the callbacks and an LCD span writer. It draws the initial screen immediately.
+2. Feed one debounced tap or encoder detent to `taf_dispatch`. The app updates state and returns whether its view needs another render.
+3. Render with `taf_text`, `taf_center`, `taf_fill`, `taf_button` and `taf_meter`. Each cell stores a CP437 byte and a packed foreground/background pair. TAF sends only contiguous changes within each row. `taf_refresh(runtime, true)` restores the full display after a panel reset.
+
+Two fixed grids use 2,400 bytes total. The runtime and demo allocate no heap memory. Driver, FreeRTOS and DMA storage are separate. Render and input callbacks run on a single app task. The span writer must finish consuming its cells before returning.
 
 ## Try it without hardware
 
@@ -51,7 +69,9 @@ await session.close();
 
 Import `deviceProfiles` for the frozen preset list. A display callback can return a promise. While it is pending the worker coalesces redraws. The LCD pages through one pedal at a time, with a fixed glyph palette. The OLED and e-paper displays use a 16-color app view with reduced motion and a final contrast pass. In packed modes the host maps unsupported glyphs to CP437 fallbacks, preserves wide-cell positions, folds bold into bright foreground, applies reverse video, renders the caret and drops other text attributes.
 
-## Connect the ESP32-S3
+## Connect the optional USB client
+
+For this mode, disable **Run the pedalboard locally at power-on** in menuconfig, rebuild and flash. The host sends screen updates to this firmware. The standalone firmware ignores host packets.
 
 The development host and firmware are in the [repository checkout](https://github.com/lowtolerance/TAF/tree/experimental/taf-embedded/embedded). See the [board guide](../embedded/esp32s3/README.md) for pins, toolchain, configuration and flashing. Run `npm run embedded -- --port COM4` on Windows or `npm run embedded -- --port /dev/ttyACM0` on Linux, substituting the actual device port. This requires Python 3.8+ with pyserial 3.5. Pass a trusted app path after the port to replace the built-in demo. Close any monitor using that port first.
 
@@ -73,4 +93,4 @@ The host only compares against the latest acknowledged grid. It skips identical 
 
 ## Verify the checkout
 
-Run `npm run check:embedded` with Node and a C11 compiler (cc on Linux, gcc on Windows, or set CC to the executable). On Linux, run `python3 embedded/check-serial.py` with pyserial installed to exercise the real bridge on an isolated virtual serial port. The npm command checks Studio, CLI round trips, the generated font and compatibility between JavaScript and the portable C decoder. Building for the chip and testing physical input, display wiring and latency are separate checks.
+Run `npm run check:embedded` with Node and a C11 compiler (cc on Linux, gcc on Windows, or set CC to the executable). On Linux, run `python3 embedded/check-serial.py` with pyserial installed to exercise the real bridge on an isolated virtual serial port. The npm command checks native startup, sparse RGB565 redraws, desktop controls, parity with the JavaScript demo, Studio, the font and the USB protocol. Building for the chip and testing physical input, display wiring and latency are separate checks.
