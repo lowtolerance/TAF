@@ -17,7 +17,7 @@ function profile(id,label,width,height,cellWidth,cellHeight,maxFPS,{mono=false,p
   });
   return Object.freeze({
     id,label,width,height,cellWidth,cellHeight,cols:Math.floor(width/cellWidth),rows:Math.floor(height/cellHeight),
-    bytesPerCell:rgb ? 8 : 2, mono, reducedMotion:mono, controls:mono ? minimal : buttons, display,
+    bytesPerCell:rgb ? 8 : id==='lcd' ? 1 : 2, mono, reducedMotion:mono, controls:mono ? minimal : buttons, display,
   });
 }
 
@@ -28,6 +28,7 @@ export const deviceProfiles = Object.freeze([
   profile('tft','Wide TFT',480,320,8,16,30,{pointer:true}),
   profile('eink','E-paper',296,128,8,16,1,{mono:true}),
   profile('linux','Linux',640,480,8,16,60,{pointer:true,rgb:true}),
+  profile('lcd','LCD',80,16,5,8,5,{mono:true}),
 ]);
 
 export function deviceProfile(id) {
@@ -58,6 +59,14 @@ export function simulateFrame(frame,profile) {
     const c=ch[i] || ' ';
     const code=c.length===1 && c>=' ' && c<='~' ? c.charCodeAt(0) : encodeCP437(c)[0];
     out.ch[i]=code<32 || code===127 ? ' ' : glyphs[code];
+    // A character LCD has one global color pair and a limited glyph ROM.
+    if (profile.id==='lcd') {
+      if (code>126) out.ch[i]='?';
+      out.fg[i]=0;
+      out.bg[i]=15;
+      out.at[i]=0;
+      continue;
+    }
     let ink=fg[i]<0 ? 7 : classicColor(fg[i]);
     let paper=bg[i]<0 ? 0 : classicColor(bg[i]);
     if (at[i]&BOLD) ink|=8;

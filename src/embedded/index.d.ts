@@ -2,7 +2,7 @@ import type {ScreenSnapshot} from '../term/screen.js';
 import type {KeyInput} from '../term/input.js';
 import type {PreviewSessionOptions} from '../dev/embedded.js';
 
-export type DeviceId = 'esp32s3'|'oled'|'square'|'tft'|'eink'|'linux';
+export type DeviceId = 'esp32s3'|'oled'|'square'|'tft'|'eink'|'linux'|'lcd';
 export type DeviceControl = 'up'|'down'|'left'|'right'|'select'|'back'|'next'|'previous'|'cw'|'ccw';
 
 export interface DeviceProfile {

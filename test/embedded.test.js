@@ -9,7 +9,7 @@ import {panelLink} from '../embedded/host.mjs';
 import {pack,crc16,packet,encodeGrid,reports,ACK,RESYNC,KEY,FULL,DELTA} from '../embedded/protocol.mjs';
 import demo from '../examples/panel/app.js';
 
-test('device geometry, controls and rendered state agree across the six presets',async()=>{
+test('device geometry, controls and rendered state agree across the seven presets',async()=>{
   assert.throws(()=>deviceProfile('unknown'),RangeError);
   assert.equal(deviceKey('__proto__'),undefined);
   assert.equal(deviceKey('cw').name,'down');
@@ -17,7 +17,7 @@ test('device geometry, controls and rendered state agree across the six presets'
   assert.equal(deviceKey('select').name,'enter');
   assert.equal(deviceKey('back').name,'escape');
   assert.equal(deviceKey('previous').name,'backtab');
-  assert.equal(deviceProfiles.length,6);
+  assert.equal(deviceProfiles.length,7);
   assert.throws(()=>deviceProfiles[0].display.color=256);
   for (const p of deviceProfiles) {
     assert.equal(p,deviceProfile(p.id));
@@ -127,13 +127,28 @@ test('real CLI, development worker and duplex device stream round-trip a button'
       assert.equal(crc16(p.subarray(0,-2)),p.readUInt16LE(p.length-2));
       const id=p.readUInt16LE(4);
       assert.equal(p[3],count ? DELTA : FULL);
-      child.stdin.write(packet(ACK,id));
-      // Physical hardware takes time to debounce a button.
-      await new Promise(resolve=>setTimeout(resolve,30));
-      child.stdin.write(packet(KEY,id,Buffer.of(count++===0?4:5)));
+      // ACK and a tap may arrive in the very same USB read.
+      child.stdin.write(Buffer.concat([packet(ACK,id),packet(KEY,id,Buffer.of(count++===0?4:5))]));
     }
   }
   const [status]=await exit;
   assert.equal(status,0,log);
   assert.equal(count,2);
+});
+
+test('character LCD is fixed at 16x2 and leaves browser minimums intact',async t=>{
+  const {openPreviewSession}=await import('@lowtolerance/taf/dev');
+  const {cols,rows,display}=deviceProfile('lcd');
+  const options={entry:'examples/panel/app.js',cols,rows,onFrame(){}};
+  await assert.rejects(openPreviewSession(options),{code:'TAF_OPTIONS'});
+  await assert.rejects(openPreviewSession({...options,display:{...display,pointer:true}}),{code:'TAF_OPTIONS'});
+  const lcd=await openPreviewSession({...options,display});
+  t.after(()=>lcd.close());
+  assert.equal(lcd.resize(80,25),false);
+  const frame=new Screen(16,2);
+  frame.put(0,0,'OK █');
+  const view=simulateFrame(frame.snapshot(),deviceProfile('lcd'));
+  assert.equal(view.ch.slice(0,4).join(''),'OK ?');
+  assert.ok(view.fg.every(c=>c===0));
+  assert.ok(view.bg.every(c=>c===15));
 });

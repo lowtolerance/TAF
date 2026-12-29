@@ -446,13 +446,13 @@
     "Transport":{"category":"type","kind":"typealias","spans":[[1253,1307,39]]}
   }},
   "@lowtolerance/taf/embedded":{"declaration":"src/embedded/index.d.ts","exports":{
-    "DeviceControl":{"category":"type","kind":"typealias","spans":[[238,338,6]]},
-    "DeviceId":{"category":"type","kind":"typealias","spans":[[167,237,5]]},
-    "DeviceProfile":{"category":"type","kind":"interface","spans":[[340,873,8]]},
-    "deviceKey":{"category":"value","kind":"function","spans":[[1050,1177,29]]},
-    "deviceProfile":{"category":"value","kind":"function","spans":[[929,1049,27]]},
-    "deviceProfiles":{"category":"value","kind":"variable","spans":[[888,927,25]]},
-    "simulateFrame":{"category":"value","kind":"function","spans":[[1178,1355,31]]}
+    "DeviceControl":{"category":"type","kind":"typealias","spans":[[244,344,6]]},
+    "DeviceId":{"category":"type","kind":"typealias","spans":[[167,243,5]]},
+    "DeviceProfile":{"category":"type","kind":"interface","spans":[[346,879,8]]},
+    "deviceKey":{"category":"value","kind":"function","spans":[[1056,1183,29]]},
+    "deviceProfile":{"category":"value","kind":"function","spans":[[935,1055,27]]},
+    "deviceProfiles":{"category":"value","kind":"variable","spans":[[894,933,25]]},
+    "simulateFrame":{"category":"value","kind":"function","spans":[[1184,1361,31]]}
   }},
   "@lowtolerance/taf/runtime":{"declaration":"src/runtime/index.d.ts","exports":{
     "AppHandle":{"category":"type","kind":"interface","spans":[[2886,3086,69]]},

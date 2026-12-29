@@ -23,11 +23,14 @@ export async function openPreviewSession(options) {
   }
   const {directory=process.cwd(),entry,exportName='default',cols=80,rows=25,
     reducedMotion=false,inspect=false,debug=false,clock=false,onFrame,signal,openAudio,hosted=false} = options;
-  if ((openAudio!==undefined && typeof openAudio!=='function') || typeof onFrame!=='function' || !cleanInput({type:'resize',cols,rows}) ||
+  // A character panel is fixed-size and keyboard-only. Keep the ordinary
+  // browser resize validator and its minimum window size unchanged.
+  const lcd=cols===16 && rows===2 && display?.encoding==='cp437' && display.color===16 && !display.pointer;
+  if ((openAudio!==undefined && typeof openAudio!=='function') || typeof onFrame!=='function' || (!lcd && !cleanInput({type:'resize',cols,rows})) ||
       ![inspect,debug,clock,reducedMotion,hosted].every(v=>typeof v==='boolean') ||
       [directory,exportName,...(entry===undefined ? [] : [entry])].some(v=>typeof v!=='string' || !v || v.includes('\0')) ||
        (signal!==undefined && !(signal instanceof AbortSignal)))
-    throw new ProjectError('TAF_OPTIONS','Choose a preview of 20x8 to 240x80 and supply an onFrame callback.');
+    throw new ProjectError('TAF_OPTIONS','Choose a 20x8 to 240x80 preview or 16x2 character LCD and supply an onFrame callback.');
   signal?.throwIfAborted();
   const file = sourceEntry(resolve(directory),entry);
   const peer = projectPeer(file,'dev');
@@ -139,7 +142,7 @@ export async function openPreviewSession(options) {
     },
     drag, cancelDrag,
     resize(cols,rows) {
-      if (!post(cleanInput({type:'resize',cols,rows}))) return false;
+      if (lcd || !post(cleanInput({type:'resize',cols,rows}))) return false;
       width = cols;
       height = rows;
       held = revision = undefined;

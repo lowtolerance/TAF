@@ -6,7 +6,15 @@ export default function panel(ui) {
   const pedals=['Boost','Echo','Reverb'];
   const levels=[2,4,3];
   const enabled=[false,true,true];
+  let page=0;
   return runView(ui,({cols,rows,focused})=>{
+    if (rows<8 || cols<21) {
+      const label=pedals[page]+(enabled[page]?' ON':' OFF');
+      return h('layer',{w:cols,h:rows},
+        h('text',{w:cols,h:1,align:'center'},'PEDALBOARD'),
+        h('button',{id:'pedal',y:1,w:cols,h:1,autoFocus:true,
+          onActivate:()=>{enabled[page]=!enabled[page];}},label));
+    }
     const width=Math.min(cols,54), tall=rows>=13;
     const height=tall ? 13 : 8;
     const selected=Math.max(0,pedals.indexOf(focused));
@@ -28,6 +36,10 @@ export default function panel(ui) {
   },{pointer:true,initialFocus:pedals[0],onKey({key},ctx) {
     const i=pedals.indexOf(ctx.focused);
     if (key.name==='escape' || key.ch==='q') return ctx.exit();
+    if (ctx.focused==='pedal') {
+      if (key.name==='up' || key.name==='down') page=(page+(key.name==='down'?1:2))%3;
+      return;
+    }
     if (i<0) return;
     if (key.name==='down' || key.name==='up')
       ctx.focus(pedals[(i+(key.name==='down'?1:2))%3]);

@@ -1,6 +1,6 @@
 # TAF Embedded
 
-Run a TAF app on a computer and use a small device for its screen and controls. The experimental branch includes six Studio profiles, a simulated pedalboard and firmware for **one physical target**, an ESP32-S3 with a landscape ST7789 SPI display. The other five displays are simulator presets. Standalone execution of arbitrary JavaScript on the microcontroller is outside this implementation.
+Run a TAF app on a computer and use a small device for its screen and controls. The experimental branch includes seven Studio profiles, a simulated pedalboard and firmware for **one physical target**, an ESP32-S3 with a landscape ST7789 SPI display. The other six displays are simulator presets. Standalone execution of arbitrary JavaScript on the microcontroller is outside this implementation.
 
 ## Try it without hardware
 
@@ -14,7 +14,7 @@ npm run studio:web
 Open the loopback URL printed by the command. Press **X** in the sample gallery to open Control Panel. Use Up and Down to select Boost, Echo or Reverb. Enter toggles the selected pedal. On panels with Left and Right, those buttons change its level. The sample models the controls only and produces no audio.
 
 - **D** from Studio runs the current app in Devices. Local project execution requires the existing `--trust-project` grant. Use this only for projects you trust.
-- **1–6** or **[** and **]** select a display. Each switch starts a fresh app with that device's capabilities. **R** restarts it.
+- **1–7** or **[** and **]** select a display. Each switch starts a fresh app with that device's capabilities. **R** restarts it.
 - **+** and **−** turn the simulated dial. **Backspace** sends Back to the app. **Esc** returns to Studio.
 - Use **H J K L** to pan a clipped display. The minimum Studio window is 40×12. Use 110×35 to see the largest display with the side panel.
 
@@ -26,6 +26,7 @@ Open the loopback URL printed by the command. Press **X** in the sample gallery 
 | 4 | tft | 480×320 | 60×20 | 16 colors, pointer | 30 fps |
 | 5 | eink | 296×128 | 37×8 | Light background, four buttons | 1 fps |
 | 6 | linux | 640×480 | 80×30 | UTF-8, RGB, pointer | 60 fps |
+| 7 | lcd | 80×16 active dots | 16×2 | ASCII, four buttons | 5 fps |
 
 The simulator enforces grid size, palette, controls and frame limits. It uses Studio's own cell font. It cannot measure physical refresh time, ghosting, power or RAM usage. Grid estimates exclude working memory, font and transfer buffers. Very small screens require layouts designed for them. Apps that require a larger grid may show their resize message.
 
@@ -48,7 +49,7 @@ session.key(deviceKey('select'));
 await session.close();
 ```
 
-Import `deviceProfiles` for the frozen preset list. A display callback can return a promise. While it is pending the worker coalesces redraws. The two monochrome displays use a 16-color app view with reduced motion and a final contrast pass. In packed modes the host maps unsupported glyphs to CP437 fallbacks, preserves wide-cell positions, folds bold into bright foreground, applies reverse video, renders the caret and drops other text attributes.
+Import `deviceProfiles` for the frozen preset list. A display callback can return a promise. While it is pending the worker coalesces redraws. The LCD pages through one pedal at a time, with a fixed glyph palette. The OLED and e-paper displays use a 16-color app view with reduced motion and a final contrast pass. In packed modes the host maps unsupported glyphs to CP437 fallbacks, preserves wide-cell positions, folds bold into bright foreground, applies reverse video, renders the caret and drops other text attributes.
 
 ## Connect the ESP32-S3
 
@@ -72,4 +73,4 @@ The host only compares against the latest acknowledged grid. It skips identical 
 
 ## Verify the checkout
 
-Run `npm run check:embedded` with Node and a C11 compiler (cc on Linux, gcc on Windows, or set CC to the executable). This checks Studio, CLI round trips, the generated font and compatibility between JavaScript and the portable C decoder. Building for the chip and testing physical input, display wiring and latency are separate checks.
+Run `npm run check:embedded` with Node and a C11 compiler (cc on Linux, gcc on Windows, or set CC to the executable). On Linux, run `python3 embedded/check-serial.py` with pyserial installed to exercise the real bridge on an isolated virtual serial port. The npm command checks Studio, CLI round trips, the generated font and compatibility between JavaScript and the portable C decoder. Building for the chip and testing physical input, display wiring and latency are separate checks.

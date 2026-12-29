@@ -15,6 +15,8 @@ const buttons = [
   [['ccw','- Dial'],['cw','+ Dial']],
 ];
 const short={left:'<',up:'^',down:'v',right:'>',select:'OK',cw:'+',ccw:'-'};
+// Each label needs four cells for its button and one separator before the next.
+const stripWidth=deviceProfiles.reduce((sum,p)=>sum+p.label.length+5,-1);
 const align=(room,span,offset)=>room>=span?Math.floor((room-span)/2):-Math.min(offset,span-room);
 const palette = p=>p.mono?'Mono':p.display.color==='truecolor'?'RGB':p.display.color+' colors';
 
@@ -74,6 +76,10 @@ async function runDevice(ui,project,still,theme,index) {
     if (k==='d' || k===']' || k==='[' || k==='r') return switchBy(k==='['?-1:k==='r'?0:1);
     if (/^[1-9]$/.test(k) && Number(k)<=deviceProfiles.length) return view.exit(Number(k)-1);
     if (Object.hasOwn(controls,k)) return send(controls[k]);
+    if (['h','j','k','l'].includes(k)) pan(k);
+  }
+  function pan(k) {
+    view.focus('screen');
     if (k==='h' || k==='l') panX=Math.max(0,Math.min(cols,panX+(k==='h'?-4:4)));
     if (k==='j' || k==='k') panY=Math.max(0,Math.min(rows,panY+(k==='k'?-2:2)));
   }
@@ -90,9 +96,13 @@ async function runDevice(ui,project,still,theme,index) {
       if (w<40 || h<12) return <Text>Resize to 40x12 or Esc</Text>;
       if (!ctx.drag) session.cancelDrag?.();
       const side=h>=19 && w>=cols+28?26:0;
-      const wide=w>=72;
+      const wide=w>=stripWidth, numbered=w>=stripWidth+2*deviceProfiles.length;
       const room=w-side, depth=h-(side?3:5);
       const clipped=room<cols || depth<rows;
+      const directions=[
+        ...(room<cols?[['h','<','left'],['l','>','right']]:[]),
+        ...(depth<rows?[['k','^','up'],['j','v','down']]:[]),
+      ];
       const border=room>=cols+2 && depth>=rows+2;
       panX=Math.max(0,Math.min(panX,cols-room));
       panY=Math.max(0,Math.min(panY,rows-depth));
@@ -114,9 +124,9 @@ async function runDevice(ui,project,still,theme,index) {
           <Button id="close-device" w={8} onActivate={()=>ctx.exit()}>Exit</Button>
         </Row>
         {wide?<Row y={1} h={1} gap={1}>
-          {deviceProfiles.map((p,i)=><Button key={p.id} id={'profile-'+p.id} minW={p.label.length+(w>=84?6:4)} grow={1}
+          {deviceProfiles.map((p,i)=><Button key={p.id} id={'profile-'+p.id} minW={p.label.length+(numbered?6:4)} grow={1}
             fg={i===index?base.bg:base.fg} bg={i===index?selected.fg:button.bg}
-            onActivate={()=>ctx.exit(i)}>{w>=84?(i+1)+' '+p.label:p.label}</Button>)}
+            onActivate={()=>ctx.exit(i)}>{numbered?(i+1)+' '+p.label:p.label}</Button>)}
         </Row>:<Text y={1} w={w} align="center" fg={box.fg}>{metrics}</Text>}
         <Layer y={2} w={room} h={depth}>
           {border && <Panel x={x-1} y={y-1} w={cols+2} h={rows+2} kind="single"/>}
@@ -141,9 +151,14 @@ async function runDevice(ui,project,still,theme,index) {
               {i===1 && <Button id="reset-device" minW={9} grow={1} onActivate={()=>switchBy(0)}>Reset</Button>}
             </Row>)}
         </Layer>}
-        <Status y={h-1} w={w} fg={ended?selected.fg:status.fg} overflow="clip">
-          {' '+(note||'[] Panel')+'  Esc exit'+(clipped?'  HJKL pan':'  Enter select')+(side?'  Bksp back'+(device.controls.includes('cw')?'  Tab next  +/- dial':''):wide?'  '+metrics:'')}
-        </Status>
+        <Row y={h-1} h={1} w={w}>
+          <Status grow={1} fg={ended?selected.fg:status.fg} overflow="clip">
+            {' '+(note||'[] Panel')+(clipped?'  HJKL pan':'  Enter select')+'  Esc exit'+
+              (side?'  Bksp back'+(device.controls.includes('cw')?'  Tab next  +/- dial':''):wide?'  '+metrics:'')}
+          </Status>
+          {directions.map(([key,text,name])=><Button key={key} id={'pan-'+name}
+            w={5} accessibleLabel={'Pan '+name} onActivate={()=>pan(key)}>{text}</Button>)}
+        </Row>
       </Layer>;
     },{theme,pointer:true,onKey({key},ctx) {
       if (key.name==='escape' || key.ch==='q' || studioKey(key)) ctx.exit();

@@ -9,6 +9,7 @@ on:
       - 'test/**'
       - 'scripts/**'
       - 'package*.json'
+      - '.github/workflows/embedded.yml'
 
 permissions:
   contents: read
@@ -34,7 +35,13 @@ jobs:
       - run: npm run check:api
       - run: npm run check:jsx
       - run: npm run check:embedded
-      - run: node --test test/reference/studio.test.js
+      - run: node --test test/reference/studio.test.js test/dev/embedded.test.js
+      - name: Exercise the pyserial bridge with a virtual panel
+        if: runner.os == 'Linux'
+        run: |
+          python3 -m venv "$RUNNER_TEMP/panel-tools"
+          "$RUNNER_TEMP/panel-tools/bin/python" -m pip install --no-cache-dir pyserial==3.5
+          "$RUNNER_TEMP/panel-tools/bin/python" embedded/check-serial.py
   firmware:
     if: github.event.repository.private == false
     runs-on: ubuntu-latest
@@ -47,4 +54,10 @@ jobs:
         working-directory: embedded/esp32s3
         run: |
           docker run --rm --volume "$PWD:/project" -w /project espressif/idf:v5.5.2 \
-            bash -c 'idf.py set-target esp32s3 && idf.py build'
+            bash -ec '
+              idf.py set-target esp32s3
+              idf.py build
+              sed -i "s/^# CONFIG_TAF_ENCODER is not set$/CONFIG_TAF_ENCODER=y/" sdkconfig
+              idf.py build
+              grep -q "^#define CONFIG_TAF_ENCODER 1" build/config/sdkconfig.h
+            '

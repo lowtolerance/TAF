@@ -77,8 +77,15 @@ export async function runPanel({entry,input,output,signal,timeout}) {
   let session,readyAt=0;
   const fail=error=>abort.abort(error);
   const end=()=>fail(Error('Panel disconnected'));
+  // A single USB read may contain both the first ACK and a button press.
+  // The preview handle resolves just after that ACK, so bridge the gap.
+  const early=[];
   const link=panelLink({
-    send:bytes=>output.write(bytes), key:event=>session?.key(event), fail, timeout,
+    send:bytes=>output.write(bytes), fail, timeout,
+    key(event) {
+      if (session) session.key(event);
+      else if (early.length<8) early.push(event);
+    },
   });
   const cancel=()=>link.close(combined.reason);
   combined.addEventListener('abort',cancel,{once:true});
@@ -93,6 +100,7 @@ export async function runPanel({entry,input,output,signal,timeout}) {
         readyAt=performance.now()+1000/display.maxFPS;
         await link.present(frame);
       }});
+    for (const event of early) session.key(event);
     const {error}=await session.finished;
     if (error) throw Error(error);
   } catch (error) {

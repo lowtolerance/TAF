@@ -40,7 +40,7 @@ async function start(t) {
   };
 }
 
-test('Studio projects real device inputs, limits and fresh apps in all six profiles',async t=>{
+test('Studio projects real device inputs, limits and fresh apps in all seven profiles',async t=>{
   const {key,click,see,resize}=await start(t);
   click('X  Device demo');
   await see(/PEDALBOARD/);
@@ -66,6 +66,12 @@ test('Studio projects real device inputs, limits and fresh apps in all six profi
     assert.ok(text.includes(p.cols+'x'+p.rows));
     assert.ok(text.includes(p.display.maxFPS+' fps'));
     assert.ok(text.includes('PEDALBOARD'));
+    if (p.id==='lcd') {
+      assert.match(text,/16x2/);
+      assert.match(text,/Boost +OFF/);
+      key('down');
+      await see(/Echo +ON/);
+    }
     if (p.mono) {
       assert.match(text,/Reduced motion/);
       assert.doesNotMatch(text,/Dial/);

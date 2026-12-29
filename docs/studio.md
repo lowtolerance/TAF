@@ -4,7 +4,7 @@ Studio is a keyboard-first TAF application for exploring examples and working on
 
 ## Try a sample
 
-After `npm ci --ignore-scripts` in the checkout, run `npm run studio` in a terminal or `npm run studio:web` for a loopback browser preview. Studio includes [nine bundled samples](../src/dev/samples.js). The development gallery also includes standalone apps such as Office and Stepdeck. For a local project, explicitly select its directory at startup as described below. Start at 80×25 or larger. A compact layout works down to 40×12. Use `npm run studio -- --plain` for plain output.
+After `npm ci --ignore-scripts` in the checkout, run `npm run studio` in a terminal or `npm run studio:web` for a loopback browser preview. Studio includes [ten bundled samples](../src/dev/samples.js). The development gallery also includes standalone apps such as Office and Stepdeck. For a local project, explicitly select its directory at startup as described below. Start at 80×25 or larger. A compact layout works down to 40×12. Use `npm run studio -- --plain` for plain output.
 
 1. Press **Enter** in Preview to turn Light Table from dawn to night. Press **C** to repeat the interaction on the ANSI16/CP437 profile.
 2. Press **3** to check the focused button, JSX tree and layer geometry. **4** follows the Enter event through activation. **5** shows the frame budget, transport and cleanup counters. Scroll with arrows, Page Up, Page Down, Home or End.
@@ -69,6 +69,8 @@ A failed save keeps the draft open. Esc requests confirmation before discarding 
 | C, Z, M | Cycle Web, ANSI16/CP437 and UTF-8 profiles, select a size or toggle reduced motion when allowed |
 | F, arrows, Esc | Expand, pan a clipped frame and return |
 | L | Start a fresh live session |
+| D | Run this app on a simulated device |
+| X | Open the Control Panel device demo in the sample gallery |
 
 Click, drag or turn the wheel over the picture in either mode. Each completed simulator drag records one path with up to 64 points. A long path keeps its endpoints and samples intermediate positions. Cancelling the gesture or dragging outside the picture discards it. The host must support motion reports for continuous dragging. Use SGR mouse reporting on compatible terminals. Keyboard-only and plain clients can use the app's keyboard commands.
 
@@ -88,6 +90,17 @@ Typed text, gestures, local projects, live workers and SDK captures also run
 independently.
 
 ANSI uses the byte path during capture. The projection maps logical glyphs, attributes, palette and the last cell for a classic client. The enclosing terminal can reduce colors further. Use captured wire bytes for protocol comparisons.
+
+### Embedded devices
+
+Press **X** from the bundled gallery to try the pedalboard demo. Turn the dial with **+** and **-**, press **Enter** to toggle a pedal, then choose **2** to see the same app start on a monochrome OLED. Use **D** from Studio to test the current sample or a trusted project instead. Device sessions use the existing live preview grant. They run separately from your captured steps and leave them intact.
+
+- **1–7** or **[** and **]** switch between [seven display profiles](embedded.md#try-it-without-hardware). Switching panels and pressing **R** restart the app in a fresh worker.
+- Arrows move, **Enter** selects, and **Backspace** sends Escape to the app. **Tab** and **Shift+Tab** step through focus on devices with navigation buttons. Only the controls on the selected panel are enabled. Tap the simulated controls in Studio, or interact with the app surface on pointer-capable profiles.
+- **H**, **J**, **K**, **L** or the footer arrows pan a clipped screen. Resizing Studio changes the visible area and leaves the app at the device's native grid size.
+- **Esc**, **F8** or **Ctrl+G** stop the device preview and return to Studio.
+
+The display panel shows the maximum refresh rate, estimated cell storage, presented frame number and changed cells since the previous presentation. Fast redraws coalesce while the panel is busy. Use a 110×35 Studio window to see the full grid and counters for every device. A resize prompt inside the simulated screen means the app needs a smaller layout. Fonts and final colors still depend on the enclosing terminal.
 
 ### Live controls
 
