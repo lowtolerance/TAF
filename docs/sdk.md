@@ -284,3 +284,23 @@ The builder writes a standard gzip USTAR with sorted paths, fixed metadata, a mi
 Use [package review](package-cli.md) with the same explicit target, a trusted digest and a disposable store. A matching digest identifies bytes. Verify the publisher and required services separately. The host still binds an approved function to the exact ID, symbolic entry, version and digest. No command here enables remote discovery, executes an arbitrary archive or confines malicious JavaScript.
 
 Existing projects can keep their build scripts. To adopt the new commands, install a reviewed development archive, follow the generated [compiler configuration](../src/dev/templates/jsx/tsconfig.json), add a test entry and call the new commands in npm scripts. Projects using custom transforms, extra outputs or other layouts can use the testing SDK independently. The runtime entry and the 1.3 manifest default remain unchanged. See [the roadmap](roadmap-1.5.md) for the remaining gates.
+
+### 1.7 persistent text tasks
+
+Import workspace and taskSwitcher from `@lowtolerance/taf/term/workspace`.
+Create one workspace per authenticated caller. Derive owner from the host,
+enforce exclusive login and supply synchronous account-scoped load and
+atomic save functions. Keep the checkpoint private. Detach on disconnect.
+On the next authorized login, interrupted indicates an open switcher or
+task. Call taskSwitcher(ui, desk) from a scoped child. Esc or F7 returns
+to the list, Esc again leaves. X then Y discards a selected checkpoint.
+
+Register up to nine trusted tasks with title, start, valid and paint.
+Optional input and tick mutate a JSON draft. Only foreground input is
+routed. Background ticks require explicit background:true. The switcher
+samples once per second while open. Outside it a host may call desk.tick()
+or use absolute deadlines in state for offline progress. No process or
+timer is restored. Recheck permissions when constructing the registry.
+Use short synchronous callbacks and never persist credentials or grants.
+The default cap is six tasks, 32768 serialized code units and a 24-hour
+resume window. Expiry prevents restoration and does not erase storage.
