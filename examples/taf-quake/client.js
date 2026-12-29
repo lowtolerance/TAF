@@ -1,7 +1,8 @@
+import {viewerDecoder} from './viewer-decoder.js';
 import {presentation} from './frame-clock.js';
 import {streamParser} from './media-writes.js';
 import {decodePCM} from './pcm-codec.js';
-import {decodePixels,pixelDecoder,readyLimit} from './web-pixels.js';
+import {decodePixels,readyLimit} from './web-pixels.js';
 import {Terminal} from '@xterm/headless';
 import {createPageAudio} from '../../packages/audio/src/web/page.js';
 import {encodeFrame,paintCells} from '../../src/dev/web/painter.js';
@@ -120,14 +121,14 @@ function enqueue(draw) {
   ready.push(draw);
   if(!animation) animation=requestAnimationFrame(present);
 }
-let decode=pixelDecoder({viewer:true}),decoding=false,generation=0,direct=false,waiting=false;
+const decode=viewerDecoder(signal);
+let decoding=false,generation=0,direct=false,waiting=false;
 function invalidate() {
   generation++;
   cancelAnimationFrame(animation);
   animation=due=0;
   ready.length=0;
   pending.length=0;
-  decode=pixelDecoder({viewer:true});
 }
 function clearDirect() {
   invalidate();

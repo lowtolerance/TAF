@@ -30,7 +30,7 @@ function normalize({name,ch,id,phase,col,row,dx,dy,buttons}) {
 
 export async function serve(game,{stream=process.platform==='win32' || process.env.TAF_TEST_STREAM==='1',benchmark}={}) {
   const [{outputFiles},html]=await Promise.all([
-    build({entryPoints:{client:path('client.js'),worklet:path('../../packages/audio/src/web/worklet.js')},
+    build({entryPoints:{'pixel-worker':path('pixel-worker.js'),client:path('client.js'),worklet:path('../../packages/audio/src/web/worklet.js')},
       define:{TAF_STREAM:JSON.stringify(stream)},outdir:'.',bundle:true,write:false,format:'esm',platform:'browser',
       alias:{'@lowtolerance/taf/audio':path('../../src/services/audio.js')}}),
     readFile(path('client.html')),
@@ -51,7 +51,7 @@ export async function serve(game,{stream=process.platform==='win32' || process.e
       return res.writeHead(404).end();
     res.writeHead(200,{
       'Cache-Control':'no-store',
-      'Content-Security-Policy':"default-src 'none'; script-src 'self'; media-src blob:; style-src 'unsafe-inline'; connect-src 'self' "+url.replace(/^http/,'ws')+"; frame-ancestors 'none'",
+      'Content-Security-Policy':"default-src 'none'; script-src 'self'; worker-src 'self'; media-src blob:; style-src 'unsafe-inline'; connect-src 'self' "+url.replace(/^http/,'ws')+"; frame-ancestors 'none'",
       'Content-Type':req.url==='/' ? 'text/html; charset=utf-8' : 'text/javascript',
       'X-Content-Type-Options':'nosniff',
     });

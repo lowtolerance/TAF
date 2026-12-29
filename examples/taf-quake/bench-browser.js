@@ -166,6 +166,7 @@ try {
     if(remote) await context.addCookies([{name:'__Host-taf',value:ticket,url:host.url+'/',secure:true,httpOnly:true,sameSite:'Lax'}]);
     await context.addInitScript(instrument,remote);
     const p=await context.newPage();
+    p.on('worker',w=>console.log('Worker',i,new URL(w.url()).pathname));
     if(profile)console.log('Profile',i,profile,engine.version(),config.viewport);
     p.on('pageerror',e=>{errors.push(e.message);console.error('Page error',i,e.message);});
     if(remote) {

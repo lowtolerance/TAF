@@ -37,7 +37,7 @@ test('loopback page serves only its client, scopes input and streams opted-in au
     async close(){},
   });
   t.after(()=>host.close());
-  for(const path of ['/','/client.js','/worklet.js']) {
+  for(const path of ['/','/client.js','/worklet.js','/pixel-worker.js']) {
     const response=await fetch(host.url+path);
     assert.equal(response.status,200);
     assert.ok((await response.text()).length>600);
