@@ -15,6 +15,9 @@
 
 #ifdef CONFIG_TAF_STANDALONE
 #include "pedalboard.h"
+#ifdef CONFIG_TAF_I2S
+#include "taf_i2s.h"
+#endif
 #else
 #include <stdatomic.h>
 #include "driver/usb_serial_jtag.h"
@@ -140,7 +143,7 @@ static void sample(void *arg) {
 }
 
 static uint64_t pin_bit(int pin, uint64_t taken, bool output) {
-    if (!GPIO_IS_VALID_GPIO(pin) || (output && !GPIO_IS_VALID_OUTPUT_GPIO(pin))
+    if (pin < 0 || pin > 48 || !GPIO_IS_VALID_GPIO(pin) || (output && !GPIO_IS_VALID_OUTPUT_GPIO(pin))
         || (taken & (1ULL << pin))) ESP_ERROR_CHECK(ESP_ERR_INVALID_ARG);
     return 1ULL << pin;
 }
@@ -148,6 +151,19 @@ static uint64_t pin_bit(int pin, uint64_t taken, bool output) {
 static void init_controls(void) {
     const int spi[] = {CONFIG_TAF_DC, CONFIG_TAF_CS, CONFIG_TAF_RST, CONFIG_TAF_MOSI, CONFIG_TAF_SCLK};
     uint64_t reserved = (1ULL << 19) | (1ULL << 20); // native USB
+#ifdef CONFIG_TAF_I2S
+    // Reserve S3 straps, flash/PSRAM (including octal), UART0 and potential 1.8 V GPIOs.
+    const int unavailable[] = {0, 3, 43, 44, 45, 46, 47, 48};
+    for (unsigned i = 0; i < sizeof unavailable / sizeof *unavailable; i++)
+        reserved |= 1ULL << unavailable[i];
+    for (unsigned i = 26; i <= 37; i++) reserved |= 1ULL << i;
+    reserved |= pin_bit(CONFIG_TAF_I2S_BCLK, reserved, true);
+    reserved |= pin_bit(CONFIG_TAF_I2S_WS, reserved, true);
+    reserved |= pin_bit(CONFIG_TAF_I2S_DOUT, reserved, true);
+    reserved |= pin_bit(CONFIG_TAF_I2S_DIN, reserved, false);
+    if (CONFIG_TAF_I2S_MCLK != -1)
+        reserved |= pin_bit(CONFIG_TAF_I2S_MCLK, reserved, true);
+#endif
     for (unsigned i = 0; i < sizeof spi / sizeof *spi; i++)
         reserved |= pin_bit(spi[i], reserved, true);
     gpio_config_t cfg = {.mode = GPIO_MODE_INPUT, .pull_up_en = GPIO_PULLUP_ENABLE};
@@ -177,6 +193,9 @@ void app_main(void) {
     static taf_runtime runtime;
     static pedalboard state;
     pedalboard_start(&runtime, &state, draw);
+#ifdef CONFIG_TAF_I2S
+    taf_i2s_start(&state);
+#endif
 #else
     client.draw = draw;
     client.send = send_bytes;
@@ -187,10 +206,23 @@ void app_main(void) {
     if (xTaskCreate(sample, "taf-input", 2048, NULL, 3, NULL) != pdPASS)
         ESP_ERROR_CHECK(ESP_ERR_NO_MEM);
 #ifdef CONFIG_TAF_STANDALONE
-    // The app task sleeps until the GPIO sampler reports a button or detent.
+    // Keep diagnostic logging off the real-time audio task.
     tap key;
+#ifdef CONFIG_TAF_I2S
+    TickType_t last_report = xTaskGetTickCount();
+    const TickType_t wait = pdMS_TO_TICKS(1000);
+#else
+    const TickType_t wait = portMAX_DELAY;
+#endif
     for (;;) {
-        if (xQueueReceive(keys, &key, portMAX_DELAY)) taf_dispatch(&runtime, key);
+        if (xQueueReceive(keys, &key, wait)) taf_dispatch(&runtime, key);
+#ifdef CONFIG_TAF_I2S
+        TickType_t now = xTaskGetTickCount();
+        if (now - last_report >= wait) {
+            taf_i2s_report();
+            last_report = now;
+        }
+#endif
     }
 #else
     usb_serial_jtag_driver_config_t usb = {.rx_buffer_size = 4096, .tx_buffer_size = 256};

@@ -50,7 +50,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Build standalone and USB firmware with and without the encoder
+      - name: Check I2S, controls-only and USB firmware with and without the encoder
         working-directory: embedded/esp32s3
         run: |
           docker run --rm --volume "$PWD:/project" -w /project espressif/idf:v5.5.2 \
@@ -61,7 +61,7 @@ jobs:
                 idf.py build
                 cfg=build/config/sdkconfig.h
                 readelf --wide --symbols build/taf_panel.elf > build/symbols.txt
-                if [ "$1" = standalone ]; then
+                if [ "$1" != usb ]; then
                   grep -q "^#define CONFIG_TAF_STANDALONE 1" "$cfg"
                   grep -qw pedalboard_start build/symbols.txt
                   grep -qw taf_dispatch build/symbols.txt
@@ -70,6 +70,13 @@ jobs:
                   grep -qw taf_feed build/symbols.txt
                   if grep -qw pedalboard_start build/symbols.txt; then exit 1; fi
                 fi
+                if [ "$1" = audio ]; then
+                  grep -q "^#define CONFIG_TAF_I2S 1" "$cfg"
+                  grep -qw taf_i2s_start build/symbols.txt
+                  grep -qw taf_dsp_process build/symbols.txt
+                elif grep -Eq " (taf_i2s_start|taf_dsp_process)$" build/symbols.txt; then
+                  exit 1
+                fi
                 if [ "$2" = on ]; then
                   grep -q "^#define CONFIG_TAF_ENCODER 1" "$cfg"
                 elif grep -q "^#define CONFIG_TAF_ENCODER 1" "$cfg"; then
@@ -77,11 +84,17 @@ jobs:
                 fi
                 echo "Verified $1 with encoder $2"
               }
-              check_build standalone off
-              sed -i "s/^# CONFIG_TAF_ENCODER is not set$/CONFIG_TAF_ENCODER=y/" sdkconfig
-              check_build standalone on
-              sed -i "s/^CONFIG_TAF_STANDALONE=y$/# CONFIG_TAF_STANDALONE is not set/" sdkconfig
-              check_build usb on
+              check_build audio off
+              idf.py size
+              sed -i "s/^# CONFIG_TAF_ENCODER is not set$/CONFIG_TAF_ENCODER=y/;s/^CONFIG_TAF_I2S_MCLK=42$/CONFIG_TAF_I2S_MCLK=-1/" sdkconfig
+              check_build audio on
+              grep -q "^CONFIG_TAF_I2S_MCLK=-1$" sdkconfig
+              sed -i "s/^CONFIG_TAF_I2S=y$/# CONFIG_TAF_I2S is not set/" sdkconfig
+              check_build simulation on
               sed -i "s/^CONFIG_TAF_ENCODER=y$/# CONFIG_TAF_ENCODER is not set/" sdkconfig
+              check_build simulation off
+              sed -i "s/^CONFIG_TAF_STANDALONE=y$/# CONFIG_TAF_STANDALONE is not set/" sdkconfig
               check_build usb off
+              sed -i "s/^# CONFIG_TAF_ENCODER is not set$/CONFIG_TAF_ENCODER=y/" sdkconfig
+              check_build usb on
             '

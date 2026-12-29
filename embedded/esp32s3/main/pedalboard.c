@@ -1,14 +1,20 @@
 #include "pedalboard.h"
 #include <string.h>
 
-// Native equivalent of examples/panel/app.js at 40x15. No DSP or audio I/O.
+#ifdef ESP_PLATFORM
+#include "sdkconfig.h"
+#endif
+#ifdef CONFIG_TAF_I2S
+#include "taf_i2s.h"
+#endif
+
+// Same controls as examples/panel/app.js at 40x15.
 static const char *const names[PEDAL_COUNT] = {"Boost", "Echo", "Reverb"};
 static const pedalboard defaults = {.level = {2,4,3}, .enabled = {false,true,true}};
 static const char *const percent[] = {"0%", "20%", "40%", "60%", "80%", "100%"};
 enum { STEPS = 5 };
 
-static bool input(void *state, uint8_t key) {
-    pedalboard *p = state;
+static bool apply(pedalboard *p, uint8_t key) {
     if (p->paused) {
         if (key == TAF_ESCAPE) *p = defaults;
         else if (key == TAF_ENTER) p->paused = false;
@@ -25,10 +31,23 @@ static bool input(void *state, uint8_t key) {
     return true;
 }
 
+static bool input(void *state, uint8_t key) {
+    if (!apply(state, key)) return false;
+#ifdef CONFIG_TAF_I2S
+    // Publish the complete setting before a potentially slow SPI repaint.
+    taf_i2s_update(state);
+#endif
+    return true;
+}
+
 static void render(taf_canvas *screen, const void *state) {
     const pedalboard *p = state;
     taf_center(screen, 1, p->paused ? "PEDALBOARD PAUSED" : "TAF   /   PEDALBOARD", 0xe0);
+#ifdef CONFIG_TAF_I2S
+    taf_center(screen, 2, p->paused ? "DRY BYPASS" : "I2S   /   48 kHz STEREO", 11);
+#else
     taf_center(screen, 2, "SIMULATED CONTROLS", 8);
+#endif
     for (unsigned i = 0; i < PEDAL_COUNT; i++) {
         const unsigned row = 4 + 2*i;
         const uint8_t color = !p->paused && i == p->focus ? 0xe0 : p->enabled[i] ? 10 : 7;

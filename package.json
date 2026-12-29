@@ -111,7 +111,7 @@
     "check:studio-host": "node scripts/check-m3-studio.mjs",
     "studio:web": "node src/dev/cli.js studio --web",
     "embedded": "node embedded/panel.mjs",
-    "check:embedded": "node --test test/embedded.test.js test/studio-devices.test.js && node embedded/esp32s3/font/build.mjs --check && node embedded/check-native.mjs && node embedded/check-offline.mjs",
+    "check:embedded": "node --test test/embedded.test.js test/studio-devices.test.js && node embedded/esp32s3/font/build.mjs --check && node embedded/check-native.mjs && node embedded/check-offline.mjs && node embedded/check-audio.mjs",
     "bitmap": "node examples/bitmap/run.js",
     "bitmap:web": "node src/dev/cli.js dev examples/bitmap/app.js --reader",
     "light-table": "node src/dev/cli.js start examples/light-table/app.js",

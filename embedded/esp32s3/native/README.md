@@ -16,7 +16,7 @@ gcc -std=c11 -O2 -Wall -Wextra -Werror -Imain main/taf_native.c main/pedalboard.
 & "$env:TEMP\taf-pedals.exe"
 ```
 
-Type one or more command letters and press Enter. Use `E` for the Enter key shown on the board. The display prints once at startup and after each tap. The `>` marks the selected pedal. The meter uses `#` and `.` for filled and empty segments. All effects are simulated controls.
+Type one or more command letters and press Enter. Use `E` for the Enter key shown on the board. The display prints once at startup and after each tap. The `>` marks the selected pedal. The meter uses `#` and `.` for filled and empty segments. This keyboard demo simulates the controls. To hear the effects on a recording, [build the separate audio filter](AUDIO.md).
 
 | Command | Action |
 | --- | --- |

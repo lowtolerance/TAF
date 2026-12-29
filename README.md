@@ -176,7 +176,7 @@ In [Signal Atlas](docs/gallery.md#signal-atlas), the station list hands control 
 
 - [Choose a starter](docs/development.md#start-a-project) for JavaScript, JSX or TypeScript.
 - [Use Studio](docs/studio.md) to read sample code, step through a running app or inspect keyboard input.
-- [Try TAF Embedded](docs/embedded.md) with an offline ESP32-S3 pedalboard, seven Studio profiles and an optional USB display client.
+- [Try TAF Embedded](docs/embedded.md) with a standalone ESP32-S3 stereo effects pedalboard, seven Studio profiles and an optional USB display client.
 - [Package your app](docs/sdk.md#package-an-app-for-a-host) for a host to review.
 
 TAF `1.6.0-dev.1` is a development build. The core is an ES module with TypeScript declarations, no runtime dependencies and a minimum Node version of 22.5. SQLite Browser needs a newer Node build. The [source repository](https://github.com/lowtolerance/TAF/tree/qualification/rc4-1.6) includes the images and examples. To check a complete checkout, run `npm run verify` from the `TAF` folder after setup.

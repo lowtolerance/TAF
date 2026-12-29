@@ -4,11 +4,11 @@ TAF Embedded includes a standalone C runtime for the ESP32-S3, a USB client and 
 
 ## Run the pedalboard offline
 
-A fresh firmware build boots into the native pedalboard. After flashing, only power, the display and the input controls are needed. Use the [board guide](../embedded/esp32s3/README.md) to check the wiring, configure ESP-IDF and build or flash a dedicated test board. For an existing build check that **Run the pedalboard locally at power-on** is enabled in menuconfig.
+A fresh firmware build boots into the native pedalboard. The default build processes stereo audio through an external I²S ADC and DAC at 48 kHz. For a display and buttons alone, disable **Process stereo audio** in menuconfig. Use the [board guide](../embedded/esp32s3/README.md) to check the wiring, configure ESP-IDF and build or flash a dedicated test board. For an existing build check that **Run the pedalboard locally at power-on** is enabled in menuconfig.
 
-Select Boost, Echo or Reverb with Up and Down. Press Select to toggle it and adjust its level with Left and Right. Back pauses the app. Select resumes, while a second Back resets the pedals. Settings live in RAM and reset on power loss. This is a simulation of the controls and meters, without audio processing.
+Select Boost, Echo or Reverb with Up and Down. Press Select to toggle it and adjust its level with Left and Right. The signal passes through Boost, Echo and Reverb in order. Back fades to dry bypass. Select resumes, while a second Back resets the pedals. Settings live in RAM and reset on power loss. See [audio connections and controls](../embedded/esp32s3/README.md#stereo-audio) for the converter format and bench checks.
 
-To run the actual C implementation without a board, [compile the desktop demo](../embedded/esp32s3/native/README.md) with a C11 compiler. It uses standard input and output. It can run from an empty working directory without a connection or supporting files.
+On Windows or Linux, [process a recording](../embedded/esp32s3/native/AUDIO.md) through the same C effects or [run the controls-only desktop demo](../embedded/esp32s3/native/README.md). Both programs work offline after compilation.
 
 ### How a native app works
 
@@ -93,4 +93,4 @@ The host only compares against the latest acknowledged grid. It skips identical 
 
 ## Verify the checkout
 
-Run `npm run check:embedded` with Node and a C11 compiler (cc on Linux, gcc on Windows, or set CC to the executable). On Linux, run `python3 embedded/check-serial.py` with pyserial installed to exercise the real bridge on an isolated virtual serial port. The npm command checks native startup, sparse RGB565 redraws, desktop controls, parity with the JavaScript demo, Studio, the font and the USB protocol. Building for the chip and testing physical input, display wiring and latency are separate checks.
+Run `npm run check:embedded` with Node and a C11 compiler (cc on Linux, gcc on Windows, or set CC to the executable). On Linux, run `python3 embedded/check-serial.py` with pyserial installed to exercise the real bridge on an isolated virtual serial port. The npm command checks native startup, sparse RGB565 redraws, desktop controls, parity with the JavaScript demo, Studio, the font and the USB protocol. It also runs the native DSP signal tests, a 64-frame host benchmark and streaming PCM checks. Run just the audio tests with `node embedded/check-audio.mjs`. Building for the chip and testing physical input, display wiring and latency are separate checks.

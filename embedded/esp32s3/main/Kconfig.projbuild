@@ -6,6 +6,36 @@ menu "TAF Embedded panel"
             Boot the native pedalboard from flash and drive the screen and
             controls locally. No USB host or network connection is required.
             Disable to build the tethered USB Serial/JTAG client instead.
+    config TAF_I2S
+        bool "Process stereo audio from an external I2S ADC and DAC"
+        depends on TAF_STANDALONE
+        default y
+        help
+            The ESP32-S3 supplies 48 kHz Philips I2S clocks. Use external
+            converters with 3.3 V logic operating as slaves with 32-bit slots.
+            Disable for the display-only pedalboard simulation.
+    if TAF_I2S
+        config TAF_I2S_BCLK
+            int "I2S bit clock output GPIO"
+            range 0 48
+            default 8
+        config TAF_I2S_WS
+            int "I2S word select / LRCLK output GPIO"
+            range 0 48
+            default 13
+        config TAF_I2S_DOUT
+            int "I2S data output to DAC GPIO"
+            range 0 48
+            default 21
+        config TAF_I2S_DIN
+            int "I2S data input from ADC GPIO"
+            range 0 48
+            default 41
+        config TAF_I2S_MCLK
+            int "I2S master clock output GPIO (-1 for unused)"
+            range -1 48
+            default 42
+    endif
     config TAF_MOSI
         int "SPI data out GPIO"
         range 0 48
