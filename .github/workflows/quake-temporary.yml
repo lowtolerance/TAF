@@ -117,6 +117,6 @@ jobs:
           if [[ -z "$slot" || "$slot" -gt 4 ]];then echo "No callers assigned";exit 0;fi
           export TAF_Q7_SHARD="$slot"
           cd examples/taf-quake
-          node bench-browser.js --internet https://10.189.91.1:32123 "$RUNNER_TEMP/browser" 120 29817 stereo "$RUNNER_TEMP/ticket" --profiles --verify
+          node bench-browser.js --internet https://10.189.91.1:32123 "$RUNNER_TEMP/browser" 90 29817 stereo "$RUNNER_TEMP/ticket" --profiles --verify
       - if: always()
         run: sudo wg show wg0 transfer
