@@ -31,3 +31,14 @@ test('jitter and a delivery burst preserve every frame and bounded gaps',()=>{
     assert.ok(gaps[284]<=50.001 && gaps.at(-1)<=100);
   }
 });
+test('a two-period Linux stall recovers without another full-period wait',()=>{
+  let due=100;
+  for(let i=0;i<5;i++){
+    const next=presentation(168+i*step/2,due,step,3-Math.floor(i/2));
+    assert.equal(next.draw,true);
+    due=next.due;
+  }
+  assert.ok(Math.abs(due-(100+5*step))<0.001);
+  assert.equal(presentation(260,due,step,1).draw,false);
+  assert.equal(presentation(900,due,step,2).due,900+step);
+});

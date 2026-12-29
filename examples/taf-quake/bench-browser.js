@@ -10,6 +10,7 @@ import {createQuake} from './index.js';
 
 const [engine,dataDir,deps='.',seconds='60',port='29817']=process.argv.slice(2);
 const sound=process.argv[7]!=='video-only';
+const external=engine==="--board";
 const remote=engine==='--internet';
 const direct=remote && dataDir==='https://10.189.91.1:32123';
 const args=['--disable-gpu'];
@@ -29,16 +30,18 @@ const slots=shard?[shard-1,shard+3]:[0,1,2,3,4,5,6,7];
 const {chromium,webkit,devices}=createRequire(resolve(deps,'package.json'))('playwright-core');
 const browser=await chromium.launch(process.env.TAF_CHROMIUM?
   {executablePath:process.env.TAF_CHROMIUM,args}:{channel:'chrome',args});
+const second=external && process.env.TAF_SPLIT_BROWSER?await chromium.launch(process.env.TAF_CHROMIUM?{executablePath:process.env.TAF_CHROMIUM,args}:{channel:'chrome',args}):null;
 const mobile=mixed && !process.argv.includes('--chrome-only') ? await webkit.launch() : null;
 const saveDir=await mkdtemp(join(tmpdir(),'tafq-fps-'));
 let host,adapter;
 const errors=[];
 try {
-  const game=remote?null:await createQuake({engine,dataDir,saveDir,map:'lq_e0m1',maxPlayers:8,port:Number(port)});
+  const game=external||remote?null:await createQuake({engine,dataDir,saveDir,map:'lq_e0m1',maxPlayers:8,port:Number(port)});
   const stats=[];
   adapter=process.env.TAF_BOARD_FIXTURE ? await import(process.env.TAF_BOARD_FIXTURE) : null;
+  if(external)assert.ok(adapter?.enter && adapter.origin===dataDir,'Expected a local board fixture matching the board origin');
   const boardOrigin=adapter?.origin??(process.argv.includes('--admission')?'http://127.0.0.1:8080':undefined);
-  host=remote?{url:dataDir,close(){}}:await serve({...game,run(session,caller) {
+  host=external||remote?{url:dataDir,close(){}}:await serve({...game,run(session,caller) {
     const counts={audioRejected:0,videoRejected:0};
     stats.push(counts);
     return game.run(session,{...caller,
@@ -55,7 +58,8 @@ try {
       },
     });
   }},{boardOrigin});
-  function instrument(remote){
+  function instrument({remote,external}){
+    if(external && window===window.top)return;
     const trace=window.trace={draw:[],visible:[],ticks:[],wire:[],audio:[],hidden:0};
     // Tap the actual mix just before the destination. No test signal or
     // change to the playback path. Sample each channel independently.
@@ -155,10 +159,11 @@ try {
     requestAnimationFrame(sample);
   }
   const pages=[];
-  for(const i of slots) {
+  let activation=Promise.resolve();
+  async function openCaller(i) {
     const profile=mixed?(i<4?'Desktop Chrome':i<6?'iPhone 13':'iPad (gen 7)'):null;
     const touch=mixed && i>=4;
-    const engine=touch && mobile?mobile:browser;
+    const engine=second && i>=4?second:touch && mobile?mobile:browser;
     const config=adapter?{viewport:{width:1000,height:720}}:profile?{...devices[profile]}:{hasTouch:true,viewport:{width:640,height:520}};
     if(profile)assert.ok(config.viewport,profile);
     // For WebKit the isolated peer is authenticated by WireGuard. The
@@ -166,7 +171,7 @@ try {
     if(engine===mobile)config.ignoreHTTPSErrors=true;
     const context=await engine.newContext(config);
     if(remote) await context.addCookies([{name:'__Host-taf',value:ticket,url:host.url+'/',secure:true,httpOnly:true,sameSite:'Lax'}]);
-    await context.addInitScript(instrument,remote);
+    await context.addInitScript(instrument,{remote,external});
     let p=await context.newPage();
     p.on('worker',w=>console.log('Worker',i,new URL(w.url()).pathname));
     if(profile)console.log('Profile',i,profile,engine.version(),config.viewport);
@@ -181,6 +186,7 @@ try {
     const visit=adapter?await adapter.enter(host,i,saveDir,context):boardOrigin?host.admit({id:'test-'+i,name:'Caller'+i}):null;
     const response=await p.goto(visit?.url??host.url,{timeout:90000});
     assert.equal(response.status(),200);
+    await visit?.login?.(p);
     if(visit?.frame){
       const page=p;
       p=await (await page.waitForSelector(visit.frame)).contentFrame();
@@ -188,16 +194,26 @@ try {
       p.bringToFront=()=>page.bringToFront();
     }
     await p.waitForFunction(()=>document.querySelector('#status')?.textContent==='Connected');
+    await (activation=activation.then(async()=>{
     await p.bringToFront();
     if(sound) {
-      if(adapter || (mixed && !touch))await p.locator('#sound').click();
+      if(external){
+        for(let tries=0;tries<3;tries++){
+          await p.locator('#sound').click();
+          if(await p.waitForFunction(()=>document.querySelector('#sound').textContent==='Mute',null,{timeout:1800}).catch(()=>false))break;
+        }
+      }
+      else if(adapter || (mixed && !touch))await p.locator('#sound').click();
       else await p.locator('#sound').tap();
-      await p.getByRole('button',{name:'Mute',exact:true}).waitFor({timeout:remote?30000:8000});
+      await p.getByRole('button',{name:'Mute',exact:true}).waitFor({timeout:remote?30000:8000}).catch(async e=>{console.log('audio',i,await p.evaluate(()=>[document.hidden,document.querySelector('#status').textContent,document.querySelector('#sound').textContent]));throw e});
     }
-    pages.push(p);
+    }));
+    pages[slots.indexOf(i)]=p;
     if(remote)console.log('Ready',i,await p.title());
-    else await joinGame(p);
+    else if(!external)await joinGame(p);
   }
+  if(external)await Promise.all(slots.map(openCaller));
+  else for(const i of slots)await openCaller(i);
   async function joinGame(p){
     if(mixed && slots[pages.indexOf(p)]>=4)await p.getByRole('button',{name:'3',exact:true}).tap();
     else await p.keyboard.press('3');
@@ -205,7 +221,8 @@ try {
   }
   // Finish downloading all clients before any of them starts streaming.
   if(remote)await Promise.all(pages.map(joinGame));
-  if(!remote)assert.equal(game.occupied(),8);
+  if(external)for(const page of pages){await page.bringToFront(); await joinGame(page);}
+  if(game)assert.equal(game.occupied(),8);
   await Promise.all(pages.map((p,i)=>p.evaluate(i=>{
     let tick=i;
     setInterval(()=>{
@@ -288,7 +305,7 @@ try {
     await new Promise(resolve=>setTimeout(resolve,4000));
   }
   assert.ok(rows.every(r=>!r.hidden && (sound?r.audio && (!(remote || boardOrigin) || r.distinct>0) && r.peaks.every(peak=>peak>0):!r.audio) && r.frames));
-  if(!remote)assert.equal(game.occupied(),8);
+  if(game)assert.equal(game.occupied(),8);
   if(remote)assert.ok(rows.every(r=>r.trips>10),'Missing input timing');
   assert.deepEqual(errors,[]);
   if(process.argv.includes('--verify')){
@@ -302,6 +319,7 @@ try {
       'Expected 30 FPS, p95 gap <=50 ms and no gap above 100 ms on every page');
   }
 } finally {
+  await second?.close();
   await mobile?.close();
   await browser.close();
   adapter?.close?.();

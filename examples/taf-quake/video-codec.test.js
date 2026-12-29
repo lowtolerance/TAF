@@ -123,3 +123,20 @@ test('viewer reuse preserves the entire pending draw queue across ring wraps',as
     if(pending.length>readyLimit)pending.shift();
   }
 });
+
+test('eight worker encoders preserve exact wire bytes across refusals and palette changes',async t=>{
+  const {compressors}=await import('./compression.js');
+  const pool=compressors();
+  t.after(()=>pool.close());
+  await Promise.all(Array.from({length:8},async(_,i)=>{
+    const a=pixelEncoder({deltaPixels:true}),b=pixelEncoder({deltaPixels:true,compressDelta:pool.encode});
+    const first=picture(31+i);
+    for(let j=0;j<6;j++){
+      const frame=picture(100*i+j);
+      if(j%2===0)first.indexed.copy(frame.indexed,0,0,768);
+      if(j===3){
+        for(const encoder of [a,b])assert.equal(await encoder.send(frame,()=>false),false);
+      }else assert.deepEqual(await packet(b,frame),await packet(a,frame));
+    }
+  }));
+});

@@ -9,7 +9,7 @@ const compress=promisify(deflate);
 const zlibOptions={level:1,chunkSize:65536};
 const palette=768;
 
-export function pixelEncoder({deltaPixels=false,refresh}={}) {
+export function pixelEncoder({deltaPixels=false,refresh,compressDelta}={}) {
   const table=deltaPixels?new Int32Array(32768):undefined;
   let previous,sequence=0,revision;
   function reset() {
@@ -37,9 +37,15 @@ export function pixelEncoder({deltaPixels=false,refresh}={}) {
         packet=samePalette ? Buffer.of(2,sequence+1,0)
           : Buffer.concat([Buffer.of(2,sequence+1,3),colors]);
       } else {
-        const residual=motionEncode(image,base,width,height,table);
-        const bytes=samePalette?residual:Buffer.concat([colors,residual]);
-        packet=Buffer.concat([Buffer.of(2,sequence+1,samePalette?1:2),await compress(bytes,zlibOptions)]);
+        let compressed;
+        if(compressDelta){
+          compressed=await compressDelta({image,base,width,height,colors:samePalette?null:colors});
+        }else{
+          const residual=motionEncode(image,base,width,height,table);
+          const bytes=samePalette?residual:Buffer.concat([colors,residual]);
+          compressed=await compress(bytes,zlibOptions);
+        }
+        packet=Buffer.concat([Buffer.of(2,sequence+1,samePalette?1:2),compressed]);
       }
     }
     if(write(packet)===false) return false;

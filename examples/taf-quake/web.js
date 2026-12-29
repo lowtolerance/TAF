@@ -1,3 +1,4 @@
+import {compressors} from './compression.js';
 import {admissions} from './admission.js';
 import {StreamServer,attachStream} from './stream-socket.js';
 import {encodePCM} from './pcm-codec.js';
@@ -60,6 +61,7 @@ export async function serve(game,{boardOrigin,stream=process.platform==='win32' 
     res.end(assets.get(req.url));
   });
 
+  let pool;
   const peers=new Map(), jobs=new Set();
   const wss=attachWebTransport({
     server,WebSocketServer:StreamServer,allowEvents:true,
@@ -109,6 +111,7 @@ export async function serve(game,{boardOrigin,stream=process.platform==='win32' 
         socket.send(JSON.stringify({message,mode,fps}));
     }
     const job=Promise.resolve().then(()=>game.run(session,{
+      compressDelta:access && process.platform==='linux' ? (pool??=compressors()).encode : undefined,
       id,name:peer.account?.name??'P'+id.slice(0,7),audioSink,pixelSink,webRegion:true,deltaPixels:true,refresh:()=>revision,
       notice:message=>announce(message),
       lobby:()=>announce('Connected','lobby'),
@@ -164,6 +167,7 @@ export async function serve(game,{boardOrigin,stream=process.platform==='win32' 
       wss.close();
       for(const {socket} of peers.values()) socket.terminate();
       await Promise.allSettled(jobs);
+      await pool?.close();
       await game.close();
       await stopped;
     },
