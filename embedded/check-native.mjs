@@ -22,7 +22,8 @@ function compile(name,sources=['main/taf_client.c']) {
 try {
   execFileSync(compile('runtime',['main/taf_native.c','main/pedalboard.c']),[],{stdio:'inherit'});
   execFileSync(compile('core_test',['-DCONFIG_TAF_A2=1','-DCONFIG_TAF_I2S=1',
-    'main/taf_native.c','main/taf_core.c','main/pedalboard.c','main/pedal_app.c']),[],{stdio:'inherit'});
+    'main/taf_native.c','main/taf_core.c','main/pedalboard.c','main/pedal_app.c',
+    'main/taf_presets.c','main/taf_shell.c']),[],{cwd:dir,stdio:'inherit'});
   execFileSync(compile('selftest'),[],{stdio:'inherit'});
   const binary=compile('harness');
   const before=await captureApp(demo,{cols:panel.cols,rows:panel.rows});

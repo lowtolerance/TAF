@@ -123,4 +123,12 @@ menu "TAF Embedded panel"
         depends on TAF_ENCODER
         range 0 48
         default 18
+    config TAF_SD
+        bool "Mount SPI3 FAT card on GPIO 38/39/40/21"
+        depends on TAF_STANDALONE && !TAF_I2S
+        default n
+    config TAF_REMOTE
+        bool "Start local WPA2 and authenticated BLE controls"
+        depends on TAF_STANDALONE && BT_NIMBLE_ENABLED && ESP_WIFI_ENABLED
+        default n
 endmenu

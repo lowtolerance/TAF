@@ -19,6 +19,7 @@
 #ifdef CONFIG_TAF_STANDALONE
 #include "pedalboard.h"
 #include "esp_storage.h"
+#include "esp_services.h"
 #include "esp_timer.h"
 #ifdef CONFIG_TAF_I2S
 #include "taf_i2s.h"
@@ -133,6 +134,9 @@ static unsigned encoder(void) {
 
 static void sample(void *arg) {
     controls c = {0};
+#ifdef CONFIG_TAF_STANDALONE
+    unsigned held = 0;
+#endif
 #ifdef CONFIG_TAF_A2
     controls foot = {0};
 #endif
@@ -148,6 +152,11 @@ static void sample(void *arg) {
 #endif
 #ifdef CONFIG_TAF_A2
         if (pressed(&foot, 0, !gpio_get_level(A2_SWITCH))) enqueue(TAF_BYPASS);
+#endif
+#ifdef CONFIG_TAF_STANDALONE
+        // A short Next stays immediate. Hold Next while paused to open apps.
+        if (!(c.held & (1u<<TAF_TAB))) held = 0;
+        else if (held < pdMS_TO_TICKS(900) && ++held == pdMS_TO_TICKS(900)) enqueue(TAF_HOME);
 #endif
         vTaskDelay(1);
     }
@@ -177,6 +186,9 @@ static void init_controls(void) {
     reserved |= pin_bit(CONFIG_TAF_I2S_DIN, reserved, false);
     if (CONFIG_TAF_I2S_MCLK != -1)
         reserved |= pin_bit(CONFIG_TAF_I2S_MCLK, reserved, true);
+#endif
+#ifdef CONFIG_TAF_SD
+    reserved |= (1ULL<<38) | (1ULL<<39) | (1ULL<<40) | (1ULL<<21);
 #endif
     for (unsigned i = 0; i < sizeof spi / sizeof *spi; i++)
         reserved |= pin_bit(spi[i], reserved, true);
@@ -210,6 +222,11 @@ static uint32_t panel_millis(void *context) {
 
 static bool panel_input(void *context, uint32_t wait_ms, uint8_t *key) {
     (void)context;
+#ifdef CONFIG_TAF_REMOTE
+    if (xQueueReceive(keys,key,0)==pdTRUE) return true;
+    if (taf_poll_remote(key)) return true;
+    if (wait_ms>20) wait_ms = 20;
+#endif
     TickType_t ticks = pdMS_TO_TICKS(wait_ms);
     return xQueueReceive(keys,key,wait_ms && !ticks ? 1 : ticks) == pdTRUE;
 }
@@ -229,17 +246,23 @@ void app_main(void) {
     init_lcd();
 #ifdef CONFIG_TAF_STANDALONE
     // Keep both cell planes and app state off the FreeRTOS main task stack.
-    static taf_core core;
-    static pedalboard state;
+    static taf_shell shell;
+    const char *directory = NULL;
+#ifdef CONFIG_TAF_SD
+    directory = taf_mount_sd();
+#endif
     taf_hal hal = {.draw=draw, .millis=panel_millis, .input=panel_input};
     taf_bind_nvs(&hal);
 #ifdef CONFIG_TAF_I2S
     hal.audio = panel_audio;
 #endif
-    if (!taf_open(&core,&pedal_app,&hal,&state,NULL,0))
+    if (!taf_shell_start(&shell,&hal,directory))
         ESP_ERROR_CHECK(ESP_ERR_INVALID_STATE);
 #ifdef CONFIG_TAF_I2S
-    taf_i2s_start(&state);
+    taf_i2s_start(&shell.pedal);
+#endif
+#ifdef CONFIG_TAF_REMOTE
+    taf_start_remote(&shell);
 #endif
 #else
     client.draw = draw;
@@ -257,7 +280,7 @@ void app_main(void) {
     const TickType_t wait = pdMS_TO_TICKS(1000);
 #endif
     for (;;) {
-        taf_step(&core,1000);
+        taf_shell_step(&shell,1000);
 #ifdef CONFIG_TAF_I2S
         TickType_t now = xTaskGetTickCount();
         if (now - last_report >= wait) {

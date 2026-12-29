@@ -133,3 +133,24 @@ jobs:
           path: embedded/esp32s3/build-a2/TAF-A2.bin
           if-no-files-found: error
           retention-days: 1
+  services:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Build the SD and dual-radio ESP32-S3 panel
+        working-directory: embedded/esp32s3
+        run: |
+          docker run --rm --volume "$PWD:/project" -w /project espressif/idf:v5.5.2 \
+            bash -ec '
+              idf.py -B build-services -DIDF_TARGET=esp32s3 -DSDKCONFIG=sdkconfig.services.local -DSDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.services" build
+              for opt in TAF_STANDALONE TAF_SD TAF_REMOTE BT_NIMBLE_ENABLED; do
+                grep -q "^#define CONFIG_${opt} 1" build-services/config/sdkconfig.h
+              done
+              readelf --wide --symbols build-services/taf_panel.elf > build-services/symbols.txt
+              grep -qw taf_start_remote build-services/symbols.txt
+              grep -qw taf_mount_sd build-services/symbols.txt
+            '

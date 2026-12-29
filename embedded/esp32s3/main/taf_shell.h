@@ -1,0 +1,18 @@
+#pragma once
+#include "pedalboard.h"
+
+enum { TAF_HOME = TAF_BYPASS+1, TAF_REMOTE = 0x80 };
+typedef enum { PEDAL, TEMPO, PRESETS, LAUNCHER } taf_page;
+typedef struct {
+    taf_core core;
+    taf_hal device;
+    pedalboard pedal;
+    taf_page page, next;
+    uint8_t selection, action;
+    unsigned bpm, beat;
+    const char *status, *directory, *wifi, *ble;
+} taf_shell;
+
+bool taf_shell_start(taf_shell *, const taf_hal *, const char *directory);
+void taf_shell_step(taf_shell *, uint32_t wait);
+bool taf_remote_key(const uint8_t *data, size_t len, uint8_t *out);

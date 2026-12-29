@@ -1,0 +1,155 @@
+#include "taf_shell.h"
+#include "taf_presets.h"
+#include <stdio.h>
+
+bool taf_remote_key(const uint8_t *data, size_t len, uint8_t *out) {
+    if (!data || !out || len!=1 || *data<TAF_UP+'0' || *data>TAF_ENTER+'0') return false;
+    *out = TAF_REMOTE | (*data-'0');
+    return true;
+}
+
+static void publish(taf_shell *s) {
+    if (s->device.audio)
+        s->device.audio(s->device.context,PEDAL_UPDATE,&s->pedal,sizeof s->pedal);
+}
+static uint32_t clock_ms(void *ctx) {
+    taf_shell *s = ctx;
+    return s->device.millis(s->device.context);
+}
+static bool input(void *ctx, uint32_t wait, uint8_t *key) {
+    taf_shell *s = ctx;
+    if (!s->device.input(s->device.context,wait,key)) return false;
+    if (*key & TAF_REMOTE) {
+        if (s->page!=TEMPO && (s->page!=PEDAL || s->pedal.paused)) return false;
+        *key &= ~TAF_REMOTE;
+        return *key<=TAF_ENTER;
+    }
+    if (*key==TAF_HOME) {
+        s->next = LAUNCHER;
+        s->selection = s->page==LAUNCHER ? 0 : s->page;
+        return false;
+    }
+    if (*key==TAF_BYPASS && s->page!=PEDAL) {
+        if (pedalboard_apply(&s->pedal,*key)) publish(s);
+        s->next = PEDAL;
+        return false;
+    }
+    if (*key==TAF_ESCAPE && s->page!=PEDAL) {
+        s->next = s->page==LAUNCHER ? PEDAL : LAUNCHER;
+        return false;
+    }
+    return true;
+}
+static bool audio(void *ctx,unsigned op,const void *data,size_t n) {
+    taf_shell *s = ctx;
+    return s->device.audio && s->device.audio(s->device.context,op,data,n);
+}
+
+static const char *const names[] = {"Pedalboard","Tempo light","Presets"};
+static bool menu_event(taf_core *c, taf_event e) {
+    taf_shell *s = c->state;
+    if (e.kind!=TAF_KEY_EVENT) return false;
+    if (e.id==TAF_ENTER) s->next = (taf_page)s->selection;
+    return taf_navigate(e.id,&s->selection,3);
+}
+static void menu_view(taf_canvas *v,const void *state) {
+    const taf_shell *s = state;
+    taf_center(v,1,"TAF   /   APPS",0xe0);
+    for (unsigned i=0;i<3;i++) taf_button(v,3+i*2,names[i],s->selection==i ? 0x1f : 7);
+    taf_center(v,9,s->pedal.paused ? "PEDAL PAUSED" : "PEDAL ACTIVE",11);
+    if (s->wifi) taf_center(v,11,s->wifi,14);
+    if (s->ble) taf_center(v,12,s->ble,14);
+    taf_center(v,14,"Select opens    Back to pedal",7);
+}
+
+static bool tempo_mount(taf_core *c) {
+    taf_shell *s = c->state;
+    s->beat = 0;
+    unsigned ms = (60000+s->bpm/2)/s->bpm;
+    return taf_schedule(c,0,ms,ms);
+}
+static bool tempo_event(taf_core *c, taf_event e) {
+    taf_shell *s = c->state;
+    if (e.kind==TAF_TIMER_EVENT) {
+        s->beat = (s->beat+1+(unsigned)e.value/c->timers[0].period)%4;
+        return true;
+    }
+    if (e.kind!=TAF_KEY_EVENT) return false;
+    if ((e.id==TAF_UP || e.id==TAF_RIGHT) && s->bpm<240) ++s->bpm;
+    else if ((e.id==TAF_DOWN || e.id==TAF_LEFT) && s->bpm>30) --s->bpm;
+    else if (e.id!=TAF_ENTER) return false;
+    return tempo_mount(c);
+}
+static void tempo_view(taf_canvas *v,const void *state) {
+    const taf_shell *s = state;
+    char text[24];
+    snprintf(text,sizeof text,"%u BPM",s->bpm);
+    taf_center(v,1,"TAF   /   TEMPO LIGHT",0xe0);
+    taf_center(v,4,text,15);
+    for (unsigned i=0;i<4;i++)
+        for (unsigned y=6;y<10;y++)
+            taf_fill(v,5+i*8,y,6,' ',i==s->beat ? (i ? 0xb0 : 0xe0) : 0x10);
+    taf_center(v,12,"Arrows adjust    Select restarts",11);
+    taf_center(v,14,"Back to apps",7);
+}
+
+static const char *const actions[] = {"Save for boot","Recall saved","Export to SD","Import from SD"};
+static bool preset_event(taf_core *c,taf_event e) {
+    taf_shell *s = c->state;
+    if (e.kind!=TAF_KEY_EVENT) return false;
+    s->status = NULL;
+    if (e.id!=TAF_ENTER) {
+        taf_navigate(e.id,&s->action,4);
+        return true;
+    }
+    if (!s->pedal.paused) { s->status = "Pause pedal before changing presets"; return true; }
+    if (s->action>=2 && !s->directory) { s->status = "SD unavailable"; return true; }
+    bool ok;
+    switch (s->action) {
+    case 0: ok = taf_save_preset(&s->device,&s->pedal); break;
+    case 1: ok = taf_load_preset(&s->device,&s->pedal); break;
+    case 2: ok = taf_export_preset(s->directory,&s->pedal); break;
+    default: ok = taf_import_preset(s->directory,&s->pedal); break;
+    }
+    if (ok && (s->action & 1)) publish(s);
+    s->status = ok ? "Done" : "Failed or invalid preset";
+    return true;
+}
+static void preset_view(taf_canvas *v,const void *state) {
+    const taf_shell *s = state;
+    taf_center(v,1,"TAF   /   PRESETS",0xe0);
+    for (unsigned i=0;i<4;i++) taf_button(v,3+i*2,actions[i],s->action==i ? 0x1f : 7);
+    taf_center(v,12,s->status ? s->status : "Select to confirm",14);
+    taf_center(v,14,"Back to apps",7);
+}
+
+static bool launch(taf_shell *s) {
+    static const taf_app apps[] = {
+        [TEMPO] = {.mount=tempo_mount,.event=tempo_event,.view=tempo_view},
+        [PRESETS] = {.event=preset_event,.view=preset_view},
+        [LAUNCHER] = {.event=menu_event,.view=menu_view}
+    };
+    taf_close(&s->core);
+    s->page = s->next;
+    s->status = NULL;
+    taf_hal h = {.context=s,.draw=s->device.draw,.input=input,.millis=clock_ms,.audio=audio};
+    taf_app app = s->page==PEDAL ? pedal_app : apps[s->page];
+    // The shell owns the retained pedal. Never cold-reset it on app reentry.
+    if (s->page==PEDAL) app.mount = NULL;
+    return taf_open(&s->core,&app,&h,s->page==PEDAL ? (void *)&s->pedal : (void *)s,NULL,0);
+}
+bool taf_shell_start(taf_shell *s,const taf_hal *device,const char *directory) {
+    if (!s || !device || !device->draw || !device->millis || !device->input || s->core.mounted)
+        return false;
+    *s = (taf_shell){.device=*device,.directory=directory,.bpm=120};
+    pedalboard_reset(&s->pedal);
+    taf_load_preset(device,&s->pedal);
+    return launch(s);
+}
+void taf_shell_step(taf_shell *s,uint32_t wait) {
+    taf_step(&s->core,wait);
+    if (s->next!=s->page && !launch(s)) {
+        s->next = PEDAL;
+        launch(s);
+    }
+}

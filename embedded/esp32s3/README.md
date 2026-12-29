@@ -1,5 +1,7 @@
 # TAF on ESP32-S3
 
+Hold **Next** for 0.9 seconds to open Apps. See [presets, remote controls and installed apps](CORE.md#e4--presets-and-storage).
+
 See [the embedded core guide](CORE.md) to build a standalone app or port the device drivers.
 
 **Standalone is the default.** After flashing, power the board and the pedalboard opens directly from flash. The C runtime handles audio, controls, state and rendering on the chip. No computer, network or serial connection is required. The default build needs external I²S converters for audio. Disable **Process stereo audio** in menuconfig for a controls-only panel.

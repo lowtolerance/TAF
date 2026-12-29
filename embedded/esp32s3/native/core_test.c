@@ -1,4 +1,5 @@
-#include "pedalboard.h"
+#include "taf_shell.h"
+#include "taf_presets.h"
 #include "taf_ui.h"
 #include <assert.h>
 #include <stdio.h>
@@ -64,6 +65,99 @@ static void view(taf_canvas *screen,const void *state) {
     };
     taf_layout(screen,items,2);
 }
+static taf_shell shell;
+static uint8_t saved[TAF_PRESET_BYTES];
+static unsigned writes;
+static bool save(void *ctx,const char *key,const void *src,size_t n) {
+    assert(ctx==&shell.pedal && !strcmp(key,"pedal_v1") && n==sizeof saved);
+    memcpy(saved,src,n);
+    ++writes;
+    return true;
+}
+static bool restore(void *ctx,const char *key,void *dst,size_t n) {
+    assert(ctx==&shell.pedal && !strcmp(key,"pedal_v1") && n==sizeof saved);
+    if (!writes) return false;
+    memcpy(dst,saved,n);
+    return true;
+}
+static void tap(unsigned key) {
+    pending = key;
+    taf_shell_step(&shell,0);
+    assert(pending==-1);
+}
+static void services(taf_hal hal) {
+    hal.context = &shell.pedal;
+    hal.write = save;
+    hal.read = restore;
+    hash = 2166136261u;
+    assert(taf_shell_start(&shell,&hal,"."));
+    uint32_t seed = 43;
+    for (int i=0;i<1024;i++) {
+        seed = seed*1664525u + 1013904223u;
+        tap((seed >> 16) % 9);
+    }
+    assert(hash==0x774d93c9u && !writes);
+    taf_close(&shell.core);
+    assert(taf_shell_start(&shell,&hal,"."));
+    uint8_t remote;
+    for (unsigned i=0;i<256;i++) {
+        uint8_t b = i;
+        assert(taf_remote_key(&b,1,&remote)==(i>='0' && i<='4'));
+    }
+    assert(!taf_remote_key((const uint8_t *)"30",2,&remote));
+    assert(taf_remote_key((const uint8_t *)"3",1,&remote));
+    tap(remote);
+    assert(shell.pedal.level[0]==3);
+    tap(TAF_ESCAPE);
+    tap(TAF_REMOTE|TAF_ENTER);
+    assert(shell.pedal.paused);
+    tap(TAF_HOME);
+    tap(TAF_REMOTE|TAF_ENTER);
+    assert(shell.page==LAUNCHER);
+    tap(TAF_UP);
+    tap(TAF_ENTER);
+    assert(shell.page==PRESETS);
+    tap(TAF_REMOTE|TAF_ENTER);
+    assert(!writes);
+    tap(TAF_ENTER);
+    assert(writes==1);
+    tap(TAF_BYPASS);
+    assert(shell.page==PEDAL && !shell.pedal.paused && shell.pedal.level[0]==3);
+    tap(TAF_HOME);
+    tap(TAF_DOWN);
+    tap(TAF_ENTER);
+    assert(shell.page==TEMPO);
+    taf_shell_step(&shell,1000);
+    assert(shell.beat==1);
+    tap(remote);
+    assert(shell.bpm==121);
+    tap(TAF_ESCAPE);
+    assert(!shell.core.timers[0].live);
+    tap(TAF_DOWN);
+    tap(TAF_ENTER);
+    tap(TAF_ENTER);
+    assert(writes==1);
+    taf_close(&shell.core);
+    assert(taf_shell_start(&shell,&hal,NULL));
+    assert(shell.pedal.level[0]==3 && !shell.pedal.paused);
+    saved[5]^=1;
+    taf_close(&shell.core);
+    assert(taf_shell_start(&shell,&hal,NULL) && shell.pedal.level[0]==2);
+    pedalboard p = shell.pedal;
+    assert(!taf_export_preset(NULL,&p) && !taf_import_preset(".",&p));
+    assert(taf_export_preset(".",&p));
+    p.level[0]=4;
+    assert(taf_export_preset(".",&p));
+    p.level[0]=1;
+    assert(taf_import_preset(".",&p) && p.level[0]==4);
+    FILE *f = fopen("TAFPED1.BIN","ab");
+    assert(f && fputc(0,f)==0 && !fclose(f));
+    assert(taf_import_preset(".",&p) && p.level[0]==2);
+    assert(!remove("TAFPED0.BIN") && !remove("TAFPED1.BIN"));
+    taf_close(&shell.core);
+    puts("E4-E6 preset recovery, remote restrictions, launcher and A2 trace passed");
+}
+
 int main(void) {
     taf_core c = {0};
     pedalboard p;
@@ -96,5 +190,6 @@ int main(void) {
     assert(!taf_post(&c,1,1) && !c.used && closed == 2);
     assert(taf_open(&c,&app,&hal,NULL,arena+1,64));
     taf_close(&c);
+    services(hal);
     printf("E1-E3 and A2 trace passed, core %u bytes\n",(unsigned)sizeof c);
 }
