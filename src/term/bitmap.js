@@ -1,11 +1,26 @@
 import { rgb } from './screen.js';
 import { deflateSync } from 'node:zlib';
-import { presentation } from '../session/presentation.js';
+import { diagnosticSources, presentation } from '../session/presentation.js';
 
 const maxBytes = 1024 * 1024;
 const maxPixels = 1024 * 1024;
 const st = '\x1b\\';
 const positive = n => Number.isSafeInteger(n) && n > 0 && n <= 8192;
+
+// Convert packed RGB or a TAF rgb() value into one bounded source for every
+// presentation path. Callers resolve indexed colors with their own palette.
+export function rasterFrame({width,height,sample}) {
+  if (!positive(width) || !positive(height) || width*height>524288)
+    throw RangeError('Invalid raster size');
+  if (typeof sample!=='function') throw TypeError('Expected a pixel sampler');
+  const pixels = new Uint16Array(width*height);
+  for (let y=0,i=0;y<height;y++) for (let x=0;x<width;x++) {
+    const v = sample(x,y);
+    if (!Number.isInteger(v) || v<0 || v>0x1ffffff) throw RangeError('Expected packed RGB');
+    pixels[i++] = ((v>>8)&0xf800) | ((v>>5)&0x7e0) | ((v>>3)&31);
+  }
+  return {width,height,pixels};
+}
 
 // Most Sixel terminals have 256 registers. A host can assert fewer.
 function sixelColors({sixelColors=256}) {
@@ -163,17 +178,30 @@ function validFrame(frame) {
 }
 
 // Reserve a row. Adaptive Kitty and Sixel also fit the transmitted raster.
-function encode(mode, id, cw, ch, limit, frame, cols, rows, adaptive=false, ceiling=maxBytes) {
-  if (mode === 'text' || !frame || !positive(cols) || !positive(rows) || rows < 2) return '';
+function encode(mode, id, cw, ch, limit, frame, cols, rows, adaptive=false, ceiling=maxBytes, region) {
+  if (mode === 'text' || !frame || !positive(cols) || !positive(rows) || (!region && rows < 2)) return '';
   const {pixels,width,height,pitch=width} = frame;
   if (!validFrame(frame)) return '';
-  const fit = Math.min(cols*cw/width, (rows-1)*ch/height);
-  const place = (data,c,r) => data && data.length+18 <= ceiling ? '\x1b7\x1b[' + (1 + Math.floor((rows-r)/2)) + ';' +
-    (1 + Math.floor((cols-c)/2)) + 'H' + data + '\x1b8' : '';
+  const stretch = region?.fit === 'stretch';
+  const usable = region ? rows : rows-1;
+  const fit = Math.min(cols*cw/width, usable*ch/height);
+  function place(data,c,r) {
+    if (!data || c>cols || r>usable) return '';
+    const x = (region?.x ?? 0)+Math.floor((cols-c)/2);
+    const y = (region?.y ?? 0)+Math.floor((rows-r)/2);
+    // Browser presentation has no cursor. Only its explicit region extension
+    // takes absolute cell offsets. Native Kitty x/y are source crop fields.
+    const packet = region?.web
+      ? data.replace(',q=2,',',x='+x+',y='+y+',q=2,')
+      : '\x1b7\x1b['+(y+1)+';'+(x+1)+'H'+data+'\x1b8';
+    return packet.length<=ceiling ? packet : '';
+  }
   if (mode === 'kitty') {
-    const c = Math.max(1, Math.round(width*fit/cw)), r = Math.max(1, Math.round(height*fit/ch));
+    const c = stretch ? cols : Math.max(1,Math.round(width*fit/cw));
+    const r = stretch ? rows : Math.max(1,Math.round(height*fit/ch));
     const scale = mode === 'kitty' && !adaptive ? 1 : Math.min(1, fit);
-    const w = Math.floor(width*scale), h = Math.floor(height*scale);
+    const w = stretch ? Math.min(width,cols*cw) : Math.floor(width*scale);
+    const h = stretch ? Math.min(height,rows*ch) : Math.floor(height*scale);
     if (!w || !h) return '';
     const rgb = Buffer.alloc(w*h*3);
     for (let y = 0, i = 0; y < h; y++) {
@@ -187,7 +215,9 @@ function encode(mode, id, cw, ch, limit, frame, cols, rows, adaptive=false, ceil
     }
     return place(kitty(rgb,w,h,c,r,id),c,r);
   }
+  if (stretch && cols*cw*rows*ch>maxPixels) return '';
   const palette = quantize(frame,limit);
+  if (stretch) return place(sixel(frame,palette,cols*cw,rows*ch),cols,rows);
   // An enlargement can cross the pixel or packet budget on a big display.
   // Prefer a smaller sharp image over giving up on pixels.
   const enlarged = Math.min(fit,Math.sqrt(maxPixels/(width*height)));
@@ -243,7 +273,7 @@ function surface(caps,request,id,budget) {
       release(session);
       return false;
     }
-    output.bitmap = {release,width:frame.width,height:frame.height};
+    output.bitmap = {release,mode,width:frame.width,height:frame.height};
     return true;
   }
 
@@ -282,14 +312,16 @@ function blocks(screen,frame,cw,ch) {
 }
 
 // Bind to the actual session. No caller-supplied profile can upgrade its grants.
-export function adaptiveDisplay(session,{request='text',maxBitmapBytes=maxBytes,id=731}={}) {
+export function adaptiveDisplay(session,{request='text',maxBitmapBytes=maxBytes,id=731,webRegion=false}={}) {
   const output = presentation.get(session);
   if (!output?.graphics || typeof session.tryBitmap !== 'function') throw TypeError('Expected a terminal session');
-  if (!['auto','kitty','sixel','text'].includes(request) || !positive(id) ||
+  if (typeof webRegion!=='boolean' || !['auto','kitty','sixel','text'].includes(request) || !positive(id) ||
       !Number.isInteger(maxBitmapBytes) || maxBitmapBytes < 1 || maxBitmapBytes > maxBytes)
     throw RangeError('Invalid adaptive display options');
-  let active, signature;
+  const web = diagnosticSources.get(session)?.transport.kind === 'web';
+  let active, signature, overlay;
   function release() {
+    if (output.bitmap===overlay && overlay) overlay.release(session);
     active?.release(session);
     active = signature = undefined;
   }
@@ -305,7 +337,7 @@ export function adaptiveDisplay(session,{request='text',maxBitmapBytes=maxBytes,
     const measured = positive(caps.cellWidth) && positive(caps.cellHeight);
     const cw = measured ? caps.cellWidth : 8, ch = measured ? caps.cellHeight : 16;
     const mode = graphicsMode(caps,request);
-    const key = [mode,cw,ch].join('/');
+    const key = [mode,cw,ch,caps.sixelColors].join('/');
     if (signature !== key) {
       release();
       if (mode !== 'text') active = surface(caps,mode,id,maxBitmapBytes);
@@ -318,5 +350,46 @@ export function adaptiveDisplay(session,{request='text',maxBitmapBytes=maxBytes,
     session.flush();
     return 'blocks';
   }
-  return {present,release};
+
+  // The host flushes an independently usable cell frame before each overlay.
+  // Never displace another owner or queue an outdated region behind text.
+  function presentRegion(frame,area) {
+    if (session.closed || session.transferring || output.blocked() || output.bitmap) return 'skipped';
+    const {x,y,w,h,fit='contain'} = area ?? {};
+    if (!validFrame(frame) || ![x,y].every(n=>Number.isSafeInteger(n) && n>=0) ||
+        !positive(w) || !positive(h) || x+w>session.cols || y+h>session.rows ||
+        !['contain','stretch'].includes(fit)) return 'skipped';
+    const caps = output.graphics();
+    const mode = graphicsMode(caps, request);
+    if (mode==='text' || !session.bitmapReady || web && (!webRegion || mode!=='kitty')) return 'text';
+    // Sixel terminals may scroll when a strip reaches the final character row.
+    if (mode==='sixel' && y+h===session.rows) return 'text';
+    const measured = positive(caps.cellWidth) && positive(caps.cellHeight);
+    const cw = measured ? caps.cellWidth : 8, ch = measured ? caps.cellHeight : 16;
+    const ceiling = Math.min(maxBitmapBytes,output.bitmapBudget());
+    const colors = Math.min(sixelColors(caps),ceiling<=32768 ? 64 : 256);
+    const data = encode(mode,id,cw,ch,colors,frame,w,h,true,ceiling,{x,y,fit,web});
+    if (!data || !session.tryBitmap(Buffer.from(data,'ascii'))) return 'text';
+    overlay = output.bitmap = {mode,release(owner) {
+      if (owner!==session || output.bitmap!==this) return;
+      overlay = output.bitmap = undefined;
+      if (mode==='kitty') {
+        session.control(Buffer.from('\x1b_Ga=d,d=I,q=2,i='+id+';'+st,'ascii'));
+        return;
+      }
+      // Sixel has no image ID. Erase this rectangle only, even on a
+      // transfer or exit without another flush. Repaint the covered cells
+      // (including a possible wide glyph lead) on the next normal diff.
+      const {pch,cols} = session.screen;
+      let clear='\x1b7\x1b[0m';
+      for (let row=y;row<y+h;row++) {
+        const i=row*cols+x;
+        pch.fill(null,x && pch[i]==='' ? i-1 : i,i+w);
+        clear+='\x1b['+(row+1)+';'+(x+1)+'H\x1b['+w+'X';
+      }
+      session.control(Buffer.from(clear+'\x1b8','ascii'));
+    }};
+    return mode;
+  }
+  return {present,presentRegion,release};
 }

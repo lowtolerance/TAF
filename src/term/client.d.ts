@@ -91,6 +91,8 @@ export interface ClientDiagnostics {
   readonly effective: ViewCapabilities & {
     readonly pointerMode: 'cells'|'none'|'sgr'|'pixel'|'legacy';
     readonly graphics: import('./bitmap.js').GraphicsMode;
+    /** Live session-owned pixel layer. Text when no layer is installed. */
+    readonly activeGraphics: import('./bitmap.js').GraphicsMode;
   };
   readonly reasons: readonly string[];
   readonly counters: null | Readonly<NonNullable<TerminalSession['diagnostics']> & {
@@ -103,3 +105,7 @@ export function clientDiagnostics(session:TerminalSession,audio?:import('../serv
 /** Local stdio only. Detection opts into keyboard, pointer and image negotiation. */
 export function openLocalSession(terminal:ReturnType<typeof import('../transport/stdio.js').stdioTransport>,
   options?:import('../session/index.js').SessionOptions & {detect?:boolean}):Promise<TerminalSession>;
+
+/** SSH or Telnet bytes. Eligible sessions negotiate bitmap grants unless detect is false. */
+export function openRemoteSession(transport:ByteTransport,
+  options?:import('../session/index.js').SessionOptions & {detect?:boolean;timeoutMs?:number}):Promise<TerminalSession>;

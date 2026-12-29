@@ -37,14 +37,35 @@ export interface BitmapSurface {
 export function graphicsMode(caps?: BitmapCapabilities, request?: GraphicsRequest): GraphicsMode;
 export function bitmapSurface(caps?: BitmapCapabilities, request?: GraphicsRequest, id?: number): BitmapSurface;
 
+export interface BitmapRegion {
+  /** Zero-based terminal column, row and extent in cells. */
+  x:number;
+  y:number;
+  w:number;
+  h:number;
+  /** Preserve the aspect ratio by default. */
+  fit?: 'contain' | 'stretch';
+}
+
+/** Convert packed 0xRRGGBB or TAF rgb() values to a bounded RGB565 frame. */
+export function rasterFrame(source:{
+  width:number;
+  height:number;
+  sample:(x:number,y:number)=>number;
+}): BitmapFrame;
+
 export interface AdaptiveDisplay {
   /** Return the selected path. A blocked or invalid frame is skipped. */
   present(frame: BitmapFrame, description?: string): 'kitty' | 'sixel' | 'blocks' | 'plain' | 'skipped';
+  /** After flushing fallback cells. An ordinary flush retires the region. */
+  presentRegion(frame:BitmapFrame, area:BitmapRegion): GraphicsMode | 'skipped';
   release(): void;
 }
-/** Exclusive host renderer. Defaults to text and uses only this session's live grants. */
+/** Host renderer. Defaults to text and uses only this session's live grants. */
 export function adaptiveDisplay(session: TerminalSession, options?: {
   request?: GraphicsRequest;
   maxBitmapBytes?: number;
   id?: number;
+  /** Host has confirmed the browser accepts Kitty with cell x/y fields. */
+  webRegion?: boolean;
 }): AdaptiveDisplay;

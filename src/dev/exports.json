@@ -292,15 +292,17 @@
     "syncterm":{"category":"value","kind":"function","spans":[[139,233,4]]}
   }},
   "@lowtolerance/taf/term/bitmap":{"declaration":"src/term/bitmap.d.ts","exports":{
-    "AdaptiveDisplay":{"category":"type","kind":"interface","spans":[[1561,1795,40]]},
+    "AdaptiveDisplay":{"category":"type","kind":"interface","spans":[[1988,2381,57]]},
     "BitmapCapabilities":{"category":"type","kind":"interface","spans":[[269,627,9]]},
     "BitmapFrame":{"category":"type","kind":"interface","spans":[[54,226,3,"src/ui/bitmap.d.ts"]]},
+    "BitmapRegion":{"category":"type","kind":"interface","spans":[[1561,1782,40]]},
     "BitmapSurface":{"category":"type","kind":"interface","spans":[[659,1347,22]]},
     "GraphicsMode":{"category":"type","kind":"typealias","spans":[[160,214,5]]},
     "GraphicsRequest":{"category":"type","kind":"typealias","spans":[[215,267,6]]},
-    "adaptiveDisplay":{"category":"value","kind":"function","spans":[[1796,2048,46]]},
+    "adaptiveDisplay":{"category":"value","kind":"function","spans":[[2382,2723,65]]},
     "bitmapSurface":{"category":"value","kind":"function","spans":[[1447,1559,38]]},
-    "graphicsMode":{"category":"value","kind":"function","spans":[[1349,1446,37]]}
+    "graphicsMode":{"category":"value","kind":"function","spans":[[1349,1446,37]]},
+    "rasterFrame":{"category":"value","kind":"function","spans":[[1784,1986,51]]}
   }},
   "@lowtolerance/taf/term/caps":{"declaration":"src/term/caps.d.ts","exports":{
     "Capabilities":{"category":"type","kind":"interface","spans":[[311,429,12]]},
@@ -321,7 +323,7 @@
     "ClientCaps":{"category":"type","kind":"typealias","spans":[[1833,1942,47]]},
     "ClientChoices":{"category":"type","kind":"typealias","spans":[[1738,1832,46]]},
     "ClientDefinition":{"category":"type","kind":"interface","spans":[[250,454,6]]},
-    "ClientDiagnostics":{"category":"type","kind":"interface","spans":[[3420,4185,85]]},
+    "ClientDiagnostics":{"category":"type","kind":"interface","spans":[[3420,4326,85]]},
     "ClientFeatures":{"category":"type","kind":"interface","spans":[[811,1576,20]]},
     "ClientIdentity":{"category":"type","kind":"interface","spans":[[455,654,12]]},
     "ClientReport":{"category":"type","kind":"interface","spans":[[1577,1737,41]]},
@@ -329,12 +331,13 @@
     "ViewCapabilities":{"category":"type","kind":"interface","spans":[[2778,3247,67]]},
     "capabilitiesFor":{"category":"value","kind":"function","spans":[[3248,3418,83]]},
     "clientCaps":{"category":"value","kind":"function","spans":[[2240,2322,55]]},
-    "clientDiagnostics":{"category":"value","kind":"function","spans":[[4186,4388,101]]},
+    "clientDiagnostics":{"category":"value","kind":"function","spans":[[4327,4529,103]]},
     "clients":{"category":"value","kind":"variable","spans":[[668,704,16]]},
     "detectClient":{"category":"value","kind":"function","spans":[[2390,2578,58]]},
     "identifyClient":{"category":"value","kind":"function","spans":[[706,809,17]]},
     "inspectClient":{"category":"value","kind":"function","spans":[[2323,2389,56]]},
-    "openLocalSession":{"category":"value","kind":"function","spans":[[4390,4687,104]]}
+    "openLocalSession":{"category":"value","kind":"function","spans":[[4531,4828,106]]},
+    "openRemoteSession":{"category":"value","kind":"function","spans":[[4830,5103,110]]}
   }},
   "@lowtolerance/taf/term/cp437":{"declaration":"src/term/cp437.d.ts","exports":{
     "decodeCP437":{"category":"value","kind":"function","spans":[[94,148,3]]},

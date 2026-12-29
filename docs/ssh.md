@@ -9,7 +9,7 @@ This example expects a host-managed directory that can look up a login and a key
 ```js
 import ssh2 from 'ssh2'
 import {sshTransport} from '@lowtolerance/taf/transport/ssh'
-import {TerminalSession} from '@lowtolerance/taf/session'
+import {openRemoteSession} from '@lowtolerance/taf/term/client'
 import {runApp} from '@lowtolerance/taf/runtime'
 import {createInvocation} from '@lowtolerance/taf/host'
 import {createSettings} from '@lowtolerance/taf/settings'
@@ -31,7 +31,7 @@ export function attach(socket, hostKeys, directory) {
     },
   }, async (transport, principal) => {
     if (!principal) return transport.close()
-    const session = new TerminalSession(transport)
+    const session = await openRemoteSession(transport)
     const visit = createInvocation({
       tenant: principal.tenant, user: principal.user,
       app: 'example.catalog', generation: 1, signal: session.signal,

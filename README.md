@@ -197,15 +197,19 @@ Use a fresh TerminalSession for each accepted transport. Install its listeners s
 
 ```js
 import { TerminalSession } from '@lowtolerance/taf/session';
+import { openRemoteSession } from '@lowtolerance/taf/term/client';
 import { runApp } from '@lowtolerance/taf/runtime';
 import { atlas } from './examples/signal-atlas.js';
 
 async function connected(transport) {
-  const session = new TerminalSession(transport);
+  const session = transport.kind === 'web' ? new TerminalSession(transport)
+    : await openRemoteSession(transport);
   try { await runApp(session, atlas); }
   finally { session.close(); }
 }
 ```
+
+The SSH and Telnet helper [negotiates graphics](docs/client-negotiation.md) for eligible callers. Use `{detect:false}` for a passive connection. Hosts can add [adaptive image previews](docs/bitmap.md#adaptive-host-graphics) without replacing text menus.
 
 | Subpath below `@lowtolerance/taf/transport/` | Hook for the host |
 | --- | --- |

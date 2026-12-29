@@ -30,13 +30,40 @@ await runApp(session, app)
 
 `run(render, {bitmap})` accepts the same grant for a local terminal. Each session needs its own surface. Without the option nothing changes.
 
-Pixels replace the whole display, so a frame uses them only if the bitmap covers the full screen, is opaque and has no visible text, control or surface painted after it. A status line, menu or dialog switches that frame to half blocks and removes the image first. The next uncovered frame brings the image back. Images inside a layout always use half blocks. Mixing pixels and text on one screen is not supported yet.
+Pixels replace the whole display, so a frame uses them only if the bitmap covers the full screen, is opaque and has no visible text, control or surface painted after it. A status line, menu or dialog switches that frame to half blocks and removes the image first. The next uncovered frame brings the image back. Inside a layout the component keeps its half blocks. A trusted host can place a bounded pixel preview over a reserved set of cells using the region API below.
 
 A slow connection skips intermediate images and gets the latest after it drains. An image over the packet limit stays on half blocks until its content changes. Plain, CP437, 16-color and cell sessions always use text, even with a grant.
 
 # Host presentation
 
 Use this lower-level interface only for a host that presents frames without a view. Use [cell composition](graphics.md) for text, JSX, layered graphics and ordinary terminal applications. A trusted byte host can present an exclusive fullscreen RGB565 image with `@lowtolerance/taf/term/bitmap`. The default is text. The optional encoder sends no capability probes. It does not run during ordinary cell rendering.
+
+## Adaptive host graphics
+
+Use `adaptiveDisplay` for game frames and for previews of photos, charts and artwork. The session selects the protocol from its current grants, cell dimensions and link budget. Choose `request:'auto'` to prefer Kitty, then Sixel. The default request is text. No protocol is inferred from the terminal name.
+
+```js
+import {adaptiveDisplay,rasterFrame} from '@lowtolerance/taf/term/bitmap'
+
+const display = adaptiveDisplay(session, {request:'auto',id:732})
+const frame = rasterFrame({
+  width:256, height:128,
+  sample:(x,y)=>x < 2*y ? 0x116688 : 0xf0b040
+})
+
+// Paint labels, controls and usable fallback content first.
+session.screen.put(4,2,'Sample chart')
+session.screen.put(4,3,'Diagonal split')
+session.flush()
+const mode = display.presentRegion(frame,{x:4,y:3,w:32,h:8})
+```
+
+`rasterFrame` samples packed RGB numbers or values from `rgb()`. Resolve palette indexes first. A host with RGB565 scanlines can pass its frame directly. The same 524,288 source pixel limit applies. Keep escape sequences and transport control in trusted host code.
+
+* `display.present(frame,description)` takes over the screen. It returns `kitty`, `sixel`, `blocks`, `plain` or `skipped`. Plain mode uses the description. Classic clients keep the ordinary character and palette projection.
+* `display.presentRegion(frame,{x,y,w,h})` returns `kitty` or `sixel` on acceptance. The existing cells remain the fallback on `text` or `skipped`. Use zero-based coordinates in whole cells. The default `fit:'contain'` centers the image. Choose `fit:'stretch'` to cover every cell in a reserved pane. Leave the last terminal row free for Sixel. Never cover a dialog or split a wide glyph. Submit one region per flush.
+* For a browser that explicitly supports Kitty with absolute cell offsets, pass `webRegion:true` to `adaptiveDisplay`. These offsets are only used on web transports. Ordinary Kitty and Sixel use the terminal cursor.
+* A flush retires the previous region before diffing the next cell screen. Repaint the fallback, flush and resubmit after a resize or frame change. The session never queues stale pictures. An over-budget image stays in text and later frames can use recovered bandwidth. Leave cleanly with `display.release()` and `session.flush()` in a finally block. Kitty deletes only the granted image. Sixel clears only the reserved rectangle and invalidates its cells for redraw.
 
 ## Host contract
 

@@ -213,11 +213,25 @@ export function clientDiagnostics(session,audio) {
     negotiation:Object.freeze({status,...(timings.get(transport) ?? {queryBytes:0,elapsedMs:0})}),
     observed:Object.freeze({...features}),
     effective:Object.freeze({...view,pointerMode:pointer,graphics,
+      activeGraphics:output.bitmap?.mode ?? 'text',
       maxFPS:state === 'open' ? view.maxFPS : 0,
       audio:audioState(view.plain ? undefined : audio)}),
     reasons:Object.freeze(reasons),
     counters:traffic ? Object.freeze({...session.diagnostics,...traffic}) : null,
   });
+}
+
+// Standard SSH/Telnet connection callback helper. Start input capture before
+// yielding to the host. Existing passive adapters still support custom readers.
+export async function openRemoteSession(transport,{detect=true,timeoutMs,...options}={}) {
+  if (!['ssh','telnet'].includes(transport?.kind) || transport.cells || typeof detect!=='boolean')
+    throw TypeError('Expected SSH or Telnet bytes and a boolean detect option');
+  const {encoding,color} = transport.caps;
+  if (detect && !options.plain && !options.bitmap && encoding==='utf8' && color!==16) {
+    await detectClient(transport,{timeoutMs,allow:{kittyGraphics:true,sixel:true}});
+    options.bitmap = caps=>bitmapSurface(caps,'auto');
+  }
+  return new TerminalSession(transport,options);
 }
 
 // Local interactive hosts only. Register the single reader before yielding.

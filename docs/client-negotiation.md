@@ -8,7 +8,11 @@ Use `taf studio --detect` or `taf start src/app.js --detect` in a local interact
 
 ## Network or custom host
 
-Call `detectClient` directly at the start of the SSH or Telnet connection callback, after admission and before any asynchronous work. Import it ahead of time so the listener can receive buffered typeahead synchronously.
+Use `await openRemoteSession(transport)` from `@lowtolerance/taf/term/client` as the first step in an admitted SSH or Telnet callback. The helper installs the input reader immediately. Eligible UTF-8 sessions negotiate Kitty and Sixel with a default deadline of 400 ms. A plain, CP437, 16-color or forced bitmap session skips automatic discovery. Set `detect:false` to keep a connection passive or `timeoutMs` to adjust the deadline. The lower-level transport adapters remain available to hosts with their own readers.
+
+Inspect `clientDiagnostics(session).effective` to distinguish the currently available `graphics` capability from `activeGraphics`, the last accepted session-owned image still on screen. A text menu can report `graphics:'kitty'` and `activeGraphics:'text'`. A transport write alone cannot prove that a physical terminal displayed the image.
+
+For custom negotiation, call `detectClient` directly at the start of the SSH or Telnet connection callback, after admission and before any asynchronous work. Import it ahead of time so the listener can receive buffered typeahead synchronously.
 
 ```js
 import { detectClient, inspectClient } from '@lowtolerance/taf/term/client';
