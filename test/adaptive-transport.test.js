@@ -174,3 +174,25 @@ for (const profile of ['ansi','modern']) test('moving text bridges only cheaper 
   assert.ok(s.render(caps).includes('\x1b[2C'));
   assert.equal(s.render(caps),'');
 });
+
+test('delayed completion callbacks cannot trap a recovered stream at one fps', t=>{
+  let now=0;
+  t.mock.method(performance,'now',()=>now);
+  const c=caller(t), link={bytes:0,queuedBytes:0};
+  const p=new FramePace(link,()=>now);
+  for (;now<160;now+=40) {
+    assert.equal(p.ready(),true);
+    link.bytes+=1000;
+    link.queuedBytes+=1000;
+    p.sent();
+    c.send(0);
+  }
+  assert.equal(c.fps,1);
+  assert.equal(c.estimate,0);
+  assert.equal(p.ready(),false);
+  assert.equal(p.estimatedBytesPerSecond,0);
+  link.queuedBytes=0;
+  assert.ok(p.ready());
+  c.send(Infinity);
+  assert.equal(c.fps,60);
+});

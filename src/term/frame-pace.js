@@ -85,8 +85,8 @@ export class FramePace {
     // jitter. Four receipts already bound a healthy link. At longer delays,
     // space them evenly instead of sending four stale pictures in a burst.
     const tolerance = (link?.bytesPerSecond ?? 0) * 0.012;
-    const rate = this.#delivery.budget;
     this.#before = link?.queuedBytes;
+    const rate = this.#before ? this.#delivery.budget : this.#delivery.movingBudget;
     // Predict one frame's serialization and allow a retry at least once
     // per second under passive pressure. The host's explicit cap still wins.
     const wait = rate ? Math.min(1000, 1000*this.#cost/rate) : 0;

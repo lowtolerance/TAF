@@ -260,6 +260,8 @@ are required. Use `adaptiveTransport:false` for the previous drain-only
 behavior. The configured `linkBytesPerSecond` ceiling still applies.
 
 A backlog spanning 120 ms provides a sample of bytes serviced per second.
+If the queue makes no progress, pause scheduled output down to one retry
+per second until it drains. A stall by itself supplies no rate sample.
 A blocked writer can also end the sample on drain. TAF reserves 10% for
 recovery, reacts immediately to lower rates and smooths increases. Four
 steps of three or more clean writes each spanning at least half a second
