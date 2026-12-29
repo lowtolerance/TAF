@@ -39,7 +39,9 @@ server is for a private test machine only.
 | 3 / 4 | Deathmatch / co-op |
 | 5 / 6 | Teamplay, red / blue |
 | S | Offer a silent spectator view for multiplayer, initially off |
+| B / Scores | Cycle deathmatch, co-op and team boards with map, round time, shared scores and viewer counts |
 | Arrows / W | Select a shared view / watch |
+| Left / Right while watching | Switch shared cameras without leaving spectator mode |
 | P / F while watching | Arena roster with picture-in-picture / full screen |
 | Q or Escape | Return to lobby, then return to the host |
 
@@ -66,9 +68,11 @@ import { createQuake } from './examples/taf-quake/index.js';
 
 const door = await createQuake({
   engine, dataDir, saveDir,
-  port: 26000, maxPlayers: 4, maxSpectators: 8,
+  port: 26000, maxPlayers: 8, maxSpectators: 8,
   // Example choices for LibreQuake Lite
   maps: {solo:'start',dm:'lq_e0m1',team:'lq_e0m1',coop:'start'},
+  rotation: {dm:['lq_e0m1','lq_e0m5']},
+  roundSeconds: 600, reconnectMs: 30000,
   canWatch: (viewerId, playerId) => policy.allows(viewerId, playerId),
 });
 
@@ -89,6 +93,37 @@ on-demand dedicated process. The three ports are deathmatch, co-op and teamplay
 in order. Servers stay up between games until shutdown or failure. A fresh
 join can restart a failed server. Existing players must rejoin. The global
 seat limit includes solo clients. Spectators do not run another engine.
+
+### Q8 multiplayer sessions
+
+Rebuild the native bridge for Q8. The lobby counts live players separately per
+rule. B opens the boards. Only players who enable sharing and pass the host's
+viewing policy appear by name there. Hold Tab or the in-game Scores button
+for the native match scoreboard. The lobby boards rank shared players by
+native frag count. Co-op uses the game's own score meanings.
+
+On an unexpected disconnect the native multiplayer client stays in the match
+for 30 seconds by default. Input is released, the view is unlisted and
+spectators return to the lobby. The match continues and the character can
+take damage. Reconnect in the original tab or reload it. The same account
+automatically reattaches through `run`. Sound requires a new gesture.
+A new tab with a different ID cannot claim the seat. Explicit exits, expired
+seats, solo sessions, process loss and server shutdown do not use this path.
+Set `reconnectMs` to zero to release immediately, or up to 120000. Host
+adapters can call `canResume(caller)` then `play(session,caller,{rejoin:true})`.
+
+Use `standings(caller)` for room summaries and filtered scores. Rotation
+is opt-in per rule. Use distinct compatible BSP names from the configured
+PAKs and omit the extension. The first entry sets the starting level. A
+multi-map room advances while players are live, with a default ten-minute
+round. Host code may call `advance('dm')` to request the next map. The
+display updates when the dedicated engine reports the new level. Native
+level transitions can briefly interrupt delivery. No caller supplies a
+console command or map path.
+
+Run `node check-q8.js ENGINE DATA` for the private temporary LibreQuake
+integration test, including seat recovery, spectator access, expiry and
+manual and scheduled map changes.
 
 Use only reviewed game directories. `game` defaults to `id1`. A mod adds
 `DATA/<game>/pak0.pak` and consecutive files up to pak9. Put compatible
@@ -215,3 +250,5 @@ from rejected socket writes. The optional timing gate checks every client
 for 29.95–30.05 visible FPS, a 95th-percentile interval at most 50 ms and
 a maximum interval at most 100 ms. The peak check confirms playback on
 both channels. The separate lossless replay checks every source sample.
+
+See [Q8 multiplayer verification](Q8.md) for the Windows and Linux results.

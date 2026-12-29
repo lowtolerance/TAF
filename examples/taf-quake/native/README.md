@@ -56,7 +56,9 @@ The host sends LF-terminated ASCII records on stdin. `K 119 1` presses W
 and `K 119 0` releases it. Only the bindings in bridge.c are recognized.
 `M dx dy` supplies relative mouse movement. `S` and `L` use the single
 private `taf.sav` slot in solo mode. Serialize these two requests.
-`Q` or EOF terminates the process. There is no raw console forwarding.
+`Q` or EOF terminates the process. Q8 adds a dedicated-server-only `N map_name` request. The service
+selects the map from a configured PAK rotation. The bridge checks the token
+before queuing changelevel. There is no raw console forwarding.
 
 Drain stderr separately for diagnostics. Each stdout packet begins with
 one ASCII type byte and an unsigned 32-bit little-endian payload length.
@@ -67,6 +69,8 @@ one ASCII type byte and an unsigned 32-bit little-endian payload length.
 | C | Empty. Client signed on and ready for motion. Repeats on reconnection. |
 | I | 768 RGB palette bytes followed by one 8-bit palette index per pixel in row order. |
 | A | Signed 16-bit little-endian stereo PCM at 22,050 Hz, left channel first. |
+| F | One signed 32-bit little-endian frag count from the local multiplayer score entry |
+| N | Current dedicated server level, a zero-padded 25-byte name |
 | T | Six signed 32-bit little-endian values. X, Y, Z, yaw and pitch scaled by 100, then current ammo. |
 | S | One byte, 1 after a successful save and file close, 0 on refusal or failure. |
 | L | One byte, 1 after successful reload and renewed C, 0 on refusal or failure. |
