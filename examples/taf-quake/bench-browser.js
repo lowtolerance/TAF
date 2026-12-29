@@ -129,7 +129,13 @@ try {
     p.on('pageerror',e=>{errors.push(e.message);console.error('Page error',i,e.message);});
     const response=await p.goto(host.url);
     assert.equal(response.status(),200);
-    await p.waitForFunction(()=>document.querySelector('#status').textContent==='Connected');
+    if(remote && !await p.locator('#status').count()){
+      console.log('Landing page',await p.title(),(await p.locator('body').innerText()).slice(0,700));
+      const visit=p.locator('button,a,input[type=submit]').filter({hasText:/visit|continue|proceed|go to|enter site/i});
+      if(await visit.count()===1)await visit.click();
+      else if(await p.locator('input[type=submit]').count()===1)await p.locator('input[type=submit]').click();
+    }
+    await p.waitForFunction(()=>document.querySelector('#status')?.textContent==='Connected');
     await p.bringToFront();
     if(sound) {
       await p.locator('#sound').tap();
