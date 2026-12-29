@@ -23,6 +23,8 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq wireguard-tools socat age
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run audio:setup
           npm install --prefix "$RUNNER_TEMP/player" playwright-core@latest --no-audit --no-fund --ignore-scripts
           cd "$RUNNER_TEMP"
           umask 077
