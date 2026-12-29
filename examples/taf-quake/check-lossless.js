@@ -56,3 +56,28 @@ for(const bytes of sounds) {
 console.log(JSON.stringify({frames:frames.length,pixels:width*height*frames.length,
   stereoPairs:(oldAudio-sounds.length)/4,oldVideo,newVideo,oldAudio,newAudio,
   savedPercent:+(100*(1-(newVideo+newAudio)/(oldVideo+oldAudio))).toFixed(2)}));
+
+// Measure sustained encoder throughput with no dropped frames. Eight
+// independent references replay the same trace at staggered positions.
+async function replay(deltaPixels) {
+  const encoders=Array.from({length:8},()=>pixelEncoder({deltaPixels}));
+  const elapsed=[];
+  let delivered=0;
+  const start=performance.now();
+  for(let tick=0;tick<frames.length;tick++) {
+    const begin=performance.now();
+    await Promise.all(encoders.map((encoder,i)=>{
+      const frame=frames[(tick+17*i)%frames.length];
+      if(deltaPixels) encodePCM(sounds[(tick+17*i)%sounds.length]);
+      return encoder.send(frame,()=>{delivered++;});
+    }));
+    elapsed.push(performance.now()-begin);
+  }
+  const duration=performance.now()-start;
+  assert.equal(delivered,8*frames.length);
+  console.log(JSON.stringify({deltaPixels,delivered,
+    meanBatchMs:+(duration/frames.length).toFixed(2),
+    p95BatchMs:+elapsed.sort((a,b)=>a-b)[Math.ceil(.95*elapsed.length)-1].toFixed(2)}));
+}
+await replay(false);
+await replay(true);
