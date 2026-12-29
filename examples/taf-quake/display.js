@@ -1,4 +1,5 @@
 // Trusted host adapter. The caller owns the TerminalSession and all grants.
+import {ansiScene} from './ansi16.js';
 import {terminalPacing} from './terminal-pacing.js';
 import {presentation} from '../../src/session/presentation.js';
 import {adaptiveDisplay} from '@lowtolerance/taf/term/bitmap';
@@ -73,6 +74,7 @@ export function createDisplay(session, {
   const display = displayFor(session, {request, id, webRegion, maxBitmapBytes});
   const stream = audioService && !viewFor(session).plain ? pcmStream(audioService) : undefined;
   const palette = new Uint16Array(256);
+  let ansi, economy=false, quiet=0;
   let released = false, pixels, last = -Infinity, geometry;
 
   function draw(frame, description, area) {
@@ -98,6 +100,23 @@ export function createDisplay(session, {
     geometry = size;
     const before=output?.frameBytes;
     if (!area || view.plain) {
+      const graphics=output?.graphics?.();
+      if(terminal?.ansi16 && !view.plain && !view.cells && (view.color===16 || pace?.compact)
+          && !graphics?.kittyGraphics && !graphics?.sixel){
+        if(!ansi){display.release();ansi=ansiScene();}
+        ansi(session.screen,bitmap,hud?.(view.cols),view.encoding==='cp437',graphics?.cellWidth||8,graphics?.cellHeight||16,economy);
+        session.flush();
+        if(pace){
+          const bytes=output.frameBytes-before;
+          pace.frame(time,bytes);
+          // Separate entry and recovery thresholds prevent rapid switching.
+          if(bytes>pace.budget/10) {economy=true;quiet=0;}
+          else if(bytes<pace.budget/23) {if(++quiet>=5)economy=false;}
+          else quiet=0;
+        }
+        return 'blocks';
+      }
+      ansi=undefined;economy=false;quiet=0;
       const mode=display.present(bitmap, description, hud?.(view.cols),pace?.compact);
       if(mode!=='skipped')pace?.frame(time,output.frameBytes-before);
       return mode;
