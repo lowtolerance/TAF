@@ -31,12 +31,12 @@ const browser=await chromium.launch(process.env.TAF_CHROMIUM?
   {executablePath:process.env.TAF_CHROMIUM,args}:{channel:'chrome',args});
 const mobile=mixed && !process.argv.includes('--chrome-only') ? await webkit.launch() : null;
 const saveDir=await mkdtemp(join(tmpdir(),'tafq-fps-'));
-let host;
+let host,adapter;
 const errors=[];
 try {
   const game=remote?null:await createQuake({engine,dataDir,saveDir,map:'lq_e0m1',maxPlayers:8,port:Number(port)});
   const stats=[];
-  const adapter=process.env.TAF_BOARD_FIXTURE ? await import(process.env.TAF_BOARD_FIXTURE) : null;
+  adapter=process.env.TAF_BOARD_FIXTURE ? await import(process.env.TAF_BOARD_FIXTURE) : null;
   const boardOrigin=adapter?.origin??(process.argv.includes('--admission')?'http://127.0.0.1:8080':undefined);
   host=remote?{url:dataDir,close(){}}:await serve({...game,run(session,caller) {
     const counts={audioRejected:0,videoRejected:0};
@@ -159,7 +159,7 @@ try {
     const profile=mixed?(i<4?'Desktop Chrome':i<6?'iPhone 13':'iPad (gen 7)'):null;
     const touch=mixed && i>=4;
     const engine=touch && mobile?mobile:browser;
-    const config=profile?{...devices[profile]}:{hasTouch:true,viewport:{width:640,height:520}};
+    const config=adapter?{viewport:{width:1000,height:720}}:profile?{...devices[profile]}:{hasTouch:true,viewport:{width:640,height:520}};
     if(profile)assert.ok(config.viewport,profile);
     // For WebKit the isolated peer is authenticated by WireGuard. The
     // runner verifies the certificate pin before opening any contexts.
@@ -167,7 +167,7 @@ try {
     const context=await engine.newContext(config);
     if(remote) await context.addCookies([{name:'__Host-taf',value:ticket,url:host.url+'/',secure:true,httpOnly:true,sameSite:'Lax'}]);
     await context.addInitScript(instrument,remote);
-    const p=await context.newPage();
+    let p=await context.newPage();
     p.on('worker',w=>console.log('Worker',i,new URL(w.url()).pathname));
     if(profile)console.log('Profile',i,profile,engine.version(),config.viewport);
     p.on('pageerror',e=>{errors.push(e.message);console.error('Page error',i,e.message);});
@@ -178,13 +178,19 @@ try {
       p.on('response',r=>!r.url().endsWith('/benchmark-ping') && console.log('HTTP',i,r.status(),new URL(r.url()).pathname));
       p.on('requestfailed',r=>console.log('Request failed',i,r.failure()?.errorText));
     }
-    const visit=adapter?await adapter.enter(host,i,saveDir):boardOrigin?host.admit({id:'test-'+i,name:'Caller'+i}):null;
+    const visit=adapter?await adapter.enter(host,i,saveDir,context):boardOrigin?host.admit({id:'test-'+i,name:'Caller'+i}):null;
     const response=await p.goto(visit?.url??host.url,{timeout:90000});
     assert.equal(response.status(),200);
+    if(visit?.frame){
+      const page=p;
+      p=await (await page.waitForSelector(visit.frame)).contentFrame();
+      p.keyboard=page.keyboard;
+      p.bringToFront=()=>page.bringToFront();
+    }
     await p.waitForFunction(()=>document.querySelector('#status')?.textContent==='Connected');
     await p.bringToFront();
     if(sound) {
-      if(mixed && !touch)await p.locator('#sound').click();
+      if(adapter || (mixed && !touch))await p.locator('#sound').click();
       else await p.locator('#sound').tap();
       await p.getByRole('button',{name:'Mute',exact:true}).waitFor({timeout:remote?30000:8000});
     }
@@ -298,6 +304,7 @@ try {
 } finally {
   await mobile?.close();
   await browser.close();
+  adapter?.close?.();
   await host?.close();
   await rm(saveDir,{recursive:true,force:true});
 }
