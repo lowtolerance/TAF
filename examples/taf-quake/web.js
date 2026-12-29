@@ -1,3 +1,4 @@
+import {encodePCM} from './pcm-codec.js';
 // Disposable browser host. Keep it on loopback and use real account IDs in a BBS.
 import {createServer} from 'node:http';
 import {createHash, randomUUID} from 'node:crypto';
@@ -58,16 +59,16 @@ export async function serve(game) {
     const {socket,id}=peers.get(transport.remote);
     transport.caps.kittyGraphics=true;
     const session=new TerminalSession(transport);
-    let consent=false;
+    let consent=false, revision=0;
     transport.on('event',event=>{
+      if (event.name==='refresh') { revision++; return; }
       if (event.name==='sound') { consent=event.enabled===true; return; }
       const item=normalize(event);
       if (item) session.post(item);
     });
     function audioSink(pcm) {
       if (!consent || !validPCM(pcm) || socket.readyState!==1 || socket.bufferedAmount>65536) return false;
-      // A leading NUL distinguishes stereo PCM from the UTF-8 terminal stream.
-      socket.send(Buffer.concat([Buffer.of(0),pcm]));
+      socket.send(encodePCM(pcm));
       return true;
     }
     function pixelSink(bytes) {
@@ -80,7 +81,7 @@ export async function serve(game) {
         socket.send(JSON.stringify({message,mode}));
     }
     const job=Promise.resolve().then(()=>game.run(session,{
-      id,name:'P'+id.slice(0,7),audioSink,pixelSink,webRegion:true,
+      id,name:'P'+id.slice(0,7),audioSink,pixelSink,webRegion:true,deltaPixels:true,refresh:()=>revision,
       notice:message=>announce(message),
       lobby:()=>announce('Connected','lobby'),
       ready:({pid})=>pid ? announce('Playing','playing') : announce('Watching','watching'),

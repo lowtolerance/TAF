@@ -1,4 +1,5 @@
-import {decodePixels} from './web-pixels.js';
+import {decodePCM} from './pcm-codec.js';
+import {decodePixels,pixelDecoder} from './web-pixels.js';
 import {Terminal} from '@xterm/headless';
 import {createPageAudio} from '../../packages/audio/src/web/page.js';
 import {encodeFrame,paintCells} from '../../src/dev/web/painter.js';
@@ -70,31 +71,47 @@ socket.onopen=()=>{
   status.textContent='Connected';
   screen.focus();
 };
-// Keep just the newest pending frame while a decode runs. Invalidating
-// its generation on exit or PiP prevents a late paint covering the menu.
-let pending,decoding=false,generation=0,direct=false;
-function clearDirect() {
+// Deltas depend on the preceding accepted image. Bound the backlog and
+// request an independent frame instead of painting against a stale reference.
+const pending=[];
+let decode=pixelDecoder(),decoding=false,generation=0,direct=false,waiting=false;
+function invalidate() {
   generation++;
-  pending=undefined;
-  direct=false;
+  pending.length=0;
+  decode=pixelDecoder();
+}
+function clearDirect() {
+  invalidate();
+  waiting=direct=false;
   overlay.clear();
   image.style.objectFit='';
 }
+function resync() {
+  invalidate();
+  waiting=true;
+  send({name:'refresh'});
+}
 async function pixels(bytes) {
-  if (bytes.length===1) return clearDirect();
-  if (!direct) {overlay.clear();direct=true;}
-  pending=bytes;
+  if (bytes[0]===1) {
+    if (bytes.length===1) return clearDirect();
+    if (!direct) {overlay.clear();direct=true;}
+    waiting=false;
+    if (pending.length) invalidate();
+  } else {
+    if (waiting) return;
+    if (!direct || pending.length>=3) return resync();
+  }
+  pending.push(bytes);
   if (decoding) return;
   decoding=true;
   try {
-    while(pending) {
-      const current=generation, frame=pending;
-      pending=undefined;
+    while(pending.length) {
+      const current=generation, frame=pending.shift();
       try {
-        const draw=await decodePixels(frame);
+        const draw=await decodePixels(frame,decode);
         if (current===generation) draw(image);
       } catch {
-        if (current===generation) status.textContent='Cannot decode frame';
+        if (current===generation) resync();
       }
     }
   } finally {decoding=false;}
@@ -110,8 +127,10 @@ socket.onmessage=event=>{
     return;
   }
   const bytes=new Uint8Array(event.data);
-  if (bytes[0]===0) stream?.push(bytes.subarray(1));
-  else if (bytes[0]===1) void pixels(bytes);
+  if (bytes[0]===0 || bytes[0]===3) {
+    try { stream?.push(decodePCM(bytes)); } catch { /* Packet-local audio fault. */ }
+  }
+  else if (bytes[0]===1 || bytes[0]===2) void pixels(bytes);
   else overlay.packet(bytes);
 };
 socket.onclose=()=>{

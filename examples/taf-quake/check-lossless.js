@@ -1,0 +1,58 @@
+// Capture one native sequence in memory, then compare the old and new
+// encoders on exactly the same frames. Verification stays off the timed path.
+import assert from 'node:assert/strict';
+import {tmpdir} from 'node:os';
+import {setTimeout as sleep} from 'node:timers/promises';
+import {launch} from './engine.js';
+import {catalog,workspace} from './storage.js';
+import {pixelEncoder} from './video-codec.js';
+import {pixelDecoder,expand} from './web-pixels.js';
+import {encodePCM,decodePCM} from './pcm-codec.js';
+
+const [engine,dataDir,map='lq_e0m1']=process.argv.slice(2);
+const disk=await workspace(await catalog(dataDir),tmpdir(),'comparison');
+const width=320,height=200,frames=[],sounds=[];
+let client;
+try {
+  client=launch(engine,disk.cwd,{mode:'solo',map,width,height,fps:30},{
+    frame:f=>{if(frames.length<180) frames.push(f);},
+    audio:s=>{if(frames.length<180) sounds.push(s);},
+  });
+  await client.started;
+  for(let turn=1;turn<=120;turn++) {
+    client.signal.throwIfAborted();
+    client.look(turn%20<10?55:-55,0);
+    client.press(200,turn%12===1);
+    client.press(119,turn%8===0);
+    await sleep(50);
+  }
+} finally {
+  await client?.stop();
+  await disk.remove();
+}
+
+assert.ok(frames.length>100 && sounds.length>100);
+let oldVideo=0,newVideo=0,oldAudio=0,newAudio=0;
+const legacy=pixelEncoder(),optimized=pixelEncoder({deltaPixels:true});
+const decode=pixelDecoder();
+const before=Buffer.alloc(width*height*4),after=Buffer.alloc(before.length);
+for(const frame of frames) {
+  await legacy.send(frame,b=>{oldVideo+=b.length;});
+  let packet;
+  await optimized.send(frame,b=>{packet=b;});
+  newVideo+=packet.length;
+  const result=await decode(packet);
+  assert.ok(frame.indexed.equals(result.indexed),'Palette or index mismatch');
+  expand(frame.indexed,before);
+  expand(result.indexed,after);
+  assert.ok(before.equals(after),'Pixel mismatch');
+}
+for(const bytes of sounds) {
+  const packet=encodePCM(bytes);
+  oldAudio+=bytes.length+1;
+  newAudio+=packet.length;
+  assert.ok(bytes.equals(decodePCM(packet)),'Stereo sample mismatch');
+}
+console.log(JSON.stringify({frames:frames.length,pixels:width*height*frames.length,
+  stereoPairs:(oldAudio-sounds.length)/4,oldVideo,newVideo,oldAudio,newAudio,
+  savedPercent:+(100*(1-(newVideo+newAudio)/(oldVideo+oldAudio))).toFixed(2)}));

@@ -1,4 +1,4 @@
-import {deflate} from 'node:zlib';
+import {pixelEncoder} from './video-codec.js';
 import {capabilitiesFor} from '@lowtolerance/taf/term/client';
 import {catalog,workspace} from './storage.js';
 import {launch} from './engine.js';
@@ -16,12 +16,17 @@ function checkInt(n,min,max) {
   if(!Number.isInteger(n)||n<min||n>max) throw RangeError('Invalid engine limits');
 }
 
-// At most one frame retained per player. Each viewer has a separate budget.
+// Absorb short bursts from the engine pipe without adding a playback delay.
+// If a viewer falls behind, retain only the freshest pending frame.
 // A stalled terminal must not delay engine input, sound or another viewer.
 function video(session,options) {
   const output=createDisplay(session,options);
-  let next,scheduled,closed=false,encoding=false,pixels=false,last=-Infinity,sixelDue=0;
+  const pending=[];
+  const capacity=options.deltaPixels?3:1;
+  let scheduled,closed=false,encoding=false,pixels=false,last=-Infinity,sixelDue=0;
+  const encoder=pixelEncoder(options);
   function clearPixels() {
+    encoder.reset();
     if(pixels) options.pixelSink(Buffer.of(1));
     pixels=false;
   }
@@ -29,9 +34,8 @@ function video(session,options) {
   const stats={received:0,shown:0,pcmBytes:0,modes:{}};
   function paint() {
     scheduled=undefined;
-    if(closed||!next||session.closed) return;
-    const frame=next;
-    next=undefined;
+    if(closed || session.closed || !pending.length) return;
+    const frame=pending.shift();
     try {
       const area=options.region?.(session);
       const caps=capabilitiesFor(session);
@@ -42,22 +46,16 @@ function video(session,options) {
         if(!fps || (fps<60 && now-last<1000/fps)) return;
         last=now;
         encoding=true;
-        deflate(frame.indexed,{level:1},(err,compressed)=>{
+        encoder.send(frame,packet=>{
+          if(closed || session.closed || session.transferring || options.region?.(session)) return false;
+          if(options.pixelSink(packet)===false) return false;
+          pixels=true;
+          stats.shown++;
+          stats.modes.indexed=(stats.modes.indexed??0)+1;
+          return true;
+        }).catch(error=>stop.abort(error)).finally(()=>{
           encoding=false;
-          if(closed) return;
-          if(next) scheduled??=setImmediate(paint);
-          try {
-            if(err) throw err;
-            if(session.closed || session.transferring || options.region?.(session)) return;
-            const header=Buffer.of(1,0,0,0,0);
-            header.writeUInt16LE(frame.width,1);
-            header.writeUInt16LE(frame.height,3);
-            if(options.pixelSink(Buffer.concat([header,compressed]))!==false) {
-              pixels=true;
-              stats.shown++;
-              stats.modes.indexed=(stats.modes.indexed??0)+1;
-            }
-          } catch(error) {stop.abort(error);}
+          schedule();
         });
         return;
       }
@@ -73,14 +71,20 @@ function video(session,options) {
         stats.modes[mode]=(stats.modes[mode]??0)+1;
       }
     } catch(error) { stop.abort(error); }
+    finally {schedule();}
+  }
+  function schedule() {
+    if(!closed && !encoding && pending.length && !stop.signal.aborted)
+      scheduled??=setImmediate(paint);
   }
   return {
     stats, signal:stop.signal,
     frame(frame) {
       if(closed) return;
       stats.received++;
-      next=frame;
-      if(!encoding) scheduled??=setImmediate(paint);
+      if(pending.length===capacity) pending.length=0;
+      pending.push(frame);
+      schedule();
     },
     audio(bytes) {
       if(!closed && output.audio(bytes)) stats.pcmBytes+=bytes.length;
@@ -88,7 +92,7 @@ function video(session,options) {
     release() {
       closed=true;
       clearImmediate(scheduled);
-      next=undefined;
+      pending.length=0;
       try {clearPixels();} finally {output.release();}
       if(!session.closed) session.flush();
     }

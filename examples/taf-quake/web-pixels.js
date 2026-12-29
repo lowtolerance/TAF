@@ -1,12 +1,7 @@
-// Server prefix 1, width and height as uint16 LE, then a zlib stream of
-// 256 RGB colours and one byte per pixel. Delay paint until ownership is
-// rechecked. Bound decompression before allocating a canvas.
-export async function decodePixels(bytes) {
-  if(bytes.length<6 || bytes[0]!==1 || bytes.length>524288) throw Error('Invalid frame');
-  const width=bytes[1]+256*bytes[2],height=bytes[3]+256*bytes[4];
-  if(width<320||width>640||height<200||height>480) throw Error('Invalid resolution');
-  const expected=768+width*height;
-  const reader=new Blob([bytes.subarray(5)]).stream()
+import {motionDecode,vectorBytes} from './motion.js';
+
+async function inflate(bytes,expected) {
+  const reader=new Blob([bytes]).stream()
     .pipeThrough(new DecompressionStream('deflate')).getReader();
   const data=new Uint8Array(expected);
   let pos=0;
@@ -19,6 +14,47 @@ export async function decodePixels(bytes) {
     }
   } finally {await reader.cancel();}
   if(pos!==expected) throw Error('Truncated frame');
+  return data;
+}
+
+// Decode in wire order. A full palette + image resets the sequence. Never
+// apply a delta to an older base, even after a resize or a rejected packet.
+export function pixelDecoder() {
+  let previous,sequence;
+  return async bytes=>{
+    if(bytes.length<3 || bytes.length>524288) throw Error('Invalid frame');
+    if(bytes[0]===1) {
+      if(bytes.length<6) throw Error('Invalid frame');
+      const width=bytes[1]+256*bytes[2],height=bytes[3]+256*bytes[4];
+      if(width<320||width>640||height<200||height>480) throw Error('Invalid resolution');
+      const indexed=await inflate(bytes.subarray(5),768+width*height);
+      sequence=0;
+      return previous={width,height,indexed};
+    }
+    if(bytes[0]!==2) throw Error('Invalid frame');
+    if(!previous || bytes[1]!==sequence+1) throw Error('Missing reference');
+    const {width,height,indexed:base}=previous;
+    const kind=bytes[2];
+    let indexed;
+    if(kind===0 || kind===3) {
+      if(bytes.length!==(kind===0?3:771)) throw Error('Invalid repeat');
+      indexed=kind===0?base:base.slice();
+      if(kind===3) indexed.set(bytes.subarray(3));
+    } else {
+      if(kind!==1 && kind!==2) throw Error('Unknown delta');
+      const palette=kind===2?768:0;
+      const data=await inflate(bytes.subarray(3),palette+width*height+vectorBytes(width,height));
+      indexed=new Uint8Array(base.length);
+      indexed.set((palette?data:base).subarray(0,768));
+      indexed.set(motionDecode(data.subarray(palette),base.subarray(768),width,height),768);
+    }
+    sequence=bytes[1];
+    return previous={width,height,indexed};
+  };
+}
+
+export async function decodePixels(bytes,decode=pixelDecoder()) {
+  const {width,height,indexed:data}=await decode(bytes);
   return canvas=>{
     if(canvas.width!==width) canvas.width=width;
     if(canvas.height!==height) canvas.height=height;

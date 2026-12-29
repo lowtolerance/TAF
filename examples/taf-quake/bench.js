@@ -1,3 +1,4 @@
+import {encodePCM} from './pcm-codec.js';
 // Real native clients, TerminalSession output measured at the byte writer.
 // This deliberately excludes the physical link, display and speaker.
 import {monitorEventLoopDelay} from 'node:perf_hooks';
@@ -10,18 +11,23 @@ import {createService} from './service.js';
 
 const [engine,dataDir,map='start',rule='dm',mode='web',seconds='4',port='29500']=process.argv.slice(2);
 if(!engine||!dataDir||!(+seconds>=1&&+seconds<=60)) throw Error(
-  'node bench.js ENGINE DATA [MAP] [solo|dm|team|coop] [indexed|web|sixel|ansi] [SECONDS] [PORT]');
+  'node bench.js ENGINE DATA [MAP] [solo|dm|team|coop] [indexed|legacy|web|sixel|ansi] [SECONDS] [PORT]');
 const saveDir=await mkdtemp(join(tmpdir(),'tafq-bench-'));
 const game=await createService({engine,dataDir,map,saveDir,port:Number(port),maxPlayers:8});
 const rounded=n=>Math.round(n*10)/10;
 async function run(count) {
-  const clients=Array.from({length:count},()=>meter(mode==='indexed'?'web':mode));
+  const direct=mode==='indexed'||mode==='legacy';
+  const clients=Array.from({length:count},()=>({...meter(direct?'web':mode),audioBytes:0}));
   const running=clients.map((c,i)=>{
     const {promise,resolve,reject}=Promise.withResolvers();
     c.ready=promise;
     const task=game.play(c.session,{
       id:'bench'+i,name:'Bench'+i,
-      pixelSink:mode==='indexed'?bytes=>c.transport.write(bytes):undefined,audioSink:()=>true,
+      pixelSink:direct?bytes=>c.transport.write(bytes):undefined,deltaPixels:mode==='indexed',
+      audioSink:pcm=>{
+        c.audioBytes+=mode==='indexed'?encodePCM(pcm).byteLength:pcm.length+1;
+        return true;
+      },
       ready:info=>{Object.assign(c,info);resolve();}
     },{rule,team:i%2+1});
     task.catch(reject);
@@ -40,7 +46,7 @@ async function run(count) {
       }
     },50);
     await sleep(500);
-    const before=clients.map(c=>({...c.stats,bytes:c.transport.bytes}));
+    const before=clients.map(c=>({...c.stats,bytes:c.transport.bytes,audio:c.audioBytes}));
     const start=performance.now(),cpu=process.cpuUsage();
     loop.enable();
     await sleep(+seconds*1000);
@@ -50,6 +56,7 @@ async function run(count) {
     const fps=delta('shown'),raw=delta('received');
     const avg=values=>rounded(values.reduce((a,b)=>a+b,0)/count);
     const bytes=clients.map((c,i)=>(c.transport.bytes-before[i].bytes)/duration);
+    const audio=clients.map((c,i)=>(c.audioBytes-before[i].audio)/duration);
     let clientRSSMiB;
     if(process.platform==='linux') {
       const rss=await Promise.all(clients.map(async c=>Number((await readFile('/proc/'+c.pid+'/status','utf8')).match(/VmRSS:\s+(\d+)/)[1])/1024));
@@ -57,6 +64,8 @@ async function run(count) {
     }
     console.log(JSON.stringify({count,rule,mode,sourceFPS:avg(raw),avgFPS:avg(fps),minFPS:rounded(Math.min(...fps)),
       KBpsPerCaller:avg(bytes.map(n=>n/1000)),pcmKBps:avg(delta('pcmBytes').map(n=>n/1000)),
+      audioKBps:avg(audio.map(n=>n/1000)),
+      totalMbps:rounded(bytes.reduce((v,n,i)=>v+n+audio[i],0)*8/1e6),
       nodeCPUPercent:rounded((used.user+used.system)/duration/10000),nodeRSSMiB:rounded(process.memoryUsage().rss/1048576),
       clientRSSMiB,loopP95ms:rounded(loop.percentile(95)/1e6)}));
   } finally {
