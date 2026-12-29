@@ -94,3 +94,42 @@ subcell geometry without supported glyphs. Use independently negotiated
 bitmap protocols only when available. Do not infer physical terminal
 appearance from a valid ANSI transcript. See `test/term/cell-art.test.js`
 and `scripts/check-clients.js` for decoded colors, glyphs and wire checks.
+
+## Wave 6 · Draw with terminal characters
+
+Run `node src/dev/cli.js start examples/harbor-lights.js` at 40×14 or larger. [Harbor Lights](../examples/harbor-lights.js) draws moving water, clouds and a lighthouse in the ordinary cell grid. **B** switches the lantern between shading and Braille on UTF-8 clients. **Q** or **Escape** exits. The ANSI version has its own palette. All four presentation tiers follow the same text path, including terminals with graphics enabled.
+
+Import the optional drawing functions inside a view. Supply a current capability snapshot and use the view's existing clock. For example, the following function returns a frame that fits a 40×10 Surface.
+
+```js
+import {textArt, texture} from '@lowtolerance/taf/term/text-art';
+
+function watch(ui, ctx) {
+  const art = textArt(40, 10, ui.capabilities, {
+    atMs: ctx.animationMs, mode: ctx.motion.mode,
+  });
+  art.layer((x, y) => texture(x / 6, y / 2, 91), {
+    dx: 0.5, ink: [4, 6, 14], paper: 0, dither: 'spatial',
+    lights: [{x: 24, y: 4, radius: 8, strength: 0.6}],
+  }).particles({count: 18, seed: 30, dx: 1.2, dy: -0.7, ink: 15});
+  art.type.box(0, 0, 40, 10).rule(0, 7, 39, 7)
+    .label(1, 8, 38, 'First watch', {align: 'center', fg: 14, bg: 0});
+  return art.frame;
+}
+```
+
+Pass the frame to a Surface with a meaningful `describe` callback, or mark it decorative when equivalent text is already present. Keep controls and focus in the view. Plain readers skip all decorative sampling and particles. They receive unstyled labels and ASCII borders. Prefer an explicit description of any information conveyed by the scene.
+
+### Samples and motion
+
+- Build one surface per paint. The usual 262,144-cell limit applies. Paint backgrounds first, then particles, rules and labels. Rebuild when the caller resizes or changes capabilities.
+- `layer(sample, options)` calls a trusted synchronous function with fractional cell coordinates and elapsed milliseconds. Return a density between zero and one or `null` for a missing sample. A cell with all samples missing leaves the previous layer intact. Other cells paint their own paper. Use `clip: {x,y,w,h}` to bound work without shifting the pattern.
+- The default `shade` mask uses space, three shades and full block. Choose `half` for two vertical samples, `quadrants` for a 2×2 block or `braille` for 2×4 dots. Both fine masks use half blocks on CP437. Choose Braille only when the terminal font supports the dots.
+- `ink` takes a single TAF color or 2–32 evenly spaced color stops. Density selects the ink as well as the glyph. The palette fit uses red-mean weighted RGB distance, with dark paper on classic clients. Use explicit indices to art-direct ANSI16. Spatial dithering uses a fixed 4×4 pattern. Optional temporal dithering changes its phase every 125 ms, which can increase traffic. Dithering defaults to off.
+- Use different horizontal and vertical velocities (`dx`, `dy` in cells per second) on separate layers for parallax. Sample `texture(x,y,seed)` at different scales for smooth, repeatable variation. Up to 16 radial lights or shadows modify density in screen space. Radius uses cell widths, counting each row as two widths. Strength ranges from −1 to 1.
+- `particles` distributes up to 1,024 wrapping, single-cell marks over the surface. An unsigned 32-bit seed and time determine their positions. Clipping hides points without redistributing them. Skipping intermediate frames leaves subsequent positions unchanged.
+- `art.transitionFrom(previous, progress, kind, seed)` returns a detached frame using the existing [transition rules](animation.md). The default is a seeded dissolve. Use progress from 0 to 1. Reduced or disabled motion freezes the sampling clock at zero and settles transitions immediately. Omit scheduled animation ticks for static callers.
+
+### Labels and shared borders
+
+For direct drawing on a Screen or offscreen surface, import `lettering(target, caps)` from `@lowtolerance/taf/term/lettering`. Each paint gets one context. Its `box` and horizontal or vertical `rule` calls join at shared cells, including corners and crossings. Both rule endpoints are included. The latest stroke supplies the style. `label(x, y, width, text, style)` measures the caller's encoded graphemes, clips at whole glyph boundaries and supports left, center and right alignment. Labels leave unused cells untouched.

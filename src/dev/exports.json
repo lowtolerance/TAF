@@ -382,6 +382,10 @@
     "KeyInput":{"category":"type","kind":"interface","spans":[[256,577,7,"src/ui/view.d.ts"]]},
     "parseKeys":{"category":"value","kind":"function","spans":[[74,197,5]]}
   }},
+  "@lowtolerance/taf/term/lettering":{"declaration":"src/term/lettering.d.ts","exports":{
+    "Lettering":{"category":"type","kind":"interface","spans":[[121,644,4]]},
+    "lettering":{"category":"value","kind":"function","spans":[[646,866,14]]}
+  }},
   "@lowtolerance/taf/term/mci":{"declaration":"src/term/mci.d.ts","exports":{
     "DOS_TO_ANSI":{"category":"value","kind":"variable","spans":[[549,570,16]]},
     "MciOptions":{"category":"type","kind":"interface","spans":[[267,535,9]]},
@@ -430,6 +434,12 @@
     "isRGB":{"category":"value","kind":"function","spans":[[212,258,6]]},
     "lerpColor":{"category":"value","kind":"function","spans":[[259,326,7]]},
     "rgb":{"category":"value","kind":"function","spans":[[106,167,4]]}
+  }},
+  "@lowtolerance/taf/term/text-art":{"declaration":"src/term/text-art.d.ts","exports":{
+    "TextArt":{"category":"type","kind":"interface","spans":[[935,1632,24]]},
+    "TextLayer":{"category":"type","kind":"interface","spans":[[410,933,10]]},
+    "textArt":{"category":"value","kind":"function","spans":[[1786,2078,42]]},
+    "texture":{"category":"value","kind":"function","spans":[[1634,1785,40]]}
   }},
   "@lowtolerance/taf/term/width":{"declaration":"src/term/width.d.ts","exports":{
     "charWidth":{"category":"value","kind":"function","spans":[[0,49,1]]},
