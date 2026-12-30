@@ -38,7 +38,7 @@ try {
   for (const n of [2, 3]) {
     const vector = n === 2 ? '[1, 0]' : '[1, 0, 0]';
     writeFileSync(join(dir, n+'.ts'), `
-      import {createPhysicsWorld,createVoxelTerrain,createPhysicsStream,createPhysicsReplica,
+      import {createPhysicsWorld,createPhysicsRegions,createVoxelTerrain,createPhysicsStream,createPhysicsReplica,
         createRagdoll,createStructure,createSoftBody,createPhysicsFactory,createPhysicsTimeline,
         type PhysicsCommand,type PhysicsVector} from '@lowtolerance/taf/physics';
       import {createWorld} from '@lowtolerance/taf/voxel/world';
@@ -74,6 +74,12 @@ try {
       const v = (x=0,y=0,z=0): PhysicsVector<${n}> => ${n===2?'[x,y]':'[x,y,z]'};
       const lab = await createPhysicsWorld({dimensions:${n},gravity:v()});
       try {
+        const map=createPhysicsRegions(lab,{size:16,radius:0,generate:(x,z)=>[
+          {position:v(16*x,-2,16*z),size:v(16,1,16)}]});
+        map.update([v(0),v(0)]);
+        map.update([v(24000)]);
+        if(map.stats.evicted!==1||map.regions[0].x!==1500) throw Error('Failed to stream terrain');
+        map.free();
         const gate = lab.ball({type:'fixed',radius:1,sensor:true,layer:2,mask:4});
         const target = lab.capsule({radius:.3,halfHeight:.4,layer:4,mask:2,
           material:'rubber',frictionCombine:'min',restitutionCombine:'max'});

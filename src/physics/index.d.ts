@@ -19,6 +19,7 @@ export * from './snapshot.js';
 export * from './character.js';
 export * from './projectiles.js';
 export * from './terrain.js';
+export * from './regions.js';
 
 export type Dimensions = 2 | 3;
 export type PhysicsVector<D extends Dimensions> = D extends 2

@@ -75,3 +75,9 @@ test('Studio can address Undertow independently from Undo',async()=>{
   assert.match(view.text,/Undertow 2D paused/);
   assert.match(view.text,/WEST/);
 });
+
+test('Studio X opens the Lab and focused X selects the Skyline pilot',async()=>{
+  const view=await show(['x','i','x','n','f8','5'],{cols:112,rows:32});
+  assert.match(view.text,/Skyline 2D paused/);
+  assert.match(view.text,/dynamic ball \(glider\)/);
+});

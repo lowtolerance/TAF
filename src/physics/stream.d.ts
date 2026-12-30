@@ -18,7 +18,8 @@ export interface PhysicsStream<D extends Dimensions = Dimensions, M = unknown> {
   push(snapshot: PhysicsSnapshot<D>, meta?: M | null): PhysicsFrame<D,M>;
   /** Oldest first. Capacity counts captures, independent of physics tick rate. */
   frames(): readonly PhysicsFrame<D,M>[];
-  /** Use the peer's last accepted sequence, or omit for a fresh keyframe. */
+  /** Use the peer's last accepted sequence, or omit for a keyframe.
+   * Frozen packets can be shared by peers with the same baseline. */
   packet(afterSequence?: number): PhysicsPacket<D,M> | null;
 }
 

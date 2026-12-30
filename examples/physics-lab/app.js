@@ -9,7 +9,7 @@ import {createPanel} from './panel.js';
 export const touchKeys=[
   {key:'left',label:'Left'},{key:'right',label:'Right'},{key:'s',label:'Action'},
   {key:'a',label:'Rally'},{key:'d',label:'2D / 3D'},{key:'u',label:'Undertow'},
-  {key:'v',label:'Replay'},{key:'y',label:'Foundry'},
+  {key:'x',label:'Skyline'},{key:'y',label:'Foundry'},
 ];
 
 const tiers=['ansi16','indexed256','truecolor','graphics'];
@@ -17,7 +17,7 @@ const names=['ANSI 16','256 COLOR','TRUECOLOR','PIXELS'];
 const breaks={rgb:{client:{color:'truecolor'}},indexed:{client:{color:256}},plain:{client:{plain:true}}};
 const common=[
   'U Undertow  A Rally  M Breach Y Foundry',
-  'D 2D/3D   R reset',
+  'X Skyline   D 2D/3D   R reset',
   'P pause/run   N single step   T tier',
   'I inspect   [ ] select   J push',
   'V replay/live   H close help   Q quit',
@@ -58,6 +58,15 @@ const yardKeys=[
   'G              Reverse rotors',
   ...common,
 ];
+const skyKeys=[
+  'Fly through the yellow rings.',
+  'Space / S  Climb  L/R  Slow / fast',
+  '3D Up/Down  Far / near lane',
+  'G  Skip to next 6 km district',
+  '16 pilots. Extra callers spectate.',
+  'X returns to the sandbox.',
+  ...common,
+];
 const tideKeys=[
   'Float cargo to the green dock.',
   'Space or S  Fire    Up/Down  Aim',
@@ -78,6 +87,13 @@ const replayKeys=[
   'V              Return to live room',
   'H / Q          Close help / quit',
 ];
+function skyStatus(bay,player,wide) {
+  const p=bay.pilots.get(player), stats=bay.regions.stats;
+  const info=p?(p.done?' FINISH':p.flash?' HIT':' FLY')+' '+Math.floor(p.body.position[0])+'M  RINGS '+p.score:
+    ' WATCH  TEAM '+bay.hits;
+  const lane=p && bay.dimensions===3?(p.lane===12?' MID':p.lane>12?' FAR':' NEAR'):'';
+  return info+'  ZONES '+stats.active+lane+(wide?'   LOADED '+stats.loaded+'  EVICTED '+stats.evicted:'');
+}
 function tideStatus(bay,wide) {
   const t=bay.tide, left=Math.ceil(t.remaining/60);
   const marks=t.links.filter(n=>!n).length;
@@ -108,6 +124,8 @@ function courseStatus(bay,player) {
 }
 function summary(room,player) {
   const {bay,paused}=room;
+  if(bay.skyline) return 'Skyline '+bay.dimensions+'D '+(paused?'paused':'live')+'.'+skyStatus(bay,player,true)+
+    '. Fly through the yellow rings. Space climbs. '+player.notice;
   if(bay.undertow) return 'Undertow '+bay.dimensions+'D '+(paused?'paused':'live')+'.'+tideStatus(bay,true)+
     '. Current '+bay.tide.flow+' metres per second. Move cargo to the green dock. '+player.notice;
   if(bay.yard) return 'Foundry '+bay.dimensions+'D '+(paused?'paused':'live')+'.'+yardStatus(bay,true)+
@@ -148,18 +166,20 @@ export function createDisplay() {
     const wide=w>=72;
     const label=wide?'  /  '+dims+'   '+state+'    '+room.players+' ONLINE':' '+dims+' '+state;
     frame.fill(0,0,w,1,' ',{bg:4});
-    const name=room.replayLabel||(bay.undertow?'   UNDERTOW':bay.yard?'   FOUNDRY':bay.ride?'    RALLY':bay.course?'   BREACH':' PHYSICS LAB');
+    const name=room.replayLabel||(bay.skyline?'   SKYLINE':bay.undertow?'   UNDERTOW':bay.yard?'   FOUNDRY':bay.ride?'    RALLY':bay.course?'   BREACH':' PHYSICS LAB');
     frame.put(0,0,name.padEnd(14),{fg:0,bg:6});
     frame.put(room.replayLabel?14:13,0,label,{fg:15,bg:4});
     frame.put(w-title.length-2,0,' '+title+' ',{fg:11,bg:4});
     const stats=wide?' GRAVITY '+bay.gravity+'   PARTS '+bay.pieces.size+'   HITS '+bay.hits+'   CHUTE X'+player.x+depth
       :' G'+bay.gravity+'  N'+bay.pieces.size+'  HIT '+bay.hits+'  X'+player.x+depth;
     frame.fill(0,hgt+1,w,1,' ',{bg:4});
-    const info=bay.undertow?tideStatus(bay,wide):bay.yard?yardStatus(bay,wide):bay.ride?' '+rallyStatus(bay.cars.get(player))+(wide?'     SUSPENSION / DISTANCE':''):bay.course?' '+courseStatus(bay,player)+(wide?'     REACH THE GREEN EXIT':''):stats;
+    const info=bay.skyline?skyStatus(bay,player,wide):bay.undertow?tideStatus(bay,wide):bay.yard?yardStatus(bay,wide):bay.ride?' '+rallyStatus(bay.cars.get(player))+(wide?'     SUSPENSION / DISTANCE':''):bay.course?' '+courseStatus(bay,player)+(wide?'     REACH THE GREEN EXIT':''):stats;
     frame.put(0,hgt+1,player.notice?' '+player.notice:info,{fg:player.notice?11:15,bg:4});
     frame.fill(0,hgt+2,w,2,' ',{bg:0});
     const hints=room.replayLabel?
-      [' Arrows scrub  P play/pause  N next',' V live   I inspect   T tier   H help']:bay.undertow?
+      [' Arrows scrub  P play/pause  N next',' V live   I inspect   T tier   H help']:bay.skyline?
+      [wide?' Space climb   L/R slow/fast   Up/Down lane in 3D   G next district':' Space climb   L/R speed   G district',
+       wide?' Fly through yellow rings   X sandbox  D 2/3D  V replay  T tier  H help':' X lab  D 2/3D  V replay  T tier  H help']:bay.undertow?
       [wide?' Space fire  Up/Down aim  L/R chute  B buoy  C crate  G current  W gust':' Space fire  L/R chute  B buoy  C crate',
        wide?' E predict  K save  L load  D 2/3D  V replay  I inspect  T tier  H help':' G flow  D 2/3D  K save  L load  H help']:bay.yard?
       [wide?' Left/Right crane   Space dummy   B ball   C crate   Up/Down material':' L/R crane  SPC dummy  B ball  C crate',
@@ -169,7 +189,7 @@ export function createDisplay() {
       [wide?' Left/Right walk   Up/Down aim   W/S depth   Space jump   F fire':' Arrows move/aim  Space jump  F fire',
        wide?' M sandbox  A rally  D 2/3D  I inspect  V replay  T tier  H help  Q quit':' M lab  D 2/3D  R reset  T tier  H help']:
       [wide?' Arrows aim   B ball   C crate   Space blast   K kick   G gravity':' Arrows aim  B ball  C crate  SPC blast',
-       wide?' U Undertow  Y Foundry  M Breach  A Rally  D 2/3D  I inspect  V replay  H':' U Undertow  Y Foundry M Breach A Rally'];
+       wide?' X Skyline  U Undertow  Y Foundry  M Breach  A Rally  D 2/3D  V replay  H':' X Skyline  U Undertow  A Rally  H more'];
     frame.put(0,hgt+2,hints[0],{fg:11,bg:0});
     frame.put(0,hgt+3,hints[1],{fg:14,bg:0});
     drawInspector(frame,room,player);
@@ -193,11 +213,11 @@ export async function playLab(ui,room,{graphics='text'}={}) {
     const view=player.replay?replayView(player):{room,player};
     const {bay,replayLabel}=view.room;
     const detail=[replayLabel,summary(view.room,view.player),describeInspector(bay,view.player)].filter(Boolean).join(' ');
-    if(help) return h('text',{fg:14},[(replayLabel?' REPLAY':bay.undertow?' UNDERTOW':bay.yard?' FOUNDRY':bay.ride?' RALLY':bay.course?' BREACH':' PHYSICS LAB')+'   /   CONTROLS',
-      '',...(replayLabel?replayKeys:bay.undertow?tideKeys:bay.yard?yardKeys:bay.ride?rallyKeys:bay.course?courseKeys:controls)].join('\n'));
+    if(help) return h('text',{fg:14},[(replayLabel?' REPLAY':bay.skyline?' SKYLINE':bay.undertow?' UNDERTOW':bay.yard?' FOUNDRY':bay.ride?' RALLY':bay.course?' BREACH':' PHYSICS LAB')+'   /   CONTROLS',
+      '',...(replayLabel?replayKeys:bay.skyline?skyKeys:bay.undertow?tideKeys:bay.yard?yardKeys:bay.ride?rallyKeys:bay.course?courseKeys:controls)].join('\n'));
     if(plain) return h('text',{},'Physics Lab\n'+detail+'\n'+
-      (replayLabel?'Arrows scrub. V returns live.':bay.undertow?'Space fires. B buoy. C crate. K save. L load.':bay.yard?'Arrows move and choose material. B ball. C crate.':bay.ride?'S brake.':bay.course?'Arrows walk and aim. Space jump. F fire.':
-        'B ball, C crate, Space blast. M Breach. A Rally. Y Foundry. U Undertow.')+' I inspect. V replay. H help. Q quit.');
+      (replayLabel?'Arrows scrub. V returns live.':bay.skyline?'Arrows change speed and lane. G skips district. X returns.':bay.undertow?'Space fires. B buoy. C crate. K save. L load.':bay.yard?'Arrows move and choose material. B ball. C crate.':bay.ride?'S brake.':bay.course?'Arrows walk and aim. Space jump. F fire.':
+        'B ball, C crate, Space blast. M Breach. A Rally. Y Foundry. U Undertow. X Skyline.')+' I inspect. V replay. H help. Q quit.');
     const frame=display(view.room,view.player,tiers[index],cols,rows);
     const props={id:'bay',frame,describe:()=>detail+' Press H for controls.'};
     if(index===3) return h(Bitmap,{...props,w:cols,h:rows});

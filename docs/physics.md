@@ -4,7 +4,7 @@ This experimental 1.7 module pairs TAF's [fixed-step loop](fixed-step.md) with R
 
 ## Try the Lab
 
-From a checkout of `experimental/1.7-taf-physics` with Node 24 or 26, run `npm ci --ignore-scripts` and `npm run physics`. For a local web cell preview use `npm run physics:web`. Every session starts in ANSI 16. Press **M** for the [Breach course](#breach-course), **A** to drive Rally, **Y** for the [Foundry](#foundry) or **U** for [Undertow](#undertow). Try dropping a crate on the right end of the beam, then pausing just before impact and stepping through it. Kick the hanging weight into the tower or aim underneath the stack and blast it apart.
+From a checkout of `experimental/1.7-taf-physics` with Node 24 or 26, run `npm ci --ignore-scripts` and `npm run physics`. For a local web cell preview use `npm run physics:web`. Every session starts in ANSI 16. Press **M** for the [Breach course](#breach-course), **A** to drive Rally, **Y** for the [Foundry](#foundry), **U** for [Undertow](#undertow) or **X** for [Skyline](#skyline). Try dropping a crate on the right end of the beam, then pausing just before impact and stepping through it. Kick the hanging weight into the tower or aim underneath the stack and blast it apart.
 
 | Key | Action |
 | --- | --- |
@@ -18,6 +18,7 @@ From a checkout of `experimental/1.7-taf-physics` with Node 24 or 26, run `npm c
 | A | Switch between the sandbox and Rally |
 | Y | Switch between the sandbox and the Foundry |
 | U | Switch between the sandbox and Undertow |
+| X | Switch between the sandbox and Skyline |
 | V | Replay this bay or return live |
 | I, [ and ], J | Inspect, select and push a body |
 | D | Switch bays. The inactive world keeps its state and stops ticking |
@@ -27,6 +28,22 @@ From a checkout of `experimental/1.7-taf-physics` with Node 24 or 26, run `npm c
 | H, Q | Toggle help or exit |
 
 For a local terminal with graphics support, run `npm run physics -- --detect` to negotiate. With known support you can grant `--graphics kitty` or `--graphics sixel --cell 8x16` explicitly, substituting the real cell dimensions. Use T to reach pixels. The normal web preview offers the three cell tiers. ANSI 16, indexed 256 and truecolor use native TAF-3D cell materials and a text HUD. Only the granted graphics path creates an RGB565 frame. H restores text controls. Plain mode reports a text summary. The minimum interactive grid is 40×14.
+
+## Skyline
+
+Press **X** to fly a 24 km city route. A white marker follows your red glider. Fly through yellow rings for points. A registered hit flashes green. Each district spans 6 km. The first ring is lined up for a hands-off glide. Tap **Space** for lift before the next roof. You can also launch from the street after hitting a wall.
+
+| Key | Skyline action |
+| --- | --- |
+| Space, Enter or S | Climb |
+| Left, Right | Set cruise speed to 9 or 22 m/s. Initial speed is 15 m/s |
+| Up, Down | Steer toward the far or near lane in 3D |
+| G | Restart the group at the next district entrance, cycling back to the start |
+| R | Start over from zero |
+| D, T | Change dimension or cycle available display tiers |
+| I, V | Inspect your pilot or replay recorded blocks, even after eviction |
+
+**Zones** counts active terrain regions. Wider displays also show total loads and evictions since the last restart. In a shared room the first 16 callers fly independently. Pilots collide with the city and pass through one another. Spectators follow the first pilot and take vacant seats in join order. A pilot’s district change or reset affects the whole room. Spectators cannot steer, reset the route or apply inspector impulses. On touchscreens choose **Skyline**, then tap **Action** to climb. Use **Type** for other keys such as **V**.
 
 ## Undertow
 
@@ -457,12 +474,47 @@ The synchronous `step` callback must advance the world exactly once. Keep it det
 
 `maxTicks` defaults to 1200 and is capped at 3600. `advance()` returns false at the limit. `maxCommands` defaults to 1024 and is capped at 4096, counting predictions, confirmations and rejections. Save the result of `save()` in host storage. It contains the recipe ID, dimensions, tick rate, current tick, confirmed commands including future inputs, and rejected IDs. Outstanding predictions are omitted. Supply the same recipe and compatible limits to resume. The default disposer frees the world. Supply `dispose(model)` when a model owns extra resources.
 
+### P16 · Streaming terrain and multiplayer updates
+
+`createPhysicsRegions` manages fixed box colliders, including sensors, around moving points of interest. Supply a synchronous chunk generator and the complete list of focus positions. In 2D only X changes the window. In 3D each window covers X and Z. The example streams a road under two players.
+
+```js
+import {createPhysicsWorld,createPhysicsRegions} from '@lowtolerance/taf/physics';
+
+const world = await createPhysicsWorld({dimensions:2});
+const road = createPhysicsRegions(world,{
+  size:24, radius:1, maxRegions:6,
+  generate(x) {
+    return [{position:[24*x+12,-0.5],size:[24,1],friction:0.8}];
+  }
+});
+const players = [0,3].map(x=>world.ball({position:[x,2],radius:0.5,velocity:[10,0]}));
+for (let tick=0; tick<300; tick++) {
+  road.update(players.map(body=>body.position));
+  world.step();
+}
+console.log(road.stats);
+road.free();
+world.free();
+```
+
+Positions and sizes use absolute world metres. Chunk indices use floor division, so a point just left of zero is in chunk −1. At radius one a lone player loads three chunks in 2D or nine in 3D. Overlapping windows share colliders. Choose enough padding to cover the largest movement between updates, including teleports before stepping. Keep moving bodies under application ownership.
+
+The source receives integer `(x,z)` coordinates with `z=0` in 2D. Return an array of box descriptions, or an empty array for vacant terrain. Keep generation free of side effects. Store durable edits in the source, then call `refresh(x,z)` to rebuild a loaded region. The new region replaces its old body handles. Other regions retain theirs. Use `update([])` to unload all terrain. Explicitly free the manager before freeing the world.
+
+The default budget is 256 regions. One update accepts up to 4,096 focus vectors and a combined limit of 4,096 regions and 16,384 boxes. Coordinates including padding must fit within ±2²² chunks. Rejected input and generator failures preserve the previous window. The solver uses single precision, so choose units and world bounds appropriate for the desired contact accuracy. Streaming alone does not change the coordinate origin.
+
+For viewers with the same last accepted sequence, `stream.packet(sequence)` reuses a frozen packet. Each successful push invalidates the cached keyframe and up to 16 delta baselines. A host may serialize each distinct packet once per capture and relay the bytes to matching recipients. Maintain each viewer's acknowledgement independently. Only acknowledge a packet after its replica accepts it.
+
 ## Share one Lab in a host
 
-The standalone app owns a private room. For a local multiplayer room, use the [Lab model](../examples/physics-lab/lab.js) and [view](../examples/physics-lab/app.js) from this checkout. Create one room with `await createLab()` and call `runApp(session, ui => playLab(ui, room, {graphics:mode}))` for each participant. Use that session's actual granted mode or omit it for cells. Each participant owns a separate display, sandbox chute and help state. The Foundry has one shared crane. All can change gravity, switch bays, pause and reset. The first attached view supplies the clock. When it leaves the next attached view takes over. With no participants the room stops. Free the room after all callers leave.
+The standalone app owns a private room. For a local multiplayer room, use the [Lab model](../examples/physics-lab/lab.js) and [view](../examples/physics-lab/app.js) from this checkout. Create one room with `await createLab()` and call `runApp(session, ui => playLab(ui, room, {graphics:mode}))` for each participant. Use that session's actual granted mode or omit it for cells. Each participant owns a separate display, sandbox chute and help state. The Foundry has one shared crane. Callers can change gravity, switch bays, pause and reset. In Skyline only pilots can reset the course. The first attached view supplies the clock. When it leaves the next attached view takes over. With no participants the room stops. Free the room after all callers leave.
 
 The original sandbox supports up to 48 displayed parts per bay and rejects overlapping spawns. It shares live state inside one process. Use the P7 state stream to serve remote viewers. As with any fixed-step simulation, choose a tick rate and speeds suitable for the smallest collider.
 
 ## Reproduce the checks
 
-Run `npm run check:physics` for solver behavior, Undertow delivery and recovery, Foundry scoring and crane controls, full Breach and Rally crossings, two loopback viewers, dropped packets, replay, Studio integration, tyre load and braking, thin-wall impacts, edits across four voxel chunks, two callers, all four tiers, 2D and 3D trajectory comparisons, headless Kitty and Sixel output and a packed TypeScript consumer. The protocol checks inspect in-memory terminal output. They cannot verify a particular physical display.
+Run `npm run check:physics` for solver behavior, region transitions, Skyline scoring, Undertow delivery and recovery, Foundry scoring and crane controls, full Breach and Rally crossings, two loopback viewers, dropped packets, replay, Studio integration, tyre load and braking, thin-wall impacts, edits across four voxel chunks, two callers, all four tiers, 2D and 3D trajectory comparisons, headless Kitty and Sixel output and a packed TypeScript consumer. The protocol checks inspect in-memory terminal output. They cannot verify a particular physical display.
+
+
+Run `npm run bench:physics` for a bounded in-process P16 workload. It advances 16 pilots and 48 spectators for 360 ticks in each dimension, changes clock owners, jumps districts and delays selected packets. It checks live and replica frames at all four tiers, then flies a single pilot through every block of the 24 km route at accelerated test speed. The JSON output separates simulation, packet construction, decode and sampled render timings. Offered bytes count uncompressed JSON sent to all recipients before losses. The benchmark uses no sockets or real-time pacing.

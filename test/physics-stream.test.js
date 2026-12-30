@@ -117,3 +117,90 @@ for (const dimensions of [2,3]) test(`${dimensions}D two loopback replicas recov
   assert.deepEqual(slow.current,fast.current);
   assert.equal(await pull(slow.sequence),null);
 });
+
+for (const dimensions of [2,3]) test(`${dimensions}D 200 viewers share packets by accepted baseline while terrain streams`, async t => {
+  const world = await scene(t,dimensions), stream = createPhysicsStream({capacity:5});
+  const vec = (...values) => values.slice(0,dimensions);
+  const tile = x => world.box({type:'fixed',position:vec(x,-3,0),size:vec(1,1,1)});
+  const left = tile(-1), center = tile(0), right = tile(1);
+  const initial = stream.push(world.snapshot(),{score:[0]});
+  const first = stream.packet();
+  const viewers = Array.from({length:200}, () => createPhysicsReplica());
+  for (const peer of viewers) {
+    assert.equal(stream.packet(),first);
+    assert.ok(peer.receive(first));
+  }
+  let delayed;
+  for (let tick=1;tick<=6;tick++) {
+    if (tick === 2) {
+      world.removeBody(left);
+      world.removeBody(right);
+      tile(2);
+    }
+    world.step();
+    const frame = stream.push(world.snapshot(),{score:[tick]});
+    assert.equal(frame.snapshot.bodies.find(b => b.id === center.id),initial.snapshot.bodies[2]);
+    const requests = new Map();
+    for (const [i,peer] of viewers.entries()) {
+      const ack = peer.sequence;
+      const packet = stream.packet(ack);
+      if (requests.has(ack)) assert.equal(packet,requests.get(ack));
+      else requests.set(ack,packet);
+      if (tick === 1) delayed = packet;
+      if (tick === 2 && i === 0) {
+        assert.deepEqual(packet.delta.removed,[left.id,right.id]);
+        assert.deepEqual(packet.delta.bodies.map(b=>b.id),[1,right.id+1]);
+        assert.throws(() => { packet.meta.score[0] = 999; });
+        assert.throws(() => { packet.delta.bodies[0].position[0] = 3; });
+        assert.throws(() => { packet.sequence = 1; });
+      }
+      // Four groups miss different numbers of frames, including a full
+      // history window. Every viewer reconnects on the final capture.
+      if (tick !== 6 && tick % [1,2,3,6][i%4]) continue;
+      assert.ok(peer.receive(packet));
+      assert.equal(peer.sequence,frame.sequence);
+    }
+    if (tick === 6) {
+      assert.equal(requests.size,4);
+      assert.equal(requests.get(1),stream.packet());
+      assert.equal(requests.get(1).kind,'full');
+      assert.equal(requests.get(6).kind,'delta');
+    }
+  }
+  for (const peer of viewers) {
+    assert.equal(peer.receive(delayed),false);
+    assert.deepEqual(peer.current,stream.frames().at(-1));
+  }
+  assert.deepEqual(initial.snapshot.bodies[1].position,vec(-1,-3,0));
+});
+
+test('delta cache is bounded per capture and invalidated on paused edits and world changes', async t => {
+  const world = await scene(t,2), next = await scene(t,3);
+  const stream = createPhysicsStream({capacity:32});
+  for (let i=0;i<20;i++) stream.push(world.snapshot(),{i});
+  const full = stream.packet(), oldest = stream.packet(1);
+  for (let ack=2;ack<20;ack++) {
+    const packet = stream.packet(ack);
+    assert.equal(packet.baseSequence,ack);
+    assert.equal(stream.packet(ack),packet);
+  }
+  // Eviction only changes identity. Replay still provides the old baseline.
+  assert.notEqual(stream.packet(1),oldest);
+  assert.deepEqual(stream.packet(1),oldest);
+  const cached = stream.packet(19);
+  assert.throws(() => stream.push(world.snapshot(),{invalid:Infinity}));
+  assert.equal(stream.packet(19),cached);
+  assert.equal(stream.packet(),full);
+  assert.equal(stream.packet(21),null);
+  world.bodies[0].setVelocity([0,5]);
+  stream.push(world.snapshot(),{i:20});
+  assert.notEqual(stream.packet(),full);
+  const edit = stream.packet(19);
+  assert.equal(edit.sequence,21);
+  assert.deepEqual(edit.delta.bodies[0].velocity,[0,5]);
+  assert.deepEqual(edit.meta,{i:20});
+  stream.push(next.snapshot());
+  assert.equal(stream.packet(19).kind,'full');
+  assert.equal(stream.packet(19),stream.packet());
+  assert.equal(stream.packet(19).snapshot.dimensions,3);
+});

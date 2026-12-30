@@ -1,11 +1,12 @@
 // Each viewer chooses a body independently. Never retain solver handles between
 // frames. A body can vanish during a reset, a terrain edit or a replay seek.
-const scope=bay=>(bay.undertow?'undertow':bay.yard?'foundry':bay.ride?'rally':bay.course?'breach':'lab')+bay.dimensions;
+const scope=bay=>(bay.skyline?'skyline':bay.undertow?'undertow':bay.yard?'foundry':bay.ride?'rally':bay.course?'breach':'lab')+bay.dimensions;
 
 export function selectedBody(bay,player,bodies=bay.world.bodies) {
   const current=player.inspectScope===scope(bay) && bodies.find(body=>body.id===player.inspectId);
   if(current) return current;
   // Replays rebuild seat objects. Match the stable seat id in either view.
+  if(bay.skyline) for(const [seat,pilot] of bay.pilots) if(seat.id===player.id) return pilot.body;
   if(bay.ride) for(const [seat,car] of bay.cars) if(seat.id===player.id) return car.body;
   return bodies.find(body=>body.type==='dynamic') || bodies[0];
 }

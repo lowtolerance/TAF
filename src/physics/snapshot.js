@@ -117,10 +117,22 @@ export function readPhysicsSnapshot(value) {
 export function createSnapshotReader() {
   let worldId, revision = 0;
   const link = event => ({...event,a:event.a.id,b:event.b.id});
+  // Fixed colliders cannot move or change shape. Retain one validated pose
+  // per live handle, without pinning retired terrain or recycled solver ids.
+  const fixed = new WeakMap();
+  function capture(body,d) {
+    if (body.type !== 'fixed') return {...body,mass:body.type === 'dynamic' ? body.mass : null};
+    let cached = fixed.get(body);
+    if (!cached) {
+      cached = pose({...body,mass:null},d);
+      fixed.set(body,cached);
+    }
+    return cached;
+  }
   return world => readPhysicsSnapshot({
     worldId:worldId ??= randomUUID(), revision:++revision,
     dimensions:world.dimensions, tickRate:world.tickRate, tick:world.tick, gravity:world.gravity,
-    bodies:world.bodies.map(body => ({...body,mass:body.type === 'dynamic' ? body.mass : null})),
+    bodies:world.bodies.map(body => capture(body,world.dimensions)),
     joints:world.joints.map(link), contacts:world.contacts.map(link),
     triggers:world.triggers.map(({type,sensor,other}) => ({type,sensor:sensor.id,other:other.id})),
     breaks:world.breaks.map(({joint:{type,a,b},speed}) => ({type,a:a.id,b:b.id,speed})),
@@ -137,14 +149,23 @@ export function diffPhysicsSnapshots(base, next) {
   next = readPhysicsSnapshot(next);
   check(next.worldId === base.worldId && next.dimensions === base.dimensions
     && next.tickRate === base.tickRate && next.revision > base.revision && next.tick >= base.tick, 'snapshot sequence');
-  const old = new Map(base.bodies.map(b => [b.id,b]));
-  const bodies = next.bodies.filter(body => {
-    const before = old.get(body.id);
-    old.delete(body.id);
-    return !same(body,before);
-  });
+  // Both lists are validated in ascending id order. Walk them once without a
+  // per-baseline index or serializing stationary terrain and moving objects.
+  const old = base.bodies, bodies = [], removed = [];
+  let i = 0;
+  for (const body of next.bodies) {
+    while (i < old.length && old[i].id < body.id) removed.push(old[i++].id);
+    if (old[i]?.id !== body.id) {
+      bodies.push(body);
+      continue;
+    }
+    const before = old[i++];
+    if (body === before) continue;
+    if (body.position.some((x,k) => x !== before.position[k]) || !same(body,before)) bodies.push(body);
+  }
+  while (i < old.length) removed.push(old[i++].id);
   const delta = {worldId:next.worldId,baseRevision:base.revision,revision:next.revision,tick:next.tick,
-    bodies:Object.freeze(bodies),removed:Object.freeze([...old.keys()])};
+    bodies:Object.freeze(bodies),removed:Object.freeze(removed)};
   for (const key of extras) if (!same(base[key],next[key])) delta[key] = next[key];
   return Object.freeze(delta);
 }

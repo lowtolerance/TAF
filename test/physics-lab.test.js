@@ -166,6 +166,12 @@ for(const mode of ['kitty','sixel']) test('Lab '+mode+' packets, grant limits, h
     await b.send('g');
     assert.ok((await a.send('n')).includes(marker));
     assert.equal(room.bay.tide.flow,-4);
+    assert.ok((await a.send('x')).includes(marker));
+    assert.ok(room.bay.skyline);
+    await b.send(' ');
+    assert.ok((await a.send('n')).includes(marker));
+    assert.equal(room.bay.hits,0);
+    assert.equal(room.bay.pilots.size,2);
     const help=await a.send('h');
     assert.match(help,/CONTROLS/);
     assert.ok(!help.includes(marker));
@@ -196,4 +202,16 @@ test('Undertow keyboard, saved and reloaded current, plain view and compact help
   assert.match(plain.text,/Undertow 2D paused/);
   assert.match(plain.text,/Current -4/);
   assert.doesNotMatch(plain.text,/[▀▄█\x1b]/);
+});
+
+test('Skyline starts in VGA at 40x14 and describes the active district in plain mode',async()=>{
+  const options={cols:40,rows:14,reducedMotion:true};
+  const start=await capture('ansi',['p','x','d','g','up','n'],options);
+  assert.match(start.text,/SKYLINE +3D HOLD +ANSI 16/);
+  assert.match(start.text,/6002M +RINGS 0 +ZONES 9 FAR/);
+  const plain=await capture('ansi',['p','x','g','n'],{...options,plain:true});
+  assert.match(plain.text,/Skyline 2D paused/);
+  assert.match(plain.text,/6002M/);
+  const help=await capture('ansi',['x','h'],options);
+  assert.match(help.text,/Fly through the yellow rings/);
 });

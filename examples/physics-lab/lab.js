@@ -1,3 +1,4 @@
+import {createSkyline} from './skyline.js';
 import {createUndertow} from './undertow.js';
 import {createYard} from './yard.js';
 import {createRally} from './ride.js';
@@ -129,9 +130,10 @@ export async function createLab({undertow}={}) {
   function switchBay(index) {
     current=index;
     const create=current>=6?createYard:current>=4?createRally:createCourse;
-    bays[current]??=current>=8?createUndertow(factories[current&1],2+(current&1)):
+    bays[current]??=current>=10?createSkyline(factories[current&1](),members):current>=8?createUndertow(factories[current&1],2+(current&1)):
       create(worlds[current],members);
     const bay=bays[current];
+    if(bay.skyline) bay.act(null);
     for(const member of members) {
       member.notice='';
       if(bay.course || bay.ride) bay.act(null,member);
@@ -151,13 +153,14 @@ export async function createLab({undertow}={}) {
       // packet-supplied id. Reject gaps so a retransmission cannot double fire.
       submit(sequence,key) {
         if(!members.has(player) || !Number.isSafeInteger(sequence) || sequence!==ack+1) return false;
-        const allowed=bays[current].undertow?['left','right','up','down','s','enter',' ','f','b','c','g','w']:
+        const allowed=bays[current].skyline?['left','right','up','down','s','enter',' ']:
+          bays[current].undertow?['left','right','up','down','s','enter',' ','f','b','c','g','w']:
           bays[current].yard?['left','right','up','down','s','enter',' ','b','c','g']:
           ['left','right','up','down','w','s','f','enter',' ','k','b','c'];
         if(!allowed.includes(key)) return false;
         if(player.replay) return false;
         player.input(key);
-        if(bays[current].undertow && player.notice) return false;
+        if((bays[current].undertow || bays[current].skyline) && player.notice) return false;
         ack=sequence;
         return true;
       },
@@ -173,6 +176,10 @@ export async function createLab({undertow}={}) {
           if(!inspectInput(key,replayView(player).room.bay,player)) scrub(player.replay,key);
           return;
         }
+        if(bays[current].skyline && player.inspect && key==='j' && !bays[current].pilots.has(player)) {
+          player.notice='Spectating';
+          return;
+        }
         if(bays[current].undertow && player.inspect && key==='j') {
           const body=selectedBody(bays[current],player);
           player.notice=body?.type==='dynamic'?bays[current].act('push:'+body.id,player):'Select a dynamic body';
@@ -186,16 +193,17 @@ export async function createLab({undertow}={}) {
         dirty=true;
         if(key==='d') switchBay(current^1);
         else if(key==='m') switchBay((current&1)+(bays[current].course?0:2));
+        else if(key==='x') switchBay((current&1)+(bays[current].skyline?0:10));
         else if(key==='u') switchBay((current&1)+(bays[current].undertow?0:8));
         else if(key==='y') switchBay((current&1)+(bays[current].yard?0:6));
         else if(key==='a') switchBay((current&1)+(bays[current].ride?0:4));
         else if(key==='p' && !bays[current].ended) paused=!paused;
         else if(key==='n' && paused) step();
-        else if(bays[current].undertow || bays[current].yard || bays[current].course || bays[current].ride) player.notice=bays[current].act(key,player);
+        else if(bays[current].skyline || bays[current].undertow || bays[current].yard || bays[current].course || bays[current].ride) player.notice=bays[current].act(key,player);
         else if(key==='left'||key==='right') player.x=limit(player.x+(key==='left'?-1:1),-11,11);
         else if(key==='w'||key==='s') player.z=limit(player.z+(key==='s'?-1:1),-2,2);
         else player.notice=bays[current].act(key,player);
-        if(['a','u','y','m','d','r','l','k'].includes(key)) capture();
+        if(['a','u','x','y','m','d','r','l','k'].includes(key) || (bays[current].skyline && key==='g')) capture();
       },
       leave(){
         if(!members.delete(player)) return;
@@ -205,7 +213,7 @@ export async function createLab({undertow}={}) {
       },
     };
     members.add(player);
-    if(bays[current].course || bays[current].ride) bays[current].act(null,player);
+    if(bays[current].course || bays[current].ride || bays[current].skyline) bays[current].act(null,player);
     dirty=true;
     capture();
     return player;

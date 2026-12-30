@@ -12,6 +12,7 @@ import {characterSystem} from './character.js';
 import {projectileSystem} from './projectiles.js';
 import {createSnapshotReader} from './snapshot.js';
 export {readPhysicsSnapshot, diffPhysicsSnapshots, applyPhysicsDelta} from './snapshot.js';
+export {createPhysicsRegions} from './regions.js';
 export {createVoxelTerrain} from './terrain.js';
 
 // The fixed-step host owns time. Only the requested dimension loads a WASM

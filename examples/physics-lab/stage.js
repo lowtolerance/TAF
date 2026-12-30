@@ -1,3 +1,4 @@
+import {paintCity} from './city.js';
 import {paintHarbor} from './harbor.js';
 import {paintFoundry} from './foundry.js';
 import {createScene,createViewport3D} from '@lowtolerance/taf/3d';
@@ -404,10 +405,10 @@ export function createStage(tier,cols,rows) {
   let fixed,course,paintCourse;
   const models=new WeakMap();
   return function render(bay,player) {
-    if(bay.ride || bay.yard || bay.undertow){
+    if(bay.skyline || bay.ride || bay.yard || bay.undertow){
       scene.children.length=0;
       fixed=undefined;
-      const paint=bay.undertow?paintHarbor:bay.yard?paintFoundry:paintTrack;
+      const paint=bay.skyline?paintCity:bay.undertow?paintHarbor:bay.yard?paintFoundry:paintTrack;
       const camera=paint(scene,bay,player,detail,{link,pose,orb,aspect});
       return instrument(view,scene,camera,bay,player,cols,rows,detail);
     }

@@ -18,14 +18,21 @@ function copyMeta(value, depth = 0) {
 }
 
 const validSequence = n => Number.isSafeInteger(n) && n >= 0;
+// Most viewers acknowledge one of the same few captures. Bound the temporary
+// deltas independently of replay capacity, even if every viewer has a different ACK.
+const maxDeltas = 16;
 export function createPhysicsStream({capacity = 240} = {}) {
   if (!validSequence(capacity) || capacity < 1 || capacity > 4096)
     throw RangeError('Expected physics stream capacity from 1 to 4096');
   const streamId = randomUUID(), history = new Map();
-  let latest = null;
+  const deltas = new Map();
+  let latest = null, full = null;
   function push(snapshot, meta = null) {
     const sequence = (latest?.sequence ?? 0) + 1;
     const frame = Object.freeze({sequence,snapshot:readPhysicsSnapshot(snapshot),meta:copyMeta(meta)});
+    // Invalidate only on a successful push, including a paused edit or world swap.
+    deltas.clear();
+    full = null;
     latest = frame;
     history.set(sequence,frame);
     history.delete(sequence-capacity);
@@ -34,15 +41,20 @@ export function createPhysicsStream({capacity = 240} = {}) {
   function packet(afterSequence = 0) {
     if (!validSequence(afterSequence)) throw RangeError('Invalid physics sequence');
     if (!latest || afterSequence >= latest.sequence) return null;
+    const cached = deltas.get(afterSequence);
+    if (cached) return cached;
     const {sequence,snapshot,meta} = latest;
     const base = history.get(afterSequence)?.snapshot;
     // Acknowledgements are independent per recipient. The last sent frame
     // may have been dropped or rejected, so never assume it was applied.
     if (base && base.worldId === snapshot.worldId && snapshot.revision > base.revision) {
       const delta = diffPhysicsSnapshots(base,snapshot);
-      return Object.freeze({kind:'delta',streamId,sequence,meta,baseSequence:afterSequence,delta});
+      const packet = Object.freeze({kind:'delta',streamId,sequence,meta,baseSequence:afterSequence,delta});
+      if (deltas.size === maxDeltas) deltas.delete(deltas.keys().next().value);
+      deltas.set(afterSequence,packet);
+      return packet;
     }
-    return Object.freeze({kind:'full',streamId,sequence,meta,snapshot});
+    return full ??= Object.freeze({kind:'full',streamId,sequence,meta,snapshot});
   }
   return Object.freeze({push,packet,frames:() => Object.freeze([...history.values()])});
 }
