@@ -23,6 +23,17 @@ async function initialize(dimensions) {
     ? await import('@dimforge/rapier2d-compat')
     : await import('@dimforge/rapier3d-compat');
   await rapier.init();
+  // Rapier compiles the stepping and contact paths lazily. Pay the cold
+  // cost once per solver during loading, without ticking any caller's world.
+  const v=(x,y,z=0)=>dimensions===2?[x,y]:[x,y,z];
+  const trial=makeWorld(rapier,dimensions,60,vector(v(0,-9.81)));
+  try {
+    trial.box({type:'fixed',position:v(0,-.5),size:v(8,1,8)});
+    trial.box({type:'fixed',position:v(0,1),size:v(2,2,2),sensor:true});
+    trial.ball({radius:.5,position:v(0,.49),velocity:v(1,-2),ccd:true});
+    trial.step();
+    trial.step();
+  } finally { trial.free(); }
   return rapier;
 }
 

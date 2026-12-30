@@ -25,6 +25,15 @@ for (const dimensions of [2, 3]) {
     return world;
   }
 
+  test(`${dimensions}D • cold solver initialization leaves the caller at tick zero`,async t=>{
+    const world=await setup(t);
+    assert.equal(world.tick,0);
+    for(const key of ['bodies','contacts','triggers','impacts','breaks','joints'])
+      assert.deepEqual(world[key],[]);
+    assert.equal(world.ball({radius:.5}).id,1);
+    assert.equal(world.snapshot().revision,1);
+  });
+
   test(`${dimensions}D • impulse is immediate, forces sum for one tick, gravity persists`, async t => {
     const world = await setup(t, {tickRate:30, gravity:v(0,-6)});
     const body = world.ball({position:v(1), radius:0.5, mass:2});

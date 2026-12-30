@@ -28,7 +28,9 @@ function stats(values) {
     overBudget:a.filter(x=>x>interval).length};
 }
 async function host(d) {
+  const boot=performance.now();
   const room=await createLab(), peers=[], times=[], cpu=[], late=[], sockets=[], roundTrips=[];
+  const loadMs=Math.round(performance.now()-boot);
   let inputs=0, bytes=0, skipped=0, complete=0;
   const server=createServer(socket=>{
     if(peers.length>=count) return socket.destroy();
@@ -107,6 +109,7 @@ async function host(d) {
     assert.equal(room.bay.world.tick,ticks);
     assert.ok(inputs>0);
     parentPort.postMessage({dimensions:d,complete,inputs,bytes,skipped,elapsedMs:Math.round(end-start),
+      loadMs,firstTickMs:+times[0].toFixed(3),worstTick:times.indexOf(Math.max(...times))+1,
       worstTickCpuMs:cpu[times.indexOf(Math.max(...times))],cpuMs:stats(cpu),tickMs:stats(times),latenessMs:stats(late),sendMs:stats(sockets),ackMs:stats(roundTrips),final});
   } finally {
     server.close();
