@@ -1,5 +1,6 @@
 // Lower a bounded JSX component to desktop TAF and native C. Never evaluate
 // source or inject identifiers into generated code. State lives in typed slots.
+import {pvOp,pvFixed} from './portable-values.mjs';
 import {fetchInt,fetchJSON} from './portable-http.mjs';
 import ts from 'typescript';
 import {createHash} from 'node:crypto';
@@ -42,7 +43,8 @@ function parse(source,name) {
     return text;
   }
   const val=(type,js,c=js,size=type==='int'?4:1)=>({type,js,c,size});
-  let documentName;
+  let documentName,decimals=false;
+  const strings=[];
   const fields=[],aliases=new Map(),loads=[];
   function pathOf(node) {
     let n=node;
@@ -92,7 +94,8 @@ function parse(source,name) {
         return dep.i;
       });
       for (const i of deps) watched.add(i);
-      effects.push({deps,steps:handler(args[0],true)});
+      const textDeps=deps.map(i=>[...slots.values()][i].string);
+      effects.push({deps,textDeps,steps:handler(args[0],true)});
       continue;
     }
     if (!ts.isVariableStatement(stmt)||effects.length) fail(stmt,'Declare state before effects');
@@ -125,6 +128,23 @@ function parse(source,name) {
         key=key.elements[0].name;
         v=v.arguments[0];
       }
+      if (ts.isStringLiteral(v)||ts.isNoSubstitutionTemplateLiteral(v)) {
+        if (strings.length>=4) fail(v,'Expected at most four string variables');
+        const value=string(v,v.text);
+        slots.set(bind(key),{i:slots.size,hook,type:'text',string:strings.length,value});
+        if (hook) setters.set(setter,slots.get(key.text));
+        strings.push(value);
+        continue;
+      }
+      const scaled=call(v,'decimal')&&v.arguments.length===1
+        ? literalDecimal(v.arguments[0])??integer(v.arguments[0],0,9999)*10000
+        : literalDecimal(v);
+      if (scaled!==undefined) {
+        decimals=true;
+        slots.set(bind(key),{i:slots.size,hook,type:'decimal',value:scaled});
+        if (hook) setters.set(setter,slots.get(key.text));
+        continue;
+      }
       const flag=[ts.SyntaxKind.TrueKeyword,ts.SyntaxKind.FalseKeyword].includes(v.kind);
       const state={i:slots.size,hook,type:flag?'bool':'int',value:flag?v.kind===ts.SyntaxKind.TrueKeyword:integer(v,0,9999)};
       slots.set(bind(key),state);
@@ -135,10 +155,65 @@ function parse(source,name) {
     if (!n || !ts.isIdentifier(n)||!slots.has(n.text)) fail(n,'Unknown local state');
     return slots.get(n.text);
   }
+  function literalDecimal(n) {
+    const negative=ts.isPrefixUnaryExpression(n)&&n.operator===ts.SyntaxKind.MinusToken;
+    const token=negative?n.operand:n;
+    if (!ts.isNumericLiteral(token)) return;
+    const raw=token.getText();
+    if (!negative&&!raw.includes('.')) return;
+    if (!/^(?:\d{1,4}(?:\.\d{0,4})?|\.\d{1,4})$/.test(raw))
+      fail(n,'Expected decimal with at most four digits on each side');
+    const [whole,fraction='']=raw.split('.');
+    decimals=true;
+    return (negative?-1:1)*(Number(whole)*10000+Number(fraction.padEnd(4,'0')));
+  }
+  function promote(n,a) {
+    decimals=true;
+    if (a.type==='decimal') return a;
+    if (a.type!=='int') fail(n,'Expected a number');
+    return val('decimal','('+a.js+'*10000)','('+a.c+'*10000)');
+  }
+  function fixed(a,digits) {
+    return val('text','pvFixed('+a.js+','+digits+')','pv_fixed('+a.c+','+digits+').data',digits===4?10:6+(digits?digits+1:0));
+  }
+  function method(n,sub) {
+    const a=sub(n.expression.expression),name=n.expression.name.text,args=n.arguments;
+    if (name==='toFixed'&&args.length===1)
+      return fixed(promote(n,a),integer(args[0],0,4));
+    if (a.type!=='text') fail(n,'Expected text receiver');
+    if (name==='slice'&&(args.length===1||args.length===2)) {
+      const start=integer(args[0],0,40),end=args.length===2?integer(args[1],0,40):40;
+      return val('text','('+a.js+').slice('+start+','+end+')','pv_slice('+a.c+','+start+','+end+').data',
+        Math.max(0,Math.min(end,a.size)-start));
+    }
+    if (['toUpperCase','toLowerCase','trim'].includes(name)&&!args.length) {
+      const c=name==='trim'?'pv_trim('+a.c+')':'pv_case('+a.c+','+(name==='toUpperCase')+')';
+      return val('text','('+a.js+').'+name+'()',c+'.data',a.size);
+    }
+    if (['includes','startsWith','endsWith','replace'].includes(name)&&args.length===(name==='replace'?2:1)) {
+      const [b,r]=args.map(sub);
+      if (b.type!=='text'||(r&&r.type!=='text')) fail(n,'Expected string arguments');
+      if (r) return val('text','('+a.js+').replace('+b.js+',()=>'+r.js+').slice(0,40)',
+        'pv_replace('+a.c+','+b.c+','+r.c+').data',Math.min(40,a.size+r.size));
+      const fn={includes:'strstr',startsWith:'pv_starts',endsWith:'pv_ends'}[name];
+      return val('bool','('+a.js+').'+name+'('+b.js+')','('+fn+'('+a.c+','+b.c+')'+(name==='includes'?'!=NULL':'')+')');
+    }
+    fail(n,'Unsupported string method or arity');
+  }
   function expr(node,depth=0) {
     const n=unwrap(node);
     if (!n||depth>12) fail(n,'Expected a bounded expression');
     const sub=x=>expr(x,depth+1);
+    const literal=literalDecimal(n);
+    if (literal!==undefined) return val('decimal','('+literal+')');
+    if (call(n,'decimal')&&n.arguments.length===1) return promote(n,sub(n.arguments[0]));
+    if (call(n,'jsonNumber')&&n.arguments.length===1) {
+      decimals=true;
+      const i=project(n.arguments[0],'d',4);
+      return val('decimal',"Number(fields["+i+"].replace('.',''))",'pv_read(s->fields['+i+'])');
+    }
+    if (ts.isCallExpression(n)&&!n.questionDotToken&&ts.isPropertyAccessExpression(n.expression)&&!n.expression.questionDotToken)
+      return method(n,sub);
     if (call(n,'jsonText')||call(n,'jsonDecimal')||call(n,'jsonCount')) {
       const kind=call(n,'jsonText')?'t':call(n,'jsonDecimal')?'d':'a';
       if (n.arguments.length!==(kind==='a'?1:2)) fail(n,'Invalid JSON arguments');
@@ -150,13 +225,16 @@ function parse(source,name) {
     if (ts.isIdentifier(n)) {
       if (locals.has(n.text)) return locals.get(n.text);
       const s=slot(n);
+      if (s.type==='text') return val('text','s['+s.i+']','s->strings['+s.string+'].data',40);
       if (s.type==='list') fail(n,'Use list.length or list.map');
       return val(s.type,'s['+s.i+']','s->v['+s.i+']');
     }
     if (ts.isPropertyAccessExpression(n)&&!n.questionDotToken&&n.name.text==='length') {
-      const l=slot(n.expression);
-      if (l.type!=='list') fail(n,'Expected list');
-      return val('int','s['+l.i+']','s->v['+l.i+']');
+      const l=ts.isIdentifier(n.expression)&&slots.get(n.expression.text);
+      if (l?.type==='list') return val('int','s['+l.i+']','s->v['+l.i+']');
+      const a=sub(n.expression);
+      if (a.type!=='text') fail(n,'Expected list or string');
+      return val('int','('+a.js+').length','((int)strlen('+a.c+'))');
     }
     if (ts.isNumericLiteral(n)) return val('int',String(integer(n,0,9999)));
     if (n.kind===ts.SyntaxKind.TrueKeyword||n.kind===ts.SyntaxKind.FalseKeyword) return val('bool',n.getText());
@@ -164,20 +242,43 @@ function parse(source,name) {
       const str=string(n,n.text);
       return val('text',q(str),q(str),str.length);
     }
+    if (ts.isPrefixUnaryExpression(n)&&n.operator===ts.SyntaxKind.MinusToken) {
+      const a=promote(n,sub(n.operand));
+      return val('decimal','(-('+a.js+'))','(-('+a.c+'))');
+    }
     if (ts.isPrefixUnaryExpression(n)&&n.operator===ts.SyntaxKind.ExclamationToken) {
       const a=sub(n.operand);
       if (a.type!=='bool') fail(n,'Expected boolean operand');
       return val('bool','(!'+a.js+')','(!'+a.c+')');
     }
     if (ts.isConditionalExpression(n)) {
-      const t=sub(n.condition),a=sub(n.whenTrue),b=sub(n.whenFalse);
+      const t=sub(n.condition);
+      let a=sub(n.whenTrue),b=sub(n.whenFalse);
+      if (a.type==='decimal'||b.type==='decimal') {
+        a=promote(n,a);
+        b=promote(n,b);
+      }
       if (t.type!=='bool'||a.type!==b.type) fail(n,'Conditional needs boolean and matching branches');
       const format=k=>'('+t[k]+' ? '+a[k]+' : '+b[k]+')';
       return val(a.type,format('js'),format('c'),Math.max(a.size,b.size));
     }
     if (ts.isBinaryExpression(n)) {
       const a=sub(n.left),b=sub(n.right),op=n.operatorToken.getText();
-      if (a.type==='text'||b.type==='text') fail(n,'Use a template for text');
+      const comparison=['===','!==','>','<','>=','<='].includes(op);
+      const cop=op.replace('===','==').replace('!==','!=');
+      if (a.type==='text'||b.type==='text') {
+        if (a.type!==b.type) fail(n,'Expected two strings');
+        if (op==='+') return val('text','('+a.js+'+'+b.js+').slice(0,40)',
+          'pv_join('+a.c+','+b.c+').data',Math.min(40,a.size+b.size));
+        if (!comparison) fail(n,'Unsupported text operator');
+        return val('bool','('+a.js+op+b.js+')','(strcmp('+a.c+','+b.c+')'+cop+'0)');
+      }
+      if (a.type==='decimal'||b.type==='decimal') {
+        const x=promote(n,a),y=promote(n,b);
+        if (comparison) return val('bool','('+x.js+op+y.js+')','('+x.c+cop+y.c+')');
+        if (!['+','-','*','/'].includes(op)) fail(n,'Unsupported decimal operator');
+        return val('decimal',"pvOp("+x.js+",'"+op+"',"+y.js+")","pv_op("+x.c+",'"+op+"',"+y.c+")");
+      }
       if (op==='+'||op==='-') {
         return val('int','bound(Number('+a.js+') '+op+' Number('+b.js+'))',
           'portable_bound('+a.c+' '+op+' '+b.c+')');
@@ -347,7 +448,11 @@ function parse(source,name) {
         rhs=a.right;
       }
       if (effect&&watched.has(dest.i)) fail(a,'Effect writes a watched dependency');
-      const v=expr(rhs);
+      const v=dest.type==='decimal'?promote(rhs,expr(rhs)):expr(rhs);
+      if (v.type==='text'&&dest.type==='text') {
+        target.push({js:'s['+dest.i+'] = '+v.js+';',c:'s->strings['+dest.string+'] = pv_slice('+v.c+',0,40);'});
+        continue;
+      }
       if (v.type!==dest.type) fail(a,'Assignment changes state type');
       target.push({js:'s['+dest.i+'] = '+v.js+';',c:'s->v['+dest.i+'] = '+v.c+';'});
     }
@@ -370,6 +475,7 @@ function parse(source,name) {
         }
       } else parts.push(expr(e));
     } else fail(ch,'Expected text content');
+    for (const [i,part] of parts.entries()) if (part.type==='decimal') parts[i]=fixed(part,4);
     if (parts.some(p=>p.type==='bool')||parts.length>13||parts.reduce((sum,p)=>sum+p.size,0)>max)
       fail(n,'Label must fit '+max+' cells with up to six text or integer substitutions');
     return parts;
@@ -468,15 +574,16 @@ function parse(source,name) {
     loads[0](fields.join(';'));
   }
   if (!widgets.length) fail(fn,'Empty application');
-  return {title,widgets,buttons,tasks,effects,lists:[...lists.values()].map(l=>l.values),initial:[...slots.values()].map(s=>s.value)};
+  return {title,widgets,buttons,tasks,effects,strings,decimals,lists:[...lists.values()].map(l=>l.values),initial:[...slots.values()].map(s=>s.value)};
 }
 
 // Effects run in declaration order after a complete action. A later effect
 // cannot write an earlier dependency, so one pass always settles.
 function effectCode(effects,lang) {
   const native=lang==='c',state=native?'s->v':'s',prev=native?'s->previous':'previous';
-  return effects.map(({deps,steps})=>{
-    const checks=deps.map(i=>prev+'['+i+'] !='+(native?'':'=')+' '+state+'['+i+']');
+  return effects.map(({deps,textDeps,steps})=>{
+    const checks=deps.map((i,j)=>native&&textDeps[j]!==undefined?
+      'strcmp(s->prior['+textDeps[j]+'].data,s->strings['+textDeps[j]+'].data)':prev+'['+i+'] !='+(native?'':'=')+' '+state+'['+i+']');
     return '    if ('+['mount',...checks].join(' || ')+') { '+steps.map(a=>a[lang]).join(' ')+' }';
   }).join('\n');
 }
@@ -563,7 +670,7 @@ function desktop(ir) {
   const handlers=buttons.flatMap(b=>Object.entries(b.handlers).map(([key,steps])=>
     "    if (i==="+b.index+" && key==='"+key+"') { "+steps.map(s=>s.js).join(' ')+" }"));
   return `import {createElement as h,runView} from '@lowtolerance/taf';${network?'\n'+normalize(fetchInt.toString()):''}${secure?'\n'+normalize(fetchJSON.toString())+"\nconst transport=(path,signal)=>path.startsWith('https:')?fetchJSON(path,signal):fetchInt(path,signal);":''}
-const bound=n=>Math.max(0,Math.min(9999,n));
+const bound=n=>Math.max(0,Math.min(9999,n));${ir.decimals?'\n'+normalize(pvOp.toString())+'\n'+normalize(pvFixed.toString()):''}
 function bar(value,max,width) {
   const n=Math.floor(Math.min(value,max)*width/max);
   return '█'.repeat(n)+'░'.repeat(width-n);
@@ -593,7 +700,7 @@ ${handlers.join('\n')}${effects.length?'\n    commit();':''}
 }
 `;
 }
-function native({widgets,buttons,initial,lists,tasks,effects},i) {
+function native({widgets,buttons,initial,lists,tasks,effects,strings},i) {
   const id='portable_'+i;
   const lines=[];
   for (const w of widgets) {
@@ -616,7 +723,7 @@ function native({widgets,buttons,initial,lists,tasks,effects},i) {
   const update=effects.length?`static void ${id}_commit(taf_core *c,bool mount) {
     taf_portable *s=c->state;
 ${effectCode(effects,'c')}
-    for (int j=0;j<16;j++) s->previous[j]=s->v[j];
+    for (int j=0;j<16;j++) s->previous[j]=s->v[j];${strings.length?'\n    memcpy(s->prior,s->strings,sizeof s->strings);':''}
 }
 `:'';
   const timers=tasks.length?`    if (e.kind==TAF_TIMER_EVENT) {
@@ -630,7 +737,7 @@ ${tasks.map(nativeCase).join('\n')}
   const cases=buttons.flatMap(b=>Object.entries(b.handlers).map(([key,steps])=>
     '    if (s->focus=='+b.index+' && e.id==TAF_'+key.toUpperCase()+') { '+steps.map(a=>a.c).join(' ')+' '+commit+'return true; }'));
   return `${update}static bool ${id}_mount(taf_core *c) {
-    *(taf_portable *)c->state = (taf_portable){.v={${initial.join(',')||0}}${lists.length?',.items={'+lists.map(l=>'{'+(l.join(',')||0)+'}').join(',')+'}':''}};${effects.length?'\n    '+id+'_commit(c,true);':''}
+    *(taf_portable *)c->state = (taf_portable){.v={${initial.map(v=>typeof v==='string'?0:v).join(',')||0}}${strings.length?',.strings={'+strings.map(v=>'{'+q(v)+'}').join(',')+'}':''}${lists.length?',.items={'+lists.map(l=>'{'+(l.join(',')||0)+'}').join(',')+'}':''}};${effects.length?'\n    '+id+'_commit(c,true);':''}
     return true;
 }
 static bool ${id}_event(taf_core *c,taf_event e) {

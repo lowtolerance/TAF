@@ -41,7 +41,35 @@ const rejected={name:'reject.jsx',source:`export default function Rejected() {
       .then(value=>code=value+1).catch(error=>code=error).finally(()=>done=true)}>Reject</button>
   </layer>;
 }`};
-const generated=compileApps([...input,fixture,delayed,rejected]);
+const values={name:'values.jsx',source:`export default function Values() {
+  let label = "  AbC abc  ", cost = -1.125, changes = 0;
+  useEffect(()=>changes=changes+1,[label]);
+  return <layer title="Values">
+    <text y={0}>{label}</text>
+    <text y={1}>{label.trim().toLowerCase().replace("abc","Hi").slice(0,8)}</text>
+    <text y={2}>{label.includes("abc") && label.trim().endsWith("abc") ? "Match" : "Miss"}</text>
+    <text y={3}>{\`Count \${changes} Size \${label.length}\`}</text>
+    <text y={4}>{cost.toFixed(2)}</text>
+    <text y={5}>{(0.1 + 0.2 === 0.3) ? "Exact" : "Wrong"}</text>
+    <text y={6}>{(-0.0001 / 2).toFixed(4)}</text>
+    <text y={7}>{(decimal(1) / 3).toFixed(4)}</text>
+    <text y={8}>{(9999.9999 * 9999.9999).toFixed(4)}</text>
+    <text y={9}>{(0.0001 - 0.0002).toFixed(2)}</text>
+    <text y={10}>{(cost / 0).toFixed(2)}</text>
+    <text y={11}>{\`\${label.slice(0,5).toUpperCase()}|\${label.slice(2,5).toLowerCase()}\`}</text>
+    <button y={13} id="edit" onActivate={()=>{
+      label = label.trim().toUpperCase() + "!";
+      cost = -cost * 2;
+    }} onLeft={()=>label=label} onRight={()=>label=label+label}>Edit</button>
+  </layer>;
+}`};
+for (const [from,to] of [
+  ['-1.125','1.12345'],['-1.125','10000.0'],['label.trim()','cost.trim()'],
+  ['cost.toFixed(2)','cost.toFixed(5)'],['cost = -cost','cost = label'],
+  ['label=label+label','label=cost'],['.toUpperCase()', '.repeat(5)'],
+  ['slice(0,8)','slice(0,42)'],['.includes("abc")','.includes(5)'],
+]) assert.throws(()=>compile(values.source.replace(from,to)),/practice\.jsx:\d+:\d+/);
+const generated=compileApps([...input,fixture,delayed,rejected,values]);
 const forecast=input.find(f=>f.name==='forecast.jsx').source;
 for (const [from,to] of [
   ['slice(0,4)','slice(0,5)'],['slice(0,4)','slice(1,4)'],['timezone, 32','timezone, 41'],
@@ -100,6 +128,8 @@ try {
     ['checklist',['enter','down','enter','tab','enter','down','enter','down','enter','backtab','up','enter']],
     ['scorekeeper',['left','right','enter','down','enter','right','right','left','down','enter','tab','backtab']],
     ['setlist',['right','enter','enter','enter','enter','down','enter','enter',1000,'down','enter','down','enter','up','enter','up','enter']],
+    ['delay',['down','enter','enter','up','left','right','right','enter']],
+    ['values',['left','enter','right','right','right']],
     ['forecast',[]],
     ['watch',[]],
     ['tempo',['down','enter']],
@@ -107,7 +137,7 @@ try {
     ['delayed',['enter','enter',100,'enter',100]],
     ['practice',['enter','enter','tab','up']],
   ]) {
-    const index=[...apps,'practice','delayed','reject'].indexOf(id);
+    const index=[...apps,'practice','delayed','reject','values'].indexOf(id);
     assert.ok(index>=0);
     const js=generated.apps[index].desktop.replace("'@lowtolerance/taf'",JSON.stringify(import.meta.resolve('@lowtolerance/taf')));
     const module=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'));
@@ -132,6 +162,20 @@ try {
     assert.match(text(all.at(-1)),/Boost +\/ +60%/);
     if (id==='checklist') assert.match(text(frames[7]),/Ready to play/);
     if (id==='scorekeeper') assert.match(text(frames[7]),/Away leads/);
+    if (id==='delay') {
+      assert.match(text(frames[0]),/QUARTER NOTE.*500.00 ms/);
+      assert.match(text(frames[2]),/DOTTED EIGHTH NOTE.*375.00 ms/);
+      assert.match(text(frames[5]),/502.09 ms.*119.5 BPM/);
+      assert.deepEqual(frames[8],frames[0]);
+    }
+    if (id==='values') {
+      const lines=text(frames[0]).match(/.{40}/g).map(line=>line.trim());
+      assert.deepEqual(lines.slice(0,12),['AbC abc','Hi abc','Match','Count 1 Size 11','-1.13','Exact',
+        '-0.0001','0.3333','9999.9999','0.00','0.00','ABC|abc']);
+      assert.deepEqual(frames[1],frames[0]);
+      assert.match(text(frames[2]),/ABC ABC!.*Miss.*Count 2 Size 8.*2.25/);
+      assert.match(text(frames[5]),/Count 5 Size 40/);
+    }
     if (id==='forecast') {
       const inputs=[[2.7,4.3,5.1,6.3,7],[8.2],['bad'],[]];
       for (let count=1;count<=inputs.length;count++) {
@@ -146,13 +190,13 @@ try {
           assert.ok(spec.includes('|@t,32,-1,0:timezone'));
           const highs=inputs[call++].slice(0,4);
           if (highs[0]==='bad') throw 0;
-          return ['East','-4.3',String(highs.length),...highs.map(String)];
+          return ['East','-4.3',String(highs.length),...highs.map(String),...Array(4-highs.length).fill(''),String(highs.length),'-4.2500'];
         };
         const result=await captureApp(ui=>module.runWithClock(ui,clock,get),{clock,cols:40,rows:15,mouse:false,
           steps:Array.from({length:count},()=>({key:'enter'}))});
         assertCleanCapture(result);
         assert.deepEqual(pack(result.frame),nativeGrid);
-        if (count===3) assert.match(text(nativeGrid),/East.*-4.3.*Day 1 +8.2.*Unavailable/);
+        if (count===3) assert.match(text(nativeGrid),/EAST.*-4.3.*-20.1 C.*Day 1 +8.2.*Unavailable/);
         if (count===4) assert.doesNotMatch(text(nativeGrid),/Day 1/);
       }
       console.log('Forecast frames matched through truncation, shrinking arrays, failed refresh and recovery');

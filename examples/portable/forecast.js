@@ -1,4 +1,4 @@
-// Generated JSX 54bdb5e2495e8f988ee492b385a109546144dbc008c8c01e2a31b0da555f9efc
+// Generated JSX 758e1bdf2717a8fb0b8f1bf8ff0afba900a20d46d21c6b881a30483e0c2e7591
 import {createElement as h,runView} from '@lowtolerance/taf';
 async function fetchInt(path,signal,port=8787) {
   const response=await fetch('http://127.0.0.1:'+port+path,{
@@ -76,6 +76,23 @@ async function fetchJSON(spec,signal) {
 }
 const transport=(path,signal)=>path.startsWith('https:')?fetchJSON(path,signal):fetchInt(path,signal);
 const bound=n=>Math.max(0,Math.min(9999,n));
+function pvOp(a,op,b) {
+  const x=BigInt(a),y=BigInt(b);
+  let n=op==='+'?x+y:op==='-'?x-y:op==='*'?x*y:x*10000n;
+  let d=op==='*'?10000n:op==='/'?y:1n;
+  if (!d) return 0;
+  const negative=(n<0n)!==(d<0n);
+  if (n<0n) n=-n;
+  if (d<0n) d=-d;
+  const units=Number((n+d/2n)/d);
+  return units?(negative?-1:1)*Math.min(99999999,units):0;
+}
+function pvFixed(value,digits) {
+  const divisor=10**(4-digits);
+  const units=Math.floor((Math.abs(value)+Math.floor(divisor/2))/divisor);
+  const text=String(units).padStart(digits+1,'0');
+  return (value<0&&units?'-':'')+(digits?text.slice(0,-digits)+'.'+text.slice(-digits):text);
+}
 function bar(value,max,width) {
   const n=Math.floor(Math.min(value,max)*width/max);
   return '█'.repeat(n)+'░'.repeat(width-n);
@@ -117,18 +134,19 @@ export function runWithClock(ui,clock,get=transport) {
     });
   }
   function act(i,key) {
-    if (i===0 && key==='enter') { s[0] = true; request(0,"https://api.open-meteo.com/v1/forecast?latitude=36.85&longitude=-75.98&current=temperature_2m&daily=temperature_2m_max&temperature_unit=fahrenheit&timezone=America/New_York|@t,32,-1,0:timezone;d,1,-1,0:current.temperature_2m;a,4,-1,0:daily.temperature_2m_max;d,1,2,0:daily.temperature_2m_max.0;d,1,2,1:daily.temperature_2m_max.1;d,1,2,2:daily.temperature_2m_max.2;d,1,2,3:daily.temperature_2m_max.3"); }
+    if (i===0 && key==='enter') { s[0] = true; request(0,"https://api.open-meteo.com/v1/forecast?latitude=36.85&longitude=-75.98&current=temperature_2m&daily=temperature_2m_max&temperature_unit=fahrenheit&timezone=America/New_York|@t,32,-1,0:timezone;d,1,-1,0:current.temperature_2m;a,4,-1,0:daily.temperature_2m_max;d,1,2,0:daily.temperature_2m_max.0;d,1,2,1:daily.temperature_2m_max.1;d,1,2,2:daily.temperature_2m_max.2;d,1,2,3:daily.temperature_2m_max.3;a,9999,-1,0:daily.temperature_2m_max;d,4,-1,0:current.temperature_2m"); }
   }
   return runView(ui,({cols,rows,invalidate})=>{ redraw=invalidate; return h('layer',{
     x:Math.max(0,Math.floor((cols-40)/2)),y:Math.max(0,Math.floor((rows-15)/2)),w:40,h:15},
     h('text',{"x":0,"y":1,"w":40,"h":1,"fg":14,"bg":0,"align":"center"},String("VIRGINIA BEACH")),
-    h('text',{"x":0,"y":3,"w":40,"h":1,"fg":7,"bg":0,"align":"center"},String(fields[0])),
+    h('text',{"x":0,"y":3,"w":40,"h":1,"fg":7,"bg":0,"align":"center"},String(((fields[0]).replace("_",()=>" ").slice(0,40)).toUpperCase())),
     h('text',{"x":0,"y":4,"w":40,"h":1,"fg":7,"bg":0,"align":"center"},String("Now  ")+String(fields[1])+String(" F")),
     h('text',{"x":0,"y":6,"w":40,"h":1,"fg":7,"bg":0,"align":"center"},String("Daily highs")),
     Number(fields[2])>0 ? h('text',{"x":0,"y":7,"w":40,"h":1,"fg":7,"bg":0,"align":"center"},String("Day ")+String(bound(Number(0) + Number(1)))+String("   ")+String(fields[3])+String(" F")) : null,
     Number(fields[2])>1 ? h('text',{"x":0,"y":8,"w":40,"h":1,"fg":7,"bg":0,"align":"center"},String("Day ")+String(bound(Number(1) + Number(1)))+String("   ")+String(fields[4])+String(" F")) : null,
     Number(fields[2])>2 ? h('text',{"x":0,"y":9,"w":40,"h":1,"fg":7,"bg":0,"align":"center"},String("Day ")+String(bound(Number(2) + Number(1)))+String("   ")+String(fields[5])+String(" F")) : null,
     Number(fields[2])>3 ? h('text',{"x":0,"y":10,"w":40,"h":1,"fg":7,"bg":0,"align":"center"},String("Day ")+String(bound(Number(3) + Number(1)))+String("   ")+String(fields[6])+String(" F")) : null,
+    h('text',{"x":0,"y":5,"w":40,"h":1,"fg":7,"bg":0,"align":"center"},String(((s[0] || (Number(fields[7]) === 0)) ? "" : (pvFixed(pvOp(pvOp(pvOp(Number(fields[8].replace('.','')),'-',(32*10000)),'*',(5*10000)),'/',(9*10000)),1)+" C").slice(0,40)))),
     h('button',{...{"x":0,"y":12,"w":40,"h":1,"fg":7,"bg":0,"id":"refresh","focusStyle":{"fg":0,"bg":14}},onActivate:()=>act(0,'enter')},String((s[0] ? "Updating..." : (s[1] ? "Unavailable - retry" : "Refresh")))),
     h('text',{"x":0,"y":14,"w":40,"h":1,"fg":7,"bg":0,"align":"center"},String("Weather data by Open-Meteo"))
   ); },{pointer:true,initialFocus:ids[0],onKey({key},ctx) {

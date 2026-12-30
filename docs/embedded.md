@@ -11,6 +11,7 @@ Try `npm run portable -- setlist` for [lists, state hooks and asynchronous count
 Try `npm run portable -- tempo` with the [local companion and Promise guide](../embedded/STUDIO.md#e13--local-requests-and-promises).
 Run `npm run portable -- watch` for the [HTTPS and JSON example](../embedded/STUDIO.md#e14--https-and-json).
 Run `npm run portable -- forecast` for [JSON strings, decimals, arrays and objects](../embedded/STUDIO.md#e15--json-documents-in-jsx).
+Run `npm run portable -- delay` for [decimal arithmetic and string manipulation](../embedded/STUDIO.md#e16--decimal-arithmetic-and-strings).
 The [portable compiler guide](../embedded/STUDIO.md#e11--portable-jsx-apps) covers shared state, controls, layout and installing another app in the firmware launcher.
 
 ## One pedalboard for desktop and A2

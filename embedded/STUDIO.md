@@ -456,3 +456,53 @@ Only a complete current result reaches the display. The retained field
 buffer occupies 984 bytes per shell. No full JSON tree lives in the UI.
 Use `node embedded/check-portable.mjs` to compare native and desktop
 frames and run the local HTTPS fixtures.
+
+## E16 · Decimal arithmetic and strings
+
+Run `npm run portable -- delay` or select **Delay calculator** on A2.
+Left and Right adjust the tempo in 0.5 BPM steps. Enter on the tempo
+button resets it to 120 BPM. Switch subdivision changes the calculated
+delay from a quarter note (500 ms at 120 BPM) to a dotted eighth (375 ms).
+The [calculator](../examples/portable/delay.jsx) leaves audio settings alone.
+
+### Decimal values
+
+Declare `const [bpm, setBpm] = useState(decimal(120))` or `let rate = 0.75`.
+Decimal literals may contain up to four digits on either side of the point.
+Use `decimal(n)` to promote an integer before an operation. Integer-only
+expressions retain their previous rules. With a decimal operand, use
+`+`, `-`, `*`, `/`, unary minus, comparisons and conditional expressions.
+For example, `(6000.0 / bpm * 10).toFixed(2)` displays milliseconds.
+
+Both targets store ten-thousandths. Each operation rounds to the nearest
+ten-thousandth with ties away from zero and clamps to ±9999.9999.
+Division by zero yields zero. Check the denominator first when zero
+would be misleading. A decimal in a label shows four places by default.
+Use `.toFixed(0)` through `.toFixed(4)` to format a value as text.
+A rounded zero has no minus sign.
+
+Use `jsonNumber(report.current.temperature_2m)` for arithmetic on E15
+data. It reads a signed field rounded to four places and returns zero
+before the first successful refresh. The [forecast](../examples/portable/forecast.jsx)
+uses it to convert Fahrenheit to Celsius and formats the time zone name.
+
+### Strings
+
+Initialize up to four of the 16 state slots with printable ASCII strings.
+String state works with let, useState and useEffect. String comparisons
+use case-sensitive ASCII order. Each operation returns a new value.
+
+- Join two strings with `+`. Use `.length`, `.trim()`, `.toUpperCase()`
+  and `.toLowerCase()` for sizing and normalization.
+- `.slice(start, end)` takes literal offsets 0–40. The end is exclusive
+  and optional. Use `.slice(0, 16)` to reserve 16 cells in a larger label.
+- Search with `.includes(text)`, `.startsWith(text)` or `.endsWith(text)`.
+  `.replace(find, replacement)` replaces the first literal match.
+  Replacement text is literal, including dollar signs.
+- Joins and replacements keep the first 40 cells. A state string reserves
+  40 cells unless sliced. Combine strings and numbers in a template.
+  JSON text still uses the E15 printable ASCII conversion.
+
+Run `node embedded/check-portable.mjs` to compare desktop and native
+frames, including saturation, division by zero, signed rounding, text edits,
+unchanged effect dependencies, API refreshes and bypass.

@@ -24,7 +24,7 @@ export function build(target,port,run=execFileSync) {
       const sketch=join(dir,'Panel'), fqbn=boards[target];
       mkdirSync(sketch);
       copyFileSync(join(root,'boards','Panel.ino'),join(sketch,'Panel.ino'));
-      const headers=['portable_apps','pedal_program','taf_shell','taf_presets','taf_core','taf_native','taf_panel','taf_ui','pedalboard','controls','raster','taf_font'];
+      const headers=['portable_apps','taf_values','pedal_program','taf_shell','taf_presets','taf_core','taf_native','taf_panel','taf_ui','pedalboard','controls','raster','taf_font'];
       for (const f of [...sources,...headers.map(n=>n+'.h')]) copyFileSync(join(native,f),join(sketch,f));
       const output=join(dir,'out');
       run('arduino-cli',['compile','--fqbn',fqbn,'--output-dir',output,sketch],{stdio:'inherit'});
