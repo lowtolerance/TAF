@@ -300,6 +300,21 @@
     "runApp":{"category":"value","kind":"function","spans":[[806,900,17,"src/runtime/index.d.ts"],[901,1033,18,"src/runtime/index.d.ts"]]},
     "stdioTransport":{"category":"value","kind":"function","spans":[[639,769,16,"src/transport/stdio.d.ts"]]}
   }},
+  "@lowtolerance/taf/ai":{"declaration":"src/ai/index.d.ts","exports":{
+    "AI":{"category":"type","kind":"interface","spans":[[178,395,3]]},
+    "Message":{"category":"type","kind":"interface","spans":[[0,77,1]]},
+    "Provider":{"category":"type","kind":"typealias","spans":[[78,177,2]]},
+    "createAI":{"category":"value","kind":"function","spans":[[396,492,8]]}
+  }},
+  "@lowtolerance/taf/ai/local":{"declaration":"src/ai/local.d.ts","exports":{
+    "llamaCpp":{"category":"value","kind":"function","spans":[[112,183,3]]},
+    "ollama":{"category":"value","kind":"function","spans":[[42,111,2]]}
+  }},
+  "@lowtolerance/taf/ai/ui":{"declaration":"src/ai/ui.d.ts","exports":{
+    "Assistant":{"category":"value","kind":"function","spans":[[96,147,3]]},
+    "Conversation":{"category":"value","kind":"function","spans":[[148,214,4]]},
+    "Prompt":{"category":"value","kind":"function","spans":[[215,317,5]]}
+  }},
   "@lowtolerance/taf/ui":{"declaration":"src/ui/index.d.ts","exports":{
     "Activate":{"category":"type","kind":"typealias","spans":[[1237,1299,51,"src/ui/view.d.ts"]]},
     "BlendMode":{"category":"type","kind":"typealias","spans":[[3490,3555,110,"src/ui/node.d.ts"]]},
