@@ -16,9 +16,10 @@ The live preview (`taf dev`) runs the app in a Node worker and sends frames to t
 | Feature | Behavior |
 | --- | --- |
 | Screen | Fills the window at up to 240×80 cells. Small screens shrink the cells to keep 40 columns, or the number given to `--min-cols` |
+| Images | [`Bitmap`](bitmap.md#in-an-exported-page) shows its original pixels, with later text and dialogs above it |
 | Keyboard | All TAF keys, with key release for fixed-step apps. Ctrl+C, V, R, T, W and N, Alt and Command stay with the browser |
 | Pointer | Clicks, drags and wheel steps for apps that set `pointer:true` |
-| Touch | [Custom thumb keys and two simultaneous contacts](touch.md), with Type for text |
+| Touch | [Game pad, thumb keys and two canvas contacts](touch.md), with Type for text |
 | Controller | [Standard gamepad input](editing.md#game-controllers) with per-app bindings and optional analog state |
 | MIDI | [Opt-in MIDI input](midi.md) through an explicit Enable MIDI action |
 | Sharing | [Versioned public snapshots](editing.md#share-a-small-public-snapshot) in the URL fragment |
@@ -35,6 +36,50 @@ The app receives these in `ui.services`.
 - `audio` is present when the engine is installed.
 
 Export `const midi = true` or `const share = true` to request `ui.services.midi` or `ui.services.share` on the standalone page. A caller must still enable MIDI. Use `touchKeys`, `multiTouch` and `gamepad` for the browser controls. The live preview forwards mapped gamepad actions and touch input. The exported page also has local analog state. Keep all of these optional in terminal apps.
+
+## Mobile games and page styling
+
+The standalone build accepts the following named exports from the same module as your app.
+
+```js
+export const playbackSession = true
+export const touchPad = {
+  buttons: [{key:'z', label:'Jump'}, {key:'x', label:'Strike'}, {key:'c', label:'Dash'}],
+  system: [{key:'m', label:'Map'}, {key:'escape', label:'Pause'}],
+}
+```
+
+Use `playbackSession` for apps where players expect sound even with the phone silenced. With the optional audio package installed, a gesture requests the playback category on supported devices. The player releases it when the page hides or the session ends. Only boolean `true` opts in. Browser and device policies can still prevent playback. Check both positions of the Silent switch on a physical device.
+
+The [game pad](touch.md#add-a-sliding-game-pad-to-a-web-export) binds to keyboard actions. It supports diagonals, sliding and chords. A valid pad takes precedence over `touchKeys` in the export. The live development preview still uses the key row. Keep the controls usable through a keyboard alone.
+
+Use two optional UTF-8 files in the project's `src` folder. The build reads them directly and never runs the app to obtain page metadata.
+
+**src/web.json** sets static page metadata and an optional desktop keyboard legend. The title defaults to the manifest label. The legend documents bindings, while the action map and the game pad define input.
+
+```json
+{
+  "title": "Under the Mountain",
+  "description": "Find a path to the summit.",
+  "themeColor": "#17383c",
+  "controls": [
+    {"key":"Arrows", "label":"move"},
+    {"key":"Z", "label":"jump"},
+    {"key":"Esc", "label":"pause"}
+  ]
+}
+```
+
+All fields are optional. The file limit is 16 KiB. Use plain text for the title (128 characters), description (1024), and up to 16 key and label pairs (32 and 80). Use a six-digit hexadecimal theme color. The build escapes these strings before including them in the page.
+
+**src/web.css** follows the standard styles. Use a regular file up to 128 KiB. Keep assets inline with data URLs or fragment references. Imports and file references are rejected. CSS is part of the trusted app. Preserve keyboard focus indicators and test the layout with a coarse pointer in both orientations.
+
+```css
+[data-taf=keys].touch-pad { --pad-base: #17383c; --pad-primary: #ffd05a }
+[data-taf=controls] kbd { color: #ffd05a }
+```
+
+Use [measured cell dimensions](bitmap.md#in-an-exported-page) to choose a full-screen Bitmap resolution. For a [single-solver build](physics.md), import `createPhysicsWorld` from `@lowtolerance/taf/physics/2d` or `@lowtolerance/taf/physics/3d`. Only the selected solver needs to be installed.
 
 ## Limits
 

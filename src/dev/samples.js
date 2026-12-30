@@ -21,3 +21,5 @@ try {
 } catch (error) {
   if (error.code!=='ERR_MODULE_NOT_FOUND') throw error;
 }
+
+samples.push(['Lantern Run','lantern-run',['platformer','2d','levels','replay']]);

@@ -20,6 +20,7 @@ try {
   writeFileSync(join(directory,'package.json'),'{"type":"module"}');
   writeFileSync(join(directory,'tsconfig.json'),JSON.stringify({compilerOptions:{target:'ES2022',module:'NodeNext',
     allowJs:true,skipLibCheck:true,rootDir:'src',outDir:'dist',types:[]},include:['src']}));
+  symlinkSync(join(root,'packages/audio'),join(directory,'node_modules/@lowtolerance/taf-audio'),'junction');
   const entry=join(directory,'src/app.js');
   writeFileSync(entry,`
     import {createElement as h,runView} from '@lowtolerance/taf';
@@ -116,6 +117,78 @@ try {
     await page.close();
     console.log('Passed touch chords, mixed keyboard and controller holds, unplug and two canvas contacts on '+host);
   }
+  await server.close();
+  server=undefined;
+
+  // Test the actual exported pad against the app's action state. A highlighted
+  // DOM button alone would not prove a press or release reached the game.
+  writeFileSync(join(directory,'src/web.json'),JSON.stringify({description:'Eight directions',themeColor:'#003344'}));
+  writeFileSync(join(directory,'src/web.css'),'[data-taf=keys].touch-pad { --pad-primary: #fec654 }');
+  writeFileSync(entry,`
+    import {createElement as h,runView} from '@lowtolerance/taf';
+    export const playbackSession=true;
+    export const touchPad={buttons:[{key:'z',label:'Jump'},{key:'x',label:'Strike'}],
+      system:[{key:'escape',label:'Pause'}]};
+    export default function app(ui) {
+      return runView(ui,({actions})=>h('text',{},['right','up','jump','strike']
+        .map(name=>actions.held(name)?name:'-').join(' ')),{
+          actions:{right:['right'],up:['up'],jump:['z'],strike:['x']},onAction(){},
+          onKey({key},ctx) { if (key.name==='escape') ctx.exit(); }
+        });
+    }
+  `);
+  assert.equal((await buildPage({directory})).web.audio,true);
+  const page=await browser.newPage({viewport:{width:390,height:844},hasTouch:true,isMobile:true});
+  const errors=[];
+  page.on('pageerror',error=>errors.push(error.message));
+  await page.addInitScript(()=>Object.defineProperty(navigator,'audioSession',{value:{type:'auto'}}));
+  await page.goto(pathToFileURL(join(directory,web.file)).href);
+  const see=value=>page.waitForFunction(text=>document.querySelector('[data-taf=reading]').textContent.includes(text),
+    value,{timeout:10000});
+  await see('- - - -');
+  assert.equal(await page.locator('meta[name=description]').getAttribute('content'),'Eight directions');
+  const button=key=>page.locator('[data-taf-key="'+key+'"]');
+  assert.equal(await button('z').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(254, 198, 84)');
+  const cdp=await page.context().newCDPSession(page);
+  const gesture=(type,...touchPoints)=>cdp.send('Input.dispatchTouchEvent',{type:'touch'+type,touchPoints});
+  const center=({x,y,width,height},id=2)=>({x:x+width/2,y:y+height/2,id});
+  const pad=page.locator('[data-taf=dpad]');
+  const audioType=()=>page.evaluate(()=>navigator.audioSession.type);
+  assert.equal(await audioType(),'auto');
+  await button('z').tap();
+  await see('- - - -');
+  for(const [width,height] of [[390,844],[844,390]]) {
+    await page.setViewportSize({width,height});
+    await page.waitForFunction(portrait=>{
+      const area=document.querySelector('canvas').getBoundingClientRect();
+      const pad=document.querySelector('[data-taf=dpad]').getBoundingClientRect();
+      return (pad.y>=area.bottom)===portrait;
+    },height>width);
+    const box=await pad.boundingBox();
+    const right={...center(box,1),x:box.x+.8*box.width};
+    const diagonal={...right,y:box.y+.2*box.height};
+    await gesture('Start',right);
+    await see('right - - -');
+    assert.equal(await audioType(),'playback');
+    await gesture('Move',diagonal);
+    await see('right up - -');
+    await gesture('Start',diagonal,center(await button('z').boundingBox()));
+    await see('right up jump -');
+    await gesture('Move',diagonal,center(await button('x').boundingBox()));
+    await see('right up - strike');
+    await gesture('Cancel');
+    await see('- - - -');
+    assert.equal(await page.locator('[data-held]').count(),0);
+  }
+  await button('escape').tap();
+  await page.getByRole('button',{name:'Start again'}).waitFor({timeout:8000});
+  assert.equal(await audioType(),'auto');
+  await page.getByRole('button',{name:'Start again'}).tap();
+  await pad.waitFor();
+  assert.equal(await pad.count(),1);
+  assert.deepEqual(errors,[]);
+  await page.close();
+  console.log('Passed standalone pad, orientation, slide, chords, playback request and restart.');
 } finally {
   await browser?.close();
   await server?.close();

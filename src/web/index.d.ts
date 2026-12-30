@@ -23,6 +23,18 @@ export interface GridOptions {
   /** Defaults to 14. */
   minRows?: number;
 }
+export interface TouchKey {
+  readonly key: string;
+  readonly label: string;
+}
+export interface TouchPad {
+  /** One to four actions in primary-first order. Directions are supplied by the pad. */
+  readonly buttons: readonly TouchKey[];
+  /** Up to two additional keys, for example Map and Pause. */
+  readonly system?: readonly TouchKey[];
+}
+/** Styles for a custom host's data-taf="keys" container. Included by taf build --web. */
+export const touchPadStyle: string;
 export interface TouchContact {
   readonly id: 0 | 1;
   readonly phase: 'down' | 'move' | 'up' | 'cancel';
@@ -48,11 +60,15 @@ export interface MountOptions<S extends object> extends GridOptions {
   /** Merged over the page's own services: page, locale, data and audio. */
   services?: S;
   /** Up to eight application shortcuts. Invalid rows fall back to standard keys. */
-  touchKeys?: readonly {readonly key: string; readonly label: string}[];
+  touchKeys?: readonly TouchKey[];
+  /** Sliding eight-way movement and action clusters. Takes precedence over touchKeys. */
+  touchPad?: TouchPad;
   /** Send two independent contacts to services.touch on the canvas. */
   multiTouch?: boolean;
   gamepad?: boolean | GamepadMap;
   audio?: PageAudio;
+  /** Show Bitmap components as pixels over their cells. Defaults to true. */
+  pixels?: boolean;
   /** Offer the page's explicit MIDI permission control. Defaults to false. */
   midi?: boolean;
   /** Expose the public fragment dialog and validated import. Defaults to false. */

@@ -24,6 +24,9 @@
     "docs/w10-ecosystem.md",
     "docs/sprites.md",
     "docs/physics.md",
+    "docs/2d.md",
+    "docs/platformer.md",
+    "docs/levels.md",
     "docs/scene3d.md",
     "docs/scene3d-obj.md",
     "docs/scene3d-sequence.md",
@@ -95,7 +98,12 @@
     "./dev": "./src/dev/index.js",
     "./testing": "./src/testing/index.js",
     "./web": "./src/web/index.js",
+    "./2d": "./src/2d/index.js",
+    "./platformer": "./src/platformer/index.js",
+    "./levels": "./src/levels/index.js",
     "./physics": "./src/physics/index.js",
+    "./physics/2d": "./src/physics/2d.js",
+    "./physics/3d": "./src/physics/3d.js",
     "./voxel/world": "./src/voxel/world.js"
   },
   "scripts": {

@@ -29,6 +29,43 @@ Pass bytes from trusted, app-owned files. Bind the bank before accepting input. 
 
 TAF-Tracker project bytes contain UTF-8 JSON with a tempo of 60–240 BPM and one to eight linear patterns of 32 rows by eight lanes. The engine checks each cell, renders the editor's mono 22,050 Hz PCM at bank creation and keeps row activity separately. A remote player gets the rendered sample. No editable project is sent. `trackInfo(id)` returns a frozen summary or null. `position(id, seconds)` returns order, pattern, row and hits. Instruments are one-based. Zero means no hit.
 
+## Compose an XM module
+
+The optional `@lowtolerance/taf-audio/composer` entry point compiles notes into standalone XM 1.04 bytes in Node or a web export. Build each arrangement once when preparing the bank. This isolated tone demonstrates the interface.
+
+```js
+import {composeXM, composeVariants} from '@lowtolerance/taf-audio/composer'
+import {defineBank} from '@lowtolerance/taf-audio/bank'
+
+const score = {
+  title: 'Tone check',
+  parts: [{id: 'probe', notes: 'A4 . - .', wave: 'sine'}]
+}
+const bytes = composeXM(score)
+const versions = composeVariants(score, {
+  full: {},
+  silent: {exclude: ['probe']}
+})
+const bank = defineBank({
+  full: {module: versions.full},
+  silent: {module: versions.silent}
+})
+```
+
+A part represents one channel. Separate note tokens with spaces or bar lines. Use `C0` through `B7`, including sharps and flats such as `C#4` or `Db4`. A dot sustains the current note and a dash releases it. A part ends with a release if another part runs longer. For chords, assign each note its own part. The writer pads odd channel counts to the next even number.
+
+| Setting | Meaning |
+| --- | --- |
+| `bpm`, `speed` | Tempo 32–255 and ticks per row 1–31. Defaults of 125 and 6 yield 120 ms per row. Each row lasts `2.5 * speed / bpm` seconds. |
+| Part `step` | Rows per token from 1 to 256. Defaults to one. |
+| Part `volume`, `pan` | Volume 0–64 and panning 0–255. Defaults are 32 and 128. |
+| Part `wave` | A looping sine, triangle, square or saw. The default is sine. |
+| Part `sample` | Supply `{data, rate, root, loop}` in place of a waveform. Use mono Int16 or normalized Float32 arrays of 2–1,048,576 frames at 1,000–192,000 Hz. The default native pitch is C4. Set `loop: true` to repeat the whole sample. |
+
+Pass an optional arrangement to `composeXM(score, arrangement)` or name up to 64 arrangements by bank ID in `composeVariants`. Use `include` to select part IDs, then `exclude` to remove any of them. Muted parts retain their channel and instrument numbers but omit their sample data. The optional `pitches` array allows pitch classes across octaves, for example `['A']`. A blocked note releases the previous sound. All versions keep the same row timing. Starting a new version with ordinary `play` begins at row zero.
+
+Use 1–32 parts, unique printable ASCII part IDs of up to 22 characters and a title of up to 20 printable ASCII characters. A score can span 16,384 rows or one hour, whichever comes first. One variant set shares the bank's limit of 1,048,576 pattern cells and 8,388,608 sample frames. The bank applies its combined limits again when mixing these with other assets.
+
 ## Play and stop
 
 ```js

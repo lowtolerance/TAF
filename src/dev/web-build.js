@@ -6,12 +6,13 @@ import {join,relative,resolve,sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {compile,ProjectError,writeBuild} from './compiler.js';
 import {validateProject} from './checks.js';
+import {pageTheme,pageStyles} from './web-theme.js';
+import {touchPadStyle} from './web/touch-pad-style.js';
 
 export const page = 'dist/web/index.html';
 const here = name => fileURLToPath(new URL(name,import.meta.url));
 const shims = Object.fromEntries(['buffer','events','string_decoder','crypto'].map(name=>[name,here('../web/shims/'+name+'.js')]));
 const portable = name => name.split(sep).join('/');
-const escape = text => text.replace(/[&<>"]/g,ch=>'&#'+ch.charCodeAt(0)+';');
 const inside = (directory,file) => { const path = portable(relative(directory,file)); return path.startsWith('../') || path.includes('node_modules/') ? '<package>' : path; };
 
 function bundler(directory) {
@@ -51,8 +52,8 @@ export async function buildPage({directory = process.cwd(),minCols} = {}) {
   directory = resolve(directory);
   const manifest = existsSync(join(directory,'taf.json')) ? validateProject({directory,target:'1.4.0'}) : undefined;
   const esbuild = bundler(directory);
+  const theme = pageTheme(directory,manifest?.label ?? 'TAF app');
   const build = writeBuild(directory,compile(directory,undefined,{web:true}));
-  const title = manifest?.label ?? 'TAF app';
   // Sound is included only when the project has installed the engine.
   let sound = true;
   try { createRequire(join(directory,'package.json')).resolve('@lowtolerance/taf-audio/web/page'); }
@@ -62,15 +63,16 @@ export async function buildPage({directory = process.cwd(),minCols} = {}) {
     "import {start} from '@lowtolerance/taf/web';",
     ...(sound ? ["import {createPageAudio} from '@lowtolerance/taf-audio/web/page';","import {defineBank,isBank} from '@lowtolerance/taf-audio/bank';",
       'const {sounds} = app;','const worklet = URL.createObjectURL(new Blob([__TAF_WORKLET__],{type:"text/javascript"}));',
-      'const createAudio = () => createPageAudio({worklet,bank:sounds && (isBank(sounds) ? sounds : defineBank(sounds))});'] : []),
-    'start(app.default,{root:document.body,gamepad:app.gamepad,touchKeys:app.touchKeys,multiTouch:app.multiTouch===true,midi:app.midi===true,share:app.share===true,id:'+JSON.stringify(manifest?.id ?? 'app')+(minCols ? ',minCols:'+minCols : '')+(sound ? ',createAudio' : '')+'});',
+      'const createAudio = () => createPageAudio({worklet,playbackSession:app.playbackSession===true,bank:sounds && (isBank(sounds) ? sounds : defineBank(sounds))});'] : []),
+    'start(app.default,{root:document.body,gamepad:app.gamepad,touchKeys:app.touchKeys,touchPad:app.touchPad,multiTouch:app.multiTouch===true,midi:app.midi===true,share:app.share===true,id:'+JSON.stringify(manifest?.id ?? 'app')+(minCols ? ',minCols:'+minCols : '')+(sound ? ',createAudio' : '')+'});',
   ].join('\n');
   const stubbed = new Set();
   const shared = {absWorkingDir:directory,bundle:true,write:false,format:'iife',platform:'browser',target:'es2022',charset:'utf8',
     minifyWhitespace:true,minifySyntax:true,legalComments:'inline',logLevel:'silent'};
-  let result;
+  let result,styles;
   building++;
   try {
+    styles = await pageStyles(esbuild,directory,theme.css);
     // The mixer runs on the audio thread. Its script travels inside the page
     // as text. A page policy that forbids blob scripts mixes in the page instead.
     const worklet = sound && (await esbuild.build({...shared,entryPoints:['@lowtolerance/taf-audio/web/worklet']})).outputFiles[0].text;
@@ -86,8 +88,12 @@ export async function buildPage({directory = process.cwd(),minCols} = {}) {
     })));
   } finally { await finished(esbuild); }
   const code = result.outputFiles[0].text.replace(/<\/(script)/gi,'<\\/$1').replaceAll('<!--','\\x3c!--');
-  // Functions, so a dollar sign in the app is never a replacement pattern.
-  const html = readFileSync(here('./web/page.html'),'utf8').replaceAll('<!--TITLE-->',()=>escape(title)).replace('/*BUNDLE*/',()=>code);
+  // Substitute once. Literal tokens and dollar signs in any user input
+  // must never be treated as another placeholder or replacement pattern.
+  const slots={'<!--TITLE-->':theme.title,'<!--META-->':theme.meta,'<!--CONTROLS-->':theme.footer,
+    '/*STYLES*/':touchPadStyle+'\n'+styles,'/*BUNDLE*/':code};
+  const html = readFileSync(here('./web/page.html'),'utf8')
+    .replace(/<!--(?:TITLE|META|CONTROLS)-->|\/\*(?:STYLES|BUNDLE)\*\//g,key=>slots[key]);
   writeBuild(directory,new Map([[page,html]]));
   return {build,web:{file:page,bytes:Buffer.byteLength(html),audio:sound,unavailable:[...stubbed].sort()}};
 }

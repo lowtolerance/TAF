@@ -13,7 +13,7 @@ import { describeView } from './semantics.js';
 import { viewMotion } from './motion.js';
 import { paint } from './draw.js';
 import { initWidget, widgetKey } from './widgets.js';
-import { exclusiveBitmap } from './bitmap.js';
+import { exclusiveBitmap, visibleBitmaps } from './bitmap.js';
 import { literal } from './literal.js';
 import { createTheme } from './theme.js';
 
@@ -84,7 +84,7 @@ function buildView({initialFocus, onKey, onResize, onInvalidate, onInspect, onSe
     handoff.capture = () => handoff.save?.(components.tree, mounted, mounted.get(hiddenFocus) ?? active);
   }
   let savedFocus = new Map();
-  let image;
+  let image, images;
   let marquees, deadline = Infinity;
   const pause = 1000, interval = 150;
 
@@ -264,6 +264,7 @@ function buildView({initialFocus, onKey, onResize, onInvalidate, onInspect, onSe
     const cursor = paint(screen, frame, active, palette, motion.api.mode === 'full' ? marquee : undefined);
     router?.mount(frame.paintNodes ?? frame.nodes,screen,modal);
     image = output?.showsBitmap && !cursor ? exclusiveBitmap(frame,screen) : undefined;
+    images = output?.showsPixels ? visibleBitmaps(frame) : undefined;
     marquees = current;
     if (cursor) screen.showCursor(cursor.x, cursor.y);
     else screen.hideCursor();
@@ -421,7 +422,7 @@ function buildView({initialFocus, onKey, onResize, onInvalidate, onInspect, onSe
       drag:{get:() => router.drag},
     });
   }
-  return {controller,motion,components,get image() { return image; }};
+  return {controller,motion,components,get image() { return image; },get images() { return images; }};
 }
 
 /** Per-view elapsed milliseconds for decorative art. Owns no timers or reads. */
@@ -607,10 +608,14 @@ export async function runView(ui, render, options = {}) {
       output?.debug?.render({durationMs:performance.now()-started,coalesced,yieldDue,simulation:loop?.controls});
       if (!coalesced) {
         if (output?.showsBitmap) output.image = built.image;
+        if (output?.showsPixels) output.images = built.images;
         try {
           if (pointer) pointer.flush(view.revision, {drag:view.dragEnabled});
           else ui.flush();
-        } finally { if (output?.showsBitmap) output.image = undefined; }
+        } finally {
+          if (output?.showsBitmap) output.image = undefined;
+          if (output?.showsPixels) output.images = undefined;
+        }
       }
       options.onFrame?.({durationMs:performance.now()-started, coalesced, yieldDue});
       if (done) break;
