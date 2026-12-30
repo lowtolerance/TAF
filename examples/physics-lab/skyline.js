@@ -9,7 +9,7 @@ const clamp=(n,a,b)=>Math.min(b,Math.max(a,n));
 export function createSkyline(world,members) {
   const {dimensions}=world, depth=dimensions===3;
   const v=(x,y,z=0)=>depth?[x,y,z]:[x,y];
-  const pilots=new Map(), pieces=new Map();
+  const pilots=new Map(), pieces=new Map(), byBody=new Map(), focus=[];
   let start=0,hits=0,regions;
   function generate(i,z) {
     if(z!==0 || i<0 || i>=finish/block) return [];
@@ -22,8 +22,21 @@ export function createSkyline(world,members) {
       {position:v(x+14,height+3,lane),size:v(.5,3,3),sensor:true},
     ];
   }
-  function stream() {
-    if(!regions.update(Array.from(pilots.values(),p=>p.body.position))) return;
+  function stream(force=false) {
+    // Most ticks cross no chunk boundary. Read each final pose once, then
+    // skip union construction unless a pilot changed chunks or membership.
+    let changed=force, i=0;
+    for(const p of pilots.values()) {
+      const position=p.body.position;
+      const x=Math.floor(position[0]/block), z=depth?Math.floor(position[2]/block):0;
+      if(x!==p.chunkX || z!==p.chunkZ) changed=true;
+      p.chunkX=x;
+      p.chunkZ=z;
+      if(position[0]>=finish) p.done=true;
+      focus[i++]=position;
+    }
+    focus.length=i;
+    if(!changed || !regions.update(focus)) return;
     pieces.clear();
     for(const {bodies} of regions.regions) {
       if(!bodies.length) continue;
@@ -43,6 +56,7 @@ export function createSkyline(world,members) {
       const body=world.ball({radius:.54,position:v(start+2-n%4*1.6,8.5+(n%3)*.65,12),
         velocity:v(15,0),layer:2,mask:1,ccd:true,friction:0,restitution:.1});
       pilots.set(member,{body,score:0,speed:15,lane:12,boost:0,flash:0,last:-1,done:false});
+      byBody.set(body,pilots.get(member));
       pieces.set(body,'glider');
       if(pilots.size===seats) break;
     }
@@ -51,15 +65,17 @@ export function createSkyline(world,members) {
     const pilot=pilots.get(player);
     if(!pilot) return;
     pilots.delete(player);
+    byBody.delete(pilot.body);
     pieces.delete(pilot.body);
     world.removeBody(pilot.body);
     fill();
-    stream();
+    stream(true);
   }
   function reset(at) {
     regions?.free();
     for(const pilot of pilots.values()) world.removeBody(pilot.body);
     pilots.clear();
+    byBody.clear();
     pieces.clear();
     start=at;
     hits=0;
@@ -94,10 +110,8 @@ export function createSkyline(world,members) {
     return '';
   }
   function step() {
-    const byBody=new Map();
     for(const p of pilots.values()) {
       const {body}=p,[,y,z=0]=body.position,[vx,vy,vz=0]=body.velocity;
-      byBody.set(body,p);
       // Thrust servos change velocity via forces. Vertical motion, roof
       // collisions and trigger entry remain entirely in the solver.
       const lift=p.done?12+(7-y)*12-vy*7:y>10?-(y-10)*24-Math.max(0,vy)*5:0;
@@ -116,7 +130,6 @@ export function createSkyline(world,members) {
       p.flash=18;
       hits++;
     }
-    for(const p of pilots.values()) if(p.body.position[0]>=finish) p.done=true;
     stream();
   }
   return {skyline:true,dimensions,world,pieces,pilots,act,step,leave,
