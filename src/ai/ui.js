@@ -1,4 +1,4 @@
-import {createElement as h, useEffect, useRef, useState} from '@lowtolerance/taf/ui';
+import {createElement as h, useEffect, useMemo, useRef, useState} from '@lowtolerance/taf/ui';
 
 // Keep model output in printable cells, even on a legacy terminal.
 const printable = value => value.replace(/[^ -~\n]/gu, '?');
@@ -38,46 +38,148 @@ export function Prompt({onSend, busy, onCancel}) {
   });
 }
 
+function Review({notes,page}) {
+  return h('container',{grow:1},({cols,rows}) => {
+    const lines = [];
+    const width = Math.max(1,cols);
+    for (const {id,text} of notes) {
+      const line = '#' + id + ' ' + printable(text).replaceAll('\n',' ');
+      for (let i=0; i<line.length; i+=width) lines.push(line.slice(i,i+width));
+    }
+    if (!lines.length) lines.push('No saved notes.');
+    const count = Math.max(1,rows-3);
+    const pages = Math.ceil(lines.length/count);
+    const start = (Math.min(page,pages)-1)*count;
+    return h('column',{},
+      h('text',{h:1,fg:11},'Private notes '+Math.min(page,pages)+'/'+pages),
+      h('text',{h:1},'/remember TEXT | /forget ID | /clear'),
+      h('text',{h:1},'/memory PAGE | /chat | // for slash'),
+      ...lines.slice(start,start+count).map(line=>h('text',{h:1,fg:7},line)));
+  });
+}
+
 function Chat({ai}) {
-  const [messages,show] = useState([]);
-  const [status,setStatus] = useState('Enter to send');
-  const history = useRef([]);
+  const {memory} = ai;
+  const ready = memory ? 'Memory on | /memory to review' : 'Enter to send';
+  const [messages,show] = useState(() => {
+    try { return memory?.read().messages ?? []; }
+    catch { return null; }
+  });
+  const [status,setStatus] = useState(ready);
+  const [review,setReview] = useState(null);
+  const pending = useRef(null);
   const request = useRef(null);
-  useEffect(() => () => {
-    request.current?.abort();
-    request.current = null;
-  },[]);
+  useEffect(() => {
+    function end() {
+      request.current?.abort();
+      request.current = null;
+      pending.current = null;
+      show([]);
+      setReview(null);
+    }
+    memory?.signal.addEventListener('abort',end,{once:true});
+    return () => {
+      memory?.signal.removeEventListener('abort',end);
+      request.current?.abort();
+      request.current = null;
+    };
+  },[memory]);
+
+  // Commands are local. Never forward mistyped commands or confirmation
+  // responses (which can contain private notes) to the model.
+  function command(content,snapshot,confirmation) {
+    const {revision,notes} = snapshot;
+    if (confirmation) {
+      if (content !== '/confirm') return setStatus('Cancelled');
+      if (confirmation.id) {
+        setStatus(memory.forget(confirmation.id) ? 'Note forgotten' : 'Note not found');
+      } else {
+        memory.clear(confirmation.revision);
+        show([]);
+        setStatus('Notes and chat cleared');
+      }
+      return;
+    }
+    const page = /^\/memory(?: ([1-9]\d*))?$/.exec(content);
+    if (page) {
+      setReview({notes,page:Number(page[1] ?? 1)});
+      return setStatus('Local review | /chat to return');
+    }
+    if (content === '/chat') return setStatus(ready);
+    if (content.startsWith('/remember ')) {
+      if (notes.length >= 16) return setStatus('Notes full. Use /forget ID first.');
+      const id = memory.remember(content.slice(10).trim());
+      return setStatus('Saved note #' + id);
+    }
+    const forget = /^\/forget ([1-9]\d*)$/.exec(content);
+    if (forget) {
+      const id = Number(forget[1]);
+      if (!notes.some(note => note.id === id)) return setStatus('Note not found');
+      pending.current = {id};
+      return setStatus('Forget #' + id + '? /confirm or /cancel');
+    }
+    if (content === '/clear') {
+      pending.current = {revision};
+      return setStatus('Clear notes + chat? /confirm or /cancel');
+    }
+    setStatus('Unknown command. Try /memory');
+  }
+
   async function send(content) {
-    if (request.current) return;
+    if (request.current || memory?.signal.aborted) return;
+    let prior = messages;
+    if (memory) {
+      const confirmation = pending.current;
+      pending.current = null;
+      setReview(null);
+      try {
+        const snapshot = memory.read();
+        prior = snapshot.messages;
+        show(prior);
+        if (confirmation || (content.startsWith('/') && !content.startsWith('//')))
+          return command(content,snapshot,confirmation);
+        if (content.startsWith('//')) content = content.slice(1);
+      } catch {
+        show(null);
+        return;
+      }
+    }
     const job = request.current = new AbortController();
-    const input = [...history.current.slice(-14),{role:'user',content}];
+    const question = {role:'user',content};
+    const input = [...prior.slice(-14),question];
     setStatus('Streaming | Esc cancels');
     show(input);
     let reply = '';
     try {
-      for await (const part of ai.stream(input,{signal:job.signal})) {
+      // The memory service adds its own context and commits completed turns.
+      for await (const part of ai.stream(memory ? [question] : input,{signal:job.signal})) {
         if (job.signal.aborted) return;
         reply += part;
         show([...input,{role:'assistant',content:reply}]);
       }
-      if (!reply) throw new Error('Empty response');
-      history.current = [...input,{role:'assistant',content:reply}];
-      setStatus('Enter to send');
+      if (request.current !== job) return;
+      if (!reply || job.signal.aborted) throw new Error('Incomplete response');
+      if (memory) show(memory.read().messages);
+      setStatus(ready);
     } catch {
       if (request.current === job) {
-        show(history.current);
+        try { show(memory ? memory.read().messages : prior); }
+        catch { show(null); }
         setStatus(job.signal.aborted ? 'Cancelled' : 'AI unavailable. Try again.');
       }
     } finally {
       if (request.current === job) request.current = null;
     }
   }
+  if (memory?.signal.aborted) return h('text',{},'Session ended.');
   return h('column',{},
-    h(Conversation,{messages}),
-    h('text',{h:1,fg:14},status),
+    review ? h(Review,review) : h(Conversation,{messages:messages ?? []}),
+    h('text',{h:1,fg:14},messages ? status : 'Memory error. Try /memory again.'),
     h(Prompt,{busy:!!request.current,onCancel:()=>request.current?.abort(),onSend:send}));
 }
 
 export function Assistant({ai}) {
-  return ai?.available ? h(Chat,{ai}) : h('text',{},'AI is off.');
+  // Give each service its own component lifetime, including the input draft.
+  const Session = useMemo(() => function Session() { return h(Chat,{ai}); },[ai]);
+  return ai?.available ? h(Session,{}) : h('text',{},'AI is off.');
 }

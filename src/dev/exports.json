@@ -301,14 +301,21 @@
     "stdioTransport":{"category":"value","kind":"function","spans":[[639,769,16,"src/transport/stdio.d.ts"]]}
   }},
   "@lowtolerance/taf/ai":{"declaration":"src/ai/index.d.ts","exports":{
-    "AI":{"category":"type","kind":"interface","spans":[[178,395,3]]},
-    "Message":{"category":"type","kind":"interface","spans":[[0,77,1]]},
-    "Provider":{"category":"type","kind":"typealias","spans":[[78,177,2]]},
-    "createAI":{"category":"value","kind":"function","spans":[[396,492,8]]}
+    "AI":{"category":"type","kind":"interface","spans":[[221,467,4]]},
+    "Message":{"category":"type","kind":"interface","spans":[[43,120,2]]},
+    "Provider":{"category":"type","kind":"typealias","spans":[[121,220,3]]},
+    "createAI":{"category":"value","kind":"function","spans":[[468,582,10]]}
   }},
   "@lowtolerance/taf/ai/local":{"declaration":"src/ai/local.d.ts","exports":{
     "llamaCpp":{"category":"value","kind":"function","spans":[[112,183,3]]},
     "ollama":{"category":"value","kind":"function","spans":[[42,111,2]]}
+  }},
+  "@lowtolerance/taf/ai/memory":{"declaration":"src/ai/memory.d.ts","exports":{
+    "AIMemory":{"category":"type","kind":"interface","spans":[[475,612,13]]},
+    "MemoryIdentity":{"category":"type","kind":"typealias","spans":[[155,230,5]]},
+    "MemoryScope":{"category":"type","kind":"interface","spans":[[231,474,6]]},
+    "MemoryStore":{"category":"type","kind":"interface","spans":[[613,846,19]]},
+    "createMemoryStore":{"category":"value","kind":"function","spans":[[847,944,24]]}
   }},
   "@lowtolerance/taf/ai/ui":{"declaration":"src/ai/ui.d.ts","exports":{
     "Assistant":{"category":"value","kind":"function","spans":[[96,147,3]]},

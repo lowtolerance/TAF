@@ -1,0 +1,25 @@
+name: Experimental AI on Windows
+on:
+  push:
+    branches: ['experimental/1.8-ai']
+    paths:
+      - 'src/ai/**'
+      - 'test/ai*.mjs'
+      - '.github/workflows/experimental-ai.yml'
+permissions:
+  contents: read
+jobs:
+  windows:
+    if: github.repository == 'lowtolerance/TAF' && github.event.repository.private == false
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: node --version
+      - run: node --test test/ai.test.mjs test/ai-memory.test.mjs test/ai-memory-ui.test.mjs test/ai-memory-disk.test.mjs
