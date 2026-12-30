@@ -4,7 +4,7 @@ The 1.6.0 package is pending approval. Core and Kit must ship together. The qual
 
 ## Consolidated qualification
 
-The approved endurance gate is 19,800 continuous active seconds with 200 callers on each OS. [Run 52537385251](https://github.com/lowtolerance/TAF/actions/runs/52537385251) passed on Windows and Linux with Node 26.15.1. Retain separate evidence for the [remaining checks](roadmap-1.6.md#reference-applications-and-qualification), including a matched 1.5 comparison, downstream integration, accessibility, physical clients, security, licensing and SBOM review.
+The approved endurance gate is 19,800 continuous active seconds with 200 callers on each OS. [Run 52621642304](https://github.com/lowtolerance/TAF/actions/runs/52621642304) passed on Windows and Linux with Node 26.15.1. Retain separate evidence for the [remaining checks](roadmap-1.6.md#reference-applications-and-qualification), including a matched 1.5 comparison, downstream integration, accessibility, physical clients, security, licensing and SBOM review.
 
 | Starting point | What to check |
 | --- | --- |
