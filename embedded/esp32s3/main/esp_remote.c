@@ -121,7 +121,7 @@ void taf_start_remote(taf_shell *s) {
     s->ble = "BLE unavailable";
     remote = xQueueCreate(1,sizeof(uint8_t));
     if (!remote || nvs_flash_init()!=ESP_OK) return;
-    if (start_ap(wifi,sizeof wifi)) s->wifi = wifi;
+    if (start_ap(wifi,sizeof wifi)) { s->wifi = wifi; s->http = taf_http; }
     if (nimble_port_init()!=ESP_OK) return;
     pin = esp_random()%1000000;
     ble_hs_cfg.sync_cb = advertise;

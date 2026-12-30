@@ -1,5 +1,6 @@
 // Lower a bounded JSX component to desktop TAF and native C. Never evaluate
 // source or inject identifiers into generated code. State lives in typed slots.
+import {fetchInt} from './portable-http.mjs';
 import ts from 'typescript';
 import {createHash} from 'node:crypto';
 import {existsSync,readFileSync,readdirSync,writeFileSync} from 'node:fs';
@@ -147,24 +148,105 @@ function parse(source,name) {
     }
     fail(n,'Unsupported expression');
   }
-  function handler(n,effect=false) {
-    if (!n||!ts.isArrowFunction(n)||n.parameters.length) fail(n,'Expected arrow handler');
+  // One settlement per site. Continuations are synchronous state actions,
+  // never arbitrary callbacks inside the transport.
+  function promise(node,effect,binding=false) {
+    let op=node;
+    function take(name,required=true) {
+      if (!op||!ts.isCallExpression(op)||op.questionDotToken||!ts.isPropertyAccessExpression(op.expression)||
+          op.expression.questionDotToken||op.expression.name.text!==name) {
+        if (required) fail(node,'Expected .'+name+'(handler)');
+        return [];
+      }
+      const cb=op.arguments[0];
+      if (op.arguments.length!==1||!ts.isArrowFunction(cb)||cb.modifiers||
+          cb.parameters.length>(name==='finally'?0:1)||cb.parameters.some(p=>p.initializer||p.dotDotDotToken))
+        fail(op,'Expected synchronous promise callback');
+      const key=cb.parameters.length?bind(cb.parameters[0].name):null;
+      if (key) locals.set(key,val('int','value','value'));
+      const actions=handler(cb,effect,true);
+      if (key) { locals.delete(key); names.delete(key); }
+      op=op.expression.expression;
+      return actions;
+    }
+    let done=[],bad=[],good=[];
+    if (binding) {
+      if (!call(op,'Promise.resolve')) {
+        if (!ts.isCallExpression(op)||op.questionDotToken||!ts.isPropertyAccessExpression(op.expression)||
+            op.expression.questionDotToken||op.expression.name.text!=='catch'||op.arguments.length!==1)
+          fail(node,'Awaited requests need .catch(() => fallback)');
+        const cb=op.arguments[0];
+        if (!ts.isArrowFunction(cb)||cb.parameters.length||cb.modifiers) fail(cb,'Expected fallback expression');
+        const v=expr(cb.body);
+        if (v.type!=='int') fail(cb,'Expected integer fallback');
+        bad=[{js:'value = '+v.js+';',c:'value = '+v.c+';'}];
+        op=op.expression.expression;
+      }
+    } else {
+      done=take('finally',false);
+      bad=take('catch');
+      good=take('then');
+    }
+    if (!ts.isCallExpression(op)||op.questionDotToken||op.arguments.length!==1)
+      fail(node,'Expected promise source');
+    const id=tasks.length,arg=op.arguments[0];
+    let start;
+    if (call(op,'fetchInt')) {
+      if (!ts.isStringLiteral(arg)||!/^\/[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*$/.test(arg.text)||arg.text.length>80)
+        fail(arg,'Expected local endpoint path (80 characters max)');
+      const slot=tasks.filter(t=>t.network).length;
+      if (slot>=2) fail(op,'Expected at most two network sites');
+      const path=q(arg.text);
+      start={network:true,js:'request('+id+','+path+');',c:'portable_get(c,'+id+','+slot+','+path+');'};
+    } else {
+      const reject=call(op,'Promise.reject');
+      if (!reject&&!call(op,'Promise.resolve')) fail(op,'Unsupported promise source');
+      const v=expr(arg);
+      if (v.type!=='int') fail(arg,'Expected integer promise value');
+      start={js:'settle('+id+',Promise.'+(reject?'reject':'resolve')+'('+v.js+'));',
+        c:'s->result['+id+'] = '+v.c+'; taf_schedule(c,'+id+',0,0);',reject};
+    }
+    tasks.push({good,bad,done,...start});
+    return start;
+  }
+  function handler(n,effect=false,callback=false) {
+    if (!n||!ts.isArrowFunction(n)||(!callback&&n.parameters.length)) fail(n,'Expected arrow handler');
     const async=n.modifiers?.[0]?.kind===ts.SyntaxKind.AsyncKeyword;
-    const steps=ts.isBlock(n.body)?n.body.statements.map(x=>ts.isExpressionStatement(x)?x.expression:null):[n.body];
+    const steps=ts.isBlock(n.body)?n.body.statements.map(x=>ts.isExpressionStatement(x)?x.expression:ts.isVariableStatement(x)?x:null):[n.body];
     if (!steps.length||steps.length>16) fail(n,'Expected 1..16 actions');
     const result=[];
-    let target=result;
+    let target=result,settlement=false,local;
     for (const step of steps) {
       const a=unwrap(step);
       if (!a) fail(n,'Expected action');
-      if (ts.isAwaitExpression(a)) {
-        const op=a.expression;
-        if (!async||target!==result||tasks.length>=8||!call(op,'delay')||op.arguments.length!==1)
-          fail(a,'Expected one await delay(ms) per async handler (8 timers per app)');
-        const ms=integer(op.arguments[0],1,60000),id=tasks.length;
-        target=[];
-        tasks.push(target);
-        result.push({js:'schedule('+id+','+ms+');',c:'taf_schedule(c,'+id+','+ms+',0);'});
+      if (ts.isVariableStatement(a)) {
+        const decl=a.declarationList,d=decl.declarations[0];
+        if (callback||!async||target!==result||tasks.length>=8||!(decl.flags&ts.NodeFlags.Const)||
+            decl.declarations.length!==1||!d.initializer||!ts.isAwaitExpression(d.initializer))
+          fail(a,'Expected const value = await promise');
+        result.push(promise(d.initializer.expression,effect,true));
+        target=tasks.at(-1).done;
+        local=bind(d.name);
+        locals.set(local,val('int','value','value'));
+        continue;
+      }
+      const awaited=ts.isAwaitExpression(a);
+      const op=awaited?a.expression:a;
+      if (awaited||(ts.isCallExpression(op)&&ts.isPropertyAccessExpression(op.expression)&&
+          ['then','catch','finally'].includes(op.expression.name.text))) {
+        if (callback||async!==awaited||target!==result||tasks.length>=8)
+          fail(a,'Expected one async operation per handler (8 sites per app)');
+        if (call(op,'delay')&&op.arguments.length===1&&awaited) {
+          const ms=integer(op.arguments[0],1,60000),id=tasks.length;
+          target=[];
+          tasks.push(target);
+          result.push({js:'schedule('+id+','+ms+');',c:'taf_schedule(c,'+id+','+ms+',0);'});
+        } else {
+          result.push(promise(op,effect));
+          settlement=true;
+          target=tasks.at(-1).done;
+          if (!awaited&&step!==steps.at(-1)) fail(a,'Place promise last or await it');
+        }
         continue;
       }
       let dest,rhs;
@@ -201,7 +283,8 @@ function parse(source,name) {
       if (v.type!==dest.type) fail(a,'Assignment changes state type');
       target.push({js:'s['+dest.i+'] = '+v.js+';',c:'s->v['+dest.i+'] = '+v.c+';'});
     }
-    if (async&&(target===result||!target.length)) fail(n,'Expected delay and continuation');
+    if (local) { locals.delete(local); names.delete(local); }
+    if (async&&!settlement&&(target===result||!target.length)) fail(n,'Expected delay and continuation');
     return result;
   }
   function content(n,children,max) {
@@ -315,6 +398,46 @@ function effectCode(effects,lang) {
     return '    if ('+['mount',...checks].join(' || ')+') { '+steps.map(a=>a[lang]).join(' ')+' }';
   }).join('\n');
 }
+const actions=(steps,k)=>steps.map(a=>a[k]).join(' ');
+function settled(task,k) {
+  return 'if (ok) { '+actions(task.good,k)+' } else { '+actions(task.bad,k)+' } '+actions(task.done,k);
+}
+function promisesJS(tasks,effects) {
+  if (!tasks.some(t=>t.good)) return '';
+  return `  const pending=new Map();
+  function settle(id,promise,abort=()=>{}) {
+    pending.get(id)?.();
+    pending.set(id,abort);
+    function finish(ok,value) {
+      if (closed||pending.get(id)!==abort) return;
+      pending.delete(id);
+      abort();
+      if (!Number.isInteger(value)||value<0||value>9999) { ok=false; value=0; }
+      switch (id) {
+${tasks.map((t,i)=>t.good?'        case '+i+': '+settled(t,'js')+' break;':'').join('\n')}
+      }
+      ${effects.length?'commit(); ':''}redraw();
+    }
+    promise.then(v=>finish(true,v),err=>finish(false,err));
+  }
+`+(tasks.some(t=>t.network)?`  function request(id,path) {
+    const controller=new AbortController();
+    const timeout=clock.setTimeout(()=>controller.abort(),3000);
+    settle(id,Promise.resolve().then(()=>get(path,controller.signal)),()=>{
+      clock.clearTimeout(timeout);
+      controller.abort();
+    });
+  }
+`:'');
+}
+function nativeCase(task,i) {
+  const label='        case '+i+': ';
+  if (!task.good) return label+actions(task,'c')+' break;';
+  const load=task.network?
+    'int value=portable_poll(c,'+i+'); if (value==INT_MIN) return false; bool ok=value>=0; if (!ok) value=-value-1;':
+    'int value=s->result['+i+']; bool ok='+(!task.reject)+';';
+  return label+'{ '+load+' (void)value; '+settled(task,'c')+' break; }';
+}
 function runtimeJS({lists,effects,tasks}) {
   return (lists.length?'  const items='+q(lists)+';\n':'')+
     (effects.length?`  let previous;
@@ -325,21 +448,21 @@ ${effectCode(effects,'js')}
 `:'')+
     (tasks.length?`  let redraw=()=>{},closed=false;
   const timers=[];
-  function schedule(id,ms) {
+${promisesJS(tasks,effects)}${tasks.some(Array.isArray)?`  function schedule(id,ms) {
     clock.clearTimeout(timers[id]);
     timers[id]=clock.setTimeout(()=>{
       if (closed) return;
       switch (id) {
-${tasks.map((steps,i)=>'        case '+i+': '+steps.map(a=>a.js).join(' ')+' break;').join('\n')}
+${tasks.map((steps,i)=>steps.good?'':'        case '+i+': '+actions(steps,'js')+' break;').join('\n')}
       }
       ${effects.length?'commit(); ':''}redraw();
     },ms);
   }
-`:'')+(effects.length?'  commit(true);\n':'');
+`:''}`:'')+(effects.length?'  commit(true);\n':'');
 }
 function desktop(ir) {
   const {widgets,buttons,initial,tasks,effects}=ir;
-  const timed=tasks.length>0;
+  const timed=tasks.length>0,network=tasks.some(t=>t.network);
   const controls=buttons.map(b=>b.id);
   const lines=widgets.map(w=>{
     const props={x:w.x,y:w.y,w:w.w,h:1,fg:w.fg,bg:w.bg,align:w.align};
@@ -352,7 +475,7 @@ function desktop(ir) {
   });
   const handlers=buttons.flatMap(b=>Object.entries(b.handlers).map(([key,steps])=>
     "    if (i==="+b.index+" && key==='"+key+"') { "+steps.map(s=>s.js).join(' ')+" }"));
-  return `import {createElement as h,runView} from '@lowtolerance/taf';
+  return `import {createElement as h,runView} from '@lowtolerance/taf';${network?'\n'+normalize(fetchInt.toString()):''}
 const bound=n=>Math.max(0,Math.min(9999,n));
 function bar(value,max,width) {
   const n=Math.floor(Math.min(value,max)*width/max);
@@ -361,7 +484,7 @@ function bar(value,max,width) {
 export default function portable(ui) {${timed?`
   return runWithClock(ui,globalThis);
 }
-export function runWithClock(ui,clock) {`:''}
+export function runWithClock(ui,clock${network?',get=fetchInt':''}) {`:''}
   const s=${q(initial)},ids=${q(controls)};
 ${runtimeJS(ir)}  function act(i,key) {
 ${handlers.join('\n')}${effects.length?'\n    commit();':''}
@@ -377,7 +500,7 @@ ${handlers.join('\n')}${effects.length?'\n    commit();':''}
       ctx.focus(ids[(i+ids.length+(key.name==='down'?1:-1))%ids.length]);
     else act(i,key.name);
   }})${timed?`.finally(()=>{
-    closed=true;
+    closed=true;${tasks.some(t=>t.good)?'\n    for (const abort of pending.values()) abort();':''}
     for (const timer of timers) clock.clearTimeout(timer);
   })`:''};
 }
@@ -411,7 +534,7 @@ ${effectCode(effects,'c')}
 `:'';
   const timers=tasks.length?`    if (e.kind==TAF_TIMER_EVENT) {
         switch (e.id) {
-${tasks.map((steps,j)=>'        case '+j+': '+steps.map(a=>a.c).join(' ')+' break;').join('\n')}
+${tasks.map(nativeCase).join('\n')}
         default: return false;
         }
         ${commit}return true;

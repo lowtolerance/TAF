@@ -304,3 +304,46 @@ instance per mount. Reads observe the latest value, including after a delay.
 
 Use `node embedded/check-portable.mjs` to compare complete frames with
 controlled clocks, including rapid restarts, empty lists and leaving mid-delay.
+
+## E13 · Local requests and promises
+
+Run `node embedded/tempo-server.mjs 137` in one terminal. In a second,
+run `npm run portable -- tempo` and select **Get tempo**. Stop the server
+and try again to see the failure state. **Use 120 BPM** works offline.
+[Tempo sync](../examples/portable/tempo.jsx) displays the value locally
+and leaves pedalboard audio settings alone.
+
+For a physical board use the **a2-radio** profile. Join the TAF-Panel
+access point on a companion computer, check that its interface has
+192.168.4.2 and run `node embedded/tempo-server.mjs 137 --a2`. Launch
+**Tempo sync** on the board. The sample binds only that interface.
+Desktop requests use 127.0.0.1. Both use port 8787. Offline builds and
+the Studio simulator report error 0 for requests. Local promises still run.
+
+```jsx
+<button id="read" y={5} onActivate={async () => {
+  const tempo = await fetchInt("/tempo").catch(() => 120);
+  setBpm(tempo);
+}}>Read tempo</button>
+```
+
+- Use one asynchronous operation per button handler or effect. Choose
+  `Promise.resolve(n)`, `Promise.reject(n)` or `fetchInt("/path")`.
+  Values and error codes are integers in 0–9999. The direct const binding
+  requires an integer fallback callback for requests and rejections.
+- For separate branches use `.then(value => …).catch(code => …)` and
+  optional `.finally(() => …)`. These callbacks perform synchronous state
+  actions. End the handler with the chain, or await it before more actions.
+  The eight async sites per app include delays and up to two HTTP sites.
+  Repeating a site replaces its previous operation. Leaving cancels requests.
+- Requests use plain local HTTP GET with a three-second deadline. Use
+  literal paths up to 80 characters with slash-separated letters, digits,
+  underscores or hyphens. Return status 200 and one to four decimal
+  digits with Content-Length, no compression, no newline and no chunking.
+  Keep the response within 1023 bytes including headers for the board.
+  Non-200 responses reject with the HTTP status. Other failures report 0.
+  Redirects are never followed.
+- Use only trusted local companions and non-sensitive data. The device
+  uses nonblocking sockets from the UI loop. No DNS, internet gateway,
+  arbitrary URLs, request bodies, JS promise constructors or nested async
+  callbacks are supported.

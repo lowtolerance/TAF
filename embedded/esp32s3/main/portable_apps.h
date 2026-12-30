@@ -3,6 +3,7 @@
 // be49304815ccd2657686690b87ba7d54afe2bb697538d05c1aaa97d773b011e9
 // 3b1d7a1c598e124c5d09d44a120259aca920bb028346c68d3449300a2d1ec2d0
 // 3144b346654e5bf39abe0c4a4430ef3e98d91ed8dd7bf651f0e3b037d76ce9fa
+// 1b8adf2bbcebf7721c56885afd06fd70ab44703a29306e058485a2505d0d7add
 static inline int portable_bound(int n) { return n<0 ? 0 : n>9999 ? 9999 : n; }
 static bool portable_0_mount(taf_core *c) {
     *(taf_portable *)c->state = (taf_portable){.v={false,false,false,false}};
@@ -143,9 +144,48 @@ static void portable_2_view(taf_canvas *v,const void *state) {
     snprintf(line,sizeof line,"%s","Clear");
     taf_button(v,11,line,s->focus==3 ? 224 : 7);
 }
+
+static bool portable_3_mount(taf_core *c) {
+    *(taf_portable *)c->state = (taf_portable){.v={0,false,false,0}};
+    return true;
+}
+static bool portable_3_event(taf_core *c,taf_event e) {
+    taf_portable *s=c->state;
+    if (e.kind==TAF_TIMER_EVENT) {
+        switch (e.id) {
+        case 0: { int value=portable_poll(c,0); if (value==INT_MIN) return false; bool ok=value>=0; if (!ok) value=-value-1; (void)value; if (ok) { s->v[0] = value; s->v[2] = false; s->v[3] = 0; } else { s->v[2] = true; s->v[3] = value; } s->v[1] = false; break; }
+        case 1: { int value=s->result[1]; bool ok=true; (void)value; if (ok) {  } else {  } s->v[0] = value; s->v[2] = false; s->v[3] = 0; break; }
+        default: return false;
+        }
+        return true;
+    }
+    if (e.kind!=TAF_KEY_EVENT) return false;
+    if (taf_navigate(e.id,&s->focus,2)) return true;
+    if (s->focus==0 && e.id==TAF_ENTER) { s->v[1] = true; portable_get(c,0,0,"/tempo"); return true; }
+    if (s->focus==1 && e.id==TAF_ENTER) { s->result[1] = 120; taf_schedule(c,1,0,0); return true; }
+    return false;
+}
+static void portable_3_view(taf_canvas *v,const void *state) {
+    const taf_portable *s=state;
+    char line[128];
+    (void)s; (void)line;
+    snprintf(line,sizeof line,"%s","TEMPO SYNC");
+    taf_text(v,0+(40-strlen(line))/2,1,line,14);
+    snprintf(line,sizeof line,"%s%d%s","Tempo   ",s->v[0]," BPM");
+    taf_text(v,0+(40-strlen(line))/2,3,line,7);
+    snprintf(line,sizeof line,"%s",(s->v[1] ? "Requesting..." : (s->v[2] ? "Unavailable" : "Ready")));
+    taf_text(v,0+(40-strlen(line))/2,5,line,7);
+    snprintf(line,sizeof line,"%s%d%s","Error code   ",s->v[3],"");
+    taf_text(v,0+(40-strlen(line))/2,6,line,7);
+    snprintf(line,sizeof line,"%s","Get tempo");
+    taf_button(v,8,line,s->focus==0 ? 224 : 7);
+    snprintf(line,sizeof line,"%s","Use 120 BPM");
+    taf_button(v,10,line,s->focus==1 ? 224 : 7);
+}
 static const struct { const char *title; taf_app app; } portable_apps[] = {
     {"Sound check",{portable_0_mount,portable_0_event,portable_0_view,NULL}},
     {"Scorekeeper",{portable_1_mount,portable_1_event,portable_1_view,NULL}},
     {"Set list",{portable_2_mount,portable_2_event,portable_2_view,NULL}},
+    {"Tempo sync",{portable_3_mount,portable_3_event,portable_3_view,NULL}},
 };
 enum { PORTABLE_COUNT = sizeof portable_apps/sizeof *portable_apps };

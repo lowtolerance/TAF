@@ -1,3 +1,4 @@
+import {checkHTTP} from './check-http.mjs';
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {readFileSync,mkdtempSync,rmSync,copyFileSync,writeFileSync} from 'node:fs';
@@ -28,7 +29,25 @@ const delayed={name:'delayed.jsx',source:`export default function Delayed() {
     <button id="bump" y={2} onActivate={()=>setValue(value+1)}>Increment</button>
   </layer>;
 }`};
-const generated=compileApps([...input,fixture,delayed]);
+const rejected={name:'reject.jsx',source:`export default function Rejected() {
+  let code=0, done=false;
+  return <layer title="Reject">
+    <text>{code}</text>
+    <text y={2}>{done ? "Settled" : "Idle"}</text>
+    <button id="reject" y={5} onRight={async () => {
+      const saved = await Promise.reject(503).catch(() => 91);
+      code = saved;
+    }} onActivate={()=>Promise.reject(42)
+      .then(value=>code=value+1).catch(error=>code=error).finally(()=>done=true)}>Reject</button>
+  </layer>;
+}`};
+const generated=compileApps([...input,fixture,delayed,rejected]);
+const tempo=input.find(f=>f.name==='tempo.jsx').source;
+for (const [from,to] of [
+  ['/tempo','//example.org'],['/tempo','/../admin'],['"/tempo"','bpm'],['fetchInt','fetch'],
+  ['.catch(code','.then(code'],['setBpm(value)','setBpm(true)'],['Promise.resolve(120)','Promise.resolve(false)'],
+  ['.then(value','.then(async value'],['setPending(false)','setBpm(value)'],
+]) assert.throws(()=>compile(tempo.replace(from,to)),/practice\.jsx:\d+:\d+/);
 assert.deepEqual(compile(fixture.source),compile(fixture.source.replaceAll('\n','\r\n')));
 for (const [from,to] of [
   ['9998','10000'],['9998','process.exit(1)'],['minutes + 1','false'],['minutes + 1','other + 1'],
@@ -69,10 +88,12 @@ try {
     ['checklist',['enter','down','enter','tab','enter','down','enter','down','enter','backtab','up','enter']],
     ['scorekeeper',['left','right','enter','down','enter','right','right','left','down','enter','tab','backtab']],
     ['setlist',['right','enter','enter','enter','enter','down','enter','enter',1000,'down','enter','down','enter','up','enter','up','enter']],
+    ['tempo',['down','enter']],
+    ['reject',['enter','right']],
     ['delayed',['enter','enter',100,'enter',100]],
     ['practice',['enter','enter','tab','up']],
   ]) {
-    const index=[...apps,'practice','delayed'].indexOf(id);
+    const index=[...apps,'practice','delayed','reject'].indexOf(id);
     assert.ok(index>=0);
     const js=generated.apps[index].desktop.replace("'@lowtolerance/taf'",JSON.stringify(import.meta.resolve('@lowtolerance/taf')));
     const module=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'));
@@ -97,6 +118,14 @@ try {
     assert.match(text(all.at(-1)),/Boost +\/ +60%/);
     if (id==='checklist') assert.match(text(frames[7]),/Ready to play/);
     if (id==='scorekeeper') assert.match(text(frames[7]),/Away leads/);
+    if (id==='tempo') {
+      assert.match(text(frames[2]),/120 BPM/);
+      await checkHTTP(dir,index,module.runWithClock);
+    }
+    if (id==='reject') {
+      assert.match(text(frames[1]),/42.*Settled/);
+      assert.match(text(frames[2]),/91.*Settled/);
+    }
     if (id==='delayed') {
       assert.match(text(frames[2]),/9/);
       assert.match(text(frames[3]),/2/);

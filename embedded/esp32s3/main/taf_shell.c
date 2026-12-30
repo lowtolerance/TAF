@@ -1,8 +1,8 @@
 #include "taf_shell.h"
 #include "taf_presets.h"
+#include <limits.h>
 #include <stdio.h>
 #include <string.h>
-#include "portable_apps.h"
 
 bool taf_remote_key(const uint8_t *data, size_t len, uint8_t *out) {
     if (!data || !out || len!=1 || *data<TAF_UP+'0' || *data>TAF_ENTER+'0') return false;
@@ -18,6 +18,33 @@ static uint32_t clock_ms(void *ctx) {
     taf_shell *s = ctx;
     return s->device.millis(s->device.context);
 }
+
+// Poll on the UI clock. The socket adapter never blocks or touches app state.
+// INT_MIN means pending, nonnegative values succeed, -(status+1) rejects.
+static inline void portable_get(taf_core *c,unsigned id,unsigned slot,const char *path) {
+    taf_shell *s=c->hal.context;
+    s->requests[id].slot=slot;
+    s->requests[id].deadline=clock_ms(s)+3000;
+    s->requests[id].live=true;
+    s->portable.result[id]=s->http ? s->http(slot,path) : -1;
+    taf_schedule(c,id,1,0);
+}
+static inline int portable_poll(taf_core *c,unsigned id) {
+    taf_shell *s=c->hal.context;
+    unsigned slot=s->requests[id].slot;
+    int value=s->portable.result[id];
+    if (value==INT_MIN) {
+        if (clock_ms(s)-s->requests[id].deadline<=INT32_MAX) {
+            s->http(slot,"");
+            value=-1;
+        } else value=s->http(slot,NULL);
+    }
+    if (value==INT_MIN) taf_schedule(c,id,20,0);
+    else s->requests[id].live=false;
+    return value;
+}
+#include "portable_apps.h"
+
 static uint32_t microtime(taf_shell *s) {
     return s->device.micros ? s->device.micros(s->device.context) : clock_ms(s)*1000u;
 }
@@ -173,6 +200,10 @@ static bool launch(taf_shell *s) {
         [PRESETS] = {.event=preset_event,.view=preset_view},
         [LAUNCHER] = {.event=menu_event,.view=menu_view}
     };
+    for (unsigned i=0;i<TAF_TIMERS;i++) {
+        if (s->requests[i].live && s->http) s->http(s->requests[i].slot,"");
+        s->requests[i].live=false;
+    }
     taf_close(&s->core);
     s->page = s->next;
     s->status = NULL;

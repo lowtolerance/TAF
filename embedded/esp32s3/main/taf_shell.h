@@ -3,10 +3,13 @@
 
 enum { TAF_HOME = TAF_BYPASS+1, TAF_REMOTE = 0x80 };
 typedef enum { PEDAL, TEMPO, PRESETS, LAUNCHER, DIAGNOSTICS, PORTABLE } taf_page;
-typedef struct { int v[16], previous[16], items[4][12]; uint8_t focus; } taf_portable;
+typedef struct { int result[8], v[16], previous[16], items[4][12]; uint8_t focus; } taf_portable;
 typedef struct {
     taf_core core;
     taf_portable portable;
+    // Each slot has one owner. NULL path polls, empty path cancels.
+    int (*http)(unsigned slot,const char *path);
+    struct { unsigned slot; uint32_t deadline; bool live; } requests[8];
     struct { uint32_t keys, paints, cells, peak_us, last_us, switches; } stats;
     uint32_t after_wait;
     taf_hal device;
