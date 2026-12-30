@@ -67,9 +67,26 @@ for (const [from,to] of [
   ['-1.125','1.12345'],['-1.125','10000.0'],['label.trim()','cost.trim()'],
   ['cost.toFixed(2)','cost.toFixed(5)'],['cost = -cost','cost = label'],
   ['label=label+label','label=cost'],['.toUpperCase()', '.repeat(5)'],
-  ['slice(0,8)','slice(0,42)'],['.includes("abc")','.includes(5)'],
+  ['slice(0,8)','slice(0,161)'],['.includes("abc")','.includes(5)'],
 ]) assert.throws(()=>compile(values.source.replace(from,to)),/practice\.jsx:\d+:\d+/);
-const generated=compileApps([...input,fixture,delayed,rejected,values]);
+const unicode={name:'unicode.jsx',source:`export default function Unicode() {
+  let note="${'a'.repeat(158)}",word="Café🎸";
+  return <layer title="Échos">
+    <text y={0}>{word.slice(3,5)}</text>
+    <text y={1}>{\`Size \${note.length} / \${word.length}\`}</text>
+    <text y={2}>{word.includes("🎸") ? "Guitar" : "Other"}</text>
+    <text y={3}>{word.replace("🎸","Ω").slice(0,10)}</text>
+    <text y={4}>{note.slice(157,160)}</text>
+    <text y={5} w={5} h={2} align="start">abcd東京</text>
+    <button id="append" y={9} onActivate={()=>{ note=note+"é🎸"; word=word.toUpperCase(); }}
+      onLeft={()=>note=note+"🎸"} onRight={()=>note=note+"a"}>Écho</button>
+  </layer>;
+}`};
+for (const [from,to] of [
+  ['Café🎸','x'.repeat(161)],['Café🎸','🎸'.repeat(41)],['Café🎸','\\u001b[2J'],
+  ['Café🎸','\\uD800'],['Café🎸','\\u202e'],['h={2}','h={6}']
+]) assert.throws(()=>compile(unicode.source.replace(from,to)),/practice\.jsx:\d+:\d+/);
+const generated=compileApps([...input,fixture,delayed,rejected,values,unicode]);
 const forecast=input.find(f=>f.name==='forecast.jsx').source;
 for (const [from,to] of [
   ['slice(0,4)','slice(0,5)'],['slice(0,4)','slice(1,4)'],['timezone, 32','timezone, 41'],
@@ -129,6 +146,8 @@ try {
     ['scorekeeper',['left','right','enter','down','enter','right','right','left','down','enter','tab','backtab']],
     ['setlist',['right','enter','enter','enter','enter','down','enter','enter',1000,'down','enter','down','enter','up','enter','up','enter']],
     ['delay',['down','enter','enter','up','left','right','right','enter']],
+    ['notes',['enter','down','enter']],
+    ['unicode',['left','enter','right']],
     ['values',['left','enter','right','right','right']],
     ['forecast',[]],
     ['watch',[]],
@@ -137,9 +156,9 @@ try {
     ['delayed',['enter','enter',100,'enter',100]],
     ['practice',['enter','enter','tab','up']],
   ]) {
-    const index=[...apps,'practice','delayed','reject','values'].indexOf(id);
+    const index=[...apps,'practice','delayed','reject','values','unicode'].indexOf(id);
     assert.ok(index>=0);
-    const js=generated.apps[index].desktop.replace("'@lowtolerance/taf'",JSON.stringify(import.meta.resolve('@lowtolerance/taf')));
+    const js=generated.apps[index].desktop.replace("'@lowtolerance/taf/term/width'",JSON.stringify(import.meta.resolve('@lowtolerance/taf/term/width'))).replace("'@lowtolerance/taf'",JSON.stringify(import.meta.resolve('@lowtolerance/taf')));
     const module=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'));
     const open=['right','home',...Array(index+3).fill('down'),'enter'];
     const all=run([...open,...trace,'escape','enter','b','b']);
@@ -152,6 +171,12 @@ try {
       assert.equal(clock.pending,0);
       assertCleanCapture(report);
       assertAccessible(report);
+      if (id==='notes'&&i===0) {
+        const raw=report.frame.ch.join('');
+        assert.match(raw,/Café del Mar/);
+        assert.match(raw,/東京/);
+        assert.ok(raw.includes('🎸'));
+      }
       const screen=pack(report.frame);
       const diff=screen.findIndex((v,j)=>v!==grid[j]);
       assert.equal(diff,-1,id+' step '+i+' at '+diff+' desktop='+screen[diff]+' A2='+grid[diff]);
@@ -168,13 +193,21 @@ try {
       assert.match(text(frames[5]),/502.09 ms.*119.5 BPM/);
       assert.deepEqual(frames[8],frames[0]);
     }
+    if (id==='unicode') {
+      assert.deepEqual(frames[1],frames[0]);
+      assert.deepEqual(frames[3],frames[2]);
+      assert.match(text(frames[0]),/Size 158 \/ 5.*Guitar/);
+      assert.match(text(frames[2]),/Size 159 \/ 5.*Guitar/);
+      assert.equal(frames[2][2*18],144);
+      assert.equal(frames[2][4*80+2*20],130);
+    }
     if (id==='values') {
       const lines=text(frames[0]).match(/.{40}/g).map(line=>line.trim());
       assert.deepEqual(lines.slice(0,12),['AbC abc','Hi abc','Match','Count 1 Size 11','-1.13','Exact',
         '-0.0001','0.3333','9999.9999','0.00','0.00','ABC|abc']);
       assert.deepEqual(frames[1],frames[0]);
       assert.match(text(frames[2]),/ABC ABC!.*Miss.*Count 2 Size 8.*2.25/);
-      assert.match(text(frames[5]),/Count 5 Size 40/);
+      assert.match(text(frames[5]),/Count 5 Size 64/);
     }
     if (id==='forecast') {
       const inputs=[[2.7,4.3,5.1,6.3,7],[8.2],['bad'],[]];

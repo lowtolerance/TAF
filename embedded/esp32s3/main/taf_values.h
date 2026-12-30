@@ -4,41 +4,86 @@
 #include <stdio.h>
 #include <string.h>
 
-// Values own their text. Nested expressions and sibling template arguments
-// must not alias one shared formatting buffer.
-typedef struct { char data[41]; } pv_string;
+// Compact UTF-8 storage. Inputs are validated by the compiler or JSON reader.
+enum { PV_BYTES=160 };
+typedef struct { char data[PV_BYTES+1]; } pv_string;
+static inline unsigned pv_next(const char **src) {
+    const unsigned char *p=(const unsigned char *)*src;
+    unsigned c=*p++;
+    if (c>=128) {
+        int n=c<224?1:c<240?2:3;
+        c&=127u>>(n+1);
+        while (n--) c=(c<<6)|(*p++&63);
+    }
+    *src=(const char *)p;
+    return c;
+}
+static inline int pv_len(const char *s) {
+    int n=0;
+    while (*s) { pv_next(&s); n++; }
+    return n;
+}
+static inline unsigned pv_put(char *out,unsigned left,unsigned c) {
+    unsigned n=c<128?1:c<2048?2:c<65536?3:4;
+    if (left<n) return 0;
+    for (unsigned j=n-1;j;j--) { out[j]=(char)(128|(c&63)); c>>=6; }
+    out[0]=(char)(c|(n==1?0:n==2?192:n==3?224:240));
+    return n;
+}
+static inline unsigned pv_copy(char *out,unsigned used,const char *s,size_t bytes) {
+    if (bytes>PV_BYTES-used) {
+        bytes=PV_BYTES-used;
+        while (bytes && ((unsigned char)s[bytes]&192)==128) bytes--;
+    }
+    memcpy(out+used,s,bytes);
+    out[used+bytes]=0;
+    return used+bytes;
+}
 static inline pv_string pv_slice(const char *src,unsigned start,unsigned end) {
-    pv_string out={{0}};
-    size_t len=strlen(src);
-    if (end>len) end=len;
-    if (end>start) memcpy(out.data,src+start,end-start);
+    pv_string out;
+    unsigned i=0;
+    while (*src && i<start) { pv_next(&src); i++; }
+    const char *p=src;
+    while (*p && i<end) { pv_next(&p); i++; }
+    pv_copy(out.data,0,src,p-src);
     return out;
 }
 static inline pv_string pv_join(const char *a,const char *b) {
-    pv_string out=pv_slice(a,0,40);
-    size_t n=strlen(out.data),m=strlen(b);
-    memcpy(out.data+n,b,m>40-n?40-n:m);
+    pv_string out;
+    unsigned n=pv_copy(out.data,0,a,strlen(a));
+    pv_copy(out.data,n,b,strlen(b));
     return out;
 }
 static inline pv_string pv_replace(const char *a,const char *find,const char *sub) {
     const char *p=strstr(a,find);
-    if (!p) return pv_slice(a,0,40);
-    pv_string prefix=pv_slice(a,0,(unsigned)(p-a));
-    pv_string head=pv_join(prefix.data,sub);
-    return pv_join(head.data,p+strlen(find));
+    if (!p) return pv_slice(a,0,PV_BYTES);
+    pv_string out;
+    unsigned n=pv_copy(out.data,0,a,p-a);
+    unsigned end=pv_copy(out.data,n,sub,strlen(sub));
+    p+=strlen(find);
+    if (end-n==strlen(sub)) pv_copy(out.data,end,p,strlen(p));
+    return out;
 }
 static inline pv_string pv_trim(const char *a) {
     while (*a==' ') a++;
     size_t n=strlen(a);
     while (n && a[n-1]==' ') n--;
-    return pv_slice(a,0,(unsigned)n);
+    pv_string out;
+    pv_copy(out.data,0,a,n);
+    return out;
 }
 static inline pv_string pv_case(const char *a,bool upper) {
-    pv_string out=pv_slice(a,0,40);
-    for (char *p=out.data;*p;p++) {
-        if (upper && *p>='a' && *p<='z') *p-=32;
-        if (!upper && *p>='A' && *p<='Z') *p+=32;
+    pv_string out;
+    unsigned used=0;
+    while (*a) {
+        unsigned c=pv_next(&a);
+        unsigned base=upper?c-32:c;
+        if ((base>=65&&base<=90)||(base>=192&&base<=214)||(base>=216&&base<=222)||
+            (base>=913&&base<=929)||(base>=931&&base<=939)||(base>=1040&&base<=1071))
+            c=upper?base:base+32;
+        used+=pv_put(out.data+used,PV_BYTES-used,c);
     }
+    out.data[used]=0;
     return out;
 }
 static inline bool pv_ends(const char *a,const char *suffix) {

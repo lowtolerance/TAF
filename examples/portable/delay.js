@@ -1,5 +1,44 @@
 // Generated JSX b09b80201b159a4b0464d281cbdf605984801a1706b7d2fb2e68a6b01742bd58
 import {createElement as h,runView} from '@lowtolerance/taf';
+import {charWidth} from '@lowtolerance/taf/term/width';
+function pvText(s,start=0,end=160) {
+  let out='',i=0,bytes=0;
+  for (const ch of s) {
+    if (i>=end) break;
+    if (i++<start) continue;
+    const c=ch.codePointAt(0);
+    bytes+=c<128?1:c<2048?2:c<65536?3:4;
+    if (bytes>160) break;
+    out+=ch;
+  }
+  return out;
+}
+function pvCase(s,upper) {
+  return Array.from(s,ch=>{
+    const b=ch.codePointAt(0)-(upper?32:0);
+    return (b>=65&&b<=90)||(b>=192&&b<=214)||(b>=216&&b<=222)||
+      (b>=913&&b<=929)||(b>=931&&b<=939)||(b>=1040&&b<=1071)
+      ? String.fromCodePoint(b+(upper?0:32)):ch;
+  }).join('');
+}
+function pvCompare(a,b) {
+  const x=Array.from(a),y=Array.from(b);
+  for (let i=0;i<Math.min(x.length,y.length);i++)
+    if (x[i]!==y[i]) return x[i].codePointAt(0)-y[i].codePointAt(0);
+  return x.length-y.length;
+}
+function pvLine(s,width,row) {
+  let line=0,col=0,out='';
+  for (let ch of s) {
+    let n=charWidth(ch);
+    if (n>width) { ch='?'; n=1; }
+    if (col+n>width) { line++; col=0; }
+    if (line>row) break;
+    if (line===row && (n||col)) out+=ch;
+    col+=n;
+  }
+  return out;
+}
 const bound=n=>Math.max(0,Math.min(9999,n));
 function pvOp(a,op,b) {
   const x=BigInt(a),y=BigInt(b);
@@ -28,15 +67,15 @@ export default function portable(ui) {
     if (i===0 && key==='enter') { s[0] = (120*10000); }
     if (i===0 && key==='left') { s[0] = ((s[0]>(30*10000)) ? pvOp(s[0],'-',(5000)) : s[0]); }
     if (i===0 && key==='right') { s[0] = ((s[0]<(300*10000)) ? pvOp(s[0],'+',(5000)) : s[0]); }
-    if (i===1 && key==='enter') { s[1] = ((s[1]==="quarter") ? "dotted eighth" : "quarter"); s[2] = ((s[1]).startsWith("dotted") ? (7500) : (10000)); }
+    if (i===1 && key==='enter') { s[1] = ((pvCompare(s[1],"quarter")===0) ? "dotted eighth" : "quarter"); s[2] = ((s[1]).startsWith("dotted") ? (7500) : (10000)); }
   }
   return runView(ui,({cols,rows})=>h('layer',{
     x:Math.max(0,Math.floor((cols-40)/2)),y:Math.max(0,Math.floor((rows-15)/2)),w:40,h:15},
-    h('text',{"x":0,"y":1,"w":40,"h":1,"fg":14,"bg":0,"align":"center"},String("DELAY TIME")),
-    h('text',{"x":0,"y":3,"w":40,"h":1,"fg":7,"bg":0,"align":"center"},String(((((s[1]).trim()).toUpperCase()+" NOTE").slice(0,40)).slice(0,24))),
-    h('text',{"x":0,"y":5,"w":40,"h":1,"fg":7,"bg":0,"align":"center"},String("")+String(pvFixed(pvOp(pvOp(pvOp((60000000),'*',s[2]),'/',s[0]),'*',(10*10000)),2))+String(" ms")),
-    h('button',{...{"x":0,"y":8,"w":40,"h":1,"fg":7,"bg":0,"id":"tempo","focusStyle":{"fg":0,"bg":14}},onActivate:()=>act(0,'enter')},String("Tempo  ")+String(pvFixed(s[0],1))+String(" BPM")),
-    h('button',{...{"x":0,"y":10,"w":40,"h":1,"fg":7,"bg":0,"id":"note","focusStyle":{"fg":0,"bg":14}},onActivate:()=>act(1,'enter')},String("Switch subdivision"))
+    h('text',{"x":0,"y":1,"w":40,"h":1,"fg":14,"bg":0,"align":"center"},pvLine(String("DELAY TIME"),40,0)),
+    h('text',{"x":0,"y":3,"w":40,"h":1,"fg":7,"bg":0,"align":"center"},pvLine(String(pvText(pvText(pvCase((s[1]).replace(/^ +| +$/g,""),true)+" NOTE"),0,24)),40,0)),
+    h('text',{"x":0,"y":5,"w":40,"h":1,"fg":7,"bg":0,"align":"center"},pvLine(String("")+String(pvFixed(pvOp(pvOp(pvOp((60000000),'*',s[2]),'/',s[0]),'*',(10*10000)),2))+String(" ms"),40,0)),
+    h('button',{...{"x":0,"y":8,"w":40,"h":1,"fg":7,"bg":0,"id":"tempo","focusStyle":{"fg":0,"bg":14}},onActivate:()=>act(0,'enter')},pvLine(String("Tempo  ")+String(pvFixed(s[0],1))+String(" BPM"),36,0)),
+    h('button',{...{"x":0,"y":10,"w":40,"h":1,"fg":7,"bg":0,"id":"note","focusStyle":{"fg":0,"bg":14}},onActivate:()=>act(1,'enter')},pvLine(String("Switch subdivision"),36,0))
   ),{pointer:true,initialFocus:ids[0],onKey({key},ctx) {
     if (key.name==='escape'||key.ch==='q') return ctx.exit();
     const i=ids.indexOf(ctx.focused);

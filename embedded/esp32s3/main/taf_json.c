@@ -1,5 +1,6 @@
 // Validate the complete document while projecting one field. No JSON tree or
 // dynamic allocation. The selector grammar is restricted to ASCII by JSX.
+#include "taf_values.h"
 #include <stdbool.h>
 #include <string.h>
 #include <stdio.h>
@@ -17,41 +18,62 @@ static bool take(reader *r,char c) {
     r->p++;
     return true;
 }
+static bool hex_unit(reader *r,unsigned *unit) {
+    *unit=0;
+    for (int j=0;j<4;j++) {
+        char h=*r->p++;
+        if (digit(h)) *unit=*unit*16+h-'0';
+        else if (h>='a'&&h<='f') *unit=*unit*16+h-'a'+10;
+        else if (h>='A'&&h<='F') *unit=*unit*16+h-'A'+10;
+        else return false;
+    }
+    return true;
+}
 static bool string_token(reader *r,const char *key,size_t len,bool *match,bool copy) {
     if (!take(r,'"')) return false;
     size_t i=0;
-    bool same=key!=NULL;
+    unsigned bytes=0;
+    bool same=key!=NULL,full=false;
     while (*r->p!='"') {
         unsigned c=(unsigned char)*r->p++;
         if (c<32) return false;
         if (c=='\\') {
             c=(unsigned char)*r->p++;
             if (c=='u') {
-                c=0;
-                for (int j=0;j<4;j++) {
-                    char h=*r->p++;
-                    if (digit(h)) c=c*16+h-'0';
-                    else if (h>='a'&&h<='f') c=c*16+h-'a'+10;
-                    else if (h>='A'&&h<='F') c=c*16+h-'A'+10;
-                    else return false;
-                }
+                if (!hex_unit(r,&c)) return false;
+                if (c>=0xd800 && c<=0xdbff) {
+                    unsigned low;
+                    if (r->p[0]!='\\'||r->p[1]!='u') return false;
+                    r->p+=2;
+                    if (!hex_unit(r,&low)||low<0xdc00||low>0xdfff) return false;
+                    c=0x10000+((c-0xd800)<<10)+(low-0xdc00);
+                } else if (c>=0xdc00 && c<=0xdfff) return false;
             } else if (!c || !strchr("\"\\/bfnrt",c)) return false;
-            else if (c!='/' && c!='"' && c!=92) c=256; // No short escape can occur in a selector.
+            else if (c!='/' && c!='"' && c!=92) c='?';
         } else if (c>=128) {
             if (c<194 || c>244) return false;
             int n=c<224?1:c<240?2:3;
             unsigned first=(unsigned char)*r->p;
             if ((c==224&&first<160)||(c==237&&first>=160)||
                 (c==240&&first<144)||(c==244&&first>=144)) return false;
-            if (copy && n==3 && i<r->width) r->out[i++]='?';
-            while (n--) if (((unsigned char)*r->p++ & 192)!=128) return false;
+            c&=127u>>(n+1);
+            while (n--) {
+                unsigned b=(unsigned char)*r->p++;
+                if ((b&192)!=128) return false;
+                c=(c<<6)|(b&63);
+            }
         }
-        if (copy && i<r->width) r->out[i]=(c>=32 && c<=126)?(char)c:'?';
+        if (copy && !full && i<r->width) {
+            if (c<32||(c>=127&&c<=159)||(c>=0x2028&&c<=0x202e)||(c>=0x2066&&c<=0x2069)) c='?';
+            unsigned written=pv_put(r->out+bytes,PV_BYTES-bytes,c);
+            if (!written) full=true;
+            bytes+=written;
+        }
         if (same && (i>=len || c!=(unsigned char)key[i])) same=false;
         i++;
     }
     r->p++;
-    if (copy) { r->out[i<r->width?i:r->width]=0; r->result=1; }
+    if (copy) { r->out[bytes]=0; r->result=1; }
     if (match) *match=same && i==len;
     return true;
 }
@@ -142,7 +164,7 @@ int taf_json(const char *text,const char *path) {
 
 // The plan is compiler-owned. Validate every requested field into a staging
 // buffer on the worker and publish only when the entire projection succeeds.
-int taf_project(const char *text,const char *plan,char fields[24][41]) {
+int taf_project(const char *text,const char *plan,char fields[24][161]) {
     unsigned i=0;
     while (*plan) {
         char kind;
@@ -151,7 +173,7 @@ int taf_project(const char *text,const char *plan,char fields[24][41]) {
         const char *colon=strchr(plan,':');
         if (!colon || i>=24 || sscanf(plan,"%c,%u,%d,%u",&kind,&width,&guard,&row)!=4 ||
             guard>=(int)i || guard< -1 ||
-            !(kind=='d'?width<=4:kind=='t'?width<=40:kind=='a'&&width<=9999)) return -1;
+            !(kind=='d'?width<=4:kind=='t'?width<=160:kind=='a'&&width<=9999)) return -1;
         plan=colon+1;
         size_t n=strcspn(plan,";");
         if (n>128) return -1;

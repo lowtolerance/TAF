@@ -52,7 +52,15 @@ async function fetchJSON(spec,signal) {
         }
         if (kind==='a'&&Array.isArray(part)) fields.push(String(Math.min(+width,part.length)));
         else if (kind==='t'&&typeof part==='string') {
-          fields.push(part.slice(0,+width).replace(/[^\x20-\x7e]/g,'?'));
+          if (!part.isWellFormed()) throw 0;
+          let text='',used=0,count=0;
+          for (const ch of part.replace(/[\p{Cc}\u2028-\u202e\u2066-\u2069]/gu,'?')) {
+            const c=ch.codePointAt(0);
+            used+=c<128?1:c<2048?2:c<65536?3:4;
+            if (++count>+width||used>160) break;
+            text+=ch;
+          }
+          fields.push(text);
         } else if (kind==='d'&&Number.isFinite(part)) {
           const scale=10**width,units=Math.round(Math.abs(part)*scale);
           if (units>=10000*scale) throw 0;

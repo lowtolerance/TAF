@@ -1,5 +1,8 @@
 // Lower a bounded JSX component to desktop TAF and native C. Never evaluate
 // source or inject identifiers into generated code. State lives in typed slots.
+import {nativeText,pvCase,pvCompare,pvLine,pvText} from './portable-text.mjs';
+import {strWidth} from '@lowtolerance/taf/term/width';
+import {encodeCP437} from '@lowtolerance/taf/term/cp437';
 import {pvOp,pvFixed} from './portable-values.mjs';
 import {fetchInt,fetchJSON} from './portable-http.mjs';
 import ts from 'typescript';
@@ -10,6 +13,9 @@ import {fileURLToPath} from 'node:url';
 export const appDir=new URL('../examples/portable/',import.meta.url);
 const header=new URL('esp32s3/main/portable_apps.h',import.meta.url);
 const q=JSON.stringify;
+const cBytes=bytes=>'"'+Array.from(bytes,b=>b>=32&&b<127&&![34,63,92].includes(b)?
+  String.fromCharCode(b):'\\'+b.toString(8).padStart(3,'0')).join('')+'"';
+const cText=text=>cBytes(Buffer.from(text));
 const normalize=s=>s.replaceAll('\r\n','\n');
 const digest=s=>createHash('sha256').update(normalize(s)).digest('hex');
 function unwrap(n) {
@@ -37,9 +43,13 @@ function parse(source,name) {
       fail(n,'Expected integer '+min+'..'+max);
     return +n.text;
   }
-  function string(n,text,max=40) {
-    if (typeof text!=='string'||!/^[ -~]*$/.test(text)||text.length>max||text.includes('??'))
-      fail(n,'Expected printable ASCII fitting '+max+' cells');
+  let unicode=false;
+  function string(n,text,max=160) {
+    if (typeof text!=='string'||/[\p{Cc}\p{Cs}\u2028\u2029\u202a-\u202e\u2066-\u2069]/u.test(text))
+      fail(n,'Expected printable Unicode');
+    text=text.normalize('NFC');
+    if (Buffer.byteLength(text)>160||strWidth(text)>max) fail(n,'Text exceeds byte or cell limit');
+    if (/[^ -~]/.test(text)||text.length>40) unicode=true;
     return text;
   }
   const val=(type,js,c=js,size=type==='int'?4:1)=>({type,js,c,size});
@@ -130,6 +140,7 @@ function parse(source,name) {
       }
       if (ts.isStringLiteral(v)||ts.isNoSubstitutionTemplateLiteral(v)) {
         if (strings.length>=4) fail(v,'Expected at most four string variables');
+        unicode=true;
         const value=string(v,v.text);
         slots.set(bind(key),{i:slots.size,hook,type:'text',string:strings.length,value});
         if (hook) setters.set(setter,slots.get(key.text));
@@ -181,20 +192,21 @@ function parse(source,name) {
     if (name==='toFixed'&&args.length===1)
       return fixed(promote(n,a),integer(args[0],0,4));
     if (a.type!=='text') fail(n,'Expected text receiver');
+    unicode=true;
     if (name==='slice'&&(args.length===1||args.length===2)) {
-      const start=integer(args[0],0,40),end=args.length===2?integer(args[1],0,40):40;
-      return val('text','('+a.js+').slice('+start+','+end+')','pv_slice('+a.c+','+start+','+end+').data',
+      const start=integer(args[0],0,160),end=args.length===2?integer(args[1],0,160):160;
+      return val('text','pvText('+a.js+','+start+','+end+')','pv_slice('+a.c+','+start+','+end+').data',
         Math.max(0,Math.min(end,a.size)-start));
     }
     if (['toUpperCase','toLowerCase','trim'].includes(name)&&!args.length) {
       const c=name==='trim'?'pv_trim('+a.c+')':'pv_case('+a.c+','+(name==='toUpperCase')+')';
-      return val('text','('+a.js+').'+name+'()',c+'.data',a.size);
+      return val('text',name==='trim'?'('+a.js+').replace(/^ +| +$/g,"")':'pvCase('+a.js+','+(name==='toUpperCase')+')',c+'.data',a.size);
     }
     if (['includes','startsWith','endsWith','replace'].includes(name)&&args.length===(name==='replace'?2:1)) {
       const [b,r]=args.map(sub);
       if (b.type!=='text'||(r&&r.type!=='text')) fail(n,'Expected string arguments');
-      if (r) return val('text','('+a.js+').replace('+b.js+',()=>'+r.js+').slice(0,40)',
-        'pv_replace('+a.c+','+b.c+','+r.c+').data',Math.min(40,a.size+r.size));
+      if (r) return val('text','pvText(('+a.js+').replace('+b.js+',()=>'+r.js+'))',
+        'pv_replace('+a.c+','+b.c+','+r.c+').data',Math.min(160,a.size+r.size));
       const fn={includes:'strstr',startsWith:'pv_starts',endsWith:'pv_ends'}[name];
       return val('bool','('+a.js+').'+name+'('+b.js+')','('+fn+'('+a.c+','+b.c+')'+(name==='includes'?'!=NULL':'')+')');
     }
@@ -217,7 +229,8 @@ function parse(source,name) {
     if (call(n,'jsonText')||call(n,'jsonDecimal')||call(n,'jsonCount')) {
       const kind=call(n,'jsonText')?'t':call(n,'jsonDecimal')?'d':'a';
       if (n.arguments.length!==(kind==='a'?1:2)) fail(n,'Invalid JSON arguments');
-      const width=kind==='a'?9999:integer(n.arguments[1],kind==='d'?0:1,kind==='d'?4:40);
+      const width=kind==='a'?9999:integer(n.arguments[1],kind==='d'?0:1,kind==='d'?4:160);
+      if (kind==='t') unicode=true;
       const i=project(n.arguments[0],kind,width);
       if (kind==='a') return val('int','Number(fields['+i+'])','atoi(s->fields['+i+'])');
       return val('text','fields['+i+']','s->fields['+i+']',kind==='t'?width:5+(width?width+1:0));
@@ -225,7 +238,7 @@ function parse(source,name) {
     if (ts.isIdentifier(n)) {
       if (locals.has(n.text)) return locals.get(n.text);
       const s=slot(n);
-      if (s.type==='text') return val('text','s['+s.i+']','s->strings['+s.string+'].data',40);
+      if (s.type==='text') return {...val('text','s['+s.i+']','s->strings['+s.string+'].data',160),stateText:true};
       if (s.type==='list') fail(n,'Use list.length or list.map');
       return val(s.type,'s['+s.i+']','s->v['+s.i+']');
     }
@@ -234,13 +247,14 @@ function parse(source,name) {
       if (l?.type==='list') return val('int','s['+l.i+']','s->v['+l.i+']');
       const a=sub(n.expression);
       if (a.type!=='text') fail(n,'Expected list or string');
-      return val('int','('+a.js+').length','((int)strlen('+a.c+'))');
+      unicode=true;
+      return val('int','Array.from('+a.js+').length','pv_len('+a.c+')');
     }
     if (ts.isNumericLiteral(n)) return val('int',String(integer(n,0,9999)));
     if (n.kind===ts.SyntaxKind.TrueKeyword||n.kind===ts.SyntaxKind.FalseKeyword) return val('bool',n.getText());
     if (ts.isStringLiteral(n)||ts.isNoSubstitutionTemplateLiteral(n)) {
       const str=string(n,n.text);
-      return val('text',q(str),q(str),str.length);
+      return val('text',q(str),cText(str),strWidth(str));
     }
     if (ts.isPrefixUnaryExpression(n)&&n.operator===ts.SyntaxKind.MinusToken) {
       const a=promote(n,sub(n.operand));
@@ -268,10 +282,11 @@ function parse(source,name) {
       const cop=op.replace('===','==').replace('!==','!=');
       if (a.type==='text'||b.type==='text') {
         if (a.type!==b.type) fail(n,'Expected two strings');
-        if (op==='+') return val('text','('+a.js+'+'+b.js+').slice(0,40)',
-          'pv_join('+a.c+','+b.c+').data',Math.min(40,a.size+b.size));
+        unicode=true;
+        if (op==='+') return val('text','pvText('+a.js+'+'+b.js+')',
+          'pv_join('+a.c+','+b.c+').data',Math.min(160,a.size+b.size));
         if (!comparison) fail(n,'Unsupported text operator');
-        return val('bool','('+a.js+op+b.js+')','(strcmp('+a.c+','+b.c+')'+cop+'0)');
+        return val('bool','(pvCompare('+a.js+','+b.js+')'+op+'0)','(strcmp('+a.c+','+b.c+')'+cop+'0)');
       }
       if (a.type==='decimal'||b.type==='decimal') {
         const x=promote(n,a),y=promote(n,b);
@@ -450,7 +465,7 @@ function parse(source,name) {
       if (effect&&watched.has(dest.i)) fail(a,'Effect writes a watched dependency');
       const v=dest.type==='decimal'?promote(rhs,expr(rhs)):expr(rhs);
       if (v.type==='text'&&dest.type==='text') {
-        target.push({js:'s['+dest.i+'] = '+v.js+';',c:'s->strings['+dest.string+'] = pv_slice('+v.c+',0,40);'});
+        target.push({js:'s['+dest.i+'] = '+v.js+';',c:'s->strings['+dest.string+'] = pv_slice('+v.c+',0,PV_BYTES);'});
         continue;
       }
       if (v.type!==dest.type) fail(a,'Assignment changes state type');
@@ -463,7 +478,7 @@ function parse(source,name) {
   function content(n,children,max) {
     if (children.length!==1) fail(n,'Expected one label or template');
     const ch=children[0],parts=[];
-    const literal=(v,t)=>{ string(v,t); parts.push(val('text',q(t),q(t),t.length)); };
+    const literal=(v,t)=>{ t=string(v,t); parts.push(val('text',q(t),cText(t),strWidth(t))); };
     if (ts.isJsxText(ch)) literal(ch,ch.text.trim());
     else if (ts.isJsxExpression(ch)&&ch.expression) {
       const e=ch.expression;
@@ -476,6 +491,8 @@ function parse(source,name) {
       } else parts.push(expr(e));
     } else fail(ch,'Expected text content');
     for (const [i,part] of parts.entries()) if (part.type==='decimal') parts[i]=fixed(part,4);
+    // Retain E16 single-row state labels. Extra content clips at the row edge.
+    if (parts.length===1&&parts[0].stateText&&max>=40) return parts;
     if (parts.some(p=>p.type==='bool')||parts.length>13||parts.reduce((sum,p)=>sum+p.size,0)>max)
       fail(n,'Label must fit '+max+' cells with up to six text or integer substitutions');
     return parts;
@@ -485,7 +502,7 @@ function parse(source,name) {
     const n=unwrap(node);
     if (!n||depth>6||!(ts.isJsxElement(n)||ts.isJsxSelfClosingElement(n))) fail(n,'Expected JSX element (depth limit 6)');
     const el=n.openingElement??n,tag=el.tagName.getText();
-    const props={layer:'x y w h',text:'x y w fg bg align',button:'id y fg bg onActivate onLeft onRight',meter:'x y w fg bg value max'};
+    const props={layer:'x y w h',text:'x y w h fg bg align',button:'id y fg bg onActivate onLeft onRight',meter:'x y w fg bg value max'};
     if (!Object.hasOwn(props,tag)||el.typeArguments||(!depth&&tag!=='layer')) fail(n,'Unsupported portable element');
     const allowed=new Set((depth?props[tag]:'title').split(' ')),p=Object.create(null);
     for (const a of el.attributes.properties) {
@@ -537,9 +554,12 @@ function parse(source,name) {
       }
       return;
     }
-    if (widgets.length>=32) fail(n,'Too many widgets');
-    for (let i=0;i<w;i++) {
-      const cell=box.y*40+box.x+i;
+    const rows=tag==='text'&&p.h?h:1;
+    if (rows>1) unicode=true;
+    if (rows>1&&(aliases.size||locals.size)) fail(n,'Mapped text has one row per item');
+    if (widgets.length+rows>32) fail(n,'Too many widgets');
+    for (let j=0;j<rows;j++) for (let i=0;i<w;i++) {
+      const cell=(box.y+j)*40+box.x+i;
       if (occupied.has(cell)) fail(n,'Overlapping widget');
       occupied.add(cell);
     }
@@ -550,7 +570,7 @@ function parse(source,name) {
       widget.value=expr(p.value);
       if (widget.value.type!=='int') fail(n,'Expected integer meter value');
     } else {
-      widget.label=content(n,children,tag==='button'?36:w);
+      widget.label=content(n,children,tag==='button'?36:w*rows);
       if (tag==='button') {
         const id=str('id',32);
         if (!id.trim()||ids.has(id)||w!==40||buttons.length>=12) fail(n,'Expected a unique full-row button (limit 12)');
@@ -564,7 +584,7 @@ function parse(source,name) {
         if (!['start','center','end'].includes(widget.align)) fail(n,'Invalid alignment');
       }
     }
-    widgets.push(widget);
+    for (let row=0;row<rows;row++) widgets.push({...widget,row,y:box.y+row});
   }
   const ret=body.at(-1);
   if (!ret||!ts.isReturnStatement(ret)) fail(fn,'Expected return of a layer');
@@ -574,7 +594,7 @@ function parse(source,name) {
     loads[0](fields.join(';'));
   }
   if (!widgets.length) fail(fn,'Empty application');
-  return {title,widgets,buttons,tasks,effects,strings,decimals,lists:[...lists.values()].map(l=>l.values),initial:[...slots.values()].map(s=>s.value)};
+  return {title,widgets,buttons,tasks,effects,strings,decimals,unicode,lists:[...lists.values()].map(l=>l.values),initial:[...slots.values()].map(s=>s.value)};
 }
 
 // Effects run in declaration order after a complete action. A later effect
@@ -662,14 +682,15 @@ function desktop(ir) {
     const props={x:w.x,y:w.y,w:w.w,h:1,fg:w.fg,bg:w.bg,align:w.align};
     if (w.tag==='meter')
       return "h('text',"+q(props)+",bar("+w.value.js+","+w.max+","+w.w+"))";
-    const label=w.label.map(v=>'String('+v.js+')').join('+');
+    let label=w.label.map(v=>'String('+v.js+')').join('+');
+    if (ir.unicode) label='pvLine('+label+','+(w.tag==='button'?36:w.w)+','+w.row+')';
     if (w.tag==='text') return (w.guard?w.guard.js+' ? ':'')+"h('text',"+q(props)+","+label+")"+(w.guard?' : null':'');
     return "h('button',{..."+q({...props,id:w.id,focusStyle:{fg:0,bg:14}})+
       ",onActivate:()=>act("+w.index+",'enter')},"+label+")";
   });
   const handlers=buttons.flatMap(b=>Object.entries(b.handlers).map(([key,steps])=>
     "    if (i==="+b.index+" && key==='"+key+"') { "+steps.map(s=>s.js).join(' ')+" }"));
-  return `import {createElement as h,runView} from '@lowtolerance/taf';${network?'\n'+normalize(fetchInt.toString()):''}${secure?'\n'+normalize(fetchJSON.toString())+"\nconst transport=(path,signal)=>path.startsWith('https:')?fetchJSON(path,signal):fetchInt(path,signal);":''}
+  return `import {createElement as h,runView} from '@lowtolerance/taf';${ir.unicode?"\nimport {charWidth} from '@lowtolerance/taf/term/width';\n"+[pvText,pvCase,pvCompare,pvLine].map(f=>normalize(f.toString())).join('\n'):''}${network?'\n'+normalize(fetchInt.toString()):''}${secure?'\n'+normalize(fetchJSON.toString())+"\nconst transport=(path,signal)=>path.startsWith('https:')?fetchJSON(path,signal):fetchInt(path,signal);":''}
 const bound=n=>Math.max(0,Math.min(9999,n));${ir.decimals?'\n'+normalize(pvOp.toString())+'\n'+normalize(pvFixed.toString()):''}
 function bar(value,max,width) {
   const n=Math.floor(Math.min(value,max)*width/max);
@@ -710,8 +731,11 @@ function native({widgets,buttons,initial,lists,tasks,effects,strings},i) {
       continue;
     }
     if (w.guard) lines.push('if ('+w.guard.c+') {');
-    const fmt=w.label.map(p=>p.type==='text'?'%s':'%d').join('');
-    lines.push('snprintf(line,sizeof line,"'+fmt+'",'+w.label.map(p=>p.c).join(',')+');');
+    lines.push('box=(pv_line){.width='+(w.tag==='button'?36:w.w)+',.row='+w.row+'};');
+    for (const part of w.label) {
+      if (part.type==='text') lines.push('pv_append(&box,'+part.c+');');
+      else lines.push('snprintf(num,sizeof num,"%d",'+part.c+'); pv_append(&box,num);');
+    }
     if (w.tag==='button') lines.push('taf_button(v,'+w.y+',line,s->focus=='+w.index+' ? 224 : '+color+');');
     else {
       const offset=w.align==='start'?'0':'('+w.w+'-strlen(line))'+(w.align==='center'?'/2':'');
@@ -737,7 +761,10 @@ ${tasks.map(nativeCase).join('\n')}
   const cases=buttons.flatMap(b=>Object.entries(b.handlers).map(([key,steps])=>
     '    if (s->focus=='+b.index+' && e.id==TAF_'+key.toUpperCase()+') { '+steps.map(a=>a.c).join(' ')+' '+commit+'return true; }'));
   return `${update}static bool ${id}_mount(taf_core *c) {
-    *(taf_portable *)c->state = (taf_portable){.v={${initial.map(v=>typeof v==='string'?0:v).join(',')||0}}${strings.length?',.strings={'+strings.map(v=>'{'+q(v)+'}').join(',')+'}':''}${lists.length?',.items={'+lists.map(l=>'{'+(l.join(',')||0)+'}').join(',')+'}':''}};${effects.length?'\n    '+id+'_commit(c,true);':''}
+    static const int initial[]={${initial.map(v=>typeof v==='string'?0:v).join(',')||0}};
+    taf_portable *s=c->state;
+    memset(s,0,sizeof *s);
+    memcpy(s->v,initial,sizeof initial);${strings.map((v,j)=>'\n    strcpy(s->strings['+j+'].data,'+cText(v)+');').join('')}${lists.map((l,j)=>l.length?'\n    memcpy(s->items['+j+'],(const int[]){'+l.join(',')+'},'+l.length+'*sizeof(int));':'').join('')}${effects.length?'\n    '+id+'_commit(c,true);':''}
     return true;
 }
 static bool ${id}_event(taf_core *c,taf_event e) {
@@ -749,8 +776,9 @@ ${cases.join('\n')}
 }
 static void ${id}_view(taf_canvas *v,const void *state) {
     const taf_portable *s=state;
-    char line[128];
-    (void)s; (void)line;
+    pv_line box;
+    char *line=box.cells,num[16];
+    (void)s; (void)line; (void)num;
     ${lines.join('\n    ')}
 }
 `;
@@ -765,11 +793,11 @@ export function compileApps(inputs) {
     titles.add(ir.title);
     return {title:ir.title,desktop:'// Generated JSX '+digest(source)+'\n'+desktop(ir),native:native(ir,i)};
   });
-  const registry=apps.map(({title},i)=>'    {'+q(title)+',{portable_'+i+'_mount,portable_'+i+'_event,portable_'+i+'_view,NULL}},');
+  const registry=apps.map(({title},i)=>'    {'+cBytes(encodeCP437(title))+',{portable_'+i+'_mount,portable_'+i+'_event,portable_'+i+'_view,NULL}},');
   const header='// Generated by npm run build:portable. Do not edit.\n#pragma once\n'+
     inputs.map(a=>'// '+digest(a.source)+'\n').join('')+
     'static inline int portable_bound(int n) { return n<0 ? 0 : n>9999 ? 9999 : n; }\n'+
-    apps.map(a=>a.native).join('\n')+
+    nativeText()+apps.map(a=>a.native).join('\n')+
     'static const struct { const char *title; taf_app app; } portable_apps[] = {\n'+registry.join('\n')+
     '\n};\nenum { PORTABLE_COUNT = sizeof portable_apps/sizeof *portable_apps };\n';
   return {header,apps};

@@ -5,7 +5,7 @@
 enum { TAF_HOME = TAF_BYPASS+1, TAF_REMOTE = 0x80 };
 typedef enum { PEDAL, TEMPO, PRESETS, LAUNCHER, DIAGNOSTICS, PORTABLE } taf_page;
 typedef int (*taf_transport)(unsigned slot,const char *path);
-typedef struct { pv_string strings[4], prior[4]; char fields[24][41]; int result[8], v[16], previous[16], items[4][12]; uint8_t focus; } taf_portable;
+typedef struct { pv_string strings[4], prior[4]; char fields[24][161]; int result[8], v[16], previous[16], items[4][12]; uint8_t focus; } taf_portable;
 typedef struct {
     taf_core core;
     taf_portable portable;

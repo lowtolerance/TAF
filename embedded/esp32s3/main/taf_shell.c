@@ -225,9 +225,13 @@ static bool launch(taf_shell *s) {
 bool taf_shell_start(taf_shell *s,const taf_hal *device,const char *directory) {
     if (!s || !device || !device->draw || !device->millis || !device->input || s->core.mounted)
         return false;
-    *s = (taf_shell){.device=*device,.directory=directory,.bpm=120};
+    taf_hal copy=*device;
+    memset(s,0,sizeof *s);
+    s->device=copy;
+    s->directory=directory;
+    s->bpm=120;
     pedalboard_reset(&s->pedal);
-    taf_load_preset(device,&s->pedal);
+    taf_load_preset(&s->device,&s->pedal);
     return launch(s);
 }
 void taf_shell_step(taf_shell *s,uint32_t wait) {

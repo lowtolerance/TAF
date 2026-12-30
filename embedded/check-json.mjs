@@ -45,7 +45,7 @@ export async function checkJSON(dir,exe) {
     for (const [data,expected] of [
       [{label:'abcdefghij',rows:[]},['abcdefgh','0','','','']],
       [{label:'a"b/\\c',rows:[{name:'First!',n:-1.125}]},['a"b/\\c','1','First','-1.13','']],
-      [{label:'ç\n😀',rows:[{name:'tab\t',n:-0.001},{n:2.5},{}]},['????','2','tab?','0.00','3']],
+      [{label:'ç\n😀',rows:[{name:'tab\t',n:-0.001},{n:2.5},{}]},['ç?😀','2','tab?','0.00','3']],
       [{label:'a',rows:[{name:'n',n:9999.999}]},null],
       [{label:1,rows:[]},null], [{label:'ok',rows:[{}]},null], [{label:'ok',rows:{}},null],
     ]) {
@@ -55,6 +55,18 @@ export async function checkJSON(dir,exe) {
       assert.deepEqual(await read(plan).catch(()=>null),expected);
     }
     console.log('HTTPS JSON strings, signed decimals, objects and bounded array projection passed');
+    for (const [raw,expected] of [
+      ['{"s":"caf\\u00e9 \\ud83c\\udfb8"}','café 🎸'],
+      ['{"s":"\\uD800"}',null],
+      [JSON.stringify({s:'ñ'.repeat(79)+'🎸'}),'ñ'.repeat(79)],
+      [JSON.stringify({s:'東京'.repeat(20)}),'東京'.repeat(20)]
+    ]) {
+      body=raw;
+      const spec='@t,160,-1,0:s';
+      const out=execFileSync(exe,['0','0','5',spec],{input:body,encoding:'utf8'});
+      assert.equal(out==='error'?null:out.split(/\r?\n/)[0],expected);
+      assert.equal(await read(spec).then(v=>v[0],()=>null),expected);
+    }
     code=302;
     await assert.rejects(read('x'),e=>e===302);
     code=200;

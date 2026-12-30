@@ -3,13 +3,52 @@
 // be49304815ccd2657686690b87ba7d54afe2bb697538d05c1aaa97d773b011e9
 // b09b80201b159a4b0464d281cbdf605984801a1706b7d2fb2e68a6b01742bd58
 // 758e1bdf2717a8fb0b8f1bf8ff0afba900a20d46d21c6b881a30483e0c2e7591
+// 9698a3356d90a6820b7b16afcc7bb7893dd167236f809d3cbc8891a2d3b9dab6
 // 3b1d7a1c598e124c5d09d44a120259aca920bb028346c68d3449300a2d1ec2d0
 // 3144b346654e5bf39abe0c4a4430ef3e98d91ed8dd7bf651f0e3b037d76ce9fa
 // 1b8adf2bbcebf7721c56885afd06fd70ab44703a29306e058485a2505d0d7add
 // 268c82ffa4110f74fb9247a1f25dad6cfcda59fc06d5954ed7f4f2c689809ca2
 static inline int portable_bound(int n) { return n<0 ? 0 : n>9999 ? 9999 : n; }
+static const struct { unsigned lo,hi,w; } pv_widths[] = {{127,159,0},{768,879,0},{4352,4447,2},{8203,8205,0},{8986,8987,2},{9001,9002,2},{9193,9196,2},{9200,9200,2},{9203,9203,2},{9725,9726,2},{9748,9749,2},{9800,9811,2},{9855,9855,2},{9875,9875,2},{9889,9889,2},{9898,9899,2},{9917,9918,2},{9924,9925,2},{9934,9934,2},{9940,9940,2},{9962,9962,2},{9970,9971,2},{9973,9973,2},{9978,9978,2},{9981,9981,2},{9989,9989,2},{9994,9995,2},{10024,10024,2},{10060,10060,2},{10062,10062,2},{10067,10069,2},{10071,10071,2},{10133,10135,2},{10160,10160,2},{10175,10175,2},{11035,11036,2},{11088,11088,2},{11093,11093,2},{11904,12350,2},{12353,19903,2},{19968,42191,2},{44032,55203,2},{63744,64255,2},{65024,65039,0},{65072,65103,2},{65280,65376,2},{65504,65510,2},{126980,126980,2},{127183,127183,2},{127374,127374,2},{127377,127386,2},{127488,127569,2},{127744,127994,2},{127995,127999,0},{128000,128591,2},{128640,128767,2},{128992,129003,2},{129292,129535,2},{129648,129791,2},{131072,262141,2}};
+static const struct { uint16_t scalar; uint8_t glyph; } pv_glyphs[] = {{160,255},{161,173},{162,155},{163,156},{165,157},{167,83},{170,166},{171,174},{172,170},{176,248},{177,241},{178,253},{181,230},{182,124},{183,250},{186,167},{187,175},{188,172},{189,171},{191,168},{196,142},{197,143},{198,146},{199,128},{201,144},{209,165},{214,153},{220,154},{223,225},{224,133},{225,160},{226,131},{228,132},{229,134},{230,145},{231,135},{232,138},{233,130},{234,136},{235,137},{236,141},{237,161},{238,140},{239,139},{241,164},{242,149},{243,162},{244,147},{246,148},{247,246},{249,151},{250,163},{251,150},{252,129},{255,152},{402,159},{915,226},{920,233},{931,228},{934,232},{937,234},{945,224},{948,235},{949,238},{960,227},{963,229},{964,231},{966,237},{8211,45},{8212,45},{8216,39},{8217,39},{8220,34},{8221,34},{8226,249},{8230,175},{8250,62},{8252,33},{8319,252},{8359,158},{8592,60},{8593,94},{8594,62},{8595,118},{8596,45},{8597,124},{8616,124},{8627,192},{8729,249},{8730,251},{8734,236},{8735,192},{8745,239},{8776,247},{8801,240},{8804,243},{8805,242},{8962,94},{8976,169},{8992,244},{8993,245},{9166,60},{9472,196},{9473,205},{9474,179},{9475,186},{9478,179},{9484,218},{9487,201},{9488,191},{9491,187},{9492,192},{9495,200},{9496,217},{9499,188},{9500,195},{9508,180},{9516,194},{9524,193},{9532,197},{9552,205},{9553,186},{9554,213},{9555,214},{9556,201},{9557,184},{9558,183},{9559,187},{9560,212},{9561,211},{9562,200},{9563,190},{9564,189},{9565,188},{9566,198},{9567,199},{9568,204},{9569,181},{9570,182},{9571,185},{9572,209},{9573,210},{9574,203},{9575,207},{9576,208},{9577,202},{9578,216},{9579,215},{9580,206},{9581,218},{9582,191},{9583,217},{9584,192},{9600,223},{9604,220},{9608,219},{9612,221},{9615,179},{9616,222},{9617,176},{9618,177},{9619,178},{9632,254},{9644,254},{9646,254},{9647,249},{9650,94},{9656,62},{9658,62},{9660,118},{9666,60},{9668,60},{9670,254},{9675,111},{9679,254},{9688,219},{9689,254},{9733,42},{9742,42},{9786,111},{9787,111},{9788,42},{9792,111},{9794,111},{9824,42},{9827,42},{9829,118},{9830,254},{9834,100},{9835,100},{9993,254},{9998,42},{10003,251},{10711,42}};
+static inline unsigned pv_width(unsigned c) {
+    if (c<768) return 1;
+    for (unsigned i=0;i<sizeof pv_widths/sizeof *pv_widths;i++) {
+        if (c<pv_widths[i].lo) break;
+        if (c<=pv_widths[i].hi) return pv_widths[i].w;
+    }
+    return 1;
+}
+static inline char pv_glyph(unsigned c) {
+    if (c<127) return (char)c;
+    unsigned l=0,r=sizeof pv_glyphs/sizeof *pv_glyphs;
+    while (l<r) {
+        unsigned m=(l+r)/2;
+        if (pv_glyphs[m].scalar==c) return (char)pv_glyphs[m].glyph;
+        if (pv_glyphs[m].scalar<c) l=m+1;
+        else r=m;
+    }
+    return '?';
+}
+typedef struct { unsigned width,row,y,x; char cells[41]; } pv_line;
+static inline void pv_append(pv_line *line,const char *text) {
+    while (*text && line->y<=line->row) {
+        unsigned c=pv_next(&text),n=pv_width(c);
+        if (!n) continue;
+        if (n>line->width) { n=1; c='?'; }
+        if (line->x+n>line->width) { line->x=0; line->y++; }
+        if (line->y==line->row) {
+            line->cells[line->x]=pv_glyph(c);
+            if (n==2) line->cells[line->x+1]=' ';
+        }
+        line->x+=n;
+    }
+}
 static bool portable_0_mount(taf_core *c) {
-    *(taf_portable *)c->state = (taf_portable){.v={false,false,false,false}};
+    static const int initial[]={false,false,false,false};
+    taf_portable *s=c->state;
+    memset(s,0,sizeof *s);
+    memcpy(s->v,initial,sizeof initial);
     return true;
 }
 static bool portable_0_event(taf_core *c,taf_event e) {
@@ -25,27 +64,39 @@ static bool portable_0_event(taf_core *c,taf_event e) {
 }
 static void portable_0_view(taf_canvas *v,const void *state) {
     const taf_portable *s=state;
-    char line[128];
-    (void)s; (void)line;
-    snprintf(line,sizeof line,"%s","SOUND CHECK");
+    pv_line box;
+    char *line=box.cells,num[16];
+    (void)s; (void)line; (void)num;
+    box=(pv_line){.width=40,.row=0};
+    pv_append(&box,"SOUND CHECK");
     taf_text(v,0+(40-strlen(line))/2,1,line,14);
     taf_meter(v,4,3,32,(portable_bound(portable_bound(portable_bound(s->v[0] + s->v[1]) + s->v[2]) + s->v[3]))*32/4,11);
-    snprintf(line,sizeof line,"%s",(s->v[0] ? "Done   Tune guitar" : "Open   Tune guitar"));
+    box=(pv_line){.width=36,.row=0};
+    pv_append(&box,(s->v[0] ? "Done   Tune guitar" : "Open   Tune guitar"));
     taf_button(v,5,line,s->focus==0 ? 224 : 7);
-    snprintf(line,sizeof line,"%s",(s->v[1] ? "Done   Set input gain" : "Open   Set input gain"));
+    box=(pv_line){.width=36,.row=0};
+    pv_append(&box,(s->v[1] ? "Done   Set input gain" : "Open   Set input gain"));
     taf_button(v,6,line,s->focus==1 ? 224 : 7);
-    snprintf(line,sizeof line,"%s",(s->v[2] ? "Done   Check effects" : "Open   Check effects"));
+    box=(pv_line){.width=36,.row=0};
+    pv_append(&box,(s->v[2] ? "Done   Check effects" : "Open   Check effects"));
     taf_button(v,7,line,s->focus==2 ? 224 : 7);
-    snprintf(line,sizeof line,"%s",(s->v[3] ? "Done   Arm recorder" : "Open   Arm recorder"));
+    box=(pv_line){.width=36,.row=0};
+    pv_append(&box,(s->v[3] ? "Done   Arm recorder" : "Open   Arm recorder"));
     taf_button(v,8,line,s->focus==3 ? 224 : 7);
-    snprintf(line,sizeof line,"%s",((((s->v[0] && s->v[1]) && s->v[2]) && s->v[3]) ? "Ready to play" : "Select toggles a task"));
+    box=(pv_line){.width=40,.row=0};
+    pv_append(&box,((((s->v[0] && s->v[1]) && s->v[2]) && s->v[3]) ? "Ready to play" : "Select toggles a task"));
     taf_text(v,0+(40-strlen(line))/2,10,line,10);
-    snprintf(line,sizeof line,"%s","Start over");
+    box=(pv_line){.width=36,.row=0};
+    pv_append(&box,"Start over");
     taf_button(v,12,line,s->focus==4 ? 224 : 14);
 }
 
 static bool portable_1_mount(taf_core *c) {
-    *(taf_portable *)c->state = (taf_portable){.v={1200000,0,10000},.strings={{"quarter"}}};
+    static const int initial[]={1200000,0,10000};
+    taf_portable *s=c->state;
+    memset(s,0,sizeof *s);
+    memcpy(s->v,initial,sizeof initial);
+    strcpy(s->strings[0].data,"quarter");
     return true;
 }
 static bool portable_1_event(taf_core *c,taf_event e) {
@@ -55,27 +106,40 @@ static bool portable_1_event(taf_core *c,taf_event e) {
     if (s->focus==0 && e.id==TAF_ENTER) { s->v[0] = (120*10000); return true; }
     if (s->focus==0 && e.id==TAF_LEFT) { s->v[0] = ((s->v[0]>(30*10000)) ? pv_op(s->v[0],'-',(5000)) : s->v[0]); return true; }
     if (s->focus==0 && e.id==TAF_RIGHT) { s->v[0] = ((s->v[0]<(300*10000)) ? pv_op(s->v[0],'+',(5000)) : s->v[0]); return true; }
-    if (s->focus==1 && e.id==TAF_ENTER) { s->strings[0] = pv_slice(((strcmp(s->strings[0].data,"quarter")==0) ? "dotted eighth" : "quarter"),0,40); s->v[2] = ((pv_starts(s->strings[0].data,"dotted")) ? (7500) : (10000)); return true; }
+    if (s->focus==1 && e.id==TAF_ENTER) { s->strings[0] = pv_slice(((strcmp(s->strings[0].data,"quarter")==0) ? "dotted eighth" : "quarter"),0,PV_BYTES); s->v[2] = ((pv_starts(s->strings[0].data,"dotted")) ? (7500) : (10000)); return true; }
     return false;
 }
 static void portable_1_view(taf_canvas *v,const void *state) {
     const taf_portable *s=state;
-    char line[128];
-    (void)s; (void)line;
-    snprintf(line,sizeof line,"%s","DELAY TIME");
+    pv_line box;
+    char *line=box.cells,num[16];
+    (void)s; (void)line; (void)num;
+    box=(pv_line){.width=40,.row=0};
+    pv_append(&box,"DELAY TIME");
     taf_text(v,0+(40-strlen(line))/2,1,line,14);
-    snprintf(line,sizeof line,"%s",pv_slice(pv_join(pv_case(pv_trim(s->strings[0].data).data,true).data," NOTE").data,0,24).data);
+    box=(pv_line){.width=40,.row=0};
+    pv_append(&box,pv_slice(pv_join(pv_case(pv_trim(s->strings[0].data).data,true).data," NOTE").data,0,24).data);
     taf_text(v,0+(40-strlen(line))/2,3,line,7);
-    snprintf(line,sizeof line,"%s%s%s","",pv_fixed(pv_op(pv_op(pv_op((60000000),'*',s->v[2]),'/',s->v[0]),'*',(10*10000)),2).data," ms");
+    box=(pv_line){.width=40,.row=0};
+    pv_append(&box,"");
+    pv_append(&box,pv_fixed(pv_op(pv_op(pv_op((60000000),'*',s->v[2]),'/',s->v[0]),'*',(10*10000)),2).data);
+    pv_append(&box," ms");
     taf_text(v,0+(40-strlen(line))/2,5,line,7);
-    snprintf(line,sizeof line,"%s%s%s","Tempo  ",pv_fixed(s->v[0],1).data," BPM");
+    box=(pv_line){.width=36,.row=0};
+    pv_append(&box,"Tempo  ");
+    pv_append(&box,pv_fixed(s->v[0],1).data);
+    pv_append(&box," BPM");
     taf_button(v,8,line,s->focus==0 ? 224 : 7);
-    snprintf(line,sizeof line,"%s","Switch subdivision");
+    box=(pv_line){.width=36,.row=0};
+    pv_append(&box,"Switch subdivision");
     taf_button(v,10,line,s->focus==1 ? 224 : 7);
 }
 
 static bool portable_2_mount(taf_core *c) {
-    *(taf_portable *)c->state = (taf_portable){.v={false,false}};
+    static const int initial[]={false,false};
+    taf_portable *s=c->state;
+    memset(s,0,sizeof *s);
+    memcpy(s->v,initial,sizeof initial);
     return true;
 }
 static bool portable_2_event(taf_core *c,taf_event e) {
@@ -94,45 +158,127 @@ static bool portable_2_event(taf_core *c,taf_event e) {
 }
 static void portable_2_view(taf_canvas *v,const void *state) {
     const taf_portable *s=state;
-    char line[128];
-    (void)s; (void)line;
-    snprintf(line,sizeof line,"%s","VIRGINIA BEACH");
+    pv_line box;
+    char *line=box.cells,num[16];
+    (void)s; (void)line; (void)num;
+    box=(pv_line){.width=40,.row=0};
+    pv_append(&box,"VIRGINIA BEACH");
     taf_text(v,0+(40-strlen(line))/2,1,line,14);
-    snprintf(line,sizeof line,"%s",pv_case(pv_replace(s->fields[0],"_"," ").data,true).data);
+    box=(pv_line){.width=40,.row=0};
+    pv_append(&box,pv_case(pv_replace(s->fields[0],"_"," ").data,true).data);
     taf_text(v,0+(40-strlen(line))/2,3,line,7);
-    snprintf(line,sizeof line,"%s%s%s","Now  ",s->fields[1]," F");
+    box=(pv_line){.width=40,.row=0};
+    pv_append(&box,"Now  ");
+    pv_append(&box,s->fields[1]);
+    pv_append(&box," F");
     taf_text(v,0+(40-strlen(line))/2,4,line,7);
-    snprintf(line,sizeof line,"%s","Daily highs");
+    box=(pv_line){.width=40,.row=0};
+    pv_append(&box,"Daily highs");
     taf_text(v,0+(40-strlen(line))/2,6,line,7);
     if (atoi(s->fields[2])>0) {
-    snprintf(line,sizeof line,"%s%d%s%s%s","Day ",portable_bound(0 + 1),"   ",s->fields[3]," F");
+    box=(pv_line){.width=40,.row=0};
+    pv_append(&box,"Day ");
+    snprintf(num,sizeof num,"%d",portable_bound(0 + 1)); pv_append(&box,num);
+    pv_append(&box,"   ");
+    pv_append(&box,s->fields[3]);
+    pv_append(&box," F");
     taf_text(v,0+(40-strlen(line))/2,7,line,7);
     }
     if (atoi(s->fields[2])>1) {
-    snprintf(line,sizeof line,"%s%d%s%s%s","Day ",portable_bound(1 + 1),"   ",s->fields[4]," F");
+    box=(pv_line){.width=40,.row=0};
+    pv_append(&box,"Day ");
+    snprintf(num,sizeof num,"%d",portable_bound(1 + 1)); pv_append(&box,num);
+    pv_append(&box,"   ");
+    pv_append(&box,s->fields[4]);
+    pv_append(&box," F");
     taf_text(v,0+(40-strlen(line))/2,8,line,7);
     }
     if (atoi(s->fields[2])>2) {
-    snprintf(line,sizeof line,"%s%d%s%s%s","Day ",portable_bound(2 + 1),"   ",s->fields[5]," F");
+    box=(pv_line){.width=40,.row=0};
+    pv_append(&box,"Day ");
+    snprintf(num,sizeof num,"%d",portable_bound(2 + 1)); pv_append(&box,num);
+    pv_append(&box,"   ");
+    pv_append(&box,s->fields[5]);
+    pv_append(&box," F");
     taf_text(v,0+(40-strlen(line))/2,9,line,7);
     }
     if (atoi(s->fields[2])>3) {
-    snprintf(line,sizeof line,"%s%d%s%s%s","Day ",portable_bound(3 + 1),"   ",s->fields[6]," F");
+    box=(pv_line){.width=40,.row=0};
+    pv_append(&box,"Day ");
+    snprintf(num,sizeof num,"%d",portable_bound(3 + 1)); pv_append(&box,num);
+    pv_append(&box,"   ");
+    pv_append(&box,s->fields[6]);
+    pv_append(&box," F");
     taf_text(v,0+(40-strlen(line))/2,10,line,7);
     }
-    snprintf(line,sizeof line,"%s",((s->v[0] || (atoi(s->fields[7]) == 0)) ? "" : pv_join(pv_fixed(pv_op(pv_op(pv_op(pv_read(s->fields[8]),'-',(32*10000)),'*',(5*10000)),'/',(9*10000)),1).data," C").data));
+    box=(pv_line){.width=40,.row=0};
+    pv_append(&box,((s->v[0] || (atoi(s->fields[7]) == 0)) ? "" : pv_join(pv_fixed(pv_op(pv_op(pv_op(pv_read(s->fields[8]),'-',(32*10000)),'*',(5*10000)),'/',(9*10000)),1).data," C").data));
     taf_text(v,0+(40-strlen(line))/2,5,line,7);
-    snprintf(line,sizeof line,"%s",(s->v[0] ? "Updating..." : (s->v[1] ? "Unavailable - retry" : "Refresh")));
+    box=(pv_line){.width=36,.row=0};
+    pv_append(&box,(s->v[0] ? "Updating..." : (s->v[1] ? "Unavailable - retry" : "Refresh")));
     taf_button(v,12,line,s->focus==0 ? 224 : 7);
-    snprintf(line,sizeof line,"%s","Weather data by Open-Meteo");
+    box=(pv_line){.width=40,.row=0};
+    pv_append(&box,"Weather data by Open-Meteo");
     taf_text(v,0+(40-strlen(line))/2,14,line,7);
 }
 
 static bool portable_3_mount(taf_core *c) {
-    *(taf_portable *)c->state = (taf_portable){.v={0,0}};
+    static const int initial[]={0};
+    taf_portable *s=c->state;
+    memset(s,0,sizeof *s);
+    memcpy(s->v,initial,sizeof initial);
+    strcpy(s->strings[0].data,"Caf\303\251 del Mar \342\200\224 clean intro, soft attack. Add the dotted eighth delay for verse 2. \346\235\261\344\272\254 \360\237\216\270");
     return true;
 }
 static bool portable_3_event(taf_core *c,taf_event e) {
+    taf_portable *s=c->state;
+    if (e.kind!=TAF_KEY_EVENT) return false;
+    if (taf_navigate(e.id,&s->focus,2)) return true;
+    if (s->focus==0 && e.id==TAF_ENTER) { s->strings[0] = pv_slice(pv_case(s->strings[0].data,true).data,0,PV_BYTES); return true; }
+    if (s->focus==1 && e.id==TAF_ENTER) { s->strings[0] = pv_slice(pv_join(s->strings[0].data," \303\211cho").data,0,PV_BYTES); return true; }
+    return false;
+}
+static void portable_3_view(taf_canvas *v,const void *state) {
+    const taf_portable *s=state;
+    pv_line box;
+    char *line=box.cells,num[16];
+    (void)s; (void)line; (void)num;
+    box=(pv_line){.width=40,.row=0};
+    pv_append(&box,"R\303\251p\303\251tition \302\267 120 BPM");
+    taf_text(v,0+(40-strlen(line))/2,1,line,14);
+    box=(pv_line){.width=40,.row=0};
+    pv_append(&box,s->strings[0].data);
+    taf_text(v,0+0,3,line,7);
+    box=(pv_line){.width=40,.row=1};
+    pv_append(&box,s->strings[0].data);
+    taf_text(v,0+0,4,line,7);
+    box=(pv_line){.width=40,.row=2};
+    pv_append(&box,s->strings[0].data);
+    taf_text(v,0+0,5,line,7);
+    box=(pv_line){.width=40,.row=3};
+    pv_append(&box,s->strings[0].data);
+    taf_text(v,0+0,6,line,7);
+    box=(pv_line){.width=40,.row=0};
+    pv_append(&box,"Length  ");
+    snprintf(num,sizeof num,"%d",pv_len(s->strings[0].data)); pv_append(&box,num);
+    pv_append(&box,"");
+    taf_text(v,0+(40-strlen(line))/2,8,line,7);
+    box=(pv_line){.width=36,.row=0};
+    pv_append(&box,"Uppercase");
+    taf_button(v,10,line,s->focus==0 ? 224 : 7);
+    box=(pv_line){.width=36,.row=0};
+    pv_append(&box,"Append \303\211cho");
+    taf_button(v,11,line,s->focus==1 ? 224 : 7);
+}
+
+static bool portable_4_mount(taf_core *c) {
+    static const int initial[]={0,0};
+    taf_portable *s=c->state;
+    memset(s,0,sizeof *s);
+    memcpy(s->v,initial,sizeof initial);
+    return true;
+}
+static bool portable_4_event(taf_core *c,taf_event e) {
     taf_portable *s=c->state;
     if (e.kind!=TAF_KEY_EVENT) return false;
     if (taf_navigate(e.id,&s->focus,3)) return true;
@@ -145,98 +291,153 @@ static bool portable_3_event(taf_core *c,taf_event e) {
     if (s->focus==2 && e.id==TAF_ENTER) { s->v[0] = 0; s->v[1] = 0; return true; }
     return false;
 }
-static void portable_3_view(taf_canvas *v,const void *state) {
+static void portable_4_view(taf_canvas *v,const void *state) {
     const taf_portable *s=state;
-    char line[128];
-    (void)s; (void)line;
-    snprintf(line,sizeof line,"%s","SCOREKEEPER");
+    pv_line box;
+    char *line=box.cells,num[16];
+    (void)s; (void)line; (void)num;
+    box=(pv_line){.width=40,.row=0};
+    pv_append(&box,"SCOREKEEPER");
     taf_text(v,0+(40-strlen(line))/2,1,line,14);
-    snprintf(line,sizeof line,"%s%d%s","Home  ",s->v[0],"");
+    box=(pv_line){.width=16,.row=0};
+    pv_append(&box,"Home  ");
+    snprintf(num,sizeof num,"%d",s->v[0]); pv_append(&box,num);
+    pv_append(&box,"");
     taf_text(v,2+(16-strlen(line))/2,3,line,11);
-    snprintf(line,sizeof line,"%s%d%s","Away  ",s->v[1],"");
+    box=(pv_line){.width=16,.row=0};
+    pv_append(&box,"Away  ");
+    snprintf(num,sizeof num,"%d",s->v[1]); pv_append(&box,num);
+    pv_append(&box,"");
     taf_text(v,22+(16-strlen(line))/2,3,line,13);
-    snprintf(line,sizeof line,"%s",((s->v[0] == s->v[1]) ? "Tie" : ((s->v[0] > s->v[1]) ? "Home leads" : "Away leads")));
+    box=(pv_line){.width=40,.row=0};
+    pv_append(&box,((s->v[0] == s->v[1]) ? "Tie" : ((s->v[0] > s->v[1]) ? "Home leads" : "Away leads")));
     taf_text(v,0+(40-strlen(line))/2,5,line,10);
-    snprintf(line,sizeof line,"%s","Home");
+    box=(pv_line){.width=36,.row=0};
+    pv_append(&box,"Home");
     taf_button(v,7,line,s->focus==0 ? 224 : 7);
-    snprintf(line,sizeof line,"%s","Away");
+    box=(pv_line){.width=36,.row=0};
+    pv_append(&box,"Away");
     taf_button(v,8,line,s->focus==1 ? 224 : 7);
-    snprintf(line,sizeof line,"%s","New game");
+    box=(pv_line){.width=36,.row=0};
+    pv_append(&box,"New game");
     taf_button(v,10,line,s->focus==2 ? 224 : 7);
-    snprintf(line,sizeof line,"%s","Left -1    Right / Select +1");
+    box=(pv_line){.width=40,.row=0};
+    pv_append(&box,"Left -1    Right / Select +1");
     taf_text(v,0+(40-strlen(line))/2,13,line,11);
 }
 
-static void portable_4_commit(taf_core *c,bool mount) {
+static void portable_5_commit(taf_core *c,bool mount) {
     taf_portable *s=c->state;
     if (mount || s->previous[3] != s->v[3]) { s->v[2] = s->v[3]; }
     for (int j=0;j<16;j++) s->previous[j]=s->v[j];
 }
-static bool portable_4_mount(taf_core *c) {
-    *(taf_portable *)c->state = (taf_portable){.v={1,false,0,2},.items={{3,7}}};
-    portable_4_commit(c,true);
+static bool portable_5_mount(taf_core *c) {
+    static const int initial[]={1,false,0,2};
+    taf_portable *s=c->state;
+    memset(s,0,sizeof *s);
+    memcpy(s->v,initial,sizeof initial);
+    memcpy(s->items[0],(const int[]){3,7},2*sizeof(int));
+    portable_5_commit(c,true);
     return true;
 }
-static bool portable_4_event(taf_core *c,taf_event e) {
+static bool portable_5_event(taf_core *c,taf_event e) {
     taf_portable *s=c->state;
     if (e.kind==TAF_TIMER_EVENT) {
         switch (e.id) {
         case 0: if (s->v[3]) { for (int j=1;j<s->v[3];j++) s->items[0][j-1] = s->items[0][j]; s->v[3]--; } s->v[1] = false; break;
         default: return false;
         }
-        portable_4_commit(c,false); return true;
+        portable_5_commit(c,false); return true;
     }
     if (e.kind!=TAF_KEY_EVENT) return false;
     if (taf_navigate(e.id,&s->focus,4)) return true;
-    if (s->focus==0 && e.id==TAF_ENTER) { if (s->v[3] < 5) { s->items[0][s->v[3]] = s->v[0]; s->v[3]++; } portable_4_commit(c,false); return true; }
-    if (s->focus==0 && e.id==TAF_LEFT) { s->v[0] = portable_bound(s->v[0] - 1); portable_4_commit(c,false); return true; }
-    if (s->focus==0 && e.id==TAF_RIGHT) { s->v[0] = portable_bound(s->v[0] + 1); portable_4_commit(c,false); return true; }
-    if (s->focus==1 && e.id==TAF_ENTER) { s->v[1] = true; taf_schedule(c,0,1000,0); portable_4_commit(c,false); return true; }
-    if (s->focus==2 && e.id==TAF_ENTER) { if (s->v[3]) { s->v[3]--; } portable_4_commit(c,false); return true; }
-    if (s->focus==3 && e.id==TAF_ENTER) { s->v[3] = 0; portable_4_commit(c,false); return true; }
+    if (s->focus==0 && e.id==TAF_ENTER) { if (s->v[3] < 5) { s->items[0][s->v[3]] = s->v[0]; s->v[3]++; } portable_5_commit(c,false); return true; }
+    if (s->focus==0 && e.id==TAF_LEFT) { s->v[0] = portable_bound(s->v[0] - 1); portable_5_commit(c,false); return true; }
+    if (s->focus==0 && e.id==TAF_RIGHT) { s->v[0] = portable_bound(s->v[0] + 1); portable_5_commit(c,false); return true; }
+    if (s->focus==1 && e.id==TAF_ENTER) { s->v[1] = true; taf_schedule(c,0,1000,0); portable_5_commit(c,false); return true; }
+    if (s->focus==2 && e.id==TAF_ENTER) { if (s->v[3]) { s->v[3]--; } portable_5_commit(c,false); return true; }
+    if (s->focus==3 && e.id==TAF_ENTER) { s->v[3] = 0; portable_5_commit(c,false); return true; }
     return false;
 }
-static void portable_4_view(taf_canvas *v,const void *state) {
+static void portable_5_view(taf_canvas *v,const void *state) {
     const taf_portable *s=state;
-    char line[128];
-    (void)s; (void)line;
-    snprintf(line,sizeof line,"%s%d%s","SET LIST   ",s->v[2]," / 5");
+    pv_line box;
+    char *line=box.cells,num[16];
+    (void)s; (void)line; (void)num;
+    box=(pv_line){.width=40,.row=0};
+    pv_append(&box,"SET LIST   ");
+    snprintf(num,sizeof num,"%d",s->v[2]); pv_append(&box,num);
+    pv_append(&box," / 5");
     taf_text(v,0+(40-strlen(line))/2,0,line,14);
     if (s->v[3]>0) {
-    snprintf(line,sizeof line,"%s%d%s%d%s","",portable_bound(0 + 1),". Song ",s->items[0][0],"");
+    box=(pv_line){.width=40,.row=0};
+    pv_append(&box,"");
+    snprintf(num,sizeof num,"%d",portable_bound(0 + 1)); pv_append(&box,num);
+    pv_append(&box,". Song ");
+    snprintf(num,sizeof num,"%d",s->items[0][0]); pv_append(&box,num);
+    pv_append(&box,"");
     taf_text(v,0+(40-strlen(line))/2,2,line,7);
     }
     if (s->v[3]>1) {
-    snprintf(line,sizeof line,"%s%d%s%d%s","",portable_bound(1 + 1),". Song ",s->items[0][1],"");
+    box=(pv_line){.width=40,.row=0};
+    pv_append(&box,"");
+    snprintf(num,sizeof num,"%d",portable_bound(1 + 1)); pv_append(&box,num);
+    pv_append(&box,". Song ");
+    snprintf(num,sizeof num,"%d",s->items[0][1]); pv_append(&box,num);
+    pv_append(&box,"");
     taf_text(v,0+(40-strlen(line))/2,3,line,7);
     }
     if (s->v[3]>2) {
-    snprintf(line,sizeof line,"%s%d%s%d%s","",portable_bound(2 + 1),". Song ",s->items[0][2],"");
+    box=(pv_line){.width=40,.row=0};
+    pv_append(&box,"");
+    snprintf(num,sizeof num,"%d",portable_bound(2 + 1)); pv_append(&box,num);
+    pv_append(&box,". Song ");
+    snprintf(num,sizeof num,"%d",s->items[0][2]); pv_append(&box,num);
+    pv_append(&box,"");
     taf_text(v,0+(40-strlen(line))/2,4,line,7);
     }
     if (s->v[3]>3) {
-    snprintf(line,sizeof line,"%s%d%s%d%s","",portable_bound(3 + 1),". Song ",s->items[0][3],"");
+    box=(pv_line){.width=40,.row=0};
+    pv_append(&box,"");
+    snprintf(num,sizeof num,"%d",portable_bound(3 + 1)); pv_append(&box,num);
+    pv_append(&box,". Song ");
+    snprintf(num,sizeof num,"%d",s->items[0][3]); pv_append(&box,num);
+    pv_append(&box,"");
     taf_text(v,0+(40-strlen(line))/2,5,line,7);
     }
     if (s->v[3]>4) {
-    snprintf(line,sizeof line,"%s%d%s%d%s","",portable_bound(4 + 1),". Song ",s->items[0][4],"");
+    box=(pv_line){.width=40,.row=0};
+    pv_append(&box,"");
+    snprintf(num,sizeof num,"%d",portable_bound(4 + 1)); pv_append(&box,num);
+    pv_append(&box,". Song ");
+    snprintf(num,sizeof num,"%d",s->items[0][4]); pv_append(&box,num);
+    pv_append(&box,"");
     taf_text(v,0+(40-strlen(line))/2,6,line,7);
     }
-    snprintf(line,sizeof line,"%s%d%s","Add song ",s->v[0],"");
+    box=(pv_line){.width=36,.row=0};
+    pv_append(&box,"Add song ");
+    snprintf(num,sizeof num,"%d",s->v[0]); pv_append(&box,num);
+    pv_append(&box,"");
     taf_button(v,8,line,s->focus==0 ? 224 : 7);
-    snprintf(line,sizeof line,"%s",(s->v[1] ? "Counting in..." : "Play next in 1 second"));
+    box=(pv_line){.width=36,.row=0};
+    pv_append(&box,(s->v[1] ? "Counting in..." : "Play next in 1 second"));
     taf_button(v,9,line,s->focus==1 ? 224 : 7);
-    snprintf(line,sizeof line,"%s","Remove last");
+    box=(pv_line){.width=36,.row=0};
+    pv_append(&box,"Remove last");
     taf_button(v,10,line,s->focus==2 ? 224 : 7);
-    snprintf(line,sizeof line,"%s","Clear");
+    box=(pv_line){.width=36,.row=0};
+    pv_append(&box,"Clear");
     taf_button(v,11,line,s->focus==3 ? 224 : 7);
 }
 
-static bool portable_5_mount(taf_core *c) {
-    *(taf_portable *)c->state = (taf_portable){.v={0,false,false,0}};
+static bool portable_6_mount(taf_core *c) {
+    static const int initial[]={0,false,false,0};
+    taf_portable *s=c->state;
+    memset(s,0,sizeof *s);
+    memcpy(s->v,initial,sizeof initial);
     return true;
 }
-static bool portable_5_event(taf_core *c,taf_event e) {
+static bool portable_6_event(taf_core *c,taf_event e) {
     taf_portable *s=c->state;
     if (e.kind==TAF_TIMER_EVENT) {
         switch (e.id) {
@@ -252,29 +453,43 @@ static bool portable_5_event(taf_core *c,taf_event e) {
     if (s->focus==1 && e.id==TAF_ENTER) { s->result[1] = 120; taf_schedule(c,1,0,0); return true; }
     return false;
 }
-static void portable_5_view(taf_canvas *v,const void *state) {
+static void portable_6_view(taf_canvas *v,const void *state) {
     const taf_portable *s=state;
-    char line[128];
-    (void)s; (void)line;
-    snprintf(line,sizeof line,"%s","TEMPO SYNC");
+    pv_line box;
+    char *line=box.cells,num[16];
+    (void)s; (void)line; (void)num;
+    box=(pv_line){.width=40,.row=0};
+    pv_append(&box,"TEMPO SYNC");
     taf_text(v,0+(40-strlen(line))/2,1,line,14);
-    snprintf(line,sizeof line,"%s%d%s","Tempo   ",s->v[0]," BPM");
+    box=(pv_line){.width=40,.row=0};
+    pv_append(&box,"Tempo   ");
+    snprintf(num,sizeof num,"%d",s->v[0]); pv_append(&box,num);
+    pv_append(&box," BPM");
     taf_text(v,0+(40-strlen(line))/2,3,line,7);
-    snprintf(line,sizeof line,"%s",(s->v[1] ? "Requesting..." : (s->v[2] ? "Unavailable" : "Ready")));
+    box=(pv_line){.width=40,.row=0};
+    pv_append(&box,(s->v[1] ? "Requesting..." : (s->v[2] ? "Unavailable" : "Ready")));
     taf_text(v,0+(40-strlen(line))/2,5,line,7);
-    snprintf(line,sizeof line,"%s%d%s","Error code   ",s->v[3],"");
+    box=(pv_line){.width=40,.row=0};
+    pv_append(&box,"Error code   ");
+    snprintf(num,sizeof num,"%d",s->v[3]); pv_append(&box,num);
+    pv_append(&box,"");
     taf_text(v,0+(40-strlen(line))/2,6,line,7);
-    snprintf(line,sizeof line,"%s","Get tempo");
+    box=(pv_line){.width=36,.row=0};
+    pv_append(&box,"Get tempo");
     taf_button(v,8,line,s->focus==0 ? 224 : 7);
-    snprintf(line,sizeof line,"%s","Use 120 BPM");
+    box=(pv_line){.width=36,.row=0};
+    pv_append(&box,"Use 120 BPM");
     taf_button(v,10,line,s->focus==1 ? 224 : 7);
 }
 
-static bool portable_6_mount(taf_core *c) {
-    *(taf_portable *)c->state = (taf_portable){.v={0,false,false,0}};
+static bool portable_7_mount(taf_core *c) {
+    static const int initial[]={0,false,false,0};
+    taf_portable *s=c->state;
+    memset(s,0,sizeof *s);
+    memcpy(s->v,initial,sizeof initial);
     return true;
 }
-static bool portable_6_event(taf_core *c,taf_event e) {
+static bool portable_7_event(taf_core *c,taf_event e) {
     taf_portable *s=c->state;
     if (e.kind==TAF_TIMER_EVENT) {
         switch (e.id) {
@@ -288,28 +503,39 @@ static bool portable_6_event(taf_core *c,taf_event e) {
     if (s->focus==0 && e.id==TAF_ENTER) { s->v[1] = true; portable_get(c,0,0,"https://api.github.com/repos/lowtolerance/TAF|stargazers_count"); return true; }
     return false;
 }
-static void portable_6_view(taf_canvas *v,const void *state) {
+static void portable_7_view(taf_canvas *v,const void *state) {
     const taf_portable *s=state;
-    char line[128];
-    (void)s; (void)line;
-    snprintf(line,sizeof line,"%s","lowtolerance / TAF");
+    pv_line box;
+    char *line=box.cells,num[16];
+    (void)s; (void)line; (void)num;
+    box=(pv_line){.width=40,.row=0};
+    pv_append(&box,"lowtolerance / TAF");
     taf_text(v,0+(40-strlen(line))/2,1,line,14);
-    snprintf(line,sizeof line,"%s%d%s","GitHub stars   ",s->v[0],"");
+    box=(pv_line){.width=40,.row=0};
+    pv_append(&box,"GitHub stars   ");
+    snprintf(num,sizeof num,"%d",s->v[0]); pv_append(&box,num);
+    pv_append(&box,"");
     taf_text(v,0+(40-strlen(line))/2,4,line,7);
-    snprintf(line,sizeof line,"%s",(s->v[1] ? "Updating..." : (s->v[2] ? "Unavailable" : "Ready")));
+    box=(pv_line){.width=40,.row=0};
+    pv_append(&box,(s->v[1] ? "Updating..." : (s->v[2] ? "Unavailable" : "Ready")));
     taf_text(v,0+(40-strlen(line))/2,6,line,7);
-    snprintf(line,sizeof line,"%s%d%s","Error code   ",s->v[3],"");
+    box=(pv_line){.width=40,.row=0};
+    pv_append(&box,"Error code   ");
+    snprintf(num,sizeof num,"%d",s->v[3]); pv_append(&box,num);
+    pv_append(&box,"");
     taf_text(v,0+(40-strlen(line))/2,7,line,7);
-    snprintf(line,sizeof line,"%s","Refresh from GitHub");
+    box=(pv_line){.width=36,.row=0};
+    pv_append(&box,"Refresh from GitHub");
     taf_button(v,10,line,s->focus==0 ? 224 : 7);
 }
 static const struct { const char *title; taf_app app; } portable_apps[] = {
     {"Sound check",{portable_0_mount,portable_0_event,portable_0_view,NULL}},
     {"Delay calculator",{portable_1_mount,portable_1_event,portable_1_view,NULL}},
     {"Weather",{portable_2_mount,portable_2_event,portable_2_view,NULL}},
-    {"Scorekeeper",{portable_3_mount,portable_3_event,portable_3_view,NULL}},
-    {"Set list",{portable_4_mount,portable_4_event,portable_4_view,NULL}},
-    {"Tempo sync",{portable_5_mount,portable_5_event,portable_5_view,NULL}},
-    {"Repository watch",{portable_6_mount,portable_6_event,portable_6_view,NULL}},
+    {"Set notes",{portable_3_mount,portable_3_event,portable_3_view,NULL}},
+    {"Scorekeeper",{portable_4_mount,portable_4_event,portable_4_view,NULL}},
+    {"Set list",{portable_5_mount,portable_5_event,portable_5_view,NULL}},
+    {"Tempo sync",{portable_6_mount,portable_6_event,portable_6_view,NULL}},
+    {"Repository watch",{portable_7_mount,portable_7_event,portable_7_view,NULL}},
 };
 enum { PORTABLE_COUNT = sizeof portable_apps/sizeof *portable_apps };

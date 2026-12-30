@@ -12,6 +12,7 @@ Try `npm run portable -- tempo` with the [local companion and Promise guide](../
 Run `npm run portable -- watch` for the [HTTPS and JSON example](../embedded/STUDIO.md#e14--https-and-json).
 Run `npm run portable -- forecast` for [JSON strings, decimals, arrays and objects](../embedded/STUDIO.md#e15--json-documents-in-jsx).
 Run `npm run portable -- delay` for [decimal arithmetic and string manipulation](../embedded/STUDIO.md#e16--decimal-arithmetic-and-strings).
+Run `npm run portable -- notes` for [Unicode and longer strings](../embedded/STUDIO.md#e17--unicode-and-longer-strings).
 The [portable compiler guide](../embedded/STUDIO.md#e11--portable-jsx-apps) covers shared state, controls, layout and installing another app in the firmware launcher.
 
 ## One pedalboard for desktop and A2

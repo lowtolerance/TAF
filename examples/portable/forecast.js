@@ -1,5 +1,44 @@
 // Generated JSX 758e1bdf2717a8fb0b8f1bf8ff0afba900a20d46d21c6b881a30483e0c2e7591
 import {createElement as h,runView} from '@lowtolerance/taf';
+import {charWidth} from '@lowtolerance/taf/term/width';
+function pvText(s,start=0,end=160) {
+  let out='',i=0,bytes=0;
+  for (const ch of s) {
+    if (i>=end) break;
+    if (i++<start) continue;
+    const c=ch.codePointAt(0);
+    bytes+=c<128?1:c<2048?2:c<65536?3:4;
+    if (bytes>160) break;
+    out+=ch;
+  }
+  return out;
+}
+function pvCase(s,upper) {
+  return Array.from(s,ch=>{
+    const b=ch.codePointAt(0)-(upper?32:0);
+    return (b>=65&&b<=90)||(b>=192&&b<=214)||(b>=216&&b<=222)||
+      (b>=913&&b<=929)||(b>=931&&b<=939)||(b>=1040&&b<=1071)
+      ? String.fromCodePoint(b+(upper?0:32)):ch;
+  }).join('');
+}
+function pvCompare(a,b) {
+  const x=Array.from(a),y=Array.from(b);
+  for (let i=0;i<Math.min(x.length,y.length);i++)
+    if (x[i]!==y[i]) return x[i].codePointAt(0)-y[i].codePointAt(0);
+  return x.length-y.length;
+}
+function pvLine(s,width,row) {
+  let line=0,col=0,out='';
+  for (let ch of s) {
+    let n=charWidth(ch);
+    if (n>width) { ch='?'; n=1; }
+    if (col+n>width) { line++; col=0; }
+    if (line>row) break;
+    if (line===row && (n||col)) out+=ch;
+    col+=n;
+  }
+  return out;
+}
 async function fetchInt(path,signal,port=8787) {
   const response=await fetch('http://127.0.0.1:'+port+path,{
     signal,redirect:'manual',headers:{'Accept-Encoding':'identity'}
@@ -52,7 +91,15 @@ async function fetchJSON(spec,signal) {
         }
         if (kind==='a'&&Array.isArray(part)) fields.push(String(Math.min(+width,part.length)));
         else if (kind==='t'&&typeof part==='string') {
-          fields.push(part.slice(0,+width).replace(/[^\x20-\x7e]/g,'?'));
+          if (!part.isWellFormed()) throw 0;
+          let text='',used=0,count=0;
+          for (const ch of part.replace(/[\p{Cc}\u2028-\u202e\u2066-\u2069]/gu,'?')) {
+            const c=ch.codePointAt(0);
+            used+=c<128?1:c<2048?2:c<65536?3:4;
+            if (++count>+width||used>160) break;
+            text+=ch;
+          }
+          fields.push(text);
         } else if (kind==='d'&&Number.isFinite(part)) {
           const scale=10**width,units=Math.round(Math.abs(part)*scale);
           if (units>=10000*scale) throw 0;
@@ -138,17 +185,17 @@ export function runWithClock(ui,clock,get=transport) {
   }
   return runView(ui,({cols,rows,invalidate})=>{ redraw=invalidate; return h('layer',{
     x:Math.max(0,Math.floor((cols-40)/2)),y:Math.max(0,Math.floor((rows-15)/2)),w:40,h:15},
-    h('text',{"x":0,"y":1,"w":40,"h":1,"fg":14,"bg":0,"align":"center"},String("VIRGINIA BEACH")),
-    h('text',{"x":0,"y":3,"w":40,"h":1,"fg":7,"bg":0,"align":"center"},String(((fields[0]).replace("_",()=>" ").slice(0,40)).toUpperCase())),
-    h('text',{"x":0,"y":4,"w":40,"h":1,"fg":7,"bg":0,"align":"center"},String("Now  ")+String(fields[1])+String(" F")),
-    h('text',{"x":0,"y":6,"w":40,"h":1,"fg":7,"bg":0,"align":"center"},String("Daily highs")),
-    Number(fields[2])>0 ? h('text',{"x":0,"y":7,"w":40,"h":1,"fg":7,"bg":0,"align":"center"},String("Day ")+String(bound(Number(0) + Number(1)))+String("   ")+String(fields[3])+String(" F")) : null,
-    Number(fields[2])>1 ? h('text',{"x":0,"y":8,"w":40,"h":1,"fg":7,"bg":0,"align":"center"},String("Day ")+String(bound(Number(1) + Number(1)))+String("   ")+String(fields[4])+String(" F")) : null,
-    Number(fields[2])>2 ? h('text',{"x":0,"y":9,"w":40,"h":1,"fg":7,"bg":0,"align":"center"},String("Day ")+String(bound(Number(2) + Number(1)))+String("   ")+String(fields[5])+String(" F")) : null,
-    Number(fields[2])>3 ? h('text',{"x":0,"y":10,"w":40,"h":1,"fg":7,"bg":0,"align":"center"},String("Day ")+String(bound(Number(3) + Number(1)))+String("   ")+String(fields[6])+String(" F")) : null,
-    h('text',{"x":0,"y":5,"w":40,"h":1,"fg":7,"bg":0,"align":"center"},String(((s[0] || (Number(fields[7]) === 0)) ? "" : (pvFixed(pvOp(pvOp(pvOp(Number(fields[8].replace('.','')),'-',(32*10000)),'*',(5*10000)),'/',(9*10000)),1)+" C").slice(0,40)))),
-    h('button',{...{"x":0,"y":12,"w":40,"h":1,"fg":7,"bg":0,"id":"refresh","focusStyle":{"fg":0,"bg":14}},onActivate:()=>act(0,'enter')},String((s[0] ? "Updating..." : (s[1] ? "Unavailable - retry" : "Refresh")))),
-    h('text',{"x":0,"y":14,"w":40,"h":1,"fg":7,"bg":0,"align":"center"},String("Weather data by Open-Meteo"))
+    h('text',{"x":0,"y":1,"w":40,"h":1,"fg":14,"bg":0,"align":"center"},pvLine(String("VIRGINIA BEACH"),40,0)),
+    h('text',{"x":0,"y":3,"w":40,"h":1,"fg":7,"bg":0,"align":"center"},pvLine(String(pvCase(pvText((fields[0]).replace("_",()=>" ")),true)),40,0)),
+    h('text',{"x":0,"y":4,"w":40,"h":1,"fg":7,"bg":0,"align":"center"},pvLine(String("Now  ")+String(fields[1])+String(" F"),40,0)),
+    h('text',{"x":0,"y":6,"w":40,"h":1,"fg":7,"bg":0,"align":"center"},pvLine(String("Daily highs"),40,0)),
+    Number(fields[2])>0 ? h('text',{"x":0,"y":7,"w":40,"h":1,"fg":7,"bg":0,"align":"center"},pvLine(String("Day ")+String(bound(Number(0) + Number(1)))+String("   ")+String(fields[3])+String(" F"),40,0)) : null,
+    Number(fields[2])>1 ? h('text',{"x":0,"y":8,"w":40,"h":1,"fg":7,"bg":0,"align":"center"},pvLine(String("Day ")+String(bound(Number(1) + Number(1)))+String("   ")+String(fields[4])+String(" F"),40,0)) : null,
+    Number(fields[2])>2 ? h('text',{"x":0,"y":9,"w":40,"h":1,"fg":7,"bg":0,"align":"center"},pvLine(String("Day ")+String(bound(Number(2) + Number(1)))+String("   ")+String(fields[5])+String(" F"),40,0)) : null,
+    Number(fields[2])>3 ? h('text',{"x":0,"y":10,"w":40,"h":1,"fg":7,"bg":0,"align":"center"},pvLine(String("Day ")+String(bound(Number(3) + Number(1)))+String("   ")+String(fields[6])+String(" F"),40,0)) : null,
+    h('text',{"x":0,"y":5,"w":40,"h":1,"fg":7,"bg":0,"align":"center"},pvLine(String(((s[0] || (Number(fields[7]) === 0)) ? "" : pvText(pvFixed(pvOp(pvOp(pvOp(Number(fields[8].replace('.','')),'-',(32*10000)),'*',(5*10000)),'/',(9*10000)),1)+" C"))),40,0)),
+    h('button',{...{"x":0,"y":12,"w":40,"h":1,"fg":7,"bg":0,"id":"refresh","focusStyle":{"fg":0,"bg":14}},onActivate:()=>act(0,'enter')},pvLine(String((s[0] ? "Updating..." : (s[1] ? "Unavailable - retry" : "Refresh"))),36,0)),
+    h('text',{"x":0,"y":14,"w":40,"h":1,"fg":7,"bg":0,"align":"center"},pvLine(String("Weather data by Open-Meteo"),40,0))
   ); },{pointer:true,initialFocus:ids[0],onKey({key},ctx) {
     if (key.name==='escape'||key.ch==='q') return ctx.exit();
     const i=ids.indexOf(ctx.focused);

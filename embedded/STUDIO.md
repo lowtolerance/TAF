@@ -506,3 +506,45 @@ use case-sensitive ASCII order. Each operation returns a new value.
 Run `node embedded/check-portable.mjs` to compare desktop and native
 frames, including saturation, division by zero, signed rounding, text edits,
 unchanged effect dependencies, API refreshes and bypass.
+
+## E17 · Unicode and longer strings
+
+Run `npm run portable -- notes` or choose **Set notes** on A2. The
+[example](../examples/portable/notes.jsx) holds a rehearsal note in a
+single state variable. Select Uppercase or Append Écho to edit it.
+
+```jsx
+const [note, setNote] = useState("Café — start clean. Bring in the delay on verse two.");
+// Inside the returned layer
+<text y={2} h={4} align="start">{note}</text>
+```
+
+The following rules supersede the E11–E16 text limits.
+
+- Each string holds **160 UTF-8 bytes**. That fits 160 ASCII characters,
+  80 two-byte accents or 40 four-byte emoji. Oversized source literals
+  are rejected. Joins, replacements and JSON reads retain the longest
+  complete prefix that fits. State and JSON preserve Unicode until display.
+- `.length` and `.slice(start, end)` count Unicode code points. Offsets
+  and `jsonText` widths can be 0–160 and 1–160 respectively. Source
+  literals normalize to NFC. Search and comparisons use exact scalar
+  sequences. Trim removes ASCII spaces. Case conversion covers ASCII and
+  simple pairs in Latin-1, Greek and Cyrillic. There is no locale-specific
+  mapping, grapheme segmentation or bidirectional shaping.
+- `h` reserves consecutive rows. Text wraps at cell boundaries, with
+  double-width glyphs moving intact to the next row. Unused rows remain
+  blank. Extra content clips at the last reserved row. Use `.slice()`
+  to show sections. Mapped items still take one row each.
+- Desktop keeps Unicode. The native panel maps the final display text
+  through TAF's CP437 font and punctuation fallbacks. Unsupported glyphs
+  show a question mark, followed by a space for a wide glyph. Zero-width
+  marks take no additional cells. Launcher titles use the panel font.
+  Control characters and bidi overrides are rejected in source and
+  replaced with a question mark in JSON text.
+- Four current strings and their effect snapshots occupy 1,288 bytes.
+  The 24 JSON slots occupy 3,864 bytes per shell. The radio queues and
+  worker also reserve space for larger replies. Rebuild with the updated
+  ESP-IDF defaults for an 8 KiB main task stack.
+
+Run `node embedded/check-portable.mjs` for desktop/native cell comparisons,
+UTF-8 boundary cases and raw versus escaped JSON strings.

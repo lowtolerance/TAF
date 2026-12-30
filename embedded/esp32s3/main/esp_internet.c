@@ -32,8 +32,8 @@ bool taf_station(wifi_config_t *config) {
 }
 
 typedef struct { unsigned slot,version; int64_t deadline; const char *spec; } job;
-int taf_project(const char *,const char *,char [24][41]);
-typedef struct { unsigned version; int value; bool projected; char fields[24][41]; } answer;
+int taf_project(const char *,const char *,char [24][161]);
+typedef struct { unsigned version; int value; bool projected; char fields[24][161]; } answer;
 static taf_portable *display; // Used only by the UI owner.
 static QueueHandle_t inbox[2],outbox[2];
 static atomic_uint generation[2];
@@ -101,7 +101,9 @@ static void run(void *arg) {
         for (unsigned i=0;i<2;i++) {
             job j;
             if (xQueueReceive(inbox[i],&j,0)!=pdTRUE || !current(&j)) continue;
-            answer a={.version=j.version};
+            static answer a;
+            memset(&a,0,sizeof a);
+            a.version=j.version;
             a.value=perform(&j,&a);
             if (current(&j)) xQueueOverwrite(outbox[i],&a);
         }

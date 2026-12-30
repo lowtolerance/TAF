@@ -26,7 +26,7 @@ static void draw(unsigned x,unsigned y,const uint8_t *p,unsigned n) {
 void taf_i2s_update(const pedalboard *p) { (void)p; }
 
 extern int taf_json(const char *,const char *);
-extern int taf_project(const char *,const char *,char [24][41]);
+extern int taf_project(const char *,const char *,char [24][161]);
 static const char *plan;
 static int scenario;
 static bool live;
@@ -46,7 +46,7 @@ static int secure(unsigned slot,const char *spec) {
     if (scenario==8) return INT_MIN;
     live=false;
     if (scenario==9) {
-        char body[4096],fields[24][41]={0};
+        char body[4096],fields[24][161]={0};
         assert(fgets(body,sizeof body,stdin));
         int result=taf_project(body,plan,fields);
         if (result==1) memcpy(shell.portable.fields,fields,sizeof fields);
@@ -60,7 +60,7 @@ int main(int argc,char **argv) {
         size_t n=fread(text,1,sizeof text-1,stdin);
         text[n]=0;
         if (argv[4][0]=='@') {
-            char fields[24][41]={0};
+            char fields[24][161]={0};
             int result=taf_project(text,argv[4]+1,fields);
             if (result<0) printf("error");
             else for (unsigned i=0;i<24;i++) printf("%s\n",fields[i]);
