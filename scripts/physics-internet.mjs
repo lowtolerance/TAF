@@ -16,7 +16,7 @@ import {createDisplay} from '../examples/physics-lab/app.js';
 
 const tiers=['ansi16','indexed256','truecolor','graphics'];
 const relay=isMainThread?process.argv.includes('--relay'):workerData.relay;
-const ticks=360;
+const ticks=720;
 const publicName=/^(?!admin\.|www\.|docs\.)[a-z0-9-]+\.app\.lhr\.life$/;
 async function tunnel(port,dir) {
   // No agent, keys, local SSH configuration or persistent trust store.
@@ -66,14 +66,16 @@ async function server() {
             peer.inputs++;
           }
         });
-        // Pair the assigned origin host with client-side TLS verification.
-        socket.send(JSON.stringify({id:peer.player.id,edge:fromEdge(req)}));
+        peer.send=data=>socket.send('['+peer.player.id+','+fromEdge(req)+','+data+']');
       }
       listener.on('connection',accept);
       try {
         parentPort.postMessage({url,key,d});
         const deadline=Date.now()+90000;
-        while(peers.size<4 || [...peers.values()].some(p=>!p.ready)) {assert.ok(Date.now()<deadline,'client startup timeout');await sleep(10);}
+        while(peers.size<4 || [...peers.values()].some(p=>!p.ready)) {
+          assert.ok(Date.now()<deadline,'client startup timeout '+peers.size+'/'+[...peers.values()].filter(p=>p.ready).length);
+          await sleep(10);
+        }
         const leader=peers.get(0).player;
         if(d===3) leader.input('d');
         leader.input('x');
@@ -91,7 +93,7 @@ async function server() {
             const packet=room.packet(p.ack);
             if(!cache.has(packet)) cache.set(packet,JSON.stringify(packet));
             p.sent=packet.sequence;
-            p.socket.send(cache.get(packet));
+            p.send(cache.get(packet));
           }
         }
         const final=room.packet();
@@ -100,7 +102,7 @@ async function server() {
             assert.ok(Date.now()<deadline,'replica timeout');
             if(p.ack===p.sent) {
               p.sent=final.sequence;
-              p.socket.send(JSON.stringify(room.packet(p.ack)));
+              p.send(JSON.stringify(room.packet(p.ack)));
             }
             await sleep(5);
           }
@@ -131,7 +133,7 @@ async function client({url,key,d},index) {
   const deadline=Date.now()+25000;
   while(Date.now()<deadline) {
     const socket=new WebSocket(url+'/'+d,{headers:{'x-lab-key':key,'x-seat':String(index),'User-Agent':'TAF-Physics-Integration/1.7'},
-      handshakeTimeout:8000,perMessageDeflate:true});
+      handshakeTimeout:22000,perMessageDeflate:true});
     const state={socket,replica:createPhysicsReplica(),frames:0,updates:0,edge:false};
     const draw=createDisplay(),tier=tiers[index];
     socket.on('upgrade',res=>{
@@ -142,8 +144,9 @@ async function client({url,key,d},index) {
       }
     });
     socket.on('message',wire=>{
-      const packet=JSON.parse(wire);
-      if(packet.id) {state.id=packet.id;state.edge=packet.edge;socket.send('[0,null]');return;}
+      const [id,edge,packet]=JSON.parse(wire);
+      state.id=id;
+      state.edge=edge;
       assert.ok(state.replica.receive(packet));
       const {current}=state.replica;
       const tick=current.snapshot.tick;
@@ -161,7 +164,7 @@ async function client({url,key,d},index) {
       state.last=tick;
       state.frames++;
     });
-    try {await once(socket,'open');return state;}
+    try {await once(socket,'open');socket.send('[0,null]');return state;}
     catch (err) {
       if(!index) console.warn('Handshake',err.code??err.message.match(/response: [0-9]+/)?.[0]??err.name);
       socket.terminate();await sleep(1500);
