@@ -20,9 +20,10 @@ try {
   const files = new Set(pkg.files.map(entry => entry.path));
   for (const name of ['examples/lantern-run/app.js',
       ...['controller','animator','rig','multiplayer','replication','spatial','generation','persistent','sqlite-store','async-play','competition','blocks',
-        'combat','inventory','abilities','status','quests','dialogue','economy','progression','factions','crafting'].flatMap(name=>[
+        'studio','studio-project','studio-sim','combat','inventory','abilities','status','quests','dialogue','economy','progression','factions','crafting'].flatMap(name=>[
         'docs/game-'+name+'.md','src/game/'+name+'.js','src/game/'+name+'.d.ts']),
       'src/game/server.js','src/game/server.d.ts','src/game/game-data.js',
+      ...['app','art','desk','panel','page'].map(file=>'examples/game-studio/'+file+'.js'),
       'examples/ashwing/app.js','examples/ashwing/art.js','examples/ashwing/run.js',
       'examples/tidepost/app.js','examples/tidepost/art.js','examples/tidepost/harbor.js',
       'examples/echo-vault/app.js','examples/echo-vault/art.js','examples/echo-vault/vault.js',
@@ -72,7 +73,7 @@ try {
       'src/dev/web/index.html','src/dev/web/client.js','src/dev/web/style.css','src/dev/web/mark.svg'])
     assert.ok(files.has(name), name);
   for (const path of files)
-    assert.match(path, /^(src\/|examples\/|docs\/(game|game-persistent|game-sqlite-store|game-async-play|game-competition|game-blocks|game-combat|game-inventory|game-abilities|game-status|game-quests|game-dialogue|game-economy|game-progression|game-factions|game-crafting|game-generation|game-spatial|game-multiplayer|game-replication|game-controller|game-animator|game-rig|game-ai|game-behavior|game-navigation|game-perception|game-world|game-assets|2d|platformer|levels|physics|scene3d|scene3d-obj|scene3d-sequence|web|editing|touch|midi|declarative|terminal-fonts|client-negotiation|w10-ecosystem|sprites|tick-audio|exchanges|fixed-step|input-1\.6|sdk|agents|studio|graphics|bitmap|intents|security|registry|roadmap-1\.5|roadmap-1\.6|deep-links|views|responsive|animation|audio|localization|semantics|translation-tools|packages|package-cli|catalog|ssh|components|focus|workbench|widgets|data-entry|development|sqlite|release|live|foundations|panels)\.md$|LICENSE$|CHANGELOG\.md$|README\.md$|package\.json$)/);
+    assert.match(path, /^(src\/|examples\/|docs\/(game|game-persistent|game-sqlite-store|game-async-play|game-competition|game-blocks|game-combat|game-inventory|game-abilities|game-status|game-quests|game-dialogue|game-economy|game-progression|game-factions|game-studio|game-studio-project|game-studio-sim|game-crafting|game-generation|game-spatial|game-multiplayer|game-replication|game-controller|game-animator|game-rig|game-ai|game-behavior|game-navigation|game-perception|game-world|game-assets|2d|platformer|levels|physics|scene3d|scene3d-obj|scene3d-sequence|web|editing|touch|midi|declarative|terminal-fonts|client-negotiation|w10-ecosystem|sprites|tick-audio|exchanges|fixed-step|input-1\.6|sdk|agents|studio|graphics|bitmap|intents|security|registry|roadmap-1\.5|roadmap-1\.6|deep-links|views|responsive|animation|audio|localization|semantics|translation-tools|packages|package-cli|catalog|ssh|components|focus|workbench|widgets|data-entry|development|sqlite|release|live|foundations|panels)\.md$|LICENSE$|CHANGELOG\.md$|README\.md$|package\.json$)/);
 
   writeFileSync(join(dir,'package.json'), '{"private":true,"type":"module"}');
   npm(dir, 'install', '--no-save', join(dir,pkg.filename));
@@ -88,6 +89,12 @@ try {
     import {openGameStore} from '@lowtolerance/taf/game/sqlite-store';
     import {tidepost} from './node_modules/@lowtolerance/taf/examples/tidepost/harbor.js';
     import './node_modules/@lowtolerance/taf/examples/tidepost/app.js';
+    import './node_modules/@lowtolerance/taf/examples/game-studio/app.js';
+    import {createEditor,createSimulation,writeProject,readProject} from '@lowtolerance/taf/game/studio';
+    const desk=createEditor();
+    desk.paint(0,0,'*');
+    const sim=createSimulation(readProject(writeProject(desk.project)));
+    if (sim.step().tick!==1 || !sim.rewind() || sim.frame.tick!==0) throw Error('Packed Studio replay failed');
     import './node_modules/@lowtolerance/taf/examples/ashwing/app.js';
     import {start,choose,recommend} from './node_modules/@lowtolerance/taf/examples/ashwing/run.js';
     let run=start();

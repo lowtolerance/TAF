@@ -17,6 +17,14 @@ For decision systems, line of sight, hearing, pathfinding and steering, see
 [Game AI and Night Watch](game-ai.md). Run `npm run night-watch` and press I
 to inspect a guard without advancing the simulation.
 
+## Edit a game
+
+Press **D** in the Studio sample gallery or run `npm run game-studio`.
+[Game Studio](game-studio.md) opens Skyglass in ANSI 16. Use **G** for
+a test flight, **B** to rewind and **F** to replay. The offline editor
+compares all four tiers on the same frame. See the [project format](game-studio-project.md)
+and [debugger](game-studio-sim.md) for the optional G11 APIs.
+
 ## Play Ashwing
 
 Run `npm run ashwing` or `npm run ashwing:web` at 40 × 14 or larger.

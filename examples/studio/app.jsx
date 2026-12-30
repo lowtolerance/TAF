@@ -38,6 +38,7 @@ const keys=hosted=>[
   'F  Expand the captured frame. Arrows pan. Esc returns.',
   'E  Open the selected file. V validates. B builds. T runs tests.',
   ...hosted ? [] : [
+    'D  Game Studio. Edit Skyglass, debug a tick or compare the four display tiers. Q returns.',
     'G  Next bundled sample. P runs Bitmap Plasma fullscreen. K qualifies and packages a local archive.',
     'X  Open Physics Lab paused in the inspector. In its Preview, X toggles the inspector. L starts Live.',
     'Lab: I sends app keys. Use [ and ] to select a body, J to push, N to step and P to run. F8 returns.',
@@ -448,6 +449,11 @@ async function studio(ui,project) {
         return sheet(item.name+' / '+item.props,lines);
       }
       if (key==='?') return sheet('Keyboard',keys(!!project.submit));
+      if (key==='d' && project.samples) {
+        const {default:gameStudio}=await import('../game-studio/app.js');
+        await ui.push(gameStudio);
+        return;
+      }
       if (key==='p' && project.samples) {
         const {default:plasma}=await import('../bitmap/app.js');
         await ui.push(plasma);
@@ -628,7 +634,7 @@ async function studio(ui,project) {
     } else if (tab===1) {
       body=<Deck {...{state,ctx,act,w,h,pointer}}/>;
       status ||= profileLabel[profile]+'  '+cols+'x'+sy+'  /  '+(state.report?.exited?'App exited. R resets':'Step '+state.steps.length)
-        +(state.reduced?'  /  Still':'')+(!mini && project.samples?'  /  G sample  X physics  P plasma':'');
+        +(state.reduced?'  /  Still':'')+(!mini && project.samples?'  /  D games  G sample  X physics  P plasma':'');
       if (project.physics) hint=mini?'I keys  L live  5 data':'I lab keys  L live  X inspect  5 body data  C profile  . time  U undo';
       else if (mini && project.samples) hint='X physics  I keys  L live';
     } else {

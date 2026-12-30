@@ -153,3 +153,14 @@ import {createProgression,gainExperience,learnSkill} from '@lowtolerance/taf/gam
   }
   learnSkill(gainExperience(createProgression({thresholds:[2],skills:{ward:{max:1}}}),2),'ward');
 }
+
+import {createEditor,createSimulation,readProject,writeProject,type SimFrame,type StudioTile} from '@lowtolerance/taf/game/studio';
+const studioEditor=createEditor();
+const terrain:StudioTile='*';
+studioEditor.paint(0,0,terrain);
+studioEditor.edit(draft=>{draft.mix.engine=50;draft.entities[0].radius=.35;});
+const studioScene=createSimulation(readProject(writeProject(studioEditor.project)));
+const studioFrame:SimFrame=studioScene.step({x:1,wingY:-1});
+if (studioFrame.tick>0 && studioScene.historyLength) studioScene.rewind();
+studioScene.replay();
+studioScene.reload(studioEditor.project);

@@ -23,3 +23,4 @@ try {
 }
 
 samples.push(['Lantern Run','lantern-run',['platformer','2d','levels','replay']]);
+samples.push(['Game Studio','game-studio',['game','editor','sprites','tiles','debugger','replay']]);

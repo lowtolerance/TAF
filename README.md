@@ -168,6 +168,7 @@ In [Signal Atlas](docs/gallery.md#signal-atlas), the station list hands control 
 
 - [Follow the two keypresses in code](docs/session-guide.md#run-signal-atlas-in-memory) before connecting a real client.
 - [Connect over SSH, Telnet or WebSocket](docs/session-guide.md#connect-a-caller) and decide which services the caller can use.
+- Run `npm run game-studio` for [Game Studio](docs/game-studio.md), or press **D** in Studio’s sample gallery. Edit Skyglass, rewind a flight, inspect the warden and use `npm run export:game-studio` for the offline editor and four-way preview.
 - Run `npm run ashwing` or `npm run ashwing:web` for [Ashwing](docs/game.md#play-ashwing). Forge a sunblade, fight a dragon and decide who gets the winter fire. The example uses ten optional gameplay modules. **V** plays a full run and **T** cycles display tiers.
 - Run `npm run tidepost` for [Tidepost](docs/game.md#run-tidepost). Build a lighthouse and offer another player a job across logins. **V** demonstrates both shifts. Run `npm run check:game-persistence` to check real process restarts.
 - Run `npm run echo-vault` for [Echo Vault](docs/game.md#explore-echo-vault). Guide four divers through a seeded vault. **X** shows the sonar route, **V** steers automatically and **T** changes tier. Run `npm run check:game-network` for the four-player loopback match and replay.
