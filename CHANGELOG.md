@@ -8,6 +8,7 @@
 - Give Sixel a palette chosen for each image, up to 256 colors, and scale small images to fill the same cells as Kitty. Set `sixelColors` for a terminal with fewer registers.
 - Export an app as one self-contained web page with [`taf build --web`](docs/web.md). The page runs the app without a server and includes keys, touch, pointer, reading text, saved settings and optional sound. Use `mount` from `@lowtolerance/taf/web` to place an app in a page of your own.
 - Retry phone audio unlock on finger release. Respect Silent mode by default. Preserve relative cue timing with a fixed main-thread render lead.
+- Let an instrument or player sound in Silent mode with `export const playThroughSilent = true` in an [exported page](docs/web.md#play-through-silent-mode). Other apps still follow the device.
 - Set the columns an exported page keeps on a phone with `taf build --web --min-cols 56`.
 
 ## 1.5.0-rc.1 (unreleased)

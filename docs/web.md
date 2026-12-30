@@ -25,7 +25,7 @@ The live preview (`taf dev`) runs the app in a Node worker and sends frames to t
 | Paste | Text of up to 8,192 characters, delivered as a TAF paste event |
 | Reading | A text description of the view and polite announcements for screen readers |
 | Reduced motion | Follows the browser setting |
-| Sound | Included when `@lowtolerance/taf-audio` is installed. Starts at the first key, tap or click, with a second request on finger release for phones. Device Silent mode remains in effect by default. Uses the app's exported `sounds`, and supports `stream()` |
+| Sound | Included when `@lowtolerance/taf-audio` is installed. Starts at the first key, tap or click, with a second request on finger release for phones. Device Silent mode remains in effect unless the app exports [`playThroughSilent`](#play-through-silent-mode). Uses the app's exported `sounds`, and supports `stream()` |
 
 The app receives these in `ui.services`.
 
@@ -35,6 +35,16 @@ The app receives these in `ui.services`.
 - `audio` is present when the engine is installed.
 
 Export `const midi = true` or `const share = true` to request `ui.services.midi` or `ui.services.share` on the standalone page. A caller must still enable MIDI. Use `touchKeys`, `multiTouch` and `gamepad` for the browser controls. The live preview forwards mapped gamepad actions and touch input. The exported page also has local analog state. Keep all of these optional in terminal apps.
+
+## Play through Silent mode
+
+An iPhone's Silent mode mutes an exported page by default. That suits an app where sound is an extra. An instrument or a player seems broken instead. Opt in from the entry module.
+
+```js
+export const playThroughSilent = true
+```
+
+The page then asks for the playback audio category from the first gesture and holds it with a silent loop where the browser ignores the request. Other audio on the phone may stop, as it does for a music app. Leaving the page releases it. Only the value `true` opts in. The setting has no effect in a terminal, the live preview or a page without the audio engine. A custom host decides for itself with `createPageAudio({playbackSession:true})`.
 
 ## Limits
 

@@ -67,6 +67,32 @@ test('builds can overlap and leave no helper process behind',async t=>{
   assert.equal(process.getActiveResourcesInfo().includes('ProcessWrap'),false);
 });
 
+test('an app opts in to sound in Silent mode, and only with true',async t=>{
+  // Run the built page's own startup against a stand-in engine.
+  const asked = async line=>{
+    const directory = project(t,{source:line+'\n'+app}), engine = join(directory,'node_modules/@lowtolerance/taf-audio');
+    mkdirSync(engine,{recursive:true});
+    writeFileSync(join(engine,'package.json'),JSON.stringify({name:'@lowtolerance/taf-audio',version:'0.0.0',type:'module',
+      exports:{'./web/page':'./page.js','./web/worklet':'./worklet.js','./bank':'./bank.js'}}));
+    writeFileSync(join(engine,'page.js'),'export const createPageAudio=options=>{ globalThis.asked=options.playbackSession; throw Error("stop"); };');
+    writeFileSync(join(engine,'worklet.js'),'globalThis.worklet=1;');
+    writeFileSync(join(engine,'bank.js'),'export const defineBank=x=>x, isBank=()=>false;');
+    const {web} = await buildPage({directory});
+    assert.equal(web.audio,true);
+    const html = readFileSync(join(directory,web.file),'utf8');
+    const part = {hidden:false,querySelector:()=>part,addEventListener(){}};
+    const sandbox = {document:{body:part},Blob,URL:{createObjectURL:()=>'blob:test'},TextEncoder,TextDecoder,
+      crypto:globalThis.crypto,performance,MessageChannel:class { port1={}; port2={postMessage(){}}; },AbortController,queueMicrotask,setTimeout,clearTimeout,console:{warn(){}}};
+    // The stand-in page has no canvas, so mounting stops after sound is set up.
+    try { vm.runInNewContext(html.slice(html.indexOf('<script>')+8,html.lastIndexOf('</script>')),sandbox); }
+    catch (error) { assert.match(error.message,/defaultView/); }
+    return sandbox.asked;
+  };
+  assert.equal(await asked(''),false);
+  assert.equal(await asked('export const playThroughSilent = true'),true);
+  assert.equal(await asked('export const playThroughSilent = "yes"'),false);
+});
+
 test('a project chooses the columns a phone keeps',async t=>{
   const directory = project(t), page = async minCols=>readFileSync(join(directory,(await buildPage({directory,minCols})).web.file),'utf8');
   assert.match(await page(56),/id:"test\.page",minCols:56/);
