@@ -168,6 +168,7 @@ In [Signal Atlas](docs/gallery.md#signal-atlas), the station list hands control 
 
 - [Follow the two keypresses in code](docs/session-guide.md#run-signal-atlas-in-memory) before connecting a real client.
 - [Connect over SSH, Telnet or WebSocket](docs/session-guide.md#connect-a-caller) and decide which services the caller can use.
+- Run `npm run star-ferry` or `npm run star-ferry:web` for [TAF Game](docs/game.md). Use the arrows or WASD to collect the stars and reach the dock. Both charts share one persistent boat. Start with ANSI 16 and use the same simulation for indexed, truecolor and pixel displays.
 - Run `npm run physics` for [Physics Lab](docs/physics.md). Press **X** to fly [Skyline](docs/physics.md#skyline) through a streamed 24 km city. Press **U** for Undertow, then **Space** to breach the dam and float cargo to the lighthouse. **Y** runs the Foundry, **A** opens Rally and **M** opens Breach. Try **I** to inspect a body and **V** to replay the landing. Press **X** in TAF Studio for the physics playground.
 - Build a [3D scene](docs/scene3d.md) with textured geometry, terminal shading and camera paths. Try [Scene workshop](docs/studio.md#scene-workshop) inside Studio.
 - [Negotiate graphics](docs/client-negotiation.md) for SSH and Telnet callers. The host can show [adaptive image previews](docs/bitmap.md#adaptive-host-graphics) while keeping text menus available.

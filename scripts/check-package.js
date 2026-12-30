@@ -19,7 +19,8 @@ try {
   const [pkg] = JSON.parse(npm(root, 'pack', '--json', '--pack-destination', dir));
   const files = new Set(pkg.files.map(entry => entry.path));
   for (const name of ['examples/lantern-run/app.js',
-      ...['2d','platformer','levels'].flatMap(folder=>['src/'+folder+'/index.js','src/'+folder+'/index.d.ts','docs/'+folder+'.md']),
+      'docs/game-world.md','docs/game-assets.md','examples/star-ferry/app.js',
+      ...['game','2d','platformer','levels'].flatMap(folder=>['src/'+folder+'/index.js','src/'+folder+'/index.d.ts','docs/'+folder+'.md']),
       'src/physics/index.js','src/physics/index.d.ts','docs/physics.md','examples/physics-lab/app.js',
       'src/3d/index.js','src/3d/index.d.ts','docs/scene3d.md','examples/scene3d/app.js','src/term/effects.js','src/term/effects.d.ts','src/dev/web/effect-preview.js','docs/terminal-fonts.md','docs/midi.md','docs/touch.md','docs/editing.md','src/services/share.js','src/services/midi.js','src/web/midi.js','src/ui/history.js','docs/client-negotiation.md','docs/w10-ecosystem.md','docs/deep-links.md','docs/roadmap-1.6.md','src/term/client.js','src/term/client.d.ts','docs/fixed-step.md','docs/input-1.6.md','docs/sprites.md','docs/tick-audio.md','docs/exchanges.md','src/ui/bitmap.js','src/ui/bitmap.d.ts','src/session/bitmap.js','examples/bitmap/app.js','examples/bitmap/run.js','src/ui/tilemap.js','src/ui/tilemap.d.ts','src/game/tick-audio.js','src/game/view-loop.js','src/ui/actions.js','LICENSE','CHANGELOG.md','docs/release.md','docs/live.md','src/runtime/live.js','src/runtime/process.js','src/runtime/process.d.ts','docs/foundations.md','docs/panels.md','src/jsx-runtime.d.ts','src/jsx-dev-runtime.d.ts','src/index.d.ts',
       'docs/studio.md','examples/studio/app.js','examples/studio/app.jsx','examples/studio/project.js',
@@ -61,7 +62,7 @@ try {
       'src/dev/web/index.html','src/dev/web/client.js','src/dev/web/style.css','src/dev/web/mark.svg'])
     assert.ok(files.has(name), name);
   for (const path of files)
-    assert.match(path, /^(src\/|examples\/|docs\/(2d|platformer|levels|physics|scene3d|scene3d-obj|scene3d-sequence|web|editing|touch|midi|declarative|terminal-fonts|client-negotiation|w10-ecosystem|sprites|tick-audio|exchanges|fixed-step|input-1\.6|sdk|agents|studio|graphics|bitmap|intents|security|registry|roadmap-1\.5|roadmap-1\.6|deep-links|views|responsive|animation|audio|localization|semantics|translation-tools|packages|package-cli|catalog|ssh|components|focus|workbench|widgets|data-entry|development|sqlite|release|live|foundations|panels)\.md$|LICENSE$|CHANGELOG\.md$|README\.md$|package\.json$)/);
+    assert.match(path, /^(src\/|examples\/|docs\/(game|game-world|game-assets|2d|platformer|levels|physics|scene3d|scene3d-obj|scene3d-sequence|web|editing|touch|midi|declarative|terminal-fonts|client-negotiation|w10-ecosystem|sprites|tick-audio|exchanges|fixed-step|input-1\.6|sdk|agents|studio|graphics|bitmap|intents|security|registry|roadmap-1\.5|roadmap-1\.6|deep-links|views|responsive|animation|audio|localization|semantics|translation-tools|packages|package-cli|catalog|ssh|components|focus|workbench|widgets|data-entry|development|sqlite|release|live|foundations|panels)\.md$|LICENSE$|CHANGELOG\.md$|README\.md$|package\.json$)/);
 
   writeFileSync(join(dir,'package.json'), '{"private":true,"type":"module"}');
   npm(dir, 'install', '--no-save', join(dir,pkg.filename));
@@ -69,6 +70,13 @@ try {
   // This project has no Rapier installation. Exercise the installed sample,
   // including the renderer, controller, search and independent replay.
   execFileSync(process.execPath,['--input-type=module','-e',`
+    import {createGame,packGameAssets,loadGameAssets} from '@lowtolerance/taf/game';
+    import './node_modules/@lowtolerance/taf/examples/star-ferry/app.js';
+    const assets=loadGameAssets(packGameAssets({version:1,sprites:{player:{glyph:'@',fg:14}}}));
+    const game=createGame({scenes:{start:{entities:[{components:{sprite:'player'}}]}}});
+    game.enter('start');
+    const [id]=game.world.query('sprite');
+    if (assets.cell(game.world.get(id,'sprite')).glyph!=='@') throw Error('Packed game test failed');
     import {findPath} from './node_modules/@lowtolerance/taf/examples/lantern-run/app.js';
     if (findPath().status!=='solved') throw Error('Packed route test failed');
   `],{cwd:dir,timeout:15000});
@@ -106,7 +114,7 @@ try {
 
   // Resolve TAF exclusively from the packed install. Borrow the compiler
   // and ambient Node and provider declarations from the checkout.
-  const fixtures = ['client.ts','media.ts','fixed-step.ts','graphics.ts','developer.ts','security.ts','intents.ts','packages.ts','providers.ts','foundations.ts','combined.ts','motion-pointer.ts'].map(name => {
+  const fixtures = ['game.ts','client.ts','media.ts','fixed-step.ts','graphics.ts','developer.ts','security.ts','intents.ts','packages.ts','providers.ts','foundations.ts','combined.ts','motion-pointer.ts'].map(name => {
     const file = join(dir,name);
     copyFileSync(join(root,'scripts/fixtures',name), file);
     return file;
@@ -132,7 +140,7 @@ try {
   const host = ts.createCompilerHost(program.getCompilerOptions());
   assert.equal(ts.formatDiagnostics(emitted.diagnostics,host), '');
   assert.equal(emitted.emitSkipped, false);
-  for (const script of ['consumer-1.1.js','consumer-1.2.js','foundations.js','motion-pointer.js','graphics.js','fixed-step.js','media.js'])
+  for (const script of ['game.js','consumer-1.1.js','consumer-1.2.js','foundations.js','motion-pointer.js','graphics.js','fixed-step.js','media.js'])
     execFileSync(process.execPath,[script],{cwd:dir,stdio:'inherit',timeout:10000});
   console.log('Verified unmodified TAF 1.1 and 1.2 consumers and the 1.3 byte and cell application.');
 
