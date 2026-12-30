@@ -8,7 +8,7 @@ import { repairHint } from './diagnostics.js';
 const text = {type:'string'}, flag = {type:'boolean'}, repeat = {...text,multiple:true};
 const commands = {
   api:{module:text,symbol:text,component:text,schema:text,example:text,diagnostic:text,all:flag},
-  qualify:{target:text,size:text,key:repeat,replay:text,asset:repeat},
+  qualify:{progressive:flag,target:text,size:text,key:repeat,replay:text,asset:repeat},
   build:{web:flag,'min-cols':text}, test:{}, validate:{target:text}, check:{target:text},
   package:{target:text,asset:repeat},
   capture:{profile:text,size:text,key:repeat,text:repeat,resize:repeat,click:repeat,
@@ -71,7 +71,7 @@ export async function projectCommand(command,args) {
         return report({build},'Built '+build.files.join(', '));
       }
       case 'qualify': {
-        const qualification = await qualifyProject({target,size:flags.size,keys:flags.key,replay:flags.replay,assets:flags.asset});
+        const qualification = await qualifyProject({target,progressive:flags.progressive,size:flags.size,keys:flags.key,replay:flags.replay,assets:flags.asset});
         const {checks,bundle} = qualification;
         return report({qualification},'Passed '+checks.join(', ')+'\n'+bundle.file+'  SHA-256 '+bundle.sha256);
       }

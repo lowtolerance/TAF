@@ -179,7 +179,9 @@ export class TerminalSession {
     // A cell host in the same page can draw an image itself. It crosses no
     // wire, so there is no encoder, budget or terminal grant to consult.
     if (transport.cells && transport.pixels) {
-      output.showsPixels = true;
+      // A host may revoke its grant between draws or while a frame is
+      // waiting for drain. Never resurrect an image after withdrawal.
+      Object.defineProperty(output,'showsPixels',{get:()=>!!transport.pixels});
       output.cellPixels = () => transport.pixels;
     }
     this.#output = output;
@@ -618,7 +620,7 @@ export class TerminalSession {
       if (token) output.actionRevision=token;
       if (revision) output.pointerRevision = revision;
       if (revision && this.#mouse.drag) output.pointerDrag = true;
-      if (this.#images?.length) output.images = pixelRegions(this.#images,s,this.#output.cellPixels());
+      if (this.#images?.length && this.#output.showsPixels) output.images = pixelRegions(this.#images,s,this.#output.cellPixels());
     } else {
       const text = s.render(t.caps);
       if (!text) return;

@@ -58,7 +58,7 @@ import {apiSpec, qualifyProject} from '@lowtolerance/taf/dev'
 const button = apiSpec({component:'Button'}).components[0]
 console.log(button.properties.onActivate.signatures)
 const result = await qualifyProject({
-  target:'1.4.0', size:'40x14', keys:['enter'], replay:'cues.trace.json'
+  target:'1.4.0', size:'40x14', keys:['enter'], progressive:true, replay:'cues.trace.json'
 })
 console.log(result.captures, result.bundle.sha256)
 ```
@@ -71,6 +71,50 @@ Run this in the trusted project. For a separate project supply `directory`. Trac
 4. Replay the optional recording using its original options and checkpoints. Compare a fresh compile and archive digest with the pre-test result. Save only matching bytes, using the same no-overwrite rules as `taf package`. A failed run can leave build output and pre-existing archives in place. Use a clean, exclusive project directory. These comparisons detect accidental drift and cannot police arbitrary test code or concurrent writers.
 
 This workflow checks a local application. It grants no install permission, signs nothing and contacts no registry. Follow [package review](package-cli.md) and [operator trust policy](security.md) separately. Headless results alone cannot establish real browser, physical terminal or accessibility conformance.
+
+## Qualify progressive enhancement
+
+The JSX and TSX starters enable this gate in `npm run qualify`. For an existing trusted project with the updated SDK, use `taf qualify --progressive --target 1.4.0 --key enter --json` (choose the project's target) or pass `progressive:true` to `qualifyProject`. Without the flag the original two-profile report is unchanged.
+
+The additional worker runs the same keys from a fresh session for each row below at **80×25**, **40×14** and **20×8**. The ordinary captures still use `--size`. Seed 42 and reduced motion apply throughout. Keep scripts short. The worker has a 15-second deadline and accepts up to 1023 keys, reserving one operation for grant withdrawal.
+
+| Scenario | Evidence |
+| --- | --- |
+| Plain | Decoded CP437 reader output at startup and the new words after each input, without ANSI commands |
+| ANSI 16 | The current screen reconstructed from actual CP437 transport deltas, including cursor movement and overwrites. Authored foregrounds 0–15 and backgrounds 0–7, or terminal default |
+| Indexed 256 | UTF-8 byte session with 256-color capabilities. Both channels must be indices 0–255 or default before encoding |
+| Truecolor | UTF-8 byte session with RGB available |
+| Denied | Web cells without a pixel grant |
+| Graphics | Web cells with an explicit 8×16 pixel grant per cell |
+| Withdrawal | Revoke that grant in the same session, request a redraw at unchanged dimensions, then continue the script without images |
+
+At each boundary, including startup, the helper checks accessibility, focus, actions, exit status and semantic content against plain mode at that size. Control records must also match across sizes. Keep decorative content out of the semantic tree. Layouts with intentionally different menus or semantic wording need their own task-specific tests. Exit results must agree, and each session must clean up. The compact `qualification.progressive.runs` contains counts, dimensions and whether pixels actually appeared. A grant alone does not demonstrate pixel rendering. A failure stops packaging. Inspect the named scenario, size and step locally with synthetic data.
+
+### Specify what a caller must be able to do
+
+The basic, JSX and TSX starters run `assertProgressiveApp` from `npm test`. Replace their expectations when changing the app. Identical but incorrect behavior can pass a comparison. Check actual words for state, choices, outcomes and the next action, including while narrow. For example, Set List must reach Verse and exit with index 1.
+
+```js
+import assert from 'node:assert/strict'
+import {assertProgressiveApp} from '@lowtolerance/taf/testing'
+import app from '../dist/app.js'
+
+await assertProgressiveApp(app, {
+  steps:[{key:'enter'}, {key:'tab'}, {key:'enter'}],
+  withdrawAfter:1, expectedResult:1,
+  check({tier, step, text}) {
+    if (step === 1) assert.match(text, /2 \/ 4  Verse/)
+    if (tier === 'plain' && step === 2) assert.match(text, /> button Quit/)
+    if (tier !== 'plain' || step === 0) assert.match(text, /Next cue/)
+  }
+})
+```
+
+The synchronous callback sees the current visual cells or just the new plain output. `wireBase64` contains the bytes since the previous checkpoint. The withdrawal scenario repeats the selected step after revocation (default step 0). Choose a boundary before exit. For unsolicited events use `{advance:20}` to move the test clock by 20 ms. Assert that a `status` announces the outcome once and routine ticks stay quiet. Set `requirePixels:true` for a script that claims images on every size, including before withdrawal. The starter apps are cell-only.
+
+### Separate visual review
+
+Review the [progressive presentation](responsive.md#progressive-presentation) of each claimed tier on the intended clients. Inspect the decoded classic layout, legibility at narrow widths, preserved shapes, deliberate xterm palette choices, texture, contrast and the usefulness of optional artwork. Check source artwork for scaling or quantization from a richer tier. Record captures and any unreviewed tiers or clients separately. Headless assertions cannot judge these qualities or establish physical terminal, browser, Kitty or Sixel behavior.
 
 ## Rehearse a denied handoff
 

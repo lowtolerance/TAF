@@ -2,6 +2,7 @@ import {setImmediate as turn, setTimeout as delay} from 'node:timers/promises';
 import {inspectSession} from '../dev/inspect.js';
 import {debugSession} from '../dev/debug.js';
 import {presentation} from '../session/presentation.js';
+import {viewCapabilities} from '../session/capabilities.js';
 import {checkSeed, noise} from '../ui/transition-kind.js';
 import {runApp} from '../runtime/index.js';
 import {Disconnected, TerminalSession} from '../session/index.js';
@@ -194,12 +195,12 @@ export class CaptureFailure extends Error {
   }
 }
 
-export async function runCapture(app,options,driver) {
-  if (options?.debug === undefined || options.debug === false) return execute(app,options,driver);
+export async function runCapture(app,options,driver,host) {
+  if (options?.debug === undefined || options.debug === false) return execute(app,options,driver,undefined,host);
   if (options.debug !== true) throw TypeError('Expected a boolean debug option');
   let recorder;
   try {
-    const capture = await execute(app,options,driver,session=>recorder=debugSession(session));
+    const capture = await execute(app,options,driver,session=>recorder=debugSession(session),host);
     capture.debug = recorder.snapshot();
     return capture;
   } catch (error) {
@@ -215,7 +216,7 @@ export async function runCapture(app,options,driver) {
 async function execute(app, {
   profile='web', cols=80, rows=25, plain=false, clock=createTestClock(), services={},
   steps=[], mouse, inspect=false, timeoutMs=5000, reducedMotion=false, seed, resources,
-} = {}, driver, attach) {
+} = {}, driver, attach, host) {
   if (typeof app !== 'function') throw TypeError('Expected an application function');
   if (!Array.isArray(steps) || steps.length > 1024) throw RangeError('Expected at most 1024 capture steps');
   if (['setTimeout','clearTimeout','advance'].some(method => typeof clock?.[method] !== 'function'))
@@ -237,6 +238,8 @@ async function execute(app, {
   const timersBefore = clock.pending;
   const countTimers = trackTimers.get(clock)?.();
   const wire = new MemoryTransport({cols,rows,caps,cells});
+  // Qualification controls the in-memory host, never public replay options.
+  host?.open(wire);
   const chunks = [];
   let frame, semantics = [], pending, inspector, bytes = 0, outcome;
   function collect() {
@@ -298,9 +301,16 @@ async function execute(app, {
   let captured = false;
   try {
     await settle();
+    let start = 0;
     for (let i = 0; ; i++) {
       // Keep timing outside the logical view used for deterministic snapshots.
-      const step = driver ? driver({frame,semantics,exited:!!outcome},i,session.diagnostics) : steps[i];
+      const point = driver && {frame,semantics,exited:!!outcome};
+      if (host) {
+        point.capabilities = viewCapabilities(session);
+        point.wireBase64 = Buffer.concat(chunks.slice(start)).toString('base64');
+        start = chunks.length;
+      }
+      const step = driver ? driver(point,i,session.diagnostics) : steps[i];
       if (driver ? step === undefined : i >= steps.length) break;
       recorder?.step(i+1);
       if (i >= 1024) throw RangeError('Expected at most 1024 capture steps');

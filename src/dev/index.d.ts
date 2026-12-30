@@ -1,7 +1,7 @@
 export * from './debug.js';
 export * from './sources.js';
 import type { AppManifest } from '../services/manifest.js';
-import type { AppCapture, CaptureOptions } from '../testing/index.js';
+import type { AppCapture, CaptureOptions, ProgressiveRun } from '../testing/index.js';
 import type { DebugReport } from './debug.js';
 
 export type ProjectOptions = {directory?:string};
@@ -51,20 +51,21 @@ export type ProjectCaptureOptions = ProjectOptions & Pick<CaptureOptions,
  * (ANSI for plain output). A worker does not restrict host privileges. */
 export function captureProject(options?:ProjectCaptureOptions):Promise<Omit<AppCapture<never>,'result'>>;
 
-export type QualificationStage = 'options'|'manifest'|'build'|'tests'|'ansi'|'web'|'replay'|'package';
+export type QualificationStage = 'options'|'manifest'|'build'|'tests'|'progressive'|'ansi'|'web'|'replay'|'package';
 export interface QualificationReport {
   schema:1;
   target:Target;
   manifest:AppManifest;
   build:BuildReport;
   checks:QualificationStage[];
+  progressive?:{runs:ProgressiveRun[]};
   captures:{profile:'ansi'|'web';cols:number;rows:number;wireBytes:number;frameSha256:string;motion:'reduced'|'off'|null}[];
   trace?:{mode:'replay';steps:number;checkpoints:number};
   bundle:ReturnType<typeof packageProject>;
 }
 /** Runs trusted project tests and profile checks before writing a local archive. */
 export function qualifyProject(options?:ProjectOptions & {
-  target?:Target;size?:string;keys?:readonly string[];replay?:string;assets?:readonly string[];
+  progressive?:boolean;target?:Target;size?:string;keys?:readonly string[];replay?:string;assets?:readonly string[];
 }):Promise<QualificationReport>;
 
 export * from './embedded.js';

@@ -49,6 +49,7 @@ try {
       'examples/catalog/app.jsx','examples/catalog/app.js','src/ui/components.js','src/ui/components.d.ts','src/ui/focus.js','src/ui/focus.d.ts','src/dev/inspect.js',
       'docs/components.md','docs/focus.md','docs/workbench.md','examples/workbench/app.jsx','examples/workbench/app.js',
       'src/ui/diagnostics.js','src/ui/diagnostics.d.ts','src/dev/web/percussion.js','src/dev/preview-audio.js',
+      'src/testing/progressive.js','src/testing/progressive.d.ts','src/dev/templates/basic/check.mjs',
       'src/dev/templates/jsx/app.jsx','src/dev/templates/jsx/Counter.jsx','src/dev/templates/jsx/check.mjs','src/dev/templates/jsx/tsconfig.json',
       'examples/stepdeck/app.js','examples/stepdeck/app.jsx','examples/stepdeck/clock.js',
       'examples/components/cell-grid.js','examples/components/cell-grid.jsx','examples/surface/app.js',

@@ -160,3 +160,19 @@ test('a static exported view gets fresh pixel sizes on same-grid resize and DPR 
   assert.equal(observe,undefined);
   await page.done;
 });
+
+test('a pending web frame loses its image if the host withdraws pixels before drain',async t=>{
+  const frame = solid(4,4,31);
+  const app = await mount(t,()=>h('layer',{},h(Bitmap,{frame,w:4,h:2}),
+    h('text',{y:3,h:1},'Keep playing')),{capacity:1});
+  app.wire.resize(20,10);
+  await app.settle();
+  delete app.wire.pixels;
+  assert.equal(app.ui.capabilities.graphicsMode,'text');
+  assert.equal('cellPixels' in app.ui.capabilities,false);
+  assert.equal(app.take().images.length,1); // accepted before withdrawal, now drains
+  const pending = app.take();
+  assert.equal(pending.images,undefined);
+  assert.match(pending.ch.join(''),/Keep playing/);
+  assert.equal((await app.redraw()).images,undefined);
+});

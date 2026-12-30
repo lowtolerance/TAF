@@ -104,6 +104,12 @@ export async function capture(entry,flags,tokens,directory=process.cwd(),baselin
   })};
 }
 
+export async function progressiveProject(entry,directory,tokens) {
+  const app = {entry:sourceEntry(directory,entry),exportName:'default'};
+  const options = {steps:tokens.map(({value:key})=>({key}))};
+  return runWorker({app,options,progressive:true});
+}
+
 // Keep app stdout, module state and timers local to each trusted run. A
 // worker is disposable and does not restrict the app's host privileges.
 async function runWorker(workerData,signal,hosted=false) {

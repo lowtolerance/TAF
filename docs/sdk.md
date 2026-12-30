@@ -171,7 +171,7 @@ In Set List, temporarily change the first string in the typed array in `src/cues
 | `taf validate [file]` or `taf check [file]` | Data-only schema 1 validation. Default target 1.3.0. The generated JSX/TSX npm scripts select `--target 1.4.0` for their runtime needs. A compatible range cannot prove API usage or grants. |
 | `taf package --target 1.4.0` | Validate and compile in memory. Optionally repeat `--asset assets/name`. Return filename, digest, file count and byte size. Local creation only. |
 | `taf api` | List this installation's typed public entry points without executing project code. Select one module, component, schema, diagnostic or example. |
-| `taf qualify --target 1.4.0` | Validate, build, run project tests, check keyboard interactions on ANSI and web, optionally replay a recording and package matching bytes. |
+| `taf qualify --target 1.4.0` | Validate, build, test, check ANSI and web, optionally replay a recording and package matching bytes. Add [`--progressive`](agents.md#qualify-progressive-enhancement) for plain, four tiers, grant changes and narrow layouts. JSX and TSX starters include it. |
 
 The last seven rows support `--json`. Each report has schema 1, command, ok and a payload named capture, build, tests, manifest, bundle, api, spec or qualification. Failures return error.code, message, diagnostics and a hint for recognized codes. A failed `taf test` suite also returns tests.passed false with captured runner output. Check the process exit code. Compiler diagnostics have one-based source positions when available. Treat source, test output, application errors and captures as private development data.
 

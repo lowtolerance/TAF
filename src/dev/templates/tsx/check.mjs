@@ -1,10 +1,30 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
-  captureApp, recordApp, replayApp, assertAccessible, assertCaptureBudget, assertCleanCapture,
+  assertProgressiveApp, captureApp, recordApp, replayApp, assertAccessible, assertCaptureBudget, assertCleanCapture,
   assertSnapshot, snapshotCapture
 } from '@lowtolerance/taf/testing'
 import app from '../dist/app.js'
+
+// Check the actual caller output. Plain readers receive only changes after startup.
+test('keyboard state, available actions and result survive every tier and grant loss', async () => {
+  await assertProgressiveApp(app, {
+    steps:[{key:'enter'}, {key:'tab'}, {key:'enter'}], withdrawAfter:1, expectedResult:1,
+    check({tier, step, text, semantics, frame}) {
+      if (tier !== 'plain' || step < 2)
+        assert.ok(text.includes(step === 0 ? '1 / 4  Intro' : '2 / 4  Verse'))
+      if (tier !== 'plain' || step === 0) {
+        assert.ok(text.includes('Next cue'))
+        assert.ok(text.includes('Quit'))
+      }
+      if (tier === 'plain' && step === 2) assert.match(text, /> button Quit/)
+      if (step < 3) assert.equal(semantics.find(item => item.focused)?.label, step < 2 ? 'Next cue' : 'Quit')
+      if (tier === 'ansi16') assert.match(text, /[┌╔]/)
+      if (tier === 'indexed256') assert.ok(frame.fg.includes(87))
+      if (tier === 'truecolor' || tier === 'graphics') assert.ok(frame.fg.some(c => c >= 0x1000000))
+    }
+  })
+})
 
 for (const profile of ['ansi', 'web']) {
   test(profile + ' keeps the cue and focus across a resize', async () => {

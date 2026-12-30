@@ -28,6 +28,7 @@ const hints = {
   TAF_CAPTURE_BUDGET:'Inspect queue overflows, blocked writes and frame budgets in the failing session.',
   TAF_DRIFT:'Stop concurrent edits. Check tests for mutations of compiler output or package inputs and qualify again.',
   TAF_PACKAGE:'Review the exact emit, named assets and archive limits. Never overwrite a different release with the same version.',
+  TAF_PROGRESSIVE:'Run assertProgressiveApp locally with the same keys. Check the failing checkpoint, native palettes and fallback controls.',
   TAF_QUALIFY:'Inspect the failing stage and rerun that command in the trusted project.',
   TAF_REGISTRY:'Review pinned origins, revocations, dependencies and the operator decision. Never infer approval.',
   TAF_POLICY:'Check the operator policy and requested permissions before asking for approval.',

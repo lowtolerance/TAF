@@ -3,7 +3,7 @@ import {digest,PackageError} from '../packages/files.js';
 import {validateStep} from '../testing/capture.js';
 import {assertAccessible,assertCleanCapture,snapshotCapture} from '../testing/index.js';
 import {prepareBundle,source} from './bundle.js';
-import {capture,loadTrace,pair} from './capture.js';
+import {capture,loadTrace,pair,progressiveProject} from './capture.js';
 import {runTests,validateProject} from './checks.js';
 import {compile,ProjectError,writeBuild} from './compiler.js';
 
@@ -80,16 +80,18 @@ export async function qualifyProject(options={}) {
     stage = name;
   }
   try {
-    const names = ['directory','target','size','keys','replay','assets'];
+    const names = ['directory','target','size','keys','replay','assets','progressive'];
     if (!options || typeof options!=='object' || ![Object.prototype,null].includes(Object.getPrototypeOf(options)) ||
         Reflect.ownKeys(options).some(k=>!names.includes(k)))
-      throw new ProjectError('TAF_OPTIONS','Unknown qualification option. Check directory, target, size, keys, replay and assets.');
-    const {directory:folder=process.cwd(),target='1.3.0',size='80x25',keys=[],replay,assets:requested=[]} = options;
+      throw new ProjectError('TAF_OPTIONS','Unknown qualification option. Check directory, target, size, keys, replay, assets and progressive.');
+    const {directory:folder=process.cwd(),target='1.3.0',size='80x25',keys=[],replay,assets:requested=[],progressive=false} = options;
     if (typeof folder!=='string' || !folder || !Array.isArray(requested))
       throw new ProjectError('TAF_OPTIONS','Choose a project folder and an array of named assets.');
     const directory = resolve(folder);
     const assets = [...requested];
     const tokens = inputs(size,keys,replay);
+    if (typeof progressive!=='boolean' || (progressive && tokens.length>1023))
+      throw new ProjectError('TAF_OPTIONS','Use a boolean progressive option and up to 1023 progressive keys.');
     const baseline = replay===undefined ? undefined : loadTrace(resolve(directory,replay));
     next('manifest');
     const manifest = validateProject({directory,target});
@@ -111,6 +113,12 @@ export async function qualifyProject(options={}) {
       captures.push(summarize(result.capture));
       checkOutput(directory,files,descriptor);
     }
+    let parity;
+    if (progressive) {
+      next('progressive');
+      parity = await progressiveProject(build.entry,directory,tokens);
+      checkOutput(directory,files,descriptor);
+    }
     let trace;
     if (baseline) {
       next('replay');
@@ -124,6 +132,6 @@ export async function qualifyProject(options={}) {
     if (initial!==final.sha256) throw drift();
     const bundle = final.save();
     checks.push(stage);
-    return {schema:1,target,manifest,build,checks,captures,...(trace && {trace}),bundle};
+    return {schema:1,target,manifest,build,checks,captures,...(parity && {progressive:parity}),...(trace && {trace}),bundle};
   } catch (error) { throw failure(error,stage,checks); }
 }

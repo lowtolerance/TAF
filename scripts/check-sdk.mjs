@@ -79,9 +79,9 @@ try {
   assert.deepEqual(api.modules.find(m=>m.specifier.endsWith('/ui/link')).values,['Link']);
   const testing = api.modules.find(m=>m.specifier.endsWith('/testing'));
   for (const name of ['captureApp','recordApp','replayApp','assertSnapshot','assertAccessible',
-    'assertCleanCapture','assertCaptureBudget']) assert.ok(testing.values.includes(name),name);
+    'assertCleanCapture','assertCaptureBudget','assertProgressiveApp']) assert.ok(testing.values.includes(name),name);
   assert.equal(readFileSync(join(directory,'AGENTS.md'),'utf8'),readFileSync(join(local,'src/dev/templates/AGENTS.md'),'utf8'));
-  assert.equal(JSON.parse(readFileSync(join(directory,'package.json'))).scripts.qualify,'taf qualify --target 1.4.0');
+  assert.equal(JSON.parse(readFileSync(join(directory,'package.json'))).scripts.qualify,'taf qualify --target 1.4.0 --progressive');
   const lookup = (...args)=>cli(true,'api',...args).spec;
   const [module] = lookup('--module',testing.specifier,'--symbol','recordApp').modules;
   assert.equal(module.specifier,testing.specifier);
@@ -212,7 +212,8 @@ try {
   assert.deepEqual(cli(true,'build').build.files,['dist/app.js','dist/cues.js']);
   writeFileSync(join(directory,'dist/stale.js'),'throw Error("stale")');
   writeFileSync(join(directory,'.env'),'PRIVATE=omitted');
-  const {qualification} = cli(true,'qualify',...target,'--size','40x14','--key','enter','--replay',fileName);
+  const {qualification} = cli(true,'qualify',...target,'--progressive','--size','40x14','--key','enter','--replay',fileName);
+  assert.equal(qualification.progressive.runs.length,21);
   assert.deepEqual(qualification.captures.map(c=>[c.profile,c.cols,c.rows]),[['ansi',40,14],['web',40,14]]);
   for (const capture of qualification.captures) {
     assert.match(capture.frameSha256,/^[0-9a-f]{64}$/);

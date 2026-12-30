@@ -16,17 +16,24 @@ function npm(cwd, args) {
   ], {cwd,encoding:'utf8',stdio:['ignore','pipe','inherit']});
 }
 
-const basic = `import { createElement as h, runView, themes } from '@lowtolerance/taf'
+const basic = `import { createElement as h, runView, createProgressiveTheme, themes } from '@lowtolerance/taf'
+import { hex } from '@lowtolerance/taf/term/screen'
+
+const theme = createProgressiveTheme({
+  ansi16: {...themes.ocean, focus:{fg:0, bg:6}},
+  indexed256: {title:{fg:87}, focus:{bg:80}},
+  truecolor: {title:{fg:hex('#72f6ff')}, focus:{bg:hex('#45cfca')}}
+})
 
 export default function app(ui) {
   let count = 0
   return runView(ui, ({exit}) =>
-    h('box', {center:true, title:'Hello TAF', w:34, padding:1},
+    h('box', {center:true, title:'Hello TAF', w:Math.min(34,ui.cols), padding:ui.rows>=9 ? 1 : 0},
       h('column', {gap:1},
         h('text', {align:'center'}, 'Count  ' + count),
         h('button', {onActivate:() => { count++ }}, 'Increment'),
         h('button', {onActivate:() => exit(count)}, 'Quit'))),
-    {pointer:true, theme:themes.ocean})
+    {pointer:true, theme:theme(ui.capabilities)})
 }
 `;
 
@@ -76,7 +83,7 @@ export function writeStarter(dir,name,template,filename) {
     project.devDependencies = {typescript:manifest.devDependencies.typescript};
     Object.assign(project.scripts,{
       studio:'taf studio .', 'dev:hot':'taf dev '+entry+' --hot', build:'taf build', test:'taf test', capture:'taf capture', api:'taf api',
-      qualify:'taf qualify --target 1.4.0',
+      qualify:'taf qualify --target 1.4.0 --progressive',
       validate:'taf validate --target 1.4.0', package:'taf package --target 1.4.0', packages:'taf packages', registry:'taf registry',
     });
   } else if (template === 'reader') {
@@ -87,7 +94,11 @@ export function writeStarter(dir,name,template,filename) {
     copyFileSync(join(from,'taf.json'),join(dir,'taf.json'));
     project.scripts.test = 'taf check && node --test src/check.mjs';
   } else if (template === 'horizon') copyFileSync(join(root,'examples/horizon/app.js'),join(dir,entry));
-  else writeFileSync(join(dir,entry),basic);
+  else {
+    writeFileSync(join(dir,entry),basic);
+    copyFileSync(join(root,'src/dev/templates/basic/check.mjs'),join(src,'check.mjs'));
+    project.scripts.test = 'node --test src/check.mjs';
+  }
   writeFileSync(join(dir,'package.json'),JSON.stringify(project,null,2)+'\n');
   writeFileSync(join(dir,'.gitignore'),'node_modules/\n' + (typed ? 'dist/\n/taf-*.tgz\n*.trace.json\n' : ''));
   writeFileSync(join(dir,'README.md'),[
@@ -98,7 +109,7 @@ export function writeStarter(dir,name,template,filename) {
     typed ? [
       'Run `npm run studio` to browse this project. Use `-- --write` for source saves. Add `--trust-project` only to run trusted local code with developer privileges.',
       'Run `npx --no-install taf check --target 1.4.0` to validate the preview descriptor. Change the example ID and version in `taf.json` before distributing your own app.',
-      'Use `npm run --silent qualify -- --key enter --json` to run tests and accessibility checks on ANSI and web before bundling. See AGENTS.md for API discovery and replay.',
+      'Use `npm run --silent qualify -- --key enter --json` to check plain text, all four visual tiers, narrow screens and grant withdrawal before bundling. Review visual quality separately. See AGENTS.md for API discovery and replay.',
       'Run `npm run validate` and `npm run package` to generate a local .tgz and its SHA-256 digest. Review the files and grants before installation.',
       'Review your own build with `npm run --silent packages -- plan install FILE --target 1.4.0 --store ../review-store --sha256 HEX --json`. Replace FILE and HEX with the archive and expected digest. Planning does not install anything. For third-party releases, verify the source and digest independently.',
       'Use `npm run --silent registry -- --help` to create or browse local snapshots. Verify snapshot digests independently and review each change before approval.',
@@ -113,7 +124,7 @@ export function writeStarter(dir,name,template,filename) {
     ].join('\n\n')
       : template === 'reader' ? 'Use `npm start -- --locale es` for Spanish. Edit the JSON packs in `src/locales`. Press N for the next bulletin, P for text mode and Q to quit. Run `npm test` to validate taf.json and exercise both presentations offline. Change the example ID before registering with a host.'
       : template === 'horizon' ? 'Press Left or Right to change scenes, Space to pause, H to toggle labels and Q to quit.'
-      : 'Press Enter to increment the counter. Press Tab and Enter to quit.', '',
+      : 'Press Enter to increment the counter. Press Tab and Enter to quit. Run `npm test` for progressive keyboard checks across three sizes.', '',
     'This development server runs trusted local code. Keep it on a private machine.', '',
   ].join('\n'));
 }

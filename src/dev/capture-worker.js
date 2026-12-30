@@ -8,7 +8,16 @@ if ((recording || trace || options.reducedMotion || options.seed !== undefined) 
   throw Error('Install a project SDK with recording support to use these options.');
 const app = await loadApp(entry);
 let reply;
-try {
+if (workerData.progressive) {
+  // Keep all frames, decoded text and arbitrary app results inside this worker.
+  try {
+    reply = await sdk.assertProgressiveApp(app,options);
+  } catch (error) {
+    const {scenario,cols,rows,step} = error?.where ?? {};
+    const at = error?.code==='TAF_PROGRESSIVE' ? ' at '+scenario+' '+cols+'x'+rows+' step '+step : '';
+    reply = {failure:{code:'TAF_PROGRESSIVE',message:'Progressive checks failed'+at+'.'}};
+  }
+} else try {
   let report;
   if (recording) report = await sdk.recordApp(app,options);
   else if (trace) report = {capture:await sdk.replayApp(app,trace,{inspect:options.inspect,debug:options.debug})};

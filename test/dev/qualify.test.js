@@ -163,3 +163,27 @@ test('tests cannot replace a divergent baseline with a new recording to pass rep
   assert.ok(diff.changedCells>0 && diff.cells.length>0);
   for (const cell of diff.cells) assert.deepEqual(Object.keys(cell).sort(),['col','row']);
 });
+
+test('progressive qualification checks every size before packaging and redacts app output',async t=>{
+  const {write,run,blocked}=fixture(t);
+  write('src/check.mjs','export {}');
+  await blocked('TAF_OPTIONS','options',{progressive:'yes'});
+  write('src/app.tsx',`
+    import {runView,type ViewHost} from '@lowtolerance/taf'
+    export default function app(ui:ViewHost) {
+      return runView(ui,()=> <button bg={ui.cols===20 ? 8 : 0}>private-frame-1</button>)
+    }
+  `);
+  const evidence=await blocked('TAF_PROGRESSIVE','progressive',{progressive:true});
+  assert.deepEqual(evidence.completed,['options','manifest','build','tests','ansi','web']);
+  write('src/app.tsx',`
+    import {runView,type ViewHost} from '@lowtolerance/taf'
+    export default function app(ui:ViewHost) {
+      return runView(ui,()=> <button bg={7}>private-frame-1</button>)
+    }
+  `);
+  const report=await run({progressive:true,keys:['tab']});
+  assert.deepEqual(report.checks.slice(-2),['progressive','package']);
+  assert.equal(report.progressive.runs.length,21);
+  assert.doesNotMatch(JSON.stringify(report),/private-frame-|wireBase64/);
+});
