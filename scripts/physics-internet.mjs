@@ -40,10 +40,11 @@ async function tunnel(port,dir) {
 
 async function server() {
   const key=randomBytes(32).toString('hex'), dir=await mkdtemp(tmpdir()+'/skyline-');
-  const listener=new WebSocketServer({host:'127.0.0.1',port:0,maxPayload:512,perMessageDeflate:false,
-    verifyClient:({req})=>req.headers.authorization==='Bearer '+key && (!relay||!!req.headers['x-forwarded-for'])});
-  await once(listener,'listening');
   let edge;
+  const fromEdge=req=>!!edge && req.headers.host===new URL(edge.url).host;
+  const listener=new WebSocketServer({host:'127.0.0.1',port:0,maxPayload:512,perMessageDeflate:false,
+    verifyClient:({req})=>req.headers['x-lab-key']===key && (!relay||fromEdge(req))});
+  await once(listener,'listening');
   try {
     const port=listener.address().port;
     if(relay) edge=await tunnel(port,dir);
@@ -64,9 +65,8 @@ async function server() {
             peer.inputs++;
           }
         });
-        // The relay forwards the remote address. A WebSocket 101
-        // response need not mirror it back to the client.
-        socket.send(JSON.stringify({id:peer.player.id,edge:!!req.headers['x-forwarded-for']}));
+        // Pair the assigned origin host with client-side TLS verification.
+        socket.send(JSON.stringify({id:peer.player.id,edge:fromEdge(req)}));
       }
       listener.on('connection',accept);
       try {
@@ -128,7 +128,7 @@ async function server() {
 async function client({url,key,d},index) {
   const deadline=Date.now()+25000;
   while(Date.now()<deadline) {
-    const socket=new WebSocket(url+'/'+d,{headers:{authorization:'Bearer '+key,'x-seat':String(index),'User-Agent':'TAF-Physics-Integration/1.7'},
+    const socket=new WebSocket(url+'/'+d,{headers:{'x-lab-key':key,'x-seat':String(index),'User-Agent':'TAF-Physics-Integration/1.7'},
       handshakeTimeout:8000,perMessageDeflate:false});
     const state={socket,replica:createPhysicsReplica(),frames:0,updates:0,edge:false};
     const draw=createDisplay(),tier=tiers[index];
