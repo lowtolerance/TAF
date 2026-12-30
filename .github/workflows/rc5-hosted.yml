@@ -1,0 +1,155 @@
+name: RC5 hosted applications
+on:
+  push:
+    branches: ['validation/rc5-hosted']
+permissions:
+  contents: read
+jobs:
+  hosted:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, ubuntu-24.04]
+        node: ['24.24.0', '26.15.1']
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/setup-node@v6
+        with:
+          node-version: ${{ matrix.node }}
+          package-manager-cache: false
+      - uses: actions/checkout@v6
+        if: ${{ !cancelled() }}
+        with:
+          repository: lowtolerance/DCC-BBS-Connectors
+          ref: ea23f5936237b4e72be9c304d5dc8b187669964e
+          path: DCC-BBS-Connectors
+          persist-credentials: false
+      - name: Check DCC-BBS-Connectors
+        if: ${{ !cancelled() }}
+        working-directory: DCC-BBS-Connectors
+        shell: bash
+        run: |
+          set -e
+          if test -f package-lock.json; then npm ci --ignore-scripts --no-audit --no-fund; fi
+          npm test
+      - uses: actions/checkout@v6
+        if: ${{ !cancelled() }}
+        with:
+          repository: lowtolerance/TAF-Commander
+          ref: 79092482bc09673e8bc432680d988cf4c4bb1ac6
+          path: TAF-Commander
+          persist-credentials: false
+      - name: Check TAF-Commander
+        if: ${{ !cancelled() }}
+        working-directory: TAF-Commander
+        shell: bash
+        run: |
+          set -e
+          if test -f package-lock.json; then npm ci --ignore-scripts --no-audit --no-fund; fi
+          npm test
+      - uses: actions/checkout@v6
+        if: ${{ !cancelled() }}
+        with:
+          repository: lowtolerance/TAF-Hex
+          ref: 0906bc6c694c3e917eaf5844b3286e2a7f096e97
+          path: TAF-Hex
+          persist-credentials: false
+      - name: Check TAF-Hex
+        if: ${{ !cancelled() }}
+        working-directory: TAF-Hex
+        shell: bash
+        run: |
+          set -e
+          if test -f package-lock.json; then npm ci --ignore-scripts --no-audit --no-fund; fi
+          npm test
+      - uses: actions/checkout@v6
+        if: ${{ !cancelled() }}
+        with:
+          repository: lowtolerance/TAF-IRC
+          ref: 17a4dd61a9c10c3401cb646a12718b08190cf81f
+          path: TAF-IRC
+          persist-credentials: false
+      - name: Check TAF-IRC
+        if: ${{ !cancelled() }}
+        working-directory: TAF-IRC
+        shell: bash
+        run: |
+          set -e
+          if test -f package-lock.json; then npm ci --ignore-scripts --no-audit --no-fund; fi
+          npm test
+      - uses: actions/checkout@v6
+        if: ${{ !cancelled() }}
+        with:
+          repository: lowtolerance/TAF-Paint
+          ref: e46dff00c3524d1a9d930fbd32dcaf99ee590612
+          path: TAF-Paint
+          persist-credentials: false
+      - name: Check TAF-Paint
+        if: ${{ !cancelled() }}
+        working-directory: TAF-Paint
+        shell: bash
+        run: |
+          set -e
+          if test -f package-lock.json; then npm ci --ignore-scripts --no-audit --no-fund; fi
+          npm test
+      - uses: actions/checkout@v6
+        if: ${{ !cancelled() }}
+        with:
+          repository: lowtolerance/TAF-Player
+          ref: 0679e67d7f6f52a59d50f4b20e5f23f0c6130f9e
+          path: TAF-Player
+          persist-credentials: false
+      - name: Check TAF-Player
+        if: ${{ !cancelled() }}
+        working-directory: TAF-Player
+        shell: bash
+        run: |
+          set -e
+          if test -f package-lock.json; then npm ci --ignore-scripts --no-audit --no-fund; fi
+          npm test
+      - uses: actions/checkout@v6
+        if: ${{ !cancelled() }}
+        with:
+          repository: lowtolerance/TAF-Reader
+          ref: e6f43ed4658622304d7b1bf6ef64bfd8a1d0a507
+          path: TAF-Reader
+          persist-credentials: false
+      - name: Check TAF-Reader
+        if: ${{ !cancelled() }}
+        working-directory: TAF-Reader
+        shell: bash
+        run: |
+          set -e
+          if test -f package-lock.json; then npm ci --ignore-scripts --no-audit --no-fund; fi
+          npm test
+      - uses: actions/checkout@v6
+        if: ${{ !cancelled() }}
+        with:
+          repository: lowtolerance/TAF-Terminal
+          ref: 4dfde433aac0dc3d47916b4cc8f6ab98e8d7f590
+          path: TAF-Terminal
+          persist-credentials: false
+      - name: Check TAF-Terminal
+        if: ${{ !cancelled() }}
+        working-directory: TAF-Terminal
+        shell: bash
+        run: |
+          set -e
+          if test -f package-lock.json; then npm ci --ignore-scripts --no-audit --no-fund; fi
+          npm test
+      - uses: actions/checkout@v6
+        if: ${{ !cancelled() }}
+        with:
+          repository: lowtolerance/TAF-Tracker
+          ref: 9bafa667b1b208b537b49c882a75f5a44a39049a
+          path: TAF-Tracker
+          persist-credentials: false
+      - name: Check TAF-Tracker
+        if: ${{ !cancelled() }}
+        working-directory: TAF-Tracker
+        shell: bash
+        run: |
+          set -e
+          if test -f package-lock.json; then npm ci --ignore-scripts --no-audit --no-fund; fi
+          npm test
