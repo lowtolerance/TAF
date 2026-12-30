@@ -5,6 +5,7 @@ import {createRequire,isBuiltin} from 'node:module';
 import {join,relative,resolve,sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {compile,ProjectError,writeBuild} from './compiler.js';
+import {beginBuild} from './build-service.js';
 import {validateProject} from './checks.js';
 import {pageTheme,pageStyles} from './web-theme.js';
 import {touchPadStyle} from './web/touch-pad-style.js';
@@ -41,12 +42,7 @@ function nodeModules(directory,stubbed) {
   }};
 }
 
-// esbuild keeps a helper process alive between builds. Some Node versions on
-// Windows wait for it at exit, so close it once the last page is finished.
-let building = 0;
-async function finished(esbuild) { if (--building===0) await esbuild.stop(); }
-
-export async function buildPage({directory = process.cwd(),minCols} = {}) {
+export async function buildPage({directory = process.cwd(),minCols} = {}, inspectMetafile) {
   if (minCols !== undefined && !(Number.isInteger(minCols) && minCols >= 20 && minCols <= 240))
     throw new ProjectError('TAF_OPTIONS','Minimum columns must be a whole number from 20 to 240.');
   directory = resolve(directory);
@@ -70,14 +66,14 @@ export async function buildPage({directory = process.cwd(),minCols} = {}) {
   const shared = {absWorkingDir:directory,bundle:true,write:false,format:'iife',platform:'browser',target:'es2022',charset:'utf8',
     minifyWhitespace:true,minifySyntax:true,legalComments:'inline',logLevel:'silent'};
   let result,styles;
-  building++;
+  const finish = beginBuild(esbuild);
   try {
     styles = await pageStyles(esbuild,directory,theme.css);
     // The mixer runs on the audio thread. Its script travels inside the page
     // as text. A page policy that forbids blob scripts mixes in the page instead.
     const worklet = sound && (await esbuild.build({...shared,entryPoints:['@lowtolerance/taf-audio/web/worklet']})).outputFiles[0].text;
     result = await esbuild.build({
-      ...shared,...(worklet && {define:{__TAF_WORKLET__:JSON.stringify(worklet)}}),
+      ...shared,minifyIdentifiers:true,keepNames:true,metafile:!!inspectMetafile,...(worklet && {define:{__TAF_WORKLET__:JSON.stringify(worklet)}}),
       stdin:{contents,resolveDir:directory,sourcefile:'taf-page.js'},
       inject:[here('../web/shims/globals.js')],plugins:[nodeModules(directory,stubbed)],
     });
@@ -86,7 +82,8 @@ export async function buildPage({directory = process.cwd(),minCols} = {}) {
     throw new ProjectError('TAF_WEB','This app cannot run in a page yet.',error.errors.slice(0,100).map(({text,location})=>({
       code:'WEB',message:text,...(location && {file:inside(directory,resolve(directory,location.file)),line:location.line,column:location.column+1}),
     })));
-  } finally { await finished(esbuild); }
+  } finally { await finish(); }
+  inspectMetafile?.(result.metafile);
   const code = result.outputFiles[0].text.replace(/<\/(script)/gi,'<\\/$1').replaceAll('<!--','\\x3c!--');
   // Substitute once. Literal tokens and dollar signs in any user input
   // must never be treated as another placeholder or replacement pattern.

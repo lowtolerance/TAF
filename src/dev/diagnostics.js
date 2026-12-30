@@ -17,6 +17,7 @@ const hints = {
   TAF_TESTS:'Run taf test --json in the trusted project and inspect the test output locally.',
   TAF_BUNDLER:'Install the page bundler as a development dependency with npm install -D esbuild and keep it in the lockfile.',
   TAF_WEB:'Remove the Node-only import at the reported line, or accept the data as an application service.',
+  TAF_RUNTIME:'Choose a new directory, a runtime profile and only supported public feature names.',
   TAF_BUILD:'Check source files, compiler access and writable output directories. Run taf build --json.',
   TAF_VALIDATE:'Check that the manifest is a readable local file. Run taf validate against the intended target.',
   TAF_CHECK:'Check that the manifest is a readable local file. Run taf check against the intended target.',

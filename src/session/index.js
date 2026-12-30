@@ -4,7 +4,7 @@ import { controlStrings } from '../term/apc.js';
 import { keyPhases } from './key-phases.js';
 import { character } from './character.js';
 import { bitmapOutput } from './bitmap.js';
-import { pixelRegions } from '../ui/bitmap.js';
+import { pixelRegions } from './pixel-regions.js';
 import { diagnosticSources, presentation, inputHandoffs, effectClients, effectMessages } from './presentation.js';
 import { plainOutput } from './plain.js';
 import { isPointerMove, mouseInput } from './mouse.js';

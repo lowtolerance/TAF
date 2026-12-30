@@ -14,7 +14,7 @@ export class ProjectError extends Error {
   readonly diagnostics:Diagnostic[];
   readonly evidence?:{stage?:QualificationStage;completed?:QualificationStage[];step?:number;diff?:object;debug?:DebugReport};
 }
-export function scaffold(folder:string,template?:'basic'|'reader'|'horizon'|'jsx'|'tsx',options?:{offline?:boolean}):string;
+export function scaffold(folder:string,template?:'basic'|'minimal'|'ui'|'reader'|'horizon'|'jsx'|'tsx',options?:{offline?:boolean}):string;
 export function validateProject(options?:ProjectOptions & {file?:string; target?:Target}):AppManifest;
 export function buildProject(options?:ProjectOptions):BuildReport;
 /** Bundle src/app, TAF and any audio engine into one page, using the project's own esbuild. */
@@ -68,3 +68,6 @@ export function qualifyProject(options?:ProjectOptions & {
 }):Promise<QualificationReport>;
 
 export * from './embedded.js';
+export * from './runtime-package.js';
+/** Bundle a JavaScript terminal entry and the TAF code it uses into one Node ESM file. */
+export function buildTerminal(options?:ProjectOptions):Promise<{file:string;bytes:number}>;

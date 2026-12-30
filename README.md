@@ -1,4 +1,4 @@
-# TAF 1.6 · Textmode Application Framework
+# TAF 1.7 experimental · Textmode Application Framework
 
 TAF is a JavaScript and TypeScript library for building apps that run in a terminal, in a browser or on a bulletin board system (BBS). You describe the screen and what each control does. TAF handles keyboard input, moves focus between controls and redraws the screen when the window changes size.
 
@@ -8,14 +8,18 @@ TAF is a JavaScript and TypeScript library for building apps that run in a termi
 
 [Run Night Harbor](#run-night-harbor) · [Build your first app](#build-your-first-app) · [Explore the examples](#explore-the-examples) · [Host apps on a BBS](#host-apps-on-a-bbs)
 
+## Ship a small terminal app
+
+Start with `npm run create -- ../hello --template minimal` for a text screen and keyboard input, or `--template ui` for an interactive counter. Both install offline. Run `npm start` from the new folder. [Build a single Node file or a shared runtime](docs/development.md#choose-a-runtime).
+
 ## Run Night Harbor
 
 You’ll need [Git](https://git-scm.com/) and [Node.js](https://nodejs.org/) with npm. Use **Node 24.22 or newer** so you can run every example. Check your version with `node --version`.
 
-Open a terminal and run these commands to try the **1.6 RC4 branch**. If you already have `qualification/rc4-1.6`, open your `TAF` folder and start at `npm ci`.
+Open a terminal and run these commands to try the **experimental modular branch**. If you already have `experimental/1.7-modular`, open your `TAF` folder and start at `npm ci`.
 
 ```sh
-git clone --branch qualification/rc4-1.6 https://github.com/lowtolerance/TAF.git
+git clone --branch experimental/1.7-modular https://github.com/lowtolerance/TAF.git
 cd TAF
 npm ci --ignore-scripts
 npm run harbor:web
@@ -182,6 +186,6 @@ In [Signal Atlas](docs/gallery.md#signal-atlas), the station list hands control 
 - [Use Studio](docs/studio.md) to read sample code, step through a running app or inspect keyboard input.
 - [Package your app](docs/sdk.md#package-an-app-for-a-host) for a host to review.
 
-TAF `1.6.0-dev.1` is a development build. The core is an ES module with TypeScript declarations, no runtime dependencies and a minimum Node version of 22.5. SQLite Browser needs a newer Node build. The [source repository](https://github.com/lowtolerance/TAF/tree/qualification/rc4-1.6) includes the images and examples. To check a complete checkout, run `npm run verify` from the `TAF` folder after setup.
+TAF `1.6.0-dev.1` is a development build. The core is an ES module with TypeScript declarations, no runtime dependencies and a minimum Node version of 22.5. SQLite Browser needs a newer Node build. The [source repository](https://github.com/lowtolerance/TAF/tree/experimental/1.7-modular) includes the images and examples. To check a complete checkout, run `npm run verify` from the `TAF` folder after setup.
 
 [Developer guide](docs/development.md) · [Widgets](docs/widgets.md) · [1.6 roadmap](docs/roadmap-1.6.md) · [Changelog](CHANGELOG.md) · [MIT license](LICENSE) © 2026 lowtolerance

@@ -4,6 +4,58 @@
 
 Follow the [setup instructions](../README.md#run-night-harbor) to install the tools in the TAF repository. The commands below use two folders. Run `npm run create` in **TAF**. Run your app’s commands inside **the new project**.
 
+## Choose a runtime
+
+For a small terminal app, start with one of these templates from the experimental SDK checkout. The checkout needs `npm ci --ignore-scripts` once for its build tools.
+
+```sh
+npm run create -- ../hello --template minimal
+npm run create -- ../counter-ui --template ui
+```
+
+**Minimal** uses the core profile for text output and a key read. **UI** adds widgets, focus and state. Both starters keep a small, offline runtime archive in `vendor/`. Run `npm start` in the generated directory. For these two starters, `npm run dev` watches files and restarts the terminal app. The original Basic starter remains the default for the SDK's browser preview workflow.
+
+### Ship one file
+
+For a local JavaScript app, run the SDK from the project folder. This example assumes the checkout is named `TAF`.
+
+```sh
+cd ../hello
+node ../TAF/src/dev/cli.js build --standalone --json
+node dist/terminal.mjs
+```
+
+Ship just `dist/terminal.mjs` to a machine with Node. The builder bundles `src/start.js` or supplies a terminal host for an app with only `src/app.js`. It uses esbuild from the project or the SDK and includes the TAF license. For apps that read external data, use native add-ons, launch workers or load modules by computed paths, supply those resources separately and test on a clean machine. The builder follows statically resolvable imports.
+
+For an installed host, provide the app entry and its own assets. The host supplies a matching TAF runtime. In a JSX or TSX project, `npm run package` creates an app archive without the SDK. Check its imports before choosing the host profile. The [web exporter](web.md) embeds its browser host and app into a single HTML page.
+
+### Provision a shared package
+
+Run these commands from TAF. Each destination must be new and its parent must already exist.
+
+```sh
+node src/dev/cli.js runtime ../runtime-core
+node src/dev/cli.js runtime ../runtime-ui --profile ui --json
+node src/dev/cli.js runtime ../runtime-game --profile ui --feature game --feature graphics --feature physics/2d
+```
+
+| Profile | Included API |
+| --- | --- |
+| `core` | `@lowtolerance/taf/core`, screen, capabilities, session, runtime, memory and stdio transports |
+| `ui` | Core plus `@lowtolerance/taf/ui`, JSX, widgets, layout, focus and state |
+| `web` | UI plus the browser host, page rendering, touch, input and MIDI support |
+| `full` | All runtime entry points including the original root API, without SDK tools, tests, examples or docs |
+
+In UI and web packages, the root import resolves to the UI subset. Core has no root export. Existing applications using broader root imports can use the full profile. `@lowtolerance/taf/ui` omits the fixed-step game loop. For simulation, add `--feature game` and import `runView` from `@lowtolerance/taf/ui/view`. Existing SDK and full-package root imports still support simulation.
+
+Each `--feature` selects a public subpath such as `graphics`, `audio`, `3d`, `term/ansi` or `transport/ssh`. Use `voxel` for `voxel/world`. `physics/2d` and `physics/3d` each declare one optional solver. `physics` enables both entry points. Provision external engines and providers separately when required. Development and testing entry points belong to the SDK.
+
+The command writes an ordinary private Node package containing the selected modules, their dependencies, type declarations and license. The JSON report lists its exports, file count and uncompressed size. Use the directory as the input to a host's runtime installer, or run `npm pack --offline --ignore-scripts` inside it for local distribution. Keep different snapshots in separate directories. Multiple builds may share a version string, so pin the exact runtime by digest when hosting.
+
+### Check size and dependencies
+
+Run `npm run check:bundle-size` in the SDK for the size table or append `-- --json` for data. The same gate runs during verification. It builds real starters and checks the compressed hosted archive, installed profile sizes, raw Node and HTML sizes, and their gzip sizes. It also checks which modules contributed code. For example, even a small game dependency fails the UI counter check. Review changes to the limits in `scripts/check-bundle-size.mjs` alongside the measured output.
+
 ## Start a project
 
 For a TypeScript project, follow the [Set List walkthrough](../README.md#build-your-first-app).

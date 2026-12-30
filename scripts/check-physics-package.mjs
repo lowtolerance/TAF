@@ -38,14 +38,20 @@ async function web(n, mixed) {
       } finally { world.free(); }
     }
   `);
-  node('node_modules/@lowtolerance/taf/src/dev/cli.js', 'build', '--web');
-  const filename = join(dir,'dist/web/index.html');
-  const html = readFileSync(filename, 'utf8');
-  assert.ok(html.includes('@dimforge/rapier'+n+'d-compat/'), 'selected solver must be embedded');
-  const absent = '@dimforge/rapier'+(5-n)+'d-compat';
-  // A guarded import in the mixed entry may name the missing package, but
-  // must not pull in any of its implementation or depend on it at startup.
-  assert.ok(!html.includes(absent+(mixed ? '/' : '')), 'unused solver in '+specifier);
+  // Check emitted bytes from the installed SDK. Identifier minification
+  // removes module paths from the page, and a string is not proof of code.
+  const sdk = pathToFileURL(join(dir,'node_modules/@lowtolerance/taf/src/dev/web-build.js'));
+  const {buildPage} = await import(sdk.href);
+  let inputs;
+  const {web} = await buildPage({directory:dir},meta=>{
+    inputs = Object.values(meta.outputs).flatMap(output => Object.entries(output.inputs));
+  });
+  const filename = join(dir,web.file);
+  const embedded = n => inputs.some(([path,data])=>data.bytesInOutput>0 &&
+    path.replaceAll('\\','/').includes('@dimforge/rapier'+n+'d-compat/'));
+  assert.ok(embedded(n), 'selected solver must be embedded');
+  assert.ok(!embedded(5-n), 'unused solver in '+specifier);
+  if (!mixed) assert.ok(!readFileSync(filename,'utf8').includes('@dimforge/rapier'+(5-n)+'d-compat'));
   if (browser) {
     const page = await browser.newPage({offline:true});
     try {

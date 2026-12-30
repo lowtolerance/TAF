@@ -20,7 +20,12 @@ test('Studio lists the bundled Lab, restricts source reads and tests both profil
   assert.equal(info.path,'examples/physics-lab/app.js');
   assert.ok(info.topics.includes('studio-sample'));
   const project=referenceProject(samples.findIndex(([,id])=>id==='physics-lab'));
-  for (const file of project.files) assert.ok(project.read(file).text.length);
+  for (const file of project.files) {
+    const {text} = project.read(file);
+    assert.ok(text.length);
+    for (const [,name] of text.matchAll(/from ['"]\.\/([^'"]+\.js)['"]/g))
+      assert.ok(project.files.includes('physics-lab/'+name),file+' needs '+name+' in the exported sample');
+  }
   assert.match(project.read('physics-lab/inspector.js').text,/describeInspector/);
   assert.throws(()=>project.read('physics-lab/../studio/app.js'));
   const checks=await project.test();

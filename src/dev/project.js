@@ -1,4 +1,5 @@
 import {samples} from './samples.js';
+import { buildRuntimePackage } from './runtime-package.js';
 import { ProjectError } from './compiler.js';
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -30,11 +31,35 @@ export default function app(ui) {
 }
 `;
 
+// The small starters ship a terminal host and an ordinary default export.
+// A board can load the app by itself without running the terminal host.
+const minimal = `export default async function app(ui) {
+  ui.screen.clear()
+  ui.screen.put(0, 0, 'Hello TAF', {fg: 11})
+  ui.screen.put(0, 2, 'Press any key to exit')
+  ui.flush()
+  await ui.key()
+}
+`;
+export const terminalHost = `import { Disconnected, TerminalSession, runApp, stdioTransport } from '@lowtolerance/taf/core'
+import app from './app.js'
+
+const terminal = stdioTransport()
+try {
+  await runApp(new TerminalSession(terminal), app)
+} catch (error) {
+  if (!(error instanceof Disconnected)) throw error
+} finally {
+  terminal.close()
+}
+`;
+const slim = template => template === 'minimal' || template === 'ui';
+
 // Pack the actual installed framework. The starter can be moved, archived
 // and installed offline independently of the checkout or a registry release.
 export function scaffold(folder, template = 'basic', {offline=false}={}) {
   if (typeof offline!=='boolean') throw TypeError('Expected a boolean offline policy.');
-  if (!['basic','horizon','jsx','tsx','reader'].includes(template)) throw new Error('Choose basic, horizon, jsx, tsx or reader');
+  if (!['basic','minimal','ui','horizon','jsx','tsx','reader'].includes(template)) throw new Error('Choose basic, minimal, ui, horizon, jsx, tsx or reader');
   if (!folder) throw new Error('Provide a new directory, for example taf create my-app');
   const dir = resolve(folder);
   const name = basename(dir).toLowerCase().replace(/[^0-9a-z-]+/g,'-').replace(/^-+|-+$/g,'') || 'taf-app';
@@ -43,7 +68,11 @@ export function scaffold(folder, template = 'basic', {offline=false}={}) {
   try {
     const vendor = join(stage,'vendor');
     mkdirSync(vendor);
-    const [pkg] = JSON.parse(npm(root,['pack','--offline','--json','--pack-destination',vendor]));
+    const source = slim(template) ? buildRuntimePackage({
+      directory:join(stage,'.runtime'),profile:template === 'minimal' ? 'core' : 'ui',
+    }).directory : root;
+    const [pkg] = JSON.parse(npm(source,['pack','--offline','--json','--pack-destination',vendor]));
+    if (slim(template)) rmSync(source,{recursive:true});
     writeStarter(stage,name,template,pkg.filename);
     npm(stage, ['install','--package-lock','--include=dev',!offline && ['jsx','tsx'].includes(template) ? '--prefer-offline' : '--offline']);
     if (existsSync(dir)) throw new Error('Directory appeared during creation: ' + dir);
@@ -65,7 +94,12 @@ export function writeStarter(dir,name,template,filename) {
     scripts:{dev:'taf dev '+entry, start:'taf start '+entry},
     dependencies:{[manifest.name]:'file:vendor/'+filename},
   };
-  if (typed) {
+  if (slim(template)) {
+    project.scripts = {start:'node src/start.js',dev:'node --watch src/start.js'};
+    const source = template === 'minimal' ? minimal : basic.replace("@lowtolerance/taf", "@lowtolerance/taf/ui");
+    writeFileSync(join(dir,entry),source);
+    writeFileSync(join(src,'start.js'),terminalHost);
+  } else if (typed) {
     const from = join(root,'src','dev','templates',template);
     const files = template === 'jsx' ? ['app.jsx','Counter.jsx'] : ['app.tsx','cues.ts'];
     for (const file of [...files,'check.mjs']) copyFileSync(join(from,file),join(src,file));
@@ -93,7 +127,8 @@ export function writeStarter(dir,name,template,filename) {
   writeFileSync(join(dir,'README.md'),[
     '# '+name, '', 'Use Node.js '+manifest.engines.node.slice(2)+' or newer. Run `npm ci` after moving this folder.',
     'Keep the TAF archive in `vendor/` and the lockfile with your source.', '',
-    'Run `npm run dev` and open the printed URL for a browser preview. Use `npm start` for a terminal session.',
+    slim(template) ? 'Run `npm start` in a terminal or `npm run dev` for automatic terminal restarts. A host with a compatible runtime can load `src/app.js` directly.'
+      : 'Run `npm run dev` and open the printed URL for a browser preview. Use `npm start` for a terminal session.',
     'Edit `'+entry+'` and save to restart the preview. A restart clears in-memory state.', '',
     typed ? [
       'Run `npm run studio` to browse this project. Use `-- --write` for source saves. Add `--trust-project` only to run trusted local code with developer privileges.',
@@ -113,8 +148,10 @@ export function writeStarter(dir,name,template,filename) {
     ].join('\n\n')
       : template === 'reader' ? 'Use `npm start -- --locale es` for Spanish. Edit the JSON packs in `src/locales`. Press N for the next bulletin, P for text mode and Q to quit. Run `npm test` to validate taf.json and exercise both presentations offline. Change the example ID before registering with a host.'
       : template === 'horizon' ? 'Press Left or Right to change scenes, Space to pause, H to toggle labels and Q to quit.'
+      : template === 'minimal' ? 'Press any key to exit.'
       : 'Press Enter to increment the counter. Press Tab and Enter to quit.', '',
-    'This development server runs trusted local code. Keep it on a private machine.', '',
+    slim(template) ? 'This package contains the selected runtime only. Use the full SDK separately for Studio and browser previews.'
+      : 'This development server runs trusted local code. Keep it on a private machine.', '',
   ].join('\n'));
 }
 
