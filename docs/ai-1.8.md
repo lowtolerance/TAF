@@ -4,6 +4,7 @@ A1 provides a per-session service, A2 adds two local HTTP adapters and A3
 provides JSX components. A4 adds opt-in memory. A5 adds a separate agent service.
 A6 adds search with optional semantic ranking. A7 adds persistent story worlds.
 A8 adds optional dictation and readback to keyboard conversations.
+A9 inspects reviewed images, documents and TAF screen regions.
 Nothing is installed or started by importing TAF.
 Use one Assistant per caller. Unmount it on logout or when changing grants
 or providers. Keep the application usable when the service is unavailable.
@@ -656,3 +657,140 @@ discard late results but cannot force an uncooperative callback to stop.
 Run `npm run check:ai` for the offline UI, lifecycle, synthetic browser
 events and loopback fixtures. Native tests use generated speech in memory
 and report skipped platform features. They never open a physical device.
+
+## A9 — multimodal intelligence
+
+[Lookout](../examples/ai-vision/app.js) inspects a lighthouse image, a
+harbor bulletin and two frames drawn by Last Light. Run `npm run demo:vision`
+in a terminal at least 40×14. Everything in the initial tour works with AI
+off. The terminal uses ANSI 16 colors and plain keyboard input.
+
+| Key | Behavior |
+| --- | --- |
+| F2 | Choose the next source |
+| Type a question, then press Enter | Refresh the local review. Try `relief ferry` in the evening log |
+| Page Up, Page Down | Inspect more evidence or read a longer reply |
+| F3 | Review a proposed model request when a provider is enabled |
+| Y or N | Send once or cancel the proposed request |
+| Esc | Cancel pending work or clear an idle question |
+| F10 | Quit Lookout |
+
+The default tour reads no user files. Optional command-line arguments
+let a local operator supply up to eight attachments. Use trusted inputs.
+Keep file selection and native processes on the host. Never pass a remote
+caller's path, arbitrary upload or a model-supplied filename to the demo.
+
+| Command | Source |
+| --- | --- |
+| `npm run demo:vision -- --png image.png` | Static 8-bit PNG |
+| `npm run demo:vision -- --doc notes.md` | UTF-8 text or Markdown |
+| `npm run demo:vision -- --pdf report.pdf` | Text layer from a PDF with an installed pdftotext |
+| `npm run demo:vision -- --ocr sign.png` | Image and English text read by installed Tesseract |
+| `npm run demo:vision -- --scripted` | Fixed test replies for the built-in sample, with no model server |
+| `npm run demo:vision -- --ollama MODEL` | An installed vision model on loopback port 11434 |
+| `npm run demo:vision -- --llama MODEL` | A configured llama.cpp vision server on loopback port 8080 |
+
+An attachment and a provider can be selected together. The separate send
+step still applies. The scripted lighthouse description is a fixture. The
+offline image analysis measures pixels and never guesses what an object is.
+
+### Inspect one caller's data
+
+```js
+import {createVision} from '@lowtolerance/taf/ai/vision';
+import {ollamaVision} from '@lowtolerance/taf/ai/vision-local';
+
+// identity comes from createInvocation. Keep this handle on the trusted host.
+function openInspector(identity,model) {
+  const grant = new AbortController();
+  const session = createVision({
+    identity,grant:grant.signal,
+    ...(model && {enabled:true,provider:ollamaVision({model})})
+  });
+  return {session,withdraw:()=>grant.abort()};
+}
+
+const {session,withdraw} = openInspector(identity,model);
+const review = session.inspect({
+  kind:'document',text:'# Night service\nThe relief ferry leaves at 21:40.'
+},'When does the ferry leave?');
+
+// Show the review first. Consent must come from the caller for this exact review.
+if (session.available && await askCaller(review)) {
+  const result = await session.explain(review,{confirm:true});
+  showAnswer(result);
+}
+session.discard();
+```
+
+For a keyboard UI, import `VisionPanel` from `@lowtolerance/taf/ai/vision-ui`.
+Mount `<VisionPanel session={session} items={items} />` with a stable list of
+1–32 entries such as `{label:'Bulletin',read:()=>({kind:'document',text})}`.
+The synchronous read function runs on source selection and refresh. Replace
+the list or session when changing callers or sources. Dispose the invocation
+on logout. An explicit grant withdrawal ends inspection and clears the panel.
+
+`inspect` takes a detached snapshot. It never calls a model. Only the most
+recent review on the same session can be confirmed. A new inspection,
+`discard()`, panel unmount, grant withdrawal or logout cancels pending work.
+A request already received by a provider cannot be recalled. The service
+keeps no conversation history, writes no files and never executes tools.
+The host must independently authorize the data and protect its own logs,
+screen recordings, model server and native processes.
+
+### Sources and limits
+
+* **Images.** Pass `{kind:'image',image}` with PNG bytes or
+  `{width,height,rgba}` packed as a Uint8Array. Optional `text` adds OCR
+  or accompanying text. The local review reports dimensions, brightness,
+  color distribution and a thumbnail up to 36×8 cells. A confirmed image
+  request includes **the full visible image**, even details too small to
+  see in that thumbnail. Inspect the original before approving. PNG metadata
+  is discarded and alpha is composited onto black. Inputs are limited to
+  1,048,576 pixels, 4096 per axis and 5 MiB per PNG. The decoder accepts
+  static non-interlaced 8-bit grayscale, grayscale with alpha, indexed,
+  RGB and RGBA PNGs. Use `inspectImage` from `@lowtolerance/taf/ai/vision-image`
+  for standalone analysis or to obtain the normalized RGB PNG.
+* **Documents.** Host-supplied plain text or Markdown can contain up to
+  65,536 UTF-16 units. Each local review counts words, lines and headings
+  and selects up to eight excerpts, each up to 300 units plus ellipses.
+  L1 means line one. Up to 16 distinct query terms rank matches. If there
+  is no literal match, review the sample before deciding whether to send.
+  The original file and path are excluded. `extractPDF` and `readImageText`
+  from `@lowtolerance/taf/ai/vision-extract` are opt-in Node helpers. PDF
+  input is capped at 8 MiB and the first 16 pages by default, configurable
+  via `maxPages` from 1 to 32. Both helpers take an optional signal and a
+  15-second default deadline. They require separately installed utilities.
+  These process limits do not sandbox a native file parser.
+* **Screens.** Pass `{kind:'screen',frame,region,redact,previous}` using a
+  TAF Screen or snapshot. The required region and up to 64 optional redactions
+  use zero-based `{x,y,width,height}` coordinates in the original grid.
+  R1 means the first original row. A visible cursor in the selected area
+  is reported when supplied. Pass a same-size previous snapshot to flag
+  changed text rows with an asterisk. Neither previous text nor a raw
+  screenshot is sent. Frames are limited to 512×256. Mask passwords,
+  personal information and repeated sensitive fields **before** review.
+  TAF does not know which arbitrary cells are private. No system desktop
+  capture, continuous monitoring or input injection occurs.
+
+### Model boundary
+
+The optional Node adapters `ollamaVision` and `llamaCppVision` use fixed
+IPv4 loopback and refuse redirects. They never install models or route to
+a cloud endpoint. Check your server's own configuration and retention policy.
+A custom provider takes `(messages,{signal,image})` and yields text chunks.
+The user message contains the question, source kind, summary and reviewed
+evidence. Only image turns receive the additional normalized PNG bytes.
+
+The expected reply is a single JSON object, for example
+`{"answer":"The relief ferry leaves at 21:40.","refs":["L2"]}`.
+References must exist in the reviewed evidence or use `IMG` for the
+image. Reference checks establish that a source exists. Verify the model's
+interpretation against that source. Invalid replies, missing references,
+network errors and timeouts return local analysis with mode `fallback`.
+Explicit cancellation rejects the request. Default model deadline is
+15 seconds. Questions are limited to 512 UTF-16 units and answers to 2048.
+The panel shows non-ASCII evidence as code points on legacy terminals.
+
+Run `npm run check:ai` to test the parser, extractors, model protocols,
+caller isolation, revocation, redaction, keyboard controls and ANSI layouts.

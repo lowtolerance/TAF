@@ -9,6 +9,7 @@ on:
       - 'examples/ai-search/**'
       - 'examples/ai-world/**'
       - 'examples/ai-voice/**'
+      - 'examples/ai-vision/**'
       - '.github/workflows/experimental-ai.yml'
 permissions:
   contents: read
