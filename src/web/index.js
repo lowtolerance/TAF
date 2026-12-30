@@ -175,7 +175,9 @@ export function mount(app,{root,id = 'app',services = {},touchKeys,touchPad,mult
     spoken = setTimeout(() => { live.textContent = announcement; },120);
   }
   const session = new TerminalSession(wire,{mouse:true,keyPhases:true,onSemantics});
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) presentation.get(session).reduced = true;
+  const output=presentation.get(session);
+  output.localCanvas=true;
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) output.reduced = true;
 
   // Sound needs a gesture, and a hidden page gives it up. Ask on every one.
   // Safari on a phone ignores a finger landing and accepts it lifting.

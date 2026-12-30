@@ -162,6 +162,8 @@ test('a static exported view gets fresh pixel sizes on same-grid resize and DPR 
 });
 
 test('suspended animation frames still paint the first screen and resume without stale drains',async t=>{
+  let now=0,ui;
+  t.mock.method(performance,'now',()=>now);
   t.mock.timers.enable({apis:['setTimeout']});
   const callbacks=[], ctx=canvas(0,0), boot={hidden:false};
   const window=Object.assign(new EventTarget(),{
@@ -179,14 +181,17 @@ test('suspended animation frames still paint the first screen and resume without
   const root={ownerDocument:document,querySelectorAll:()=>[],
     querySelector:key=>({'[data-taf=screen]':screen,'[data-taf=boot]':boot,'[data-taf=keys]':row}[key]??new EventTarget())};
   let refresh;
-  const page=mountPage(ui=>runView(ui,view=>{ refresh=view.invalidate; return null; }),{root});
+  const page=mountPage(view=>runView(ui=view,ctx=>{ refresh=ctx.invalidate; return null; }),{root});
   t.after(page.close);
   await turn();
   assert.equal(boot.hidden,false);
+  now=320; // One slow local paint, as on rotation or wake from sleep.
   t.mock.timers.tick(40); // Show short actions before the next 20 FPS update.
   await turn();
   assert.equal(boot.hidden,true);
   assert.equal(row.hidden,false);
+  assert.equal(ui.capabilities.linkQuality,'normal');
+  assert.ok(ui.capabilities.maxFPS>=20,'a slow local paint must not throttle subsequent frames to 3 FPS');
   assert.equal(screen.width,390);
   const late=callbacks.shift();
   refresh();

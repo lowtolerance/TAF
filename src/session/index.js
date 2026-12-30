@@ -274,7 +274,10 @@ export class TerminalSession {
       if (this.#blocked === undefined) return;
       this.#clock.clearTimeout(this.#blocked);
       const elapsed = performance.now() - this.#blockedAt;
-      link.drain(elapsed, link.adaptive ? backlog(transport) : undefined);
+      // A standalone page acknowledges after a canvas paint. It already
+      // limits work to one frame in flight. Delayed browser callbacks say
+      // nothing about link capacity and could lock a local game at 3 FPS.
+      if (!output.localCanvas) link.drain(elapsed, link.adaptive ? backlog(transport) : undefined);
       if (this.#traffic) {
         const stats = this.#traffic;
         stats.drains++;

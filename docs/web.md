@@ -18,7 +18,10 @@ The page keeps a startup message visible until it paints a frame and keeps
 the default key row hidden until JavaScript runs. If a file viewer leaves the
 startup message in place, open a hosted copy in a full browser. A file preview
 that disables JavaScript cannot run a game. A web view that delays animation
-callbacks gets a timer fallback for rendering.
+callbacks gets a 35 ms fallback deadline while visible. A local canvas
+still holds at most one frame in flight. A delayed paint during rotation
+or wake leaves the next frame eligible at the usual rate. Network
+transports continue to adapt to slow writes.
 
 ## What the page provides
 
