@@ -16,7 +16,7 @@ import {labView} from '../examples/physics-lab/replay.js';
 import {createDisplay} from '../examples/physics-lab/app.js';
 
 const tiers=['ansi16','indexed256','truecolor','graphics'];
-const relay=process.argv.includes('--relay');
+const relay=isMainThread?process.argv.includes('--relay'):workerData.relay;
 const ticks=360;
 async function tunnel(port,dir) {
   const win=process.platform==='win32';
@@ -172,11 +172,12 @@ async function client({url,key,d},index) {
 
 if(!isMainThread) await server();
 else {
-  const worker=new Worker(new URL(import.meta.url));
+  const worker=new Worker(new URL(import.meta.url),{workerData:{relay}});
   const exit=once(worker,'exit');
   for(const dimension of [2,3]) {
     const [config]=await once(worker,'message');
     assert.equal(config.d,dimension);
+    assert.equal(config.url.startsWith('wss://'),relay);
     const result=once(worker,'message');
     const seats=await Promise.all(tiers.map((_,i)=>client(config,i)));
     const [{final,max,over}]=await result;
