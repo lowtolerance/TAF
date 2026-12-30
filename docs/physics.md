@@ -4,7 +4,7 @@ This experimental 1.7 module pairs TAF's [fixed-step loop](fixed-step.md) with R
 
 ## Try the Lab
 
-From a checkout of `experimental/1.7-taf-physics` with Node 24 or 26, run `npm ci --ignore-scripts` and `npm run physics`. For a local web cell preview use `npm run physics:web`. Every session starts in ANSI 16. Try dropping a crate on the right end of the beam, then pausing just before impact and stepping through it. Kick the hanging weight into the tower or aim underneath the stack and blast it apart.
+From a checkout of `experimental/1.7-taf-physics` with Node 24 or 26, run `npm ci --ignore-scripts` and `npm run physics`. For a local web cell preview use `npm run physics:web`. Every session starts in ANSI 16. Press **M** for the [Breach course](#breach-course). Try dropping a crate on the right end of the beam, then pausing just before impact and stepping through it. Kick the hanging weight into the tower or aim underneath the stack and blast it apart.
 
 | Key | Action |
 | --- | --- |
@@ -14,6 +14,7 @@ From a checkout of `experimental/1.7-taf-physics` with Node 24 or 26, run `npm c
 | Space | Apply an outward impulse from the floor below the chute |
 | K | Kick the weight on the rope |
 | G | Cycle gravity through −12, −2, 0 and +5 m/s² |
+| M | Switch between the sandbox and Breach |
 | D | Switch bays. The inactive world keeps its state and stops ticking |
 | P, N | Pause or resume, or advance one tick while paused |
 | R | Rebuild the active bay |
@@ -81,12 +82,87 @@ Use two bodies from the same world. Each optional anchor is an offset in the res
 
 Pass a handle to `removeJoint` or `removeBody` to retire it. Call `world.free()` in a finally block.
 
+## Breach course
+
+Press **M** to change from the sandbox to Breach. Walk up the three steps and ramp, stop at the landing and press **F** to shoot through the orange wall. Board the magenta platform when it reaches the landing. Let it carry you through the gap, then walk through the opening to the green gate. If you fall below the platform, a second shot near floor level opens a lower route.
+
+| Key | Breach action |
+| --- | --- |
+| Left, Right | Walk and face that direction. Each tap supplies 12 ticks of movement |
+| Up, Down | Aim one notch higher or lower |
+| W, S | Move along Z in 3D |
+| Space | Jump from a supported surface |
+| F, Enter | Launch a charge |
+| M | Switch between Breach and the sandbox |
+| D, P, N, R, T, H, Q | Keep their sandbox functions |
+
+Each player has a separate runner and aim. The small yellow marker follows your runner. Players join at open spawn points, or wait for a free spot. The room shares terrain, the ferry and physics. Firing is limited to one charge per runner every 12 ticks, with up to 12 active charges and 20 temporary debris bodies in a course. R rebuilds the current course, including all its runners. D and M preserve inactive bays.
+
+### P4 · Characters
+
+Use an upright, velocity-controlled box with a centre position in metres. The default size is 0.6 by 1.8 metres with depth 0.6 in 3D. The controller owns velocity, applies Y gravity and accepts horizontal intent for one tick at a time. Y input is ignored. Horizontal magnitude is limited to one. The last move submitted before a step wins. No input stops walking and keeps gravity active.
+
+```js
+const hero = world.character({
+  position: [0, 1, 0], speed: 4, jumpSpeed: 6,
+  stepHeight: 0.35, maxSlope: Math.PI / 4
+});
+const lift = world.box({
+  type: 'kinematic', size: [4, 1, 4], position: [0, -0.5, 0]
+});
+lift.setVelocity([1, 0, 0]);
+hero.move([1, 0, 0], false);
+world.step();
+const riding = hero.grounded && hero.support === lift;
+```
+
+The second argument to `move` requests a jump while grounded. The climb limit is in radians. A step height of zero disables automatic stepping. The controller checks headroom, slides against walls and follows translating kinematic supports. Read `hero.body.position` to draw it and call `world.removeBody(hero.body)` when it leaves.
+
+### P5 · Projectiles and explosions
+
+Use `ccd:true` on a normal ball or box to enable continuous collision detection. A projectile is a CCD ball with automatic retirement after its first impact or its lifetime in seconds. The defaults are 0.1 m radius, 0.1 kg, five seconds and normal gravity. There are four CCD substeps per tick at most. Test velocities against the smallest colliders in your own game. The solver limits extreme speeds.
+
+```js
+const shot = world.projectile({
+  position: [1, 2, 0], velocity: [32, 0, 0], gravityScale: 0, lifetime: 1.25
+});
+world.step();
+for (const hit of world.impacts) {
+  if (hit.projectile === shot) {
+    world.explode({position: hit.position, radius: 4, impulse: 10});
+  }
+}
+```
+
+Read impacts after every step. A record contains the projectile identity, the target identity and a saved, estimated world-space contact point. The shot is retired before the app reads the record. Its live position is no longer available. A target may itself be a retired projectile. Expired shots have no impact. Explosion strength decreases linearly with distance from the blast to each dynamic body's centre. It is zero at the boundary. A body at the epicentre is pushed upward. Static geometry does not shield the impulse. Terrain destruction is an explicit gameplay decision.
+
+### P6 · Destructible terrain
+
+The optional `@lowtolerance/taf/voxel/world` entry contains the unmodified [V4–V6 generator](https://github.com/lowtolerance/TAF/blob/fe1d316254f54fee8af561bb83ace00ab6a2d0ac/src/voxel/world.js). You can also pass an existing TAF-Voxel world or any source with the same integer-coordinate `get(x,y,z)` and boolean `set(x,y,z,id)` interface. Use one editable source per shared room.
+
+```js
+import {createPhysicsWorld, createVoxelTerrain} from '@lowtolerance/taf/physics';
+import {createWorld} from '@lowtolerance/taf/voxel/world';
+
+const world = await createPhysicsWorld({dimensions:3});
+try {
+  const source = createWorld(1701);
+  const terrain = createVoxelTerrain(world, {source, min:[-8,0,-8], size:[16,48,16]});
+  const removed = terrain.destroy([0.5,11.5,0.5], 1.8);
+  // Restore a block through the adapter. Other edits can stay in the source.
+  if (removed.length) terrain.set(removed[0].position, removed[0].id);
+  terrain.free();
+} finally { world.free(); }
+```
+
+Each integer grid coordinate denotes the minimum corner of a one-metre cell. The 2D adapter reads the XY slice at Z zero. Air is 0 and bedrock is 1. Edits respect source refusals and cannot remove bedrock. A window can cover up to 16,384 cells. Adjacent solids along X share a collider, so use the individual `terrain.cells` positions and IDs for artwork. A blast removes editable cells with centres in the radius and returns their former positions and IDs. Updates through `set` and `destroy` refresh colliders. Call `terrain.sync()` after other source edits. Read a fresh cells snapshot after each change. Freeing the adapter removes only the window's colliders.
+
 ## Share one Lab in a host
 
 The standalone app owns a private room. For a local multiplayer room, use the [Lab model](../examples/physics-lab/lab.js) and [view](../examples/physics-lab/app.js) from this checkout. Create one room with `await createLab()` and call `runApp(session, ui => playLab(ui, room, {graphics:mode}))` for each participant. Use that session's actual granted mode or omit it for cells. Each participant owns a separate display, chute and help state. All can change gravity, switch bays, pause and reset. The first attached view supplies the clock. When it leaves the next attached view takes over. With no participants the room stops. Free the room after all callers leave.
 
-This example supports up to 48 displayed parts per bay and rejects overlapping spawns. It shares live state inside one process. Network synchronization, rollback and projectile CCD are outside P1–P3. As with any fixed-step simulation, choose a tick rate and speeds suitable for the smallest collider.
+The original sandbox supports up to 48 displayed parts per bay and rejects overlapping spawns. It shares live state inside one process. Network synchronization and rollback remain outside P1–P6. As with any fixed-step simulation, choose a tick rate and speeds suitable for the smallest collider.
 
 ## Reproduce the checks
 
-Run `npm run check:physics` for solver behavior, two callers, all four tiers, 2D and 3D trajectory comparisons, headless Kitty and Sixel output and a packed TypeScript consumer. The protocol checks inspect in-memory terminal output. They cannot verify a particular physical display.
+Run `npm run check:physics` for solver behavior, full Breach crossings, thin-wall impacts, edits across four voxel chunks, two callers, all four tiers, 2D and 3D trajectory comparisons, headless Kitty and Sixel output and a packed TypeScript consumer. The protocol checks inspect in-memory terminal output. They cannot verify a particular physical display.

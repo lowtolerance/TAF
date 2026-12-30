@@ -139,6 +139,11 @@ for(const mode of ['kitty','sixel']) test('Lab '+mode+' packets, grant limits, h
     await b.send('b');
     assert.equal(room.bay.pieces.size,count+1);
     assert.ok((await a.send('d')).includes(marker));
+    assert.ok((await a.send('m')).includes(marker));
+    assert.equal(room.bay.course,true);
+    await b.send('f');
+    assert.ok((await a.send('n')).includes(marker));
+    assert.equal(room.bay.shots.size,1);
     const help=await a.send('h');
     assert.match(help,/CONTROLS/);
     assert.ok(!help.includes(marker));

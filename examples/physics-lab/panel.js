@@ -30,11 +30,13 @@ export function createPanel(width,height) {
     pixels.fill(blue,0,width*24);
     pixels.fill(blue,width*(height+24));
     for(let i=0,k=0;i<width*height;i++,k+=4) pixels[i+width*24]=pack(rgba[k],rgba[k+1],rgba[k+2]);
-    text(8,6,'PHYSICS LAB',cyan);
+    text(8,6,bay.course?'BREACH':'PHYSICS LAB',cyan);
     text(140,6,bay.dimensions+'D  '+(room.paused?'HOLD':'LIVE'),gold);
-    text(248,6,'G '+bay.gravity+'  HITS '+bay.hits,white);
+    const actor=bay.runners?.get(player);
+    const label=actor?.done?'GATE CLEAR':actor?'AIM '+actor.aim+'  DUG '+bay.dug:'WAITING';
+    text(248,6,bay.course?label:'G '+bay.gravity+'  HITS '+bay.hits,white);
     text(width-68,6,'PIXELS',cyan);
-    text(8,height+30,player.notice||'B BALL  C CRATE  SPACE BLAST  H HELP  Q QUIT',gold);
+    text(8,height+30,player.notice||(bay.course?'ARROWS MOVE/AIM   SPACE JUMP   F FIRE   H HELP':'M BREACH  B BALL  C CRATE  SPACE BLAST  H HELP'),gold);
     return frame;
   };
 }

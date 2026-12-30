@@ -1,3 +1,9 @@
+import type {CharacterOptions, PhysicsCharacter} from './character.js';
+import type {ProjectileOptions, ExplosionOptions, PhysicsImpact} from './projectiles.js';
+export * from './character.js';
+export * from './projectiles.js';
+export * from './terrain.js';
+
 export type Dimensions = 2 | 3;
 export type PhysicsVector<D extends Dimensions> = D extends 2
   ? readonly [number, number] : readonly [number, number, number];
@@ -23,6 +29,8 @@ export interface BodyOptions<D extends Dimensions> {
   friction?: number;
   /** Coefficient from 0 to 1, default 0. */
   restitution?: number;
+  /** Continuous collision detection for fast-moving dynamic bodies. */
+  ccd?: boolean;
 }
 
 interface BodyState<D extends Dimensions> {
@@ -35,6 +43,7 @@ interface BodyState<D extends Dimensions> {
   readonly mass: number;
   readonly friction: number;
   readonly restitution: number;
+  readonly ccd: boolean;
   setVelocity(velocity: PhysicsVector<D>): void;
   /** Dynamic bodies only. Contributions add for the next tick and then clear. */
   applyForce(force: PhysicsVector<D>): void;
@@ -96,6 +105,10 @@ export interface PhysicsWorld<D extends Dimensions = Dimensions> {
   readonly joints: readonly PhysicsJoint<D>[];
   /** Collision transitions during the last step, excluding removed bodies. */
   readonly contacts: readonly PhysicsContact<D>[];
+  character(options: CharacterOptions<D>): PhysicsCharacter<D>;
+  projectile(options: ProjectileOptions<D>): BallBody<D>;
+  explode(options: ExplosionOptions<D>): readonly PhysicsBody<D>[];
+  readonly impacts: readonly PhysicsImpact<D>[];
   setGravity(gravity: PhysicsVector<D>): void;
   /** The size is the full extent along each local axis, in metres. */
   box(options: BodyOptions<D> & {size: PhysicsVector<D>}): BoxBody<D>;

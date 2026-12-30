@@ -1,3 +1,4 @@
+import {createCourse} from './breach.js';
 import {createPhysicsWorld} from '@lowtolerance/taf/physics';
 
 const fields = [-12, -2, 0, 5];
@@ -91,14 +92,19 @@ export async function createLab() {
   const worlds=[];
   let bays;
   try {
-    for(const dimensions of [2,3]) worlds.push(await createPhysicsWorld({dimensions,tickRate:60}));
-    bays=worlds.map((world,i)=>makeBay(world,2+i));
+    for(const dimensions of [2,3,2,3]) worlds.push(await createPhysicsWorld({dimensions,tickRate:60}));
+    bays=worlds.slice(0,2).map((world,i)=>makeBay(world,2+i));
   } catch(error) {
     for(const world of worlds) world.free();
     throw error;
   }
   let current=0,paused=false,closed=false;
   const members=new Set();
+  function switchBay(index) {
+    current=index;
+    bays[current]??=createCourse(worlds[current],members);
+    for(const member of members) member.notice='';
+  }
   function join() {
     if(closed) throw Error('Physics Lab is closed');
     const player={
@@ -109,16 +115,22 @@ export async function createLab() {
       input(key){
         if(!members.has(player)) return;
         player.notice='';
-        if(key==='d') current=1-current;
+        if(key==='d') switchBay(current^1);
+        else if(key==='m') switchBay(current^2);
         else if(key==='p') paused=!paused;
         else if(key==='n' && paused) bays[current].step();
+        else if(bays[current].course) player.notice=bays[current].act(key,player);
         else if(key==='left'||key==='right') player.x=limit(player.x+(key==='left'?-1:1),-11,11);
         else if(key==='w'||key==='s') player.z=limit(player.z+(key==='s'?-1:1),-2,2);
         else player.notice=bays[current].act(key,player);
       },
-      leave(){members.delete(player);},
+      leave(){
+        members.delete(player);
+        for(const bay of bays) bay?.leave?.(player);
+      },
     };
     members.add(player);
+    if(bays[current].course) bays[current].act(null,player);
     return player;
   }
   return {join,get players(){return members.size;},get bay(){return bays[current];},get paused(){return paused;},

@@ -64,13 +64,132 @@ function orb(group,r,material,detail) {
     else group.quad(a,b,c,d,material);
   }
 }
+const sun=finish([11],[221],[0xffd061],{lit:true});
+const red=finish([9],[203],[0xfe5566],{lit:true});
+const frost=finish([15],[231],[0xd2ffff],{lit:true});
+const green=finish([10],[83],[0x65ffa5],{lit:true});
+const brick=finish([3,11,1],[166,215,94],[0xe37832,0xffb445,0x963943]);
+const tile=finish([1,9,5],[124,203,89],[0xb23740,0xee6046,0x711245]);
+const indigo=finish([4],[18],[0x20154b],{lit:true});
+const dusk=finish([5],[55],[0x50237a],{lit:true});
+const haze=finish([1],[89],[0x962557],{lit:true});
+
+// A skyline and a slatted sun behind the course, authored in world units.
+function skyline(scene) {
+  scene.box(0,6,13,60,38,.1,indigo);
+  scene.box(0,4,12,60,7,.1,dusk);
+  scene.box(0,3,11.9,60,5,.1,haze);
+  for(let i=0;i<14;i++) {
+    const y=(i-6.5)/7;
+    scene.box(-5,7.6-y*3,10,6*Math.sqrt(1-y*y),i<6?.45:.4-(i-6)*.029,.1,
+      i<5?sun:i<9?red:hot);
+  }
+  for(let i=0;i<53;i++){
+    const x=i*37%41-20,y=7.9+i*17%89/10;
+    if(Math.hypot(x+5,y-7.6)>3.1) scene.box(x,y,11,.075,.075,.03,i%4?steel:frost);
+  }
+  for(let i=-15;i<=15;i++) {
+    const h=2.7+(i*17+180)%9*.31;
+    scene.box(i*1.1,h/2,6,1.095,h,1,dark);
+    if(i%3===0) {
+      scene.box(i*1.1,h+.6,6,.1,1.2,.1,dark);
+      scene.box(i*1.1,h+1.2,6,.12,.12,.12,red);
+    }
+    for(let j=0;j<4;j++) if((j+i)%3!==0)
+      scene.box(i*1.1-.15,h-.38-j*.51,5.45,.48,.13,.04,(i+j)%4?rail:light);
+  }
+  scene.box(0,-.36,0,25,.72,6.4,dark);
+  scene.box(0,-.07,-3.18,25,.12,.14,light);
+  for(let x=-12;x<=12;x++) scene.box(x,-.4,-3.19,.65,.19,.06,x%2?steel:rail);
+  // Runway markings, ferry rails and the exit arch.
+  for(const z of [-2.6,2.6]) scene.box(1.7,1.96,z,6.7,.1,.12,steel);
+  for(let i=0;i<7;i++) scene.box(i-1.4,1.94,2.42,.16,.16,.16,hot);
+  for(const x of [9,11.6]) scene.box(x,1.75,2.55,.23,3.5,.28,green);
+  scene.box(10.3,3.5,2.55,2.83,.23,.28,green);
+  for(const x of [9.8,10.55]) for(const side of [-1,1]){
+    scene.group({x,y:1.7+.24*side,z:2.5,roll:-side*.72}).box(0,0,0,.8,.16,.2,green);
+  }
+  scene.light(10,2,1,0x40ff89,5,1.2);
+  scene.light(4,9,-4,0xff8e3d,10,1.4);
+  scene.light(-6,5,-5,0x36efff,11,1.6);
+}
+
+function runnerArt(scene,runner,local,elapsed,detail) {
+  const [x,y,z=0]=runner.hero.body.position;
+  const g=scene.group({x,y,z});
+  const sign=runner.face;
+  const suit=local?sun:hot;
+  const stride=runner.hero.grounded && (runner.dx||runner.dz)?Math.sin(elapsed*.39)*.52:0;
+  for(const side of [-1,1]) {
+    const leg=g.group({x:side*.19,y:-.29,z:side*.15,roll:stride*side});
+    leg.box(0,-.26,0,.28,.52,.28,suit);
+    leg.box(sign*.04,-.53,0,.35,.16,.31,detail?steel:suit);
+  }
+  g.box(-sign*.37,-.02,0,.25,.72,.55,rose);
+  g.box(0,0,0,.7,.73,.6,suit);
+  g.box(0,.61,0,.86,.65,.75,frost);
+  g.box(sign*.1,.59,-.05,.71,.28,.77,dark);
+  g.box(sign*.2,.61,-.45,.39,.14,.04,light);
+  const arm=g.group({y:.18,z:-.39,roll:sign*runner.aim*.2});
+  arm.box(.49*sign,0,0,.97,.22,.23,steel);
+  arm.box(.99*sign,0,0,.25,.32,.27,light);
+  arm.box(.14*sign,-.06,-.05,.4,.35,.24,suit);
+  if(local) {
+    g.triangle([-.39,1.55,0],[.39,1.55,0],[0,1.15,0],runner.done?green:sun);
+    if(detail) g.light(0,1,-1.4,0xffc355,2.6,.92);
+  }
+}
+
+// Cache the brick meshes until the adapter publishes a new cell snapshot.
+function courseArt(scene,detail) {
+  let previous, masonry;
+  return function paintCourse(bay,player) {
+    const {terrain,runners,elapsed}=bay;
+    if(terrain.cells!==previous) {
+      previous=terrain.cells;
+      masonry=scene.group();
+      for(const {position:[x,y,z],id} of previous) {
+        const base=id===8?ice:((x+y+(z??0))%2?brick:tile);
+        masonry.box(x+.5,y+.5,z===undefined?0:z+.5,.96,.96,.96,base);
+        if(detail && id===8) masonry.box(x+.5,y+.5,(z??-.5)+.004,.45,.12,.05,light);
+      }
+    } else scene.children.push(masonry);
+    for(const [member,runner] of runners) runnerArt(scene,runner,member===player,elapsed,detail);
+    for(const [shot,{velocity}] of bay.shots){
+      const p=shot.position;
+      link(scene,p.map((n,i)=>n-velocity[i]*.045),p,detail ? .12 : .36,amber);
+      scene.box(p[0],p[1],p[2]??0,.44,.44,.44,frost);
+    }
+    for(const {position:[x,y,z=0],tick} of bay.flashes) {
+      const t=(elapsed-tick)/15;
+      const g=scene.group({x,y,z});
+      g.light(0,0,-1,0xff8315,6,6*(1-t));
+      for(let i=0;i<12;i++){
+        const ray=g.group({roll:i*Math.PI/6});
+        ray.box(.25+t*(2.1+i%3*.4),0,-.52,.8*(1-t)+.12,detail ? .13 : .32,.15,i%2?red:amber);
+      }
+    }
+  };
+}
+
 function model(scene,body,kind,detail) {
-  const g=scene.group(), material=paint[kind];
+  const g=scene.group();
+  const structure=['step','ramp','landing','ferry'].includes(kind);
+  const material=structure?rail:kind==='chip'?brick:kind==='ember'?amber:paint[kind];
   if(body.shape==='ball') orb(g,body.radius,material,detail);
   else {
     const [w,h,d=1]=body.size;
     g.box(0,0,0,w,h,d,material);
-    if(kind==='beam') {
+    if(kind==='chip' || kind==='ember') return g;
+    if(structure){
+      const top=kind==='ferry'?hot:light;
+      g.box(0,h/2-.05,-d/2-.016,w,.14,.08,top);
+      if(detail){
+        for(const side of [-1,1]) g.box(0,h/2+.01,side*d*.42,w,.032,.13,top);
+        for(let i=0;i<Math.ceil(w);i++)
+          g.box((i+.5)*w/Math.ceil(w)-w/2,h/2-.24,-d/2-.03,.28,.08,.04,steel);
+      }
+    } else if(kind==='beam') {
       g.box(0,0,-d/2-.02,w*.95,.085,.04,light);
     } else if(detail) {
       // Stamped, braced cargo panels. These are visual details, never extra colliders.
@@ -134,10 +253,16 @@ export function createStage(tier,cols,rows) {
   const detail=tier==='graphics';
   const view=createViewport3D(detail?{tier,width:cols,height:rows}:{tier,cols,rows});
   const scene=createScene({ambient:.76,background:0x080f22,far:140,fogStart:110});
-  hangar(scene);
-  const fixed=scene.children.length;
+  let fixed,course,paintCourse;
   const models=new WeakMap();
   return function render(bay,player) {
+    if(fixed===undefined || course!==bay.course){
+      scene.children.length=0;
+      course=bay.course;
+      if(course) { skyline(scene); paintCourse=courseArt(scene,detail); }
+      else { hangar(scene); paintCourse=undefined; }
+      fixed=scene.children.length;
+    }
     scene.children.length=fixed;
     for(const [body,kind] of bay.pieces) {
       let g=models.get(body);
@@ -151,10 +276,13 @@ export function createStage(tier,cols,rows) {
     }
     for(const joint of bay.world.joints) rig(scene,joint,detail);
     const depth=bay.dimensions===3;
-    const chute=scene.group({x:player.x,y:11.32,z:depth?player.z:-.5});
-    chute.box(0,.25,0,1.6,.55,.9,dark);
-    chute.box(0,.17,-.48,1.45,.33,.06,amber);
-    chute.triangle([-.46,-.18,0],[.46,-.18,0],[0,-.78,0],amber);
+    if(course) paintCourse(bay,player);
+    else {
+      const chute=scene.group({x:player.x,y:11.32,z:depth?player.z:-.5});
+      chute.box(0,.25,0,1.6,.55,.9,dark);
+      chute.box(0,.17,-.48,1.45,.33,.06,amber);
+      chute.triangle([-.46,-.18,0],[.46,-.18,0],[0,-.78,0],amber);
+    }
     const aspect=cols/(detail?rows:2*rows);
     const distance=depth?32:80, yaw=depth?-.24:0, pitch=depth ? -.24 : 0;
     const reach=distance*Math.cos(pitch);

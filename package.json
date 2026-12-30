@@ -95,7 +95,8 @@
     "./dev": "./src/dev/index.js",
     "./testing": "./src/testing/index.js",
     "./web": "./src/web/index.js",
-    "./physics": "./src/physics/index.js"
+    "./physics": "./src/physics/index.js",
+    "./voxel/world": "./src/voxel/world.js"
   },
   "scripts": {
     "verify": "npm run check:api && npm test && npm run check:foundations && npm run check:jsx && npm run check:dev && npm run check:clients && node scripts/check-workbench.mjs && node scripts/bench-animation.mjs --quick && node scripts/bench-graphics.mjs --quick && node scripts/bench-studio.mjs --quick && node scripts/bench-responsive.mjs --quick && node scripts/bench-testing.mjs --quick && node scripts/bench-testing.mjs --quick --debug && npm run check:package && npm run check:sdk && npm run check:studio-host && npm run check:w10",
@@ -172,7 +173,7 @@
     "physics": "node examples/physics-lab/run.js",
     "physics:web": "node src/dev/cli.js dev examples/physics-lab/app.js --inspect --reader",
     "check:physics-package": "node scripts/check-physics-package.mjs",
-    "check:physics": "node --test test/physics.test.js test/physics-lab.test.js && npm run check:physics-package"
+    "check:physics": "node --test test/physics.test.js test/physics-lab.test.js test/physics-character.test.js test/physics-projectiles.test.js test/physics-terrain.test.js test/physics-breach.test.js && npm run check:physics-package"
   },
   "author": "lowtolerance",
   "repository": {

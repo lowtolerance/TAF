@@ -36,13 +36,26 @@ try {
   for (const n of [2, 3]) {
     const vector = n === 2 ? '[1, 0]' : '[1, 0, 0]';
     writeFileSync(join(dir, n+'.ts'), `
-      import {createPhysicsWorld} from '@lowtolerance/taf/physics';
+      import {createPhysicsWorld,createVoxelTerrain} from '@lowtolerance/taf/physics';
+      import {createWorld} from '@lowtolerance/taf/voxel/world';
       const world = await createPhysicsWorld({dimensions:${n}});
       try {
         const ball = world.ball({position:${vector}, radius:0.5, mass:1});
         ball.applyImpulse(${vector});
         world.step();
         if (!(ball.position[0] > 1)) throw Error('Ball did not move');
+        const zero = ${n===2?'[0, 0]':'[0, 0, 0]'} as const;
+        const point = ${n===2?'[4, 3]':'[4, 3, 0]'} as const;
+        const terrain = createVoxelTerrain(world,{source:createWorld(),min:point,
+          size:${n===2?'[2, 1]':'[2, 1, 1]'}});
+        const hero=world.character({position:zero});
+        hero.move(${vector});
+        const projectile=world.projectile({position:point,velocity:zero});
+        if (!projectile.ccd) throw Error('Projectile CCD is off');
+        world.explode({position:point,radius:2,impulse:1});
+        if (terrain.destroy(point,3).length!==2) throw Error('Voxel removal failed');
+        terrain.free();
+        world.step();
       } finally { world.free(); }
     `);
   }
