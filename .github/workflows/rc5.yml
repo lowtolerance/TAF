@@ -1,0 +1,110 @@
+name: RC5 release checks
+on:
+  push:
+    branches: ['validation/rc5-4e05b9f']
+permissions:
+  contents: read
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, ubuntu-24.04]
+        node: ['22.5.0', '22.x', '24.24.0', '26.15.1']
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: 9a24e5b48d12021cd972b3bf844e42289e4b8a30
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: ${{ matrix.node }}
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run verify
+  apps:
+    name: ${{ matrix.app.name }} (${{ matrix.os }}, ${{ matrix.node }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, ubuntu-24.04]
+        node: ['24.24.0', '26.15.1']
+        app:
+          - {name: Carrier, sha: '4adba3a32c5b9252ca1b23b68884c15f288ee35e'}
+          - {name: Soundings, sha: '2e9ad8cd7d1976c3a850d4b95307ef46368cf748'}
+          - {name: TAF-SCI, sha: 'a1f236b7d3ec30a434e9e415bf326a1cb35043a9'}
+          - {name: TAF-DOOM, sha: 'ec1530795e26e21b3ea8df22a26ed5821de7d4ee'}
+          - {name: TAF-Retro, sha: '568cce05aff1bf7839c1724a47eb6fba313fc485'}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          repository: lowtolerance/${{ matrix.app.name }}
+          ref: ${{ matrix.app.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: ${{ matrix.node }}
+          package-manager-cache: false
+      - run: git config --global url."https://github.com/".insteadOf ssh://git@github.com/
+      - run: node -e "require('assert')(require('./package-lock.json').packages['node_modules/@lowtolerance/taf'].resolved.endsWith('#4e05b9f42c83044f3ef5fbafbf358a47cb418270'))"
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm test
+  extended:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, ubuntu-24.04]
+        node: ['24.24.0', '26.15.1']
+        repeat: [1,2,3]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: 4e05b9f42c83044f3ef5fbafbf358a47cb418270
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: ${{ matrix.node }}
+          package-manager-cache: false
+      - run: node scripts/qualify-w10.mjs --seconds=180 --out=reports
+      - run: node -e "console.log(require('fs').readFileSync('reports/complete.json','utf8'))"
+  isolation:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025]
+        node: ['24.x']
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: 4e05b9f42c83044f3ef5fbafbf358a47cb418270
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Ensure hosted Docker service is running
+        shell: pwsh
+        run: |
+          Start-Service docker
+          (Get-Service docker).WaitForStatus('Running','00:01:00')
+          docker info
+      - if: runner.os == 'Windows'
+        run: docker pull mcr.microsoft.com/windows/servercore:ltsc2025
+      - run: node scripts/isolation/check-cell.mjs
+      - shell: bash
+        run: node scripts/isolation/check-cell.mjs --stdin < scripts/isolation/cell/sample.mjs
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: node scripts/isolation/check-cell.mjs --hosted
+      - run: node scripts/isolation/check-operator.mjs
+      - run: node scripts/isolation/check-handoff.mjs
+      - run: npm cache add typescript@5.9.3 --ignore-scripts --cache "${{ runner.temp }}/studio-cache"
+      - run: node scripts/soak-w9.mjs "4e05b9f42c83044f3ef5fbafbf358a47cb418270" "${{ runner.temp }}/w9-rehearsal" --rehearse
+        env:
+          TAF_STUDIO_CACHE: ${{ runner.temp }}/studio-cache
