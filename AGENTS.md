@@ -16,6 +16,18 @@ Use [the signed workflow](docs/security.md) with ephemeral in-memory keys and di
 
 For application links, read [navigation and intents](docs/intents.md). Reuse the public router and Link. Test both direct invocation and history under a changed caller policy. Allow only signed host bindings, declare the action, and await the complete child lifetime. Use disposable read-only document tickets. Keep payloads and private references out of URLs and audit events. Check restored focus, denied replies and stale reads.
 
+## Build up, never down
+
+Progressive enhancement is a core tenet of 1.7. Build every view, game and example in this order. Finish and check each step before starting the next.
+
+1. **Text.** The app is complete in plain mode: state, choices, results and what to do next. Put news that arrives without a keypress in a `status` element, because plain mode only announces live regions. Keep per-tick changes out of it.
+2. **ANSI 16.** Compose for 80×25 CP437 with inks 0–15 and backgrounds 0–7. This drawing sets the layout and the shapes for the color tiers above it. Confirm it from decoded `wireBase64`.
+3. **Indexed 256.** Keep the shapes and choose xterm indices by hand. Do not quantize truecolor art.
+4. **Truecolor.** Add gradients, light and texture.
+5. **Graphics.** Add pixels only where the host has granted them. The cells underneath stay usable if the grant is refused or withdrawn.
+
+Never scale or quantize a richer tier to make a poorer one. No rule, control or piece of information may exist only in a higher tier. Select artwork with `presentationTier` and roles with `createProgressiveTheme`. See [progressive presentation](docs/responsive.md#progressive-presentation). Capture every tier you claim and list any you did not check.
+
 ## Regression checks
 
 - In Set List, run `npm run --silent capture -- --size 40x14 --tap 18,8 --key enter --record example.trace.json`. Use synthetic data and a new file. A trace includes inputs, screen contents and, for byte transports, the transcript. Review it before sharing.
