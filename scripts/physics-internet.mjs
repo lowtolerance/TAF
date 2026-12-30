@@ -182,7 +182,9 @@ async function seat(base,tier,i){
       if(packet.sequence>s.replica.sequence && s.replica.receive(packet)){
         const now=performance.now();
         s.arrivals.push(now);
+        const due=s.clock.due;
         s.clock.push(s.replica.current,now);
+        if(display && s.clock.due<due) {clearTimeout(display);display=null;}
         schedule();
         if(s.replica.current.snapshot.tick===ticks){
           clearInterval(timer);

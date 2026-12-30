@@ -270,7 +270,7 @@ test('live display clock spaces bursts, discards stale work and resets after sta
   assert.equal(clock.take(50).snapshot.tick,3);
   assert.equal(clock.take(99),undefined);
   assert.equal(clock.take(100).snapshot.tick,6);
-  for(let i=3;i<=15;i++) clock.push(frame(3*i),110);
+  for(let i=3;i<=15;i++) clock.push(frame(3*i),50*i);
   assert.equal(clock.skipped,5);
   assert.equal(clock.take(800).snapshot.tick,45);
   assert.equal(clock.skipped,12);
@@ -278,5 +278,9 @@ test('live display clock spaces bursts, discards stale work and resets after sta
   assert.equal(clock.due,2050);
   clock.push(frame(0),2010);
   assert.equal(clock.take(2060).snapshot.tick,0);
+  assert.equal(clock.due,undefined);
+  clock.push(frame(3),3000);
+  clock.push(frame(63),3001);
+  assert.equal(clock.take(3051).snapshot.tick,63);
   assert.equal(clock.due,undefined);
 });

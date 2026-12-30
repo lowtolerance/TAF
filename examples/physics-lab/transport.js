@@ -46,6 +46,13 @@ export function createLabPlayout({delayMs=55,hz=60}={}) {
       world=worldId;
       origin=now+delayMs-tick*1000/hz;
     }
+    // If a late first frame is followed by a catch-up burst, its arrival
+    // time must not leave the entire stream permanently in the future.
+    const ahead=origin+tick*1000/hz-now-delayMs;
+    if(ahead>100){
+      origin-=ahead;
+      for(const entry of queue) entry.due-=ahead;
+    }
     last=tick;
     if(queue.length===8) {queue.shift();skipped++;}
     queue.push({frame,due:origin+tick*1000/hz});
