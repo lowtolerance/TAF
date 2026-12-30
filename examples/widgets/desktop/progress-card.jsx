@@ -3,6 +3,7 @@ import { runView } from '@lowtolerance/taf';
 /**
  * Show a count as well as a bar, including when the total is unknown.
  * @param {{label: string, done: number, total: number}} props
+ * @returns {import('@lowtolerance/taf').ViewNode}
  */
 export function ProgressCard({ label, done, total }) {
   const ratio = total > 0 ? Math.max(0, Math.min(1, done / total)) : 0;

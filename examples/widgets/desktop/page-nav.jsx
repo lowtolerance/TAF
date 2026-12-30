@@ -3,6 +3,7 @@ import { runView } from '@lowtolerance/taf';
 /**
  * Use zero-based pages in code and one-based page numbers on screen.
  * @param {{id: string, page: number, count: number, onPage(page: number): void}} props
+ * @returns {import('@lowtolerance/taf').ViewNode}
  */
 export function PageNav({ id, page, count, onPage }) {
   if (count < 1) return <text>No pages</text>;

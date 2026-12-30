@@ -73,6 +73,9 @@ try {
   assert.match(await page.evaluate(()=>window.copied), /github\.com\/lowtolerance\/TAF\/blob\/.+\/examples\/widgets\/README.md#filtered-list$/);
   await page.click('#copy');
   assert.equal(await page.evaluate(()=>window.copied),widgets.find(w=>w.id==='filter-list').component);
+  await page.click('#package summary');
+  await page.click('#package button');
+  assert.equal(await page.evaluate(()=>window.copied), "import { FilterList } from 'taf-widget-kit/filter-list';");
   assert.deepEqual(errors,[]);
   assert.deepEqual(external,[]);
   console.log('Offline browser passed all demos, keyboard, pointer, copy, links, downloads and four layout widths');

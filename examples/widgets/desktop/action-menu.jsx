@@ -7,6 +7,7 @@ import { runView } from '@lowtolerance/taf';
  *   entries: readonly {label: string, command: string, hint: string, disabled?: boolean}[],
  *   onSelect(index: number): void, onRun(command: string): void
  * }} props
+ * @returns {import('@lowtolerance/taf').ViewNode}
  */
 export function ActionMenu({ id, label, entries, selected, onSelect, onRun }) {
   const entry = entries[selected];

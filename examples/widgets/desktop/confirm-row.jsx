@@ -6,6 +6,7 @@ import { runView } from '@lowtolerance/taf';
  *   id: string, question: string, accept: string,
  *   onAccept(): void, onCancel(): void
  * }} props
+ * @returns {import('@lowtolerance/taf').ViewNode}
  */
 export function ConfirmRow({ id, question, accept, onAccept, onCancel }) {
   return <column gap={1}>

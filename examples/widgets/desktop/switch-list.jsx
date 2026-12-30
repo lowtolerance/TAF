@@ -6,6 +6,7 @@ import { runView } from '@lowtolerance/taf';
  *   id: string, options: readonly {key: string, label: string}[],
  *   values: Record<string, boolean>, onChange(key: string, enabled: boolean): void
  * }} props
+ * @returns {import('@lowtolerance/taf').ViewNode}
  */
 export function SwitchList({ id, options, values, onChange }) {
   return <column gap={1}>

@@ -7,6 +7,7 @@ import { runView } from '@lowtolerance/taf';
  *   id: string, label: string, options: readonly {label: string, value: T}[],
  *   value: T, onChange(value: T): void
  * }} props
+ * @returns {import('@lowtolerance/taf').ViewNode}
  */
 export function ChoiceRow({ id, label, options, value, onChange }) {
   return <column gap={1}>

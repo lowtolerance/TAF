@@ -6,6 +6,7 @@ import { runView } from '@lowtolerance/taf';
  *   id: string, label: string, selected: number, onSelect(index: number): void,
  *   pages: readonly {label: string, content: import('@lowtolerance/taf').Tree}[]
  * }} props
+ * @returns {import('@lowtolerance/taf').ViewNode}
  */
 export function DetailTabs({ id, label, pages, selected, onSelect }) {
   if (!pages.length) return <text>No pages</text>;

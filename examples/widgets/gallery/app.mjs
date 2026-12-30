@@ -155,6 +155,11 @@ function select() {
   $('#install code').textContent = symbol ? "import { " + symbol + " } from './widgets/" + id + ".js';" :
     'node examples/widgets/get.mjs ' + id + ' examples/portable';
   $('#tip').textContent = tip;
+  $('#package').hidden = !symbol;
+  if (symbol) {
+    $('#package-import').textContent = "import { " + symbol + " } from 'taf-widget-kit/" + id + "';";
+    $('#package button').onclick = () => copy($('#package-import').textContent);
+  }
   $('#typing').hidden = id !== 'filter-list';
   $('#keys').replaceChildren();
   for (const key of ['left','up','down','right','tab','enter', ...(keys.includes('space') ? ['space'] : [])]) {

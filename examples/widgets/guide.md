@@ -26,6 +26,20 @@ export function ReviewStatus({done}) {
 
 **Portable examples** use TAF Embedded E17's single-component JSX dialect. Copy the file to `examples/portable/` in a working checkout and run `npm run build:portable`. This updates the generated desktop modules and native launcher header. To combine a pattern with an existing panel, move the state declarations and JSX into its default function. Keep row positions and button IDs distinct.
 
+## Link a component from the kit
+
+The build below also creates an optional local package with eight desktop components and type declarations. Install the folder in your TAF app, then import only the subpath you use. No registry publication is required.
+
+```sh
+npm install --install-links ../TAF/examples/widgets/out/kit
+```
+
+```jsx
+import { FilterList } from 'taf-widget-kit/filter-list';
+```
+
+The [filter example](desktop/filter-list.jsx) shows the parent state and callbacks. Each module depends on the TAF JSX runtime. The demo, gallery and other widgets stay outside that import.
+
 ## Run the interactive gallery
 
 Use Node 24 and a disposable checkout. The gallery runs offline after the build.

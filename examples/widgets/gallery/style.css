@@ -66,3 +66,5 @@ aside{display:none;min-height:0;border:none;padding:15px;position:absolute;top:1
 aside.open{display:block}#browse{display:flex;justify-content:space-between;width:100%;margin-bottom:20px;background:#e8f1ee}
 #share{font-size:12px;padding:7px 10px;gap:5px}#summary{font-size:14px;margin-bottom:16px}#keys button{padding:10px 7px;min-width:30px}#keys{gap:4px}
 #path{font-size:10px}h1{font-size:28px}input{font-size:16px}#views button{font-size:12px;padding:6px}#sequence{font-size:12px}}
+details{font-size:14px;margin-top:13px;color:var(--muted)}summary{cursor:pointer;color:var(--teal);font-weight:600}
+details p{margin:10px 0}details code{overflow-wrap:anywhere}details button{display:block;margin-top:5px;background:#e0f2ec}

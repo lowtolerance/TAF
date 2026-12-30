@@ -17,7 +17,7 @@ export function UploadStatus({ sent, total }) {
 }
 ```
 
-For precompiled components, copy the matching file from `widgets/` instead. Each top-level JSX example imports its component from that folder. The JS modules import only the TAF JSX runtime. They have no gallery dependency. To use the kit as a local package, install this directory with `npm install ./path/to/kit` next to an existing TAF dependency and import a named component from `taf-widget-kit/progress-card`.
+For precompiled components, copy the matching file from `widgets/` instead. Each top-level JSX example imports its component from that folder. The JS modules import only the TAF JSX runtime. Each module includes a matching type declaration. They have no gallery dependency. To use the kit as a local package, install this directory with `npm install --install-links ./path/to/kit` next to an existing TAF dependency and import a named component from `taf-widget-kit/progress-card`.
 
 ## Portable
 

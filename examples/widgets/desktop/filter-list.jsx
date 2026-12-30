@@ -6,6 +6,7 @@ import { runView } from '@lowtolerance/taf';
  *   id: string, label: string, items: readonly string[], query: string, selected: number,
  *   onFilter(query: string): void, onSelect(index: number): void, onPick(item: string): void
  * }} props
+ * @returns {import('@lowtolerance/taf').ViewNode}
  */
 export function FilterList({ id, label, items, query, selected, onFilter, onSelect, onPick }) {
   const matches = items.filter(item => item.toLowerCase().includes(query.trim().toLowerCase()));

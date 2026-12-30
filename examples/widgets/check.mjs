@@ -101,6 +101,10 @@ try {
     assert.notDeepEqual(after.frame,first.frame,id);
     if (symbol) {
       assert.equal(typeof module[symbol],'function');
+      const types = read('out/kit/widgets/'+id+'.d.ts');
+      assert.ok(types.includes('export function '+symbol+'(') || types.includes('export function '+symbol+'<'));
+      assert.doesNotMatch(types,/import\(['"]\.|export default/);
+      assert.match(types,/import\("@lowtolerance\/taf"\)\.ViewNode/);
       const usage=await import(pathToFileURL(join(directory,'dist',id+'.js')));
       assert.deepEqual((await capture(usage,'web',steps)).frame,after.frame);
       assert.deepEqual((await capture(module,'web',taps[id])).text,after.text);

@@ -1,7 +1,9 @@
 // Build the one-file browser gallery and a small source kit. The optional
 // modules live outside TAF's runtime imports and need no registry release.
 import {build, transform} from 'esbuild';
+import ts from 'typescript';
 import {readFileSync, writeFileSync, mkdirSync} from 'node:fs';
+import {basename, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {compileApps} from '../../embedded/portable.mjs';
 import {widgets} from './catalog.mjs';
@@ -30,10 +32,27 @@ for (const w of widgets) {
     demos[w.id] = apps[0].desktop;
   }
 }
+// Emit declarations from the same typed JSX fragments as the JS modules.
+// Keep the demo (and its default export) out of the reusable surface.
+const options = {
+  allowJs:true, checkJs:true, strict:true, declaration:true, emitDeclarationOnly:true,
+  target:ts.ScriptTarget.ES2022, module:ts.ModuleKind.NodeNext, types:[],
+  jsx:ts.JsxEmit.ReactJSX, jsxImportSource:'@lowtolerance/taf', newLine:ts.NewLineKind.LineFeed,
+};
+const fragments = new Map(widgets.filter(w=>w.symbol).map(w=>[w.id+'.jsx',w.component]));
+const host = ts.createCompilerHost(options);
+const original = host.readFile;
+host.readFile = name => fragments.get(basename(name)) ?? original(name);
+const program = ts.createProgram([...fragments.keys()].map(file=>join(here,'desktop',file)),options,host);
+const diagnostics = ts.getPreEmitDiagnostics(program);
+if (diagnostics.length) throw Error(ts.formatDiagnostics(diagnostics,host));
+program.emit(undefined, (file,text) => save('kit/widgets/'+basename(file),text));
+
 save('kit/LICENSE',read('../../LICENSE'));
 save('kit/README.md',read('KIT.md'));
-save('kit/package.json',JSON.stringify({name:'taf-widget-kit',private:true,type:'module',
-  exports:{'./*':'./widgets/*.js'},peerDependencies:{'@lowtolerance/taf':'*'}},null,2)+'\n');
+save('kit/package.json',JSON.stringify({name:'taf-widget-kit',version:'0.1.0-experimental.1',private:true,license:'MIT',type:'module',
+  files:['widgets'],
+  exports:{'./*':'./widgets/*.js'},peerDependencies:{'@lowtolerance/taf':'>=1.6.0-dev.1 || >=1.7.0-0'}},null,2)+'\n');
 
 // Only the view runtime is needed. Server and terminal transports are not
 // included, and no snippet pasted by a visitor is ever evaluated.
@@ -59,5 +78,5 @@ if (/require\(["']node:|import\(["']node:/.test(js)) throw Error('A Node depende
 const links = widgets.map(w => '<a href="'+docs+'/'+w.path+'">'+w.name+'</a>').join('\n');
 const html = read('gallery/page.html').replace('/* CSS */',()=>read('gallery/style.css'))
   .replace('<!-- LINKS -->',()=>links).replace('/* APP */',()=>js.replaceAll(/<\/script/gi,'<\\/script'));
-save('TAF-Widgets.html',html);
+save('TAF-Widgets.html',html.replace('<head>', () => '<head>\n<!--\n'+read('../../LICENSE')+'-->'));
 console.log('Built', widgets.length, 'widgets and the offline gallery in examples/widgets/out');
