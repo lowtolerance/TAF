@@ -1,0 +1,65 @@
+name: Publish TAF 1.6.0 from verified archives
+on:
+  push:
+    branches: [distribution/taf-v1.6.0]
+permissions:
+  actions: read
+  contents: write
+concurrency: distribute-taf-v1.6.0
+jobs:
+  release:
+    if: github.repository == 'lowtolerance/TAF' && github.event.created
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      GH_REPO: lowtolerance/TAF
+      TARGET: 30759cc58c7861b0e1e4e074249a0ea9d88a1a89
+      TREE: 9db51343e8b45b2b302fa2556d7b475b6c8bede4
+      TZ: America/New_York
+    steps:
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - name: Reproduce and check the exact release files
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init -q source
+          git -C source fetch --no-tags --depth=2 "https://github.com/$GH_REPO.git" "$GITHUB_SHA"
+          test "$(git -C source rev-parse "$GITHUB_SHA^")" = "$TARGET"
+          test "$(git -C source rev-parse "$TARGET^{tree}")" = "$TREE"
+          mkdir dist
+          git -C source archive --format=zip --prefix=TAF-1.6.0/ "$TARGET" > dist/TAF-1.6.0.zip
+          git -C source show "$GITHUB_SHA:.github/distribution/1.6.0/notes.md" > notes.md
+          git -C source show "$GITHUB_SHA:.github/distribution/1.6.0/SHA256SUMS" > dist/SHA256SUMS
+          git -C source show "$GITHUB_SHA:.github/distribution/1.6.0/TAF-1.6.0.cdx.json" > dist/TAF-1.6.0.cdx.json
+          echo "af033147c3c69a8e732a5a2dc2d14fa4065b869d5f5eb4477546e55a507f09da  dist/SHA256SUMS" | sha256sum -c -
+          unzip -q dist/TAF-1.6.0.zip
+          for dir in TAF-1.6.0 TAF-1.6.0/packages/kit TAF-1.6.0/packages/audio; do
+            (cd "$dir" && npm pack --offline --ignore-scripts --silent --pack-destination "$GITHUB_WORKSPACE/dist")
+          done
+          (cd dist && sha256sum -c SHA256SUMS)
+          test "$(ls -1 dist | wc -l)" -eq 6
+          mkdir smoke
+          cd smoke
+          echo '{"type":"module","private":true}' > package.json
+          npm install --ignore-scripts --no-audit --no-fund --offline --cache "$RUNNER_TEMP/smoke-cache" ../dist/*.tgz
+          test "$(node_modules/.bin/taf --version)" = "1.6.0"
+          node --input-type=module -e 'import "@lowtolerance/taf"; import "@lowtolerance/taf-kit"; import "@lowtolerance/taf-audio"'
+      - name: Publish to GitHub and verify the downloads
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha)" = "$TARGET"
+          test "$(gh api "repos/$GH_REPO/actions/runs/52843210423" --jq '[.head_sha,.conclusion] | join(" ")')" = "$TARGET success"
+          test "$(gh api "repos/$GH_REPO/actions/runs/52744408242" --jq .conclusion)" = success
+          test "$(gh api "repos/$GH_REPO/git/matching-refs/tags/v1.6.0" --jq 'length')" = 0
+          gh release create v1.6.0 --target "$TARGET" --title "TAF 1.6.0" --notes-file notes.md --latest dist/*
+          test "$(gh api "repos/$GH_REPO/git/ref/tags/v1.6.0" --jq .object.sha)" = "$TARGET"
+          gh release download v1.6.0 --dir check
+          diff -qr dist check
+          (cd check && sha256sum -c SHA256SUMS)
+          test "$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)" = v1.6.0

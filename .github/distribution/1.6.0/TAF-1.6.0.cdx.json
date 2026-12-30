@@ -1,0 +1,161 @@
+{
+  "$schema": "http://cyclonedx.org/schema/bom-1.5.schema.json",
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.5",
+  "serialNumber": "urn:uuid:edfbb406-97fd-4b32-a9f6-4f638bd78a8e",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2026-12-30T21:27:18.815Z",
+    "lifecycles": [
+      {
+        "phase": "post-build"
+      }
+    ],
+    "tools": [
+      {
+        "vendor": "npm",
+        "name": "cli",
+        "version": "11.21.3"
+      }
+    ],
+    "component": {
+      "bom-ref": "taf-distribution@1.6.0",
+      "type": "library",
+      "name": "taf-distribution",
+      "version": "1.6.0",
+      "scope": "required",
+      "purl": "pkg:npm/taf-distribution@1.6.0",
+      "properties": [
+        {
+          "name": "cdx:npm:package:private",
+          "value": "true"
+        }
+      ],
+      "externalReferences": []
+    }
+  },
+  "components": [
+    {
+      "bom-ref": "@lowtolerance/taf@1.6.0",
+      "type": "library",
+      "name": "@lowtolerance/taf",
+      "version": "1.6.0",
+      "scope": "required",
+      "purl": "pkg:npm/%40lowtolerance/taf@1.6.0",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://github.com/lowtolerance/TAF/releases/download/v1.6.0/lowtolerance-taf-1.6.0.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "26288b7565a37735a457da71d9cbcffc966a9c0a5dcedf820a86620772920404ede8ee5bbd49b34d3acc12d7102bdc6377794d6de3e1f11bbcd3e91de28f7065"
+        },
+        {
+          "alg": "SHA-256",
+          "content": "6c9d28cc75af670cb3f75f36158e6ed08f58cc00b09c209e40ac3e35758a8740"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@lowtolerance/taf-audio@0.3.0-dev.1",
+      "type": "library",
+      "name": "@lowtolerance/taf-audio",
+      "version": "0.3.0-dev.1",
+      "scope": "required",
+      "purl": "pkg:npm/%40lowtolerance/taf-audio@0.3.0-dev.1",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://github.com/lowtolerance/TAF/releases/download/v1.6.0/lowtolerance-taf-audio-0.3.0-dev.1.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "60a637b5ef4be016c0866912dbb27917f010bd9275adfe4488219ba3f9642abd03fc60b910681cc8d5674462540dfaea8b5f2dc451b23860bb1f3f356bdbe72e"
+        },
+        {
+          "alg": "SHA-256",
+          "content": "5a8bc3ed4d4ad2a04b446bcd7f49287ac4950f7b1e30a3e29346c80e1018d477"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@lowtolerance/taf-kit@1.6.0",
+      "type": "library",
+      "name": "@lowtolerance/taf-kit",
+      "version": "1.6.0",
+      "scope": "required",
+      "purl": "pkg:npm/%40lowtolerance/taf-kit@1.6.0",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://github.com/lowtolerance/TAF/releases/download/v1.6.0/lowtolerance-taf-kit-1.6.0.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "c2ec7510d5b9dd5c5ab40f112e5fe6a6386abc962478eb7b7962b7c94205922eb4de2a92ab2cae496dcbd671901132d6bb18f5883f8f2719924b0d2fb1d28505"
+        },
+        {
+          "alg": "SHA-256",
+          "content": "c4b7c5c432ad824c78ab65307ba2096873a2d5537d51a37f6b731df715d9218f"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    }
+  ],
+  "dependencies": [
+    {
+      "ref": "taf-distribution@1.6.0",
+      "dependsOn": [
+        "@lowtolerance/taf@1.6.0",
+        "@lowtolerance/taf-audio@0.3.0-dev.1",
+        "@lowtolerance/taf-kit@1.6.0"
+      ]
+    },
+    {
+      "ref": "@lowtolerance/taf@1.6.0",
+      "dependsOn": []
+    },
+    {
+      "ref": "@lowtolerance/taf-audio@0.3.0-dev.1",
+      "dependsOn": [
+        "@lowtolerance/taf@1.6.0"
+      ]
+    },
+    {
+      "ref": "@lowtolerance/taf-kit@1.6.0",
+      "dependsOn": [
+        "@lowtolerance/taf@1.6.0"
+      ]
+    }
+  ]
+}
