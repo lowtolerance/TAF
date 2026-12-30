@@ -342,6 +342,14 @@ The standalone app owns a private room. For a local multiplayer room, use the [L
 
 The original sandbox supports up to 48 displayed parts per bay and rejects overlapping spawns. It shares live state inside one process. Use the P7 state stream to serve remote viewers. As with any fixed-step simulation, choose a tick rate and speeds suitable for the smallest collider.
 
+## Taut
+
+[Taut](../examples/taut/app.js) is a guitar in DADGAD with no oscillators. Each string is a row of rigid balls, and every `world.step()` is one audio sample at 11,025 Hz. Slow the shared clock by up to 256 times and the note becomes motion you can watch. Hang a weight from a string, set a marble on it or slide a steel bar under it. The change you hear comes from the collisions.
+
+Run `npm run taut` for a silent terminal version, or write a page with sound with `npm run taut:page -- taut.html`. Press Space to move between motion and sound, and H for the keys.
+
+Notes are computed ahead in up to three workers, or in spare time where workers are unavailable. Tension is applied with `applyImpulse` once per tick. At this rate `spring` joints and `applyForce` gained energy in our trials, probably because the force is spread over the solver's substeps. Keep the wave from crossing more than one body per tick or the string becomes unstable.
+
 ## Reproduce the checks
 
 Run `npm run check:physics` for solver behavior, Foundry scoring and crane controls, full Breach and Rally crossings, two loopback viewers, dropped packets, replay, Studio integration, tyre load and braking, thin-wall impacts, edits across four voxel chunks, two callers, all four tiers, 2D and 3D trajectory comparisons, headless Kitty and Sixel output and a packed TypeScript consumer. The protocol checks inspect in-memory terminal output. They cannot verify a particular physical display.

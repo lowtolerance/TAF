@@ -171,9 +171,11 @@
     "qualify:w10": "node scripts/qualify-w10.mjs",
     "check:archives": "node scripts/rehearse-release.mjs",
     "physics": "node examples/physics-lab/run.js",
+    "taut": "node examples/taut/run.js",
+    "taut:page": "node examples/taut/build-web.mjs",
     "physics:web": "node src/dev/cli.js dev examples/physics-lab/app.js --inspect --reader",
     "check:physics-package": "node scripts/check-physics-package.mjs",
-    "check:physics": "node --test --test-concurrency=3 test/physics.test.js test/physics-lab.test.js test/physics-character.test.js test/physics-projectiles.test.js test/physics-terrain.test.js test/physics-breach.test.js test/physics-snapshot.test.js test/physics-stream.test.js test/physics-replay.test.js test/physics-inspector.test.js test/physics-studio.test.js test/physics-vehicle.test.js test/physics-rally.test.js test/physics-spatial.test.js test/physics-shapes.test.js test/physics-machines.test.js test/physics-yard.test.js && npm run check:physics-package"
+    "check:physics": "node --test --test-concurrency=3 test/physics.test.js test/physics-lab.test.js test/physics-character.test.js test/physics-projectiles.test.js test/physics-terrain.test.js test/physics-breach.test.js test/physics-snapshot.test.js test/physics-stream.test.js test/physics-replay.test.js test/physics-inspector.test.js test/physics-studio.test.js test/physics-vehicle.test.js test/physics-rally.test.js test/physics-spatial.test.js test/physics-shapes.test.js test/physics-machines.test.js test/physics-yard.test.js test/taut.test.js && npm run check:physics-package"
   },
   "author": "lowtolerance",
   "repository": {
