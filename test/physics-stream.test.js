@@ -227,3 +227,35 @@ for(const dimensions of [2,3]) test(dimensions+'D moving snapshots share only im
   assert.deepEqual(next.position,body.position);
   assert.deepEqual(next.velocity,body.velocity);
 });
+
+test('Lab bounds in-flight deltas and repairs lost bases and final ACKs',async t=>{
+  const {createLabTransport}=await import('../examples/physics-lab/transport.js');
+  const world=await scene(t,2), stream=createPhysicsStream(), replica=createPhysicsReplica();
+  const link=createLabTransport(stream,{limit:2,retryMs:100});
+  const push=()=>{world.step();stream.push(world.snapshot());};
+  push();
+  assert.ok(replica.receive(link.next(0)));
+  push();
+  assert.equal(link.next(10).kind,'delta'); // dropped
+  push();
+  assert.equal(link.next(20),null);
+  assert.equal(link.acknowledge(99,21),false);
+  assert.ok(link.acknowledge(1,22));
+  assert.equal(link.acknowledge(1,23),false);
+  assert.equal(replica.receive(link.next(24)),false);
+  assert.equal(link.next(122,70000),null);
+  assert.ok(replica.receive(link.next(123)));
+  assert.equal(link.acknowledge(2,124),false);
+  assert.equal(link.next(222),null);
+  const retry=link.next(223);
+  assert.equal(retry.kind,'full');
+  assert.equal(retry.sequence,replica.sequence);
+  assert.equal(replica.receive(retry),false);
+  assert.ok(link.acknowledge(replica.sequence,224));
+  assert.equal(link.next(325),null);
+  assert.equal(link.retries,2);
+  push();assert.ok(replica.receive(link.next(326)));
+  push();assert.ok(replica.receive(link.next(327)));
+  assert.ok(link.acknowledge(5,328));
+  assert.equal(link.acknowledge(4,329),false);
+});

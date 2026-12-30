@@ -11,6 +11,7 @@ import {Worker,isMainThread,parentPort,workerData} from 'node:worker_threads';
 import WebSocket,{WebSocketServer} from 'ws';
 import {createPhysicsReplica} from '@lowtolerance/taf/physics';
 import {createLab} from '../examples/physics-lab/lab.js';
+import {createLabTransport} from '../examples/physics-lab/transport.js';
 import {labView} from '../examples/physics-lab/replay.js';
 import {createDisplay} from '../examples/physics-lab/app.js';
 
@@ -50,76 +51,70 @@ async function server() {
     if(relay) edge=await tunnel(port,dir);
     const url=edge?.url??'ws://127.0.0.1:'+port;
     for(const d of [2,3]) {
-      const room=await createLab(), peers=new Map();
-      function accept(socket,req) {
-        const index=Number(req.headers['x-seat']);
-        if(req.url!=='/'+d || !tiers[index] || peers.get(index)?.ready) return socket.terminate();
-        const old=peers.get(index);
-        if(old) {old.socket.terminate();old.player.leave();}
-        const peer={socket,player:room.join(),sent:0,ack:0,inputs:0};
-        peers.set(index,peer);
-        socket.on('message',message=>{
-          const [ack,key]=JSON.parse(message);
-          if(ack===0) {
-            peer.ready=true;socket.send('true');
-            return;
+      // The four local seats share one public link and one copy of each
+      // snapshot. Their replica validation, rendering and inputs are separate.
+      const room=await createLab(), players=tiers.map(()=>room.join());
+      const link=createLabTransport(room);
+      let socket,ready=false,running=false,edgeSeen=false;
+      function accept(ws,req) {
+        if(req.url!=='/'+d || running) return ws.terminate();
+        socket?.terminate();
+        socket=ws;
+        edgeSeen=fromEdge(req);
+        ws.on('error',()=>{});
+        ws.on('message',wire=>{
+          if(ws!==socket) return;
+          const {acks,inputs,start}=JSON.parse(wire);
+          if(start) {ready=true;return;}
+          if(inputs && running) {
+            for(const [i,p] of players.entries()) {
+              const [seq,key]=inputs[i];
+              if(seq>p.ack) assert.ok(p.submit(seq,key));
+            }
           }
-          assert.ok(ack>peer.ack && ack===peer.sent);
-          peer.ack=ack;
-          if(key && room.bay.world.tick<ticks) {
-            assert.ok(peer.player.submit(peer.inputs+1,key));
-            peer.inputs++;
-          }
+          if(acks && acks.length===players.length)
+            link.acknowledge(Math.min(...acks),performance.now());
         });
-        peer.send=data=>socket.send('['+peer.player.id+','+fromEdge(req)+','+data+']');
       }
       listener.on('connection',accept);
       try {
         parentPort.postMessage({url,key,d});
-        const deadline=Date.now()+90000;
-        while(peers.size<4 || [...peers.values()].some(p=>!p.ready)) {
-          assert.ok(Date.now()<deadline,'client startup timeout '+peers.size+'/'+[...peers.values()].filter(p=>p.ready).length);
-          await sleep(10);
-        }
-        const leader=peers.get(0).player;
-        if(d===3) leader.input('d');
-        leader.input('x');
+        const deadline=Date.now()+60000;
+        while(!ready) {assert.ok(Date.now()<deadline,'startup timeout');await sleep(10);}
+        if(d===3) players[0].input('d');
+        players[0].input('x');
+        running=true;
+        socket.send(JSON.stringify({ids:players.map(p=>p.id),edge:edgeSeen}));
         const start=performance.now(),costs=[];
+        function flush(){
+          assert.equal(socket.readyState,WebSocket.OPEN);
+          const packet=link.next(performance.now(),socket.bufferedAmount);
+          if(packet) socket.send(JSON.stringify({packet}));
+        }
         for(let i=1;i<=ticks;i++){
           const due=start+i*1000/60;
           while(performance.now()<due) await sleep(Math.max(1,due-performance.now()));
           const t=performance.now();
-          for(const p of peers.values()) p.player.update();
+          for(const p of players) p.update();
           costs.push(performance.now()-t);
-          if(i%3) continue;
-          const cache=new Map();
-          for(const p of peers.values()) {
-            if(p.sent!==p.ack) continue;
-            const packet=room.packet(p.ack);
-            if(!cache.has(packet)) cache.set(packet,JSON.stringify(packet));
-            p.sent=packet.sequence;
-            p.send(cache.get(packet));
-          }
+          if(i%3===0) flush();
         }
-        const final=room.packet();
-        for(const p of peers.values()){
-          while(p.ack!==final.sequence) {
-            assert.ok(Date.now()<deadline,'replica timeout');
-            if(p.ack===p.sent) {
-              p.sent=final.sequence;
-              p.send(JSON.stringify(room.packet(p.ack)));
-            }
-            await sleep(5);
-          }
-          console.log('seat',p.player.id,'inputs',p.inputs,'final sequence',p.ack);
-          assert.ok(p.inputs>0);
+        running=false;
+        const final=room.packet(),until=Date.now()+60000;
+        while(link.ack!==final.sequence){
+          assert.ok(Date.now()<until,'replica timeout at '+link.ack+' of '+final.sequence);
+          flush();
+          await sleep(25);
         }
-        const max=Math.max(...costs);
-        parentPort.postMessage({final,max,over:costs.filter(n=>n>1000/60).length});
+        assert.ok(players.every(p=>p.ack>0));
+        assert.ok(link.retries>0);
+        parentPort.postMessage({final,max:Math.max(...costs),over:costs.filter(n=>n>1000/60).length,
+          retries:link.retries,inputs:players.map(p=>p.ack)});
         await once(parentPort,'message');
       } finally {
         listener.off('connection',accept);
-        for(const p of peers.values()) {p.socket.terminate();p.player.leave();}
+        socket?.terminate();
+        for(const player of players) player.leave();
         room.free();
       }
     }
@@ -134,82 +129,88 @@ async function server() {
   }
 }
 
-async function client({url,key,d},index) {
-  const deadline=Date.now()+25000;
-  while(Date.now()<deadline) {
-    const socket=new WebSocket(url+'/'+d,{headers:{'x-lab-key':key,'x-seat':String(index),'User-Agent':'TAF-Physics-Integration/1.7'},
-      handshakeTimeout:22000,perMessageDeflate:true});
-    const state={socket,replica:createPhysicsReplica(),frames:0,updates:0,edge:false};
-    const draw=createDisplay(),tier=tiers[index];
-    socket.on('error',err=>{if(state.ready) throw err;});
-    socket.on('upgrade',res=>{
-      if(relay) {
-        assert.ok(res.socket.encrypted && res.socket.authorized);
-        assert.match(new URL(url).hostname,publicName);
-        state.tls=true;
-      }
-    });
-    socket.on('message',wire=>{
-      if(wire.toString()==='true') {state.ready=true;return;}
-      const [id,edge,packet]=JSON.parse(wire);
-      state.id=id;
-      state.edge=edge;
-      assert.ok(state.replica.receive(packet));
-      const {current}=state.replica;
-      const tick=current.snapshot.tick;
-      state.updates++;
-      const input=tick===ticks?null:state.updates%4===0?' ':index%2?'right':'left';
-      socket.send(JSON.stringify([current.sequence,input]));
-      if(state.frames && tick<ticks && tick-state.last<30) return;
-      const view=labView(current,state);
-      const frame=draw(view.room,view.player,tier,80,25);
-      if(index===3) assert.ok(frame.pixels instanceof Uint16Array && new Set(frame.pixels).size>=8);
+async function client({url,key,d}) {
+  const socket=new WebSocket(url+'/'+d,{headers:{'x-lab-key':key,'User-Agent':'TAF-Physics-Integration/1.7'},
+    handshakeTimeout:25000,perMessageDeflate:true});
+  const seats=tiers.map(tier=>({tier,replica:createPhysicsReplica(),draw:createDisplay(),frames:0,updates:0}));
+  let tls=false,edge=false,seq=0,timer,dropped=false,recovered=false;
+  socket.on('upgrade',res=>{
+    if(relay) {
+      assert.ok(res.socket.encrypted && res.socket.authorized);
+      assert.match(new URL(url).hostname,publicName);
+      tls=true;
+    }
+  });
+  function input(){
+    if(socket.readyState!==WebSocket.OPEN) return;
+    seq++;
+    socket.send(JSON.stringify({inputs:seats.map((_,i)=>[seq,seq%4===0?' ':i%2?'right':'left'])}));
+  }
+  socket.on('close',()=>clearInterval(timer));
+  socket.on('message',wire=>{
+    const msg=JSON.parse(wire);
+    if(msg.ids) {
+      edge=msg.edge;
+      seats.forEach((s,i)=>s.id=msg.ids[i]);
+      input();
+      timer=setInterval(input,250);
+      return;
+    }
+    const {packet}=msg;
+    for(const [i,s] of seats.entries()){
+      if(packet.sequence<=s.replica.sequence) continue;
+      if(!s.replica.receive(packet)) continue;
+      const current=s.replica.current,tick=current.snapshot.tick;
+      s.updates++;
+      if(s.frames && tick<ticks && tick-s.last<30) continue;
+      const view=labView(current,s);
+      const frame=s.draw(view.room,view.player,s.tier,80,25);
+      if(i===3) assert.ok(frame.pixels instanceof Uint16Array && new Set(frame.pixels).size>=8);
       else {
         assert.ok(frame.ch.join('').includes('SKYLINE'));
-        if(!index) assert.ok(frame.fg.every(n=>n<16) && frame.bg.every(n=>n<8));
+        if(!i) assert.ok(frame.fg.every(n=>n<16) && frame.bg.every(n=>n<8));
       }
-      state.last=tick;
-      state.frames++;
-    });
-    try {
-      await once(socket,'open');
-      for(let n=0;n<25 && !state.ready && socket.readyState===WebSocket.OPEN;n++){
-        if(n%5===0) socket.send('[0,null]');
-        await sleep(200);
-      }
-      if(state.ready || state.updates) return state;
-      throw Error('seat confirmation missing');
+      s.last=tick;
+      s.frames++;
     }
-    catch (err) {
-      if(!index) console.warn('Handshake',err.code??err.message.match(/response: [0-9]+/)?.[0]??err.name);
-      socket.terminate();await sleep(1500);
+    if(seats.every(s=>s.last===ticks)){
+      clearInterval(timer);
+      // Force loss of the first final ACK. A duplicate keyframe must
+      // elicit another ACK without replaying inputs or drawing twice.
+      if(!dropped) {dropped=true;return;}
+      recovered=true;
     }
-  }
-  throw Error('WebSocket handshake timeout');
+    socket.send(JSON.stringify({acks:seats.map(s=>s.replica.sequence)}));
+  });
+  await once(socket,'open');
+  socket.send(JSON.stringify({start:true}));
+  return {socket,seats,verify(){
+    assert.equal(tls,relay);
+    assert.equal(edge,relay);
+    assert.ok(recovered);
+  }};
 }
 
 if(!isMainThread) await server();
 else {
   const worker=new Worker(new URL(import.meta.url),{workerData:{relay}});
   const exit=once(worker,'exit');
-  for(const dimension of [2,3]) {
+  for(const dimension of [2,3]){
     const [config]=await once(worker,'message');
     assert.equal(config.d,dimension);
     assert.equal(config.url.startsWith('wss://'),relay);
     const result=once(worker,'message');
-    const seats=[];
-    for(const i of tiers.keys()) seats.push(await client(config,i));
-    const [{final,max,over}]=await result;
-    for(const [i,s] of seats.entries()) {
-      assert.equal(s.edge,relay);
-      assert.equal(!!s.tls,relay);
+    const group=await client(config);
+    const [{final,max,over,retries,inputs}]=await result;
+    group.verify();
+    for(const [i,s] of group.seats.entries()) {
       assert.deepEqual(s.replica.current.snapshot,final.snapshot);
       assert.deepEqual(s.replica.current.meta,final.meta);
       assert.ok(s.frames>=3 && s.last===ticks);
-      console.log(JSON.stringify({dimension,tier:tiers[i],edge:s.edge,tls:!!s.tls,frames:s.frames,updates:s.updates,
-        tick:s.last,maxTickMs:+max.toFixed(3),over}));
-      s.socket.close();
+      console.log(JSON.stringify({dimension,tier:s.tier,relay,frames:s.frames,updates:s.updates,
+        inputs:inputs[i],retries,recovered:true,tick:s.last,maxTickMs:+max.toFixed(3),over}));
     }
+    group.socket.close();
     worker.postMessage('done');
   }
   assert.equal((await exit)[0],0);
