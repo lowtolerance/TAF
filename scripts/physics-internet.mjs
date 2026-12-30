@@ -7,7 +7,7 @@ import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {once} from 'node:events';
 import {setTimeout as sleep} from 'node:timers/promises';
-import {Worker,isMainThread,parentPort} from 'node:worker_threads';
+import {Worker,isMainThread,parentPort,workerData} from 'node:worker_threads';
 import WebSocket,{WebSocketServer} from 'ws';
 import {createPhysicsReplica} from '@lowtolerance/taf/physics';
 import {createLab} from '../examples/physics-lab/lab.js';
@@ -247,13 +247,25 @@ async function seat(base,tier,i){
   }
 }
 
-if(!isMainThread) await serve();
+// The bitmap renderer and comparison draw must never stall another seat's
+// ACKs or display clock. Start the ANSI 16 worker first.
+if(workerData?.tier) {
+  const {base,tier,index}=workerData;
+  parentPort.postMessage(await seat(base,tier,index));
+} else if(!isMainThread) await serve();
 else {
   const worker=new Worker(new URL(import.meta.url),{env:{...process.env,LAB_REMOTE:remote?'1':'0'}});
   const exit=once(worker,'exit');
   const [port]=await once(worker,'message');
   const base=remote?'wss://'+peer.host+':'+peer.port:'ws://127.0.0.1:'+port;
-  const results=await Promise.all(tiers.map((tier,i)=>seat(base,tier,i)));
+  const results=await Promise.all(tiers.map(async(tier,index)=>{
+    const client=new Worker(new URL(import.meta.url),{
+      workerData:{base,tier,index},env:{...process.env,LAB_REMOTE:remote?'1':'0'}});
+    const done=once(client,'exit');
+    const [metrics]=await once(client,'message');
+    assert.equal((await done)[0],0);
+    return metrics;
+  }));
   assert.equal((await exit)[0],0);
   if(remote) assert.ok(results.flat().every(r=>r.smooth),'smoothness threshold missed');
 }
