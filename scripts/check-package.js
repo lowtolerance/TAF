@@ -19,8 +19,10 @@ try {
   const [pkg] = JSON.parse(npm(root, 'pack', '--json', '--pack-destination', dir));
   const files = new Set(pkg.files.map(entry => entry.path));
   for (const name of ['examples/lantern-run/app.js',
-      ...['controller','animator','rig'].flatMap(name=>[
+      ...['controller','animator','rig','multiplayer','replication','spatial','generation'].flatMap(name=>[
         'docs/game-'+name+'.md','src/game/'+name+'.js','src/game/'+name+'.d.ts']),
+      'src/game/server.js','src/game/server.d.ts','src/game/game-data.js',
+      'examples/echo-vault/app.js','examples/echo-vault/art.js','examples/echo-vault/vault.js',
       'examples/roofline/app.js','examples/roofline/course.js','examples/roofline/art.js',
       'docs/game-ai.md','docs/game-behavior.md','docs/game-navigation.md','docs/game-perception.md',
       'examples/night-watch/app.js','examples/night-watch/simulation.js','examples/night-watch/art.js',
@@ -67,7 +69,7 @@ try {
       'src/dev/web/index.html','src/dev/web/client.js','src/dev/web/style.css','src/dev/web/mark.svg'])
     assert.ok(files.has(name), name);
   for (const path of files)
-    assert.match(path, /^(src\/|examples\/|docs\/(game|game-controller|game-animator|game-rig|game-ai|game-behavior|game-navigation|game-perception|game-world|game-assets|2d|platformer|levels|physics|scene3d|scene3d-obj|scene3d-sequence|web|editing|touch|midi|declarative|terminal-fonts|client-negotiation|w10-ecosystem|sprites|tick-audio|exchanges|fixed-step|input-1\.6|sdk|agents|studio|graphics|bitmap|intents|security|registry|roadmap-1\.5|roadmap-1\.6|deep-links|views|responsive|animation|audio|localization|semantics|translation-tools|packages|package-cli|catalog|ssh|components|focus|workbench|widgets|data-entry|development|sqlite|release|live|foundations|panels)\.md$|LICENSE$|CHANGELOG\.md$|README\.md$|package\.json$)/);
+    assert.match(path, /^(src\/|examples\/|docs\/(game|game-generation|game-spatial|game-multiplayer|game-replication|game-controller|game-animator|game-rig|game-ai|game-behavior|game-navigation|game-perception|game-world|game-assets|2d|platformer|levels|physics|scene3d|scene3d-obj|scene3d-sequence|web|editing|touch|midi|declarative|terminal-fonts|client-negotiation|w10-ecosystem|sprites|tick-audio|exchanges|fixed-step|input-1\.6|sdk|agents|studio|graphics|bitmap|intents|security|registry|roadmap-1\.5|roadmap-1\.6|deep-links|views|responsive|animation|audio|localization|semantics|translation-tools|packages|package-cli|catalog|ssh|components|focus|workbench|widgets|data-entry|development|sqlite|release|live|foundations|panels)\.md$|LICENSE$|CHANGELOG\.md$|README\.md$|package\.json$)/);
 
   writeFileSync(join(dir,'package.json'), '{"private":true,"type":"module"}');
   npm(dir, 'install', '--no-save', join(dir,pkg.filename));
@@ -78,6 +80,14 @@ try {
     import {createGame,packGameAssets,loadGameAssets} from '@lowtolerance/taf/game';
     import './node_modules/@lowtolerance/taf/examples/star-ferry/app.js';
     import './node_modules/@lowtolerance/taf/examples/night-watch/app.js';
+    import {replayGame} from '@lowtolerance/taf/game/multiplayer';
+    import {expedition} from './node_modules/@lowtolerance/taf/examples/echo-vault/vault.js';
+    const trip=expedition(17);
+    for (let i=0;i<100 && trip.state.meta.safe<4;i++) trip.turn();
+    const replay=replayGame(trip.recording(),trip.level.rules);
+    if (replay.meta.safe!==4 || replay.tick!==trip.state.tick ||
+        !trip.level.sonar(trip.state.entities[0]).some(x=>x!==0)) throw Error('Packed expedition failed');
+    trip.close();
     import roofline from './node_modules/@lowtolerance/taf/examples/roofline/app.js';
     import {createAnimator,createRig,createTileController} from '@lowtolerance/taf/game';
     const runner=createTileController({tile:(_,row)=>row>=1 ? '#' : ' ',y:2});

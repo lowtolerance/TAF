@@ -16,11 +16,35 @@ For decision systems, line of sight, hearing, pathfinding and steering, see
 [Game AI and Night Watch](game-ai.md). Run `npm run night-watch` and press I
 to inspect a guard without advancing the simulation.
 
+## Explore Echo Vault
+
+Run `npm run echo-vault` or `npm run echo-vault:web` at 40 × 14 or larger.
+Use arrows or WASD to guide @ to the beacon (*) and then the exit (E).
+Each diver has a separate beacon. All four must reach the exit. X toggles
+the sonar path (+) and a spoken-reader hint. The HUD gives direction,
+distance and wall occlusion even on silent terminals. V starts automatic
+navigation. A manual move takes back control. N changes the seed, T changes
+tier, R resets and Q exits.
+
+[Echo Vault](../examples/echo-vault/app.js) seats three local navigators
+beside you. The standalone file runs offline and can play stereo pings
+after an audio grant. Use `npm run check:game-network` from the checkout
+to exercise four independent loopback connections and a delayed spectator.
+
+These optional modules have separate imports. The core game entry point
+does not load them.
+
+| Wave | Module | Use |
+| --- | --- | --- |
+| G6 | [Multiplayer](game-multiplayer.md) | Matchmaking, host authority, rewind, observers, reconnects, replay and [replication](game-replication.md) |
+| G7 | [Spatial audio](game-spatial.md) | Listener cues, voice priority, zones and mixing with a text equivalent |
+| G8 | [Generation](game-generation.md) | Seeded layouts, connected loot, constrained tiles and persistent terrain edits |
+
 ## Export the demos
 
-Run `npm run export:game` from the checkout to write two standalone HTML
-files in a new temporary directory. The command prints both paths. Open
-either file in a browser with JavaScript. Both start in ANSI 16. Night Watch
+Run `npm run export:game` from the checkout to write three standalone
+HTML files in a new temporary directory. The command prints their paths.
+Open a file in a browser with JavaScript. All three start in ANSI 16. Night Watch
 shows the board immediately and waits for a move. T changes tiers without
 advancing a turn.
 
@@ -28,8 +52,9 @@ Some mobile file viewers block scripts. The [web exporter](web.md) explains
 how to start a game there. The Night Watch download also offers a short
 branching route using only HTML labels and radio buttons. Its boards and
 outcomes are precomputed by the actual simulation. Choosing a route takes
-several turns at once. A read-only viewer may also disable those controls.
-Roofline requires a running simulation.
+several turns at once. Echo Vault provides a guided dive through seed 17,
+one turn per tap, with a restart control. A read-only viewer may also
+disable those controls. Roofline requires a running simulation.
 
 ## Run the rooftops
 

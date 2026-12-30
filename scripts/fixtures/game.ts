@@ -72,3 +72,24 @@ function drive(physics:PhysicsWorld<3>) {
   mirror.set(id,'resolved',motor.sync());
   motor.free();
 }
+
+import {createGameServer,createGameReplica,replayGame} from '@lowtolerance/taf/game/multiplayer';
+import {generateDungeon,createTerrain} from '@lowtolerance/taf/game/generation';
+import {createSpatialMixer} from '@lowtolerance/taf/game/spatial';
+const level=generateDungeon({width:19,height:10,seed:17});
+const tiles=createTerrain({seed:'field'});
+tiles.stream(0,0);
+const entity={id:1,...level.spawn};
+const settings={game:'test/1',initial:{entities:[entity],meta:{seed:17}},
+  update:()=>({entities:[entity],meta:{seed:17}})};
+const server=createGameServer(settings);
+const link=server.join('viewer',{spectator:true})!;
+const client=createGameReplica<typeof entity,{seed:number}>();
+server.step();
+client.apply(link.read());
+const tape=server.recordingData()!;
+const replayed=replayGame(tape,settings);
+const mixer=createSpatialMixer({listener:{position:level.spawn}});
+const {cue}=mixer.play({position:level.exit,label:'Exit'});
+if (!cue.caption || replayed.tick!==client.state?.tick) throw Error('Missing client frame');
+server.close();
