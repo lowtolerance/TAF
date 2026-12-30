@@ -12,6 +12,15 @@ After `npm ci --ignore-scripts` in the checkout, run `npm run studio` in a termi
 4. Use **1** then **Enter** to read the JSX. Press **Esc** to return. **G** advances one sample at a time, starting with Workbench and Night Harbor after Light Table. **T** runs checks on the selected sample.
 5. **A** opens the installed component reference. Select a component with the arrows and Enter. **?** shows the keyboard guide. **Q** quits from the main view.
 
+### Review a file with Copilot
+
+Press **F4** in Files or the editor. The offline review checks the current
+source, including unsaved edits, against TAF's installed API catalog. It
+can suggest an import change and explain a diagnostic from a compiler jump.
+Use the arrow keys or PgUp and PgDn, then Esc to return to the editor.
+Copilot leaves the file and undo history alone. For capture analysis,
+API questions and optional local models see [TAF Copilot](ai-1.8.md#a10--taf-copilot).
+
 ### Inspect Physics Lab
 
 Press **X** in the sample gallery or open `/studio/project/physics-lab/preview` on the local Studio server. The [Lab](physics.md) appears when both optional Rapier packages are installed. It opens paused at tick zero in ANSI 16 with a dynamic body selected. The source browser lists the Lab modules read-only.

@@ -111,6 +111,8 @@ test('web and full include their page dependencies, only full includes the legac
   assert.equal(full.pkg.exports['.'],'./src/index.js');
   assert.ok(full.has('src/sqlite/runner.js') && full.has('src/sqlite/database.js'));
   assert.ok(full.has('src/transport/syncterm-audio.js'));
+  assert.ok(!full.has('src/ai/copilot.js') && !full.has('src/dev/exports.json'));
+  assert.equal(full.pkg.exports['./ai/copilot'],undefined);
   assert.equal(Object.keys(full.pkg.peerDependencies).length,2);
 });
 
@@ -125,7 +127,7 @@ test('feature requests select their exports and only the requested optional solv
 
 test('runtime creation refuses existing destinations, unknown profiles, tools and path inputs',t=>{
   const cwd = temporary(t), directory = join(cwd,'runtime');
-  for (const options of [{profile:'other'},{features:'game'},...['dev','testing','../dev','ui/*','__proto__',''].map(f=>({features:[f]}))])
+  for (const options of [{profile:'other'},{features:'game'},...['dev','testing','ai/copilot','../dev','ui/*','__proto__',''].map(f=>({features:[f]}))])
     assert.throws(()=>buildRuntimePackage({directory,...options}),{code:'TAF_RUNTIME'});
   assert.ok(!existsSync(directory));
   mkdirSync(directory);

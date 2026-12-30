@@ -24,6 +24,7 @@ try {
       'src/ai/agent.js','src/ai/agent.d.ts','src/ai/approval.js','src/ai/approval.d.ts','examples/ai-agent/app.js',
       'src/ai/search-store.js','examples/ai-search/app.js',
       'src/ai/world.js','src/ai/world.d.ts','src/ai/world-state.js','examples/ai-world/app.js',
+      'src/dev/copilot.js','src/dev/copilot-analysis.js','src/ai/copilot.js','src/ai/copilot.d.ts',
       'examples/ai-voice/app.js','examples/ai-vision/app.js',
       ...['vision','vision-ui','vision-image','vision-extract','vision-local'].flatMap(name=>['src/ai/'+name+'.js','src/ai/'+name+'.d.ts']),
       ...['search','embeddings','search-ui','voice','voice-ui','voice-local','voice-browser','voice-windows','voice-linux'].flatMap(name=>['src/ai/'+name+'.js','src/ai/'+name+'.d.ts']),

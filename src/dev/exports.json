@@ -400,6 +400,14 @@
     "LinuxVoiceOptions":{"category":"type","kind":"interface","spans":[[47,389,2]]},
     "linuxVoice":{"category":"value","kind":"function","spans":[[390,479,10]]}
   }},
+  "@lowtolerance/taf/ai/copilot":{"declaration":"src/ai/copilot.d.ts","exports":{
+    "CopilotFinding":{"category":"type","kind":"interface","spans":[[188,309,8]]},
+    "CopilotInput":{"category":"type","kind":"interface","spans":[[74,187,2]]},
+    "CopilotSession":{"category":"type","kind":"interface","spans":[[310,511,14]]},
+    "analyzeProject":{"category":"value","kind":"function","spans":[[512,581,20]]},
+    "createCopilot":{"category":"value","kind":"function","spans":[[655,744,22]]},
+    "previewFix":{"category":"value","kind":"function","spans":[[582,654,21]]}
+  }},
   "@lowtolerance/taf/ai/vision":{"declaration":"src/ai/vision.d.ts","exports":{
     "Region":{"category":"type","kind":"interface","spans":[[214,284,6]]},
     "ScreenSource":{"category":"type","kind":"typealias","spans":[[285,479,7]]},

@@ -5,6 +5,7 @@ provides JSX components. A4 adds opt-in memory. A5 adds a separate agent service
 A6 adds search with optional semantic ranking. A7 adds persistent story worlds.
 A8 adds optional dictation and readback to keyboard conversations.
 A9 inspects reviewed images, documents and TAF screen regions.
+A10 adds developer help to Studio and the CLI.
 Nothing is installed or started by importing TAF.
 Use one Assistant per caller. Unmount it on logout or when changing grants
 or providers. Keep the application usable when the service is unavailable.
@@ -803,3 +804,90 @@ The panel shows non-ASCII evidence as code points on legacy terminals.
 
 Run `npm run check:ai` to test the parser, extractors, model protocols,
 caller isolation, revocation, redaction, keyboard controls and ANSI layouts.
+
+## A10 — TAF Copilot
+
+Press **F4** in Studio's Files tab or editor for a local review of the
+selected file or unsaved buffer. A diagnostic jump also supplies its current
+TAF code until the next edit. Scroll with the arrows or Page Up and Page
+Down. Esc returns to the same buffer. This review never runs a build,
+executes the source, calls a model or saves an edit.
+
+Use the SDK command in an installed project, or substitute
+`node src/dev/cli.js` for `taf` in a framework checkout.
+
+```sh
+taf copilot --demo
+taf copilot --ask "How do I use Button?"
+taf copilot src/app.jsx --diagnostic TAF_COMPILE --json
+taf copilot src/app.jsx --capture report.json --interactive
+```
+
+The first example proposes changing a misspelled import from `Buton` to
+`Button`. The analyzer checks simple one-line named imports in the import
+preamble against installed public exports. It only proposes an edit for an
+unambiguous one-character correction or adjacent transposition. Check
+aliases and uses elsewhere in the file. Run the compiler after reviewing any change. Component questions use the installed prop
+catalog. Diagnostic codes use SDK repair hints.
+
+Supply an existing `taf capture --debug --json` report or a failed replay
+report with `--capture`. Copilot uses measurements including frame misses,
+queue overflows, deferred output, incomplete cleanup and narrow layouts.
+It does not inspect recorded keystrokes, the screen transcript or event
+contents. Only run capture on a trusted app. The Copilot command reads
+explicit regular files as UTF-8, with a maximum of 65,536 source code units
+and 4 MiB of JSON. Local output can contain the original import line.
+Review it before sharing. An empty findings array means no local rule fired.
+
+### Optional model review
+
+```sh
+taf copilot src/app.jsx --interactive --ollama MODEL --ask "Explain Button"
+taf copilot src/app.jsx --interactive --llama MODEL --lines 3-5
+```
+
+Use a model already served on the host's loopback interface. Enter runs
+another local analysis. **F3** shows the proposed request. Inspect the
+question, summary and numbered excerpts, then use **Y** on the last page
+to send once. N or Esc cancels. Resizing cancels an open confirmation.
+Esc also cancels a waiting request. Esc from the results exits.
+
+By default only the question and local findings are eligible for model
+review. File paths, raw diagnostics, capture contents, proposed diffs and
+source lines are excluded. To include code, explicitly select 1–8 lines
+with `--lines FIRST-LAST`. Each must fit in 300 UTF-16 units including
+its line label. The A9 review ranks the combined evidence by the question
+and includes at most eight excerpts. Check the actual selection before
+sending. Remove secrets from selected text and from the question.
+References such as L2 name evidence rows. Source labels name file lines.
+
+The adapter requests a short cited explanation. Unavailable models,
+invalid references and extra action fields leave the offline findings in
+place. No generated answer is executed or applied. A local server controls
+its own storage and routing.
+
+### Developer API
+
+```js
+import {analyzeProject,previewFix,createCopilot} from '@lowtolerance/taf/ai/copilot';
+
+const findings = analyzeProject({source,diagnostic:'TAF_COMPILE',capture});
+const suggestion = findings.find(f => f.fix);
+if (suggestion) showDiff(source,previewFix(source,suggestion));
+
+const assistant = createCopilot({identity,enabled:true,provider});
+try {
+  const {review} = assistant.inspect({source,question:'Explain Button'});
+  if (await confirmReview(review)) {
+    showAnswer(await assistant.explain(review,{confirm:true}));
+  }
+} finally { assistant.discard(); }
+```
+
+`previewFix` returns a new string only after rechecking the proposed line
+and correction against the current source. It preserves original line
+endings. Use the invocation identity and lifecycle described under A9.
+Changing the review, disposing the invocation or withdrawing its grant
+cancels outstanding work. Copilot ships with the development SDK. Generated
+runtime packages, including the full profile, omit the assistant and its
+development catalogs.

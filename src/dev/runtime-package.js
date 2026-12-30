@@ -13,7 +13,9 @@ const invalid = message => { throw new ProjectError('TAF_RUNTIME',message); };
 function catalog(manifest) {
   const entries = new Map();
   for (const [key,target] of Object.entries(manifest.exports)) {
-    if (key === './dev' || key === './testing') continue;
+    // Copilot needs the SDK's diagnostic and component catalogs. Keep the
+    // development assistant out of all deployed app runtimes, including full.
+    if (key === './dev' || key === './testing' || key === './ai/copilot') continue;
     const file = target.slice(2);
     if (!key.endsWith('/*')) entries.set(key,file);
     else for (const name of readdirSync(join(root,posix.dirname(file)))) {
