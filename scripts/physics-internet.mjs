@@ -107,6 +107,7 @@ async function serve(){
             p.confirm=false;
             const flight=confirmedFlight(room.bay,p.player,worldId);
             p.socket.send(JSON.stringify({flight,d}),{compress:false});
+            p.reverse?.postMessage({reply:{flight,d}});
           }
           if(n%3===0) send();
         }
@@ -215,10 +216,16 @@ async function seat(base,tier,i){
       if(viaReverse) s.reverseWins++;
       s.latency.push(elapsed);
     }
+    function confirm({d,flight}){
+      if(!s || d!==s.d || flight.ack<=s.shown || flight.ack>s.seq || flight.id!==s.id) return;
+      s.flight=flight;
+      paint(s.current,false);
+    }
     function bridge(msg){
       if(msg.reply){
         if(socket.readyState===WebSocket.OPEN) socket.send(JSON.stringify(msg),{compress:false});
-      } else receipt(msg,true);
+      } else if(msg.flight) confirm(msg);
+      else receipt(msg,true);
     }
     reverse?.on('message',bridge);
     socket.on('close',()=>reverse?.off('message',bridge));
@@ -228,7 +235,7 @@ async function seat(base,tier,i){
       if(id){
         s={id,d,received:new Set(),primary:[],reverseWins:0,pred:createSkylinePrediction(),responses:new Map(),control:createDisplay(),clock:createLabPlayout(),arrivals:[],visible:[],buffered:[],shown:0,replica:createPhysicsReplica(),draw:createDisplay(),times:[],latency:[],sent:new Map(),seq:0,first:performance.now()};
         function input(){
-          if(!s.last || s.last>=ticks-60) return;
+          if(!s.last || s.last>=ticks-60 || performance.now()-s.first>=ticks*1000/60-1000) return;
           const seq=++s.seq,now=performance.now();
           const keys=d===3?['right',' ','left','up','right',' ','left','down']:['right',' ','left',' '];
           const key=keys[(seq-1)%keys.length];
@@ -252,10 +259,7 @@ async function seat(base,tier,i){
         return;
       }
       if(flight){
-        if(flight.ack>s.shown && flight.ack<=s.seq){
-          s.flight=flight;
-          paint(s.current,false);
-        }
+        confirm({d,flight});
         return;
       }
       if(done){
