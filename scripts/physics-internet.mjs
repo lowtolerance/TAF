@@ -35,12 +35,12 @@ async function tunnel(port,dir) {
   let diagnostic='';
   child.stderr.on('data',b=>{diagnostic=(diagnostic+b).slice(-16384);});
   for(let i=0;i<180 && child.exitCode===null;i++) {
-    const url=diagnostic.match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com/);
-    if(url) return {child,url:url[0].replace('https:','wss:')};
+    const url=diagnostic.match(/https:\/\/(?!api\.)[a-z0-9-]+\.trycloudflare\.com/);
+    if(url && /Registered tunnel connection/i.test(diagnostic)) return {child,url:url[0].replace('https:','wss:')};
     await sleep(250);
   }
   child.kill();
-  throw Error('Temporary relay unavailable');
+  throw Error('Temporary relay unavailable '+diagnostic.split('\n').filter(l=>l.includes('ERR')).slice(-2).map(l=>l.replace(/[a-z0-9-]+\.trycloudflare\.com/gi,'[relay]').slice(0,180)).join(' '));
 }
 
 async function server() {
@@ -165,7 +165,10 @@ async function client({url,key,d},index) {
       state.frames++;
     });
     try {await once(socket,'open');return state;}
-    catch {socket.terminate();await sleep(1500);}
+    catch (err) {
+      if(!index) console.warn('Handshake',err.code??err.message.match(/response: [0-9]+/)?.[0]??err.name);
+      socket.terminate();await sleep(1500);
+    }
   }
   throw Error('WebSocket handshake timeout');
 }
