@@ -69,7 +69,9 @@ async function server() {
             peer.inputs++;
           }
         });
-        socket.send(JSON.stringify({id:peer.player.id}));
+        // The edge forwards a Ray ID to the origin. A WebSocket 101
+        // response need not mirror it back to the client.
+        socket.send(JSON.stringify({id:peer.player.id,edge:!!req.headers['cf-ray']}));
       }
       listener.on('connection',accept);
       try {
@@ -135,10 +137,16 @@ async function client({url,key,d},index) {
       handshakeTimeout:8000,perMessageDeflate:false});
     const state={socket,replica:createPhysicsReplica(),frames:0,updates:0,edge:false};
     const draw=createDisplay(),tier=tiers[index];
-    socket.on('upgrade',res=>{state.edge=!!res.headers['cf-ray'];});
+    socket.on('upgrade',res=>{
+      if(relay) {
+        assert.ok(res.socket.encrypted && res.socket.authorized);
+        assert.ok(new URL(url).hostname.endsWith('.trycloudflare.com'));
+        state.tls=true;
+      }
+    });
     socket.on('message',wire=>{
       const packet=JSON.parse(wire);
-      if(packet.id) {state.id=packet.id;return;}
+      if(packet.id) {state.id=packet.id;state.edge=packet.edge;return;}
       assert.ok(state.replica.receive(packet));
       const {current}=state.replica;
       const tick=current.snapshot.tick;
@@ -174,10 +182,11 @@ else {
     const [{final,max,over}]=await result;
     for(const [i,s] of seats.entries()) {
       assert.equal(s.edge,relay);
+      assert.equal(!!s.tls,relay);
       assert.deepEqual(s.replica.current.snapshot,final.snapshot);
       assert.deepEqual(s.replica.current.meta,final.meta);
       assert.ok(s.frames>=3 && s.last===ticks);
-      console.log(JSON.stringify({dimension,tier:tiers[i],edge:s.edge,frames:s.frames,updates:s.updates,
+      console.log(JSON.stringify({dimension,tier:tiers[i],edge:s.edge,tls:!!s.tls,frames:s.frames,updates:s.updates,
         tick:s.last,maxTickMs:+max.toFixed(3),over}));
       s.socket.close();
     }
