@@ -1,4 +1,4 @@
-// Build standalone examples. All five demos also include real board
+// Build standalone examples. The demos also include real board
 // states and route controls for viewers that only render HTML and CSS.
 import assert from 'node:assert/strict';
 import {cpSync,mkdirSync,mkdtempSync,readFileSync,rmSync,symlinkSync,writeFileSync} from 'node:fs';
@@ -18,6 +18,8 @@ import {voyage,nextMove} from '../examples/star-ferry/app.js';
 import {textChart} from '../examples/star-ferry/art.js';
 import {createCourse,goal} from '../examples/roofline/course.js';
 import {cells as roofCells} from '../examples/roofline/art.js';
+import {start,choose,options,describe,recommend} from '../examples/ashwing/run.js';
+import {cells as ashCells} from '../examples/ashwing/art.js';
 import {prompt} from '../examples/tidepost/app.js';
 
 const choices=[
@@ -31,6 +33,28 @@ const choices=[
 const moves={w:'up',d:'right',s:'down',x:'whistle','.':'wait'};
 const escape=text=>text.replace(/[<>&]/g,ch=>({'<':'&lt;','>':'&gt;','&':'&amp;'})[ch]);
 const link=(label,next)=>'<label for="route'+next+'">'+escape(label)+'</label>';
+
+function ashwing(html) {
+  const pages=[],outcomes=new Set();
+  function visit(s) {
+    const id=pages.length;
+    assert.ok(id<64 && s.stage!=='lost','bounded guided duel');
+    pages.push('');
+    const all=options(s),next=recommend(s);
+    const choices=all.filter(c=>c.id===next || ['offer','fate'].includes(s.stage));
+    choices.sort((a,b)=>Number(b.id===next)-Number(a.id===next));
+    const buttons=choices.map(c=>link(c.text,visit(choose(s,c.id)))).join('');
+    if (!all.length) outcomes.add(s.ending);
+    const [main,detail]=describe(s);
+    const status=s.stage==='duel'?'HP '+s.hp+' · MP '+s.power.resources.mana+' · Dragon '+s.enemy+' · ':'';
+    pages[id]=step(id,main,ashCells(s,'ansi16',80,20,id,.5),status+detail,
+      buttons+(id?link('Restart',0):''));
+    return id;
+  }
+  visit(start());
+  assert.deepEqual(outcomes,new Set(['share','vale','brood']));
+  return pocket(html,pages,'Choose an oath and follow the guided duel.','Ask Mara about the egg to unlock a third ending.');
+}
 
 function ferry(html) {
   const pages=[],trip=voyage();
@@ -164,6 +188,7 @@ function pocket(html,pages,intro,legend) {
 
 const out=mkdtempSync(join(tmpdir(),'taf-games-'));
 for (const [name,title,file,guide] of [
+  ['ashwing','Ashwing','Ashwing.html',ashwing],
   ['star-ferry','Star Ferry','Star-Ferry.html',ferry],
   ['night-watch','Night Watch','Night-Watch-Mobile.html',nightWatch],
   ['roofline','Roofline','Roofline.html',roofline],

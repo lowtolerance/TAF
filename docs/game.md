@@ -17,6 +17,41 @@ For decision systems, line of sight, hearing, pathfinding and steering, see
 [Game AI and Night Watch](game-ai.md). Run `npm run night-watch` and press I
 to inspect a guard without advancing the simulation.
 
+## Play Ashwing
+
+Run `npm run ashwing` or `npm run ashwing:web` at 40 × 14 or larger.
+Ask Mara why the fire disappeared. Buy scale mail to soften each blow
+or a lens to strengthen your flare. Forge a sunblade and train a skill.
+Read the dragon’s next attack before acting. Guard blocks breath, clears
+poison and recovers two mana. A dimmed Flare shows its remaining cooldown.
+
+Choose with **X**, **Z** or **C**, or use arrows and Enter. **V** starts
+or stops automatic play. **T** changes the display without spending a
+turn. **R** restarts and **Q** exits. The web version opens in ANSI 16.
+The [art](../examples/ashwing/art.js) uses separate compact silhouettes
+and the same eclipse, forge and battle cues in all four tiers.
+
+G10 adds ten optional modules. Import only the paths you need under
+`@lowtolerance/taf/game/`. The [game rules](../examples/ashwing/run.js)
+combine them independently of the [view](../examples/ashwing/app.js).
+
+| Module | Use |
+| --- | --- |
+| [combat](game-combat.md) | Damage, armor, hitboxes and projectile sweeps |
+| [inventory](game-inventory.md) | Stacks, containers and equipment |
+| [abilities](game-abilities.md) | Costs, cooldowns and effects |
+| [status](game-status.md) | Timed damage, buffs and debuffs |
+| [quests](game-quests.md) | Prerequisites, objectives and event triggers |
+| [dialogue](game-dialogue.md) | Conditional choices and branching conversations |
+| [economy](game-economy.md) | Vendor stock, currencies and trades |
+| [progression](game-progression.md) | Experience, levels and skill ranks |
+| [factions](game-factions.md) | Player standing and relations between groups |
+| [crafting](game-crafting.md) | Recipes, reserved ingredients and timed batches |
+
+Run `npm run check:game-play` to compare an uninterrupted game to a JSON
+reload at every choice. The replay covers 20 winning routes and a loss.
+It prints a state digest and four frame digests for cross-platform checks.
+
 ## Run Tidepost
 
 Run `npm run tidepost` or `npm run tidepost:web` at 40 × 14 or larger.
@@ -56,14 +91,14 @@ does not load them.
 
 ## Export the demos
 
-Run `npm run export:game` from the checkout to write five standalone
+Run `npm run export:game` from the checkout to write six standalone
 HTML files in a new temporary directory. The command prints their paths.
-Open a file in a browser with JavaScript. All five start in ANSI 16. Night Watch
+Open a file in a browser with JavaScript. All six start in ANSI 16. Night Watch
 shows the board immediately and waits for a move. T changes tiers without
 advancing a turn.
 
 Some mobile file viewers block scripts. The [web exporter](web.md) explains
-how to start a game there. All five files contain a guided mode. The build
+how to start a game there. All six files contain a guided mode. The build
 runs the simulation and encodes the ANSI board with both cell colors,
 block geometry and shading. Star Ferry follows the pilot to both docks.
 Night Watch offers a branching route using HTML labels and radio buttons. Choosing a route takes
@@ -71,6 +106,8 @@ several turns at once. Echo Vault provides a guided dive through seed 17,
 one turn per tap, with a restart control. Tidepost includes the entire
 handoff as a guided route without live saves. A read-only viewer may also
 disable those controls. Roofline lets you step through the courier’s run.
+Ashwing lets you choose the oath and the fate of the fire. Equipment,
+training and combat follow the recommended moves in this guided version.
 
 ## Run the rooftops
 

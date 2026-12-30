@@ -119,3 +119,37 @@ import {createBlockArt} from '@lowtolerance/taf/game/blocks';
 const beacon=createBlockArt(2,1,{m:[1,160,0xff0000],w:[15,231,0xffffff]});
 beacon.stamp(0,0,[' w','mm']);
 beacon.finish();
+
+import {createWorkshop} from '@lowtolerance/taf/game/crafting';
+import {createInventory,equipItem} from '@lowtolerance/taf/game/inventory';
+import {createTrader,createVendor,buyItem} from '@lowtolerance/taf/game/economy';
+import {applyDamage,stepProjectile} from '@lowtolerance/taf/game/combat';
+import {createAbilities,useAbility} from '@lowtolerance/taf/game/abilities';
+import {createStatuses,applyStatus,statusValue} from '@lowtolerance/taf/game/status';
+import {createQuests} from '@lowtolerance/taf/game/quests';
+import {createDialogue} from '@lowtolerance/taf/game/dialogue';
+import {createFactions} from '@lowtolerance/taf/game/factions';
+import {createProgression,gainExperience,learnSkill} from '@lowtolerance/taf/game/progression';
+{
+  const items={ore:{stack:2},blade:{slot:'hand'}}, containers={bag:3};
+  const vendor=createVendor({inventory:createInventory({items,containers,stock:{bag:{ore:1}}}),
+    balances:{gold:0},prices:{ore:{currency:'gold',buy:1}}});
+  const hero=createTrader({inventory:createInventory({items,containers}),balances:{gold:2}});
+  const trade=buyItem(hero,vendor,{item:'ore',container:'bag',store:'bag'})!;
+  const shop=createWorkshop({forge:{ingredients:{ore:1},products:{blade:1}}});
+  const made=shop.start(shop.open(trade.hero.inventory),'bag','forge')!;
+  equipItem(made.inventory,'bag','blade');
+  const quests=createQuests({hunt:{objectives:{strike:1}}});
+  const dialogue=createDialogue({hello:{text:'Ready?'}});
+  const guild=createFactions(['Vale']);
+  guild.adjust(guild.start(),'Vale',1);
+  dialogue.view(dialogue.start('hello'));
+  const cast=useAbility(createAbilities({mana:3}),{id:'shot',effects:[{kind:'hit',strength:3}]})!;
+  const hit=stepProjectile({x:0,y:0,w:1,h:1,vx:4,vy:0,ttl:1},[{id:'drake',x:2,y:0,w:1,h:1}]);
+  const buffs=applyStatus(createStatuses(),{id:'guard',modifiers:{armor:1},duration:1});
+  if (hit.hit) {
+    applyDamage({hp:8,armor:statusValue(buffs,'armor',0)},cast.effects[0].strength);
+    quests.trigger(quests.accept(quests.start(),'hunt'),'strike');
+  }
+  learnSkill(gainExperience(createProgression({thresholds:[2],skills:{ward:{max:1}}}),2),'ward');
+}
