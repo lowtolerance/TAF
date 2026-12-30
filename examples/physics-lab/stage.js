@@ -409,7 +409,7 @@ export function createStage(tier,cols,rows) {
       scene.children.length=0;
       fixed=undefined;
       const paint=bay.skyline?paintCity:bay.undertow?paintHarbor:bay.yard?paintFoundry:paintTrack;
-      const camera=paint(scene,bay,player,detail,{link,pose,orb,aspect});
+      const camera=paint(scene,bay,player,detail,{link,pose,orb,aspect,cols});
       return instrument(view,scene,camera,bay,player,cols,rows,detail);
     }
     if(fixed===undefined || course!==bay.course){

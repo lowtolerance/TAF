@@ -95,9 +95,9 @@ function ring(scene,body,passed,detail,depth) {
   }
   if(detail) g.light(0,0,-.5,passed?0x47ffc4:0xffd13c,4,1.1);
 }
-function glider(scene,p,local,detail,tick) {
+function glider(scene,p,local,detail,tick,small=false) {
   const [x,y,z=0]=p.body.position;
-  const g=scene.group({x,y,z,roll:Math.atan2(p.body.velocity[1],p.speed)*.62});
+  const g=scene.group({x,y,z,scale:small?1.32:1,roll:Math.atan2(p.body.velocity[1],p.speed)*.62});
   const paint=local?red:teal, trim=local?snow:aqua;
   const flare=p.boost?yellow:orange;
   const length=(p.boost?2:.84)+.2*Math.cos(tick*1.6);
@@ -118,7 +118,8 @@ function glider(scene,p,local,detail,tick) {
   }
   if(local) {
     const flag=p.flash?mint:snow;
-    scene.triangle([x-.47,y+1.66,z],[x+.47,y+1.66,z],[x,y+1.08,z],flag);
+    if(small) scene.box(x,y+1.92,z,1.16,.52,.1,flag);
+    else scene.triangle([x-.47,y+1.66,z],[x+.47,y+1.66,z],[x,y+1.08,z],flag);
     if(p.flash) for(let i=0;i<8;i++) {
       const a=i*Math.PI/4,r=2.6-p.flash*.08;
       scene.box(x+r*Math.sin(a),y+r*Math.cos(a),z-.9,.24,.24,.24,mint);
@@ -126,11 +127,26 @@ function glider(scene,p,local,detail,tick) {
   }
 }
 
-export function paintCity(scene,bay,player,detail,{aspect}) {
+export function paintCity(scene,bay,player,detail,{aspect,cols}) {
   const pilot=bay.pilots.get(player)??bay.pilots.values().next().value;
   const x=pilot?.body.position[0]??bay.start, depth=bay.dimensions===3;
-  const center=x+5, z=depth?12:0;
+  const small=cols<64, tall=aspect<1.52;
+  const center=x+(tall?3.7:5), z=depth?12:0;
   backdrop(scene,center,detail,Math.min(3,Math.max(0,Math.floor(x/district))));
+  if(tall) {
+    // Tall terminals reveal the back of the skyline under the thin street.
+    // Extend the retaining wall below it and give the lower deck some scale.
+    const face=z-(depth?12:3);
+    if(depth) scene.box(center,-.32,z,96,.22,24,black);
+    scene.box(center,-36,face+.3,96,71.9,.24,black);
+    scene.box(center,-2,face+.08,96,.22,.14,teal);
+    for(let i=-6;i<=6;i++) {
+      const u=4*(i+Math.floor(center/4));
+      scene.box(u,-3.4,face,.56,2.6,.21,slate);
+      scene.box(u+2,-2.8,face,1.6,.28,.16,orange);
+    }
+    scene.box(center,-4.8,face,96,.28,.17,slate);
+  }
   for(const [body,kind] of bay.pieces) {
     const [u,y,v=0]=body.position;
     if(Math.abs(u-center)>32) continue;
@@ -149,9 +165,9 @@ export function paintCity(scene,bay,player,detail,{aspect}) {
     if(p===pilot || Math.abs(p.body.position[0]-x)>27) continue;
     glider(scene,p,false,detail,bay.world.tick);
   }
-  if(pilot) glider(scene,pilot,true,detail,bay.world.tick);
+  if(pilot) glider(scene,pilot,true,detail,bay.world.tick,small);
   const distance=depth?34:86,pitch=depth?-.19:0,yaw=depth?.31:0;
-  const reach=distance*Math.cos(pitch),span=Math.max(31,aspect*15.4);
+  const reach=distance*Math.cos(pitch),span=Math.max(tall?22:31,aspect*15.4);
   return {x:center-reach*Math.sin(yaw),y:6.6-distance*Math.sin(pitch),z:z-reach*Math.cos(yaw),
     yaw,pitch,fov:2*Math.atan(span/(2*distance)),aspect};
 }

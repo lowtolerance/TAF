@@ -25,6 +25,12 @@ async function open(t,d,count=2) {
 for(const d of [2,3]) {
   test(d+'D Skyline only lights scored rings and replays evicted city blocks at all four tiers',async t=>{
     const {room,host,peer,bay}=await open(t,d);
+    // On a tall 40-column viewport the scene extends below the road deck.
+    // Keep distant blue buildings out of that cutaway and the pilot visible.
+    const narrow=createDisplay()(room,host,'ansi16',40,32);
+    assert.ok(narrow.fg.includes(9));
+    for(const colors of [narrow.fg,narrow.bg])
+      assert.ok(!colors.slice(22*40,29*40).includes(4));
     const replica=createPhysicsReplica();
     const read=()=>{
       assert.ok(replica.receive(wire(room.packet(replica.sequence))));
