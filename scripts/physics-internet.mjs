@@ -42,7 +42,7 @@ async function server() {
   const key=randomBytes(32).toString('hex'), dir=await mkdtemp(tmpdir()+'/skyline-');
   let edge;
   const fromEdge=req=>!!edge && req.headers.host===new URL(edge.url).host;
-  const listener=new WebSocketServer({host:'127.0.0.1',port:0,maxPayload:512,perMessageDeflate:false,
+  const listener=new WebSocketServer({host:'127.0.0.1',port:0,maxPayload:512,perMessageDeflate:true,
     verifyClient:({req})=>req.headers['x-lab-key']===key && (!relay||fromEdge(req))});
   await once(listener,'listening');
   try {
@@ -58,6 +58,7 @@ async function server() {
         peers.set(index,peer);
         socket.on('message',message=>{
           const [ack,key]=JSON.parse(message);
+          if(ack===0 && !peer.ready) {peer.ready=true;return;}
           assert.ok(ack>peer.ack && ack===peer.sent);
           peer.ack=ack;
           if(key && room.bay.world.tick<ticks) {
@@ -72,7 +73,7 @@ async function server() {
       try {
         parentPort.postMessage({url,key,d});
         const deadline=Date.now()+90000;
-        while(peers.size<4) {assert.ok(Date.now()<deadline,'client startup timeout');await sleep(10);}
+        while(peers.size<4 || [...peers.values()].some(p=>!p.ready)) {assert.ok(Date.now()<deadline,'client startup timeout');await sleep(10);}
         const leader=peers.get(0).player;
         if(d===3) leader.input('d');
         leader.input('x');
@@ -103,6 +104,7 @@ async function server() {
             }
             await sleep(5);
           }
+          console.log('seat',p.player.id,'inputs',p.inputs,'final sequence',p.ack);
           assert.ok(p.inputs>0);
         }
         const max=Math.max(...costs);
@@ -129,7 +131,7 @@ async function client({url,key,d},index) {
   const deadline=Date.now()+25000;
   while(Date.now()<deadline) {
     const socket=new WebSocket(url+'/'+d,{headers:{'x-lab-key':key,'x-seat':String(index),'User-Agent':'TAF-Physics-Integration/1.7'},
-      handshakeTimeout:8000,perMessageDeflate:false});
+      handshakeTimeout:8000,perMessageDeflate:true});
     const state={socket,replica:createPhysicsReplica(),frames:0,updates:0,edge:false};
     const draw=createDisplay(),tier=tiers[index];
     socket.on('upgrade',res=>{
@@ -141,7 +143,7 @@ async function client({url,key,d},index) {
     });
     socket.on('message',wire=>{
       const packet=JSON.parse(wire);
-      if(packet.id) {state.id=packet.id;state.edge=packet.edge;return;}
+      if(packet.id) {state.id=packet.id;state.edge=packet.edge;socket.send('[0,null]');return;}
       assert.ok(state.replica.receive(packet));
       const {current}=state.replica;
       const tick=current.snapshot.tick;
