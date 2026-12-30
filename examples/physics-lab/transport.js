@@ -67,3 +67,14 @@ export function createLabPlayout({delayMs=55,hz=60}={}) {
   }
   return {push,take,get due(){return queue[0]?.due;},get skipped(){return skipped;}};
 }
+
+// Redundant control messages travel over two independent ordered links.
+// Either copy can win. Only the authoritative submitter produces receipts.
+export function createLabControls(player,send){
+  function receive(seq,key){
+    if(seq!==player.ack+1 || !player.submit(seq,key)) return false;
+    send(seq);
+    return true;
+  }
+  return {receive};
+}

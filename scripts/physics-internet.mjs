@@ -7,11 +7,11 @@ import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {once} from 'node:events';
 import {setTimeout as sleep} from 'node:timers/promises';
-import {Worker,isMainThread,parentPort,workerData} from 'node:worker_threads';
+import {MessageChannel,Worker,isMainThread,parentPort,workerData} from 'node:worker_threads';
 import WebSocket,{WebSocketServer} from 'ws';
 import {createPhysicsReplica} from '@lowtolerance/taf/physics';
 import {createLab} from '../examples/physics-lab/lab.js';
-import {createLabTransport,createLabPlayout} from '../examples/physics-lab/transport.js';
+import {createLabControls,createLabTransport,createLabPlayout} from '../examples/physics-lab/transport.js';
 import {createSkylinePrediction,confirmedFlight,applyConfirmedFlight} from '../examples/physics-lab/prediction.js';
 import {labView} from '../examples/physics-lab/replay.js';
 import {createDisplay} from '../examples/physics-lab/app.js';
@@ -41,17 +41,24 @@ async function serve(){
   listener.on('connection',(socket,req)=>{
     const i=tiers.findIndex(t=>req.url==='/'+t);
     if(i<0 || peers.has(i) || (remote && !req.socket.authorized)) return socket.terminate();
-    const p={socket};
+    const reverse=workerData?.ports?.[i];
+    const p={socket,reverse};
     peers.set(i,p);
-    socket.on('message',wire=>{
-      const [d,ack,seq,key]=JSON.parse(wire);
+    function receive([d,ack,seq,key]){
       if(d!==dimension || !p.link) return;
       if(ack) p.link.acknowledge(ack,performance.now());
-      if(seq && running && seq>p.player.ack){
-        assert.ok(p.player.submit(seq,key));
-        p.confirm=true;
-        socket.send(JSON.stringify({echo:seq,d}),{compress:false});
-      }
+      if(seq && running && p.controls.receive(seq,key)) p.confirm=true;
+    }
+    socket.on('message',wire=>{
+      const msg=JSON.parse(wire);
+      if(Array.isArray(msg)) receive(msg);
+      else if(msg.reply) reverse?.postMessage(msg.reply);
+    });
+    reverse?.on('message',msg=>{
+      if(msg.command){
+        if(socket.readyState===WebSocket.OPEN)
+          socket.send(JSON.stringify(msg),{compress:false});
+      } else receive(msg.remoteInput);
     });
   });
   parentPort.postMessage(listener.address().port);
@@ -67,6 +74,11 @@ async function serve(){
         for(const p of seats){
           p.confirm=false;
           p.player=room.join();
+          p.controls=createLabControls(p.player,seq=>{
+            const receipt={echo:seq,d};
+            p.socket.send(JSON.stringify(receipt),{compress:false});
+            p.reverse?.postMessage({reply:receipt});
+          });
           p.link=createLabTransport(room,{limit:12,retryMs:650});
         }
         if(d===3) seats[0].player.input('d');
@@ -119,6 +131,7 @@ async function serve(){
     for(const p of seats) p.socket.close();
     await Promise.all(seats.map(p=>once(p.socket,'close')));
   } finally {
+    for(const port of workerData?.ports??[]) port.close();
     for(const p of peers.values()) p.socket.terminate();
     listener.close();
     http?.close();
@@ -192,10 +205,28 @@ async function seat(base,tier,i){
     const socket=new WebSocket(base+'/'+tier,{...tls,servername:remote?'skyline.test':undefined,
       handshakeTimeout:7000,perMessageDeflate:{threshold:512,clientNoContextTakeover:true}});
     socket.on('upgrade',res=>{if(remote) assert.ok(res.socket.authorized && res.socket.encrypted);});
+    const reverse=workerData.reverse;
+    function receipt({d,echo},viaReverse){
+      if(!s || d!==s.d || !s.sent.has(echo)) return;
+      const elapsed=performance.now()-s.sent.get(echo);
+      if(!viaReverse) s.primary.push(elapsed);
+      if(s.received.has(echo)) return;
+      s.received.add(echo);
+      if(viaReverse) s.reverseWins++;
+      s.latency.push(elapsed);
+    }
+    function bridge(msg){
+      if(msg.reply){
+        if(socket.readyState===WebSocket.OPEN) socket.send(JSON.stringify(msg),{compress:false});
+      } else receipt(msg,true);
+    }
+    reverse?.on('message',bridge);
+    socket.on('close',()=>reverse?.off('message',bridge));
     socket.on('message',wire=>{
-      const {d,id,echo,flight,done,inputs,retries,packet}=JSON.parse(wire);
+      const {command,d,id,echo,flight,done,inputs,retries,packet}=JSON.parse(wire);
+      if(command){reverse?.postMessage({remoteInput:command});return;}
       if(id){
-        s={id,d,pred:createSkylinePrediction(),responses:new Map(),control:createDisplay(),clock:createLabPlayout(),arrivals:[],visible:[],buffered:[],shown:0,replica:createPhysicsReplica(),draw:createDisplay(),times:[],latency:[],sent:new Map(),seq:0,first:performance.now()};
+        s={id,d,received:new Set(),primary:[],reverseWins:0,pred:createSkylinePrediction(),responses:new Map(),control:createDisplay(),clock:createLabPlayout(),arrivals:[],visible:[],buffered:[],shown:0,replica:createPhysicsReplica(),draw:createDisplay(),times:[],latency:[],sent:new Map(),seq:0,first:performance.now()};
         function input(){
           if(!s.last || s.last>=ticks-60) return;
           const seq=++s.seq,now=performance.now();
@@ -207,7 +238,9 @@ async function seat(base,tier,i){
           const previous=s.pred.settled?s.image:null;
           if(previous) [s.draw,s.control]=[s.control,s.draw];
           assert.ok(s.pred.submit(seq,key,now));
-          socket.send(JSON.stringify([d,0,seq,key]));
+          const command=[d,0,seq,key];
+          socket.send(JSON.stringify(command),{compress:false});
+          reverse?.postMessage({command});
           paint(s.current,false,previous);
         }
         timer=setInterval(input,250);
@@ -215,7 +248,7 @@ async function seat(base,tier,i){
       }
       assert.equal(d,s.d);
       if(echo){
-        s.latency.push(performance.now()-s.sent.get(echo));
+        receipt({d,echo},false);
         return;
       }
       if(flight){
@@ -229,6 +262,7 @@ async function seat(base,tier,i){
         assert.equal(hash(s.replica.current),done);
         assert.equal(s.replica.current.snapshot.tick,ticks);
         assert.equal(inputs,s.latency.length);
+        assert.equal(inputs,s.primary.length);
         assert.equal(s.last,ticks);
         assert.equal(s.shown,inputs);
         assert.ok(inputs>0 && s.times.length>1);
@@ -247,7 +281,7 @@ async function seat(base,tier,i){
         const smooth=s.times.length>=ticks*.3 && gap95<=85 && maxGap<=250 && rtt95<=180 &&
           elapsed<=ticks*1000/60+500 && response95<=85 && early>=inputs*.95;
         const result={tier,d,remote,from:process.platform,to:peer?.platform,frames:s.times.length,
-          inputs,early,response95,retries,arrival95,gap95,maxGap,rtt95,visible95,buffered95,medianSavedMs,elapsed:Math.round(elapsed),smooth};
+          inputs,early,response95,retries,reverseWins:s.reverseWins,primary95:percentile(s.primary,.95),arrival95,gap95,maxGap,rtt95,visible95,buffered95,medianSavedMs,elapsed:Math.round(elapsed),smooth};
         console.log(JSON.stringify(result));
         results.push(result);
         return;
@@ -290,15 +324,20 @@ async function seat(base,tier,i){
 if(workerData?.tier) {
   const {base,tier,index}=workerData;
   parentPort.postMessage(await seat(base,tier,index));
+  workerData.reverse?.close();
 } else if(!isMainThread) await serve();
 else {
-  const worker=new Worker(new URL(import.meta.url),{env:{...process.env,LAB_REMOTE:remote?'1':'0'}});
+  // Local channels connect the client and host workers on each machine.
+  // Only network-received commands are delivered to the authoritative host.
+  const channels=tiers.map(()=>new MessageChannel());
+  const ports=channels.map(c=>c.port1);
+  const worker=new Worker(new URL(import.meta.url),{workerData:{ports},transferList:ports,env:{...process.env,LAB_REMOTE:remote?'1':'0'}});
   const exit=once(worker,'exit');
   const [port]=await once(worker,'message');
   const base=remote?'wss://'+peer.host+':'+peer.port:'ws://127.0.0.1:'+port;
   const results=await Promise.all(tiers.map(async(tier,index)=>{
     const client=new Worker(new URL(import.meta.url),{
-      workerData:{base,tier,index},env:{...process.env,LAB_REMOTE:remote?'1':'0'}});
+      workerData:{base,tier,index,reverse:channels[index].port2},transferList:[channels[index].port2],env:{...process.env,LAB_REMOTE:remote?'1':'0'}});
     const done=once(client,'exit');
     const [metrics]=await once(client,'message');
     assert.equal((await done)[0],0);

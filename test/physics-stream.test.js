@@ -284,3 +284,24 @@ test('live display clock spaces bursts, discards stale work and resets after sta
   assert.equal(clock.take(3051).snapshot.tick,63);
   assert.equal(clock.due,undefined);
 });
+
+test('redundant input paths apply commands once and never acknowledge gaps',async()=>{
+  const {createLabControls}=await import('../examples/physics-lab/transport.js');
+  const keys=[],receipts=[];
+  const player={ack:0,submit(seq,key){
+    if(key==='invalid') return false;
+    this.ack=seq;
+    keys.push(key);
+    return true;
+  }};
+  const link=createLabControls(player,n=>receipts.push(n));
+  assert.ok(link.receive(1,'left'));
+  assert.equal(link.receive(1,'left'),false);
+  assert.equal(link.receive(3,'right'),false);
+  assert.equal(link.receive(2,'invalid'),false);
+  assert.ok(link.receive(2,' '));
+  assert.ok(link.receive(3,'right'));
+  assert.equal(link.receive(2,' '),false);
+  assert.deepEqual(keys,['left',' ','right']);
+  assert.deepEqual(receipts,[1,2,3]);
+});
