@@ -3,6 +3,7 @@
 A1 provides a per-session service, A2 adds two local HTTP adapters and A3
 provides JSX components. A4 adds opt-in memory. A5 adds a separate agent service.
 A6 adds search with optional semantic ranking. A7 adds persistent story worlds.
+A8 adds optional dictation and readback to keyboard conversations.
 Nothing is installed or started by importing TAF.
 Use one Assistant per caller. Unmount it on logout or when changing grants
 or providers. Keep the application usable when the service is unavailable.
@@ -531,3 +532,126 @@ Use 1–16 entries per catalog, short ASCII identifiers up to 48 characters,
 up to 64 verified steps per quest, and up to 512 UTF-16 units per caller
 message. Run `npm run check:ai` for deterministic replay, SQLite restart,
 concurrent claims, caller isolation, ANSI interaction and both HTTP adapters.
+
+## A8 — voice
+
+[Channel 8](../examples/ai-voice/app.js) puts you on the radio with Iva
+from Last Light. Ask for a weather report and her position. Try two
+flashes from the lamp, then guide the ferry home.
+
+| Command | Input and output |
+| --- | --- |
+| `npm run demo:voice` | Keyboard and captions, offline story |
+| `npm run demo:voice -- --scripted` | F2 inserts a sample draft, no sound or microphone |
+| `npm run demo:voice -- --desktop` | Opt in to the local Windows or Linux desktop bindings |
+| `npm run demo:voice -- --desktop --ollama MODEL` | Also send confirmed text to an installed Ollama model on loopback |
+
+The desktop option uses **the computer running Node**. Use it only from
+a local interactive terminal you control. For remote BBS, SSH or Telnet
+callers, keep the text path and supply each caller's own consented audio
+bindings if available. Never attach the board's microphone or speakers
+to a remote session. No new terminal escape codes or audio transport are
+required. An ordinary SSH client still uses keyboard and captions.
+
+| Key | Action |
+| --- | --- |
+| F2 with an empty draft | Listen once, then review the transcript in the input field |
+| Home, End, arrows or Backspace | Inspect or change the draft |
+| Enter | Send the edited text |
+| F3 | Read the last completed reply aloud once |
+| Esc | Cancel the current operation, or clear an idle draft |
+| F10 | Leave the demo |
+
+The view fits 40×14 in ANSI 16. Non-ASCII input becomes a visible question
+mark for review before sending. Reply captions remain available during audio
+failures. There is no automatic recording, continuous listening or autoplay.
+The story uses a short local conversation unless you explicitly select a
+model. Microphone and readback grants are independent of model access.
+
+### Bind one conversation per caller
+
+```js
+import {createVoice} from '@lowtolerance/taf/ai/voice';
+import {VoiceAssistant} from '@lowtolerance/taf/ai/voice-ui';
+import {createElement as h} from '@lowtolerance/taf/ui';
+
+// Run once for a trusted createInvocation identity. Keep the controller
+// with the host. Supply only the callbacks the caller has authorized.
+function conversation(identity,bindings,ai) {
+  const permission = new AbortController();
+  const voice = createVoice({
+    enabled:true,identity,grant:permission.signal,
+    recognize:bindings.recognize,speak:bindings.speak
+  });
+  return {
+    render:()=>h(VoiceAssistant,{
+      voice,ai,speaker:'Harbor',
+      reply:messages=>/weather/i.test(messages.at(-1).content)
+        ? 'Visibility is poor.' : 'Ask for the weather.'
+    }),
+    revokeAudio:()=>permission.abort()
+  };
+}
+```
+
+Use `createVoice({identity})` for a keyboard-only caller. Mount a separate
+view or pass a distinct handle for every caller. Replacing the handle clears
+drafts and captions. Dispose the invocation on logout. Revoking audio
+stops listening or speaking while leaving the text session usable. The
+`canListen` and `canSpeak` flags describe granted bindings. Hardware or
+language support can still fail when used.
+
+The component uses the supplied A1 service when available. Otherwise it
+calls `reply(messages,{signal})`, which returns text or a promise for text.
+It keeps seven completed exchanges in the view and passes only the current
+question to an A1 service with its own A4 memory. Failed requests keep the
+draft for editing. Voice input never confirms tools or special commands.
+Use a conversational provider with no privileged actions. Raw audio and
+drafts are never placed in A4 by this component. Confirmed text and replies
+can be retained by a configured provider, memory store, host, or session
+recording. Obtain consent before enabling any of those paths.
+
+### Providers
+
+A trusted `recognize({signal})` returns a promise for one final string.
+A trusted `speak(text,{signal})` resolves after playback. These are also
+usable without a view through `await voice.listen({signal})` and
+`await voice.speak(text,{signal})`. The session accepts a single audio
+operation at a time. Transcripts have a 512 UTF-16 unit limit and speech
+has an 8192-unit limit. Both require nonblank single-line text without
+terminal controls. The default deadline is 30 seconds. Respect the signal
+inside providers to stop acquisition, requests and playback. TAF can
+discard late results but cannot force an uncooperative callback to stop.
+
+* `windowsVoice()` from `@lowtolerance/taf/ai/voice-windows` uses Windows
+  PowerShell and installed System.Speech engines. Default input is dictation.
+  Supply `phrases` for a grammar of 1–128 short phrases. Optional `capture`
+  and `play` callbacks replace default devices with in-memory WAV input
+  (up to 1 MiB) and output (up to 8 MiB).
+* `linuxVoice()` from `@lowtolerance/taf/ai/voice-linux` requires FFmpeg with
+  ALSA and Flite. English speech synthesis works without a model server.
+  F2 records five seconds from the default device (configurable from 1 to
+  30) and submits the WAV to whisper.cpp on port 8081. Start the server
+  separately with your own model or omit the recognition binding. Optional
+  `capture` and `play` callbacks replace device access.
+* `browserVoice()` from `@lowtolerance/taf/ai/voice-browser` uses Web Speech
+  in a visible page. Call from user gestures. The default requires local
+  recognition support and an installed language pack. Only after separate
+  consent may a host set `allowRemoteRecognition:true`, which permits the
+  browser to send audio to its speech service. Synthesis selects a local
+  voice for the requested language (default en-US). Dedicate the page's
+  speech queue to the session. If another app queues speech while TAF
+  speaks, the current line can finish to avoid cancelling unrelated speech.
+* `whisper({capture,port:8081})` and `localSpeech({play,model,voice,port:8880})`
+  from `@lowtolerance/taf/ai/voice-local` return separate recognize and speak
+  functions. They use numeric IPv4 loopback, refuse redirects, strip WAV
+  metadata and never download models. The first posts a file to `/inference`
+  and expects JSON text. The second requests a WAV from `/v1/audio/speech`.
+  Supply `capture({signal})` returning 16 kHz mono 16-bit PCM WAV bytes
+  (up to 30 seconds, 1 MiB) and `play(bytes,{signal})` accepting mono or
+  stereo 8–48 kHz 16-bit PCM WAV bytes (up to 8 MiB). Trust and configure
+  the local servers separately, including any upstream routing or logs.
+
+Run `npm run check:ai` for the offline UI, lifecycle, synthetic browser
+events and loopback fixtures. Native tests use generated speech in memory
+and report skipped platform features. They never open a physical device.

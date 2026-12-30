@@ -371,10 +371,39 @@
     "llamaCppEmbeddings":{"category":"value","kind":"function","spans":[[141,231,3]]},
     "ollamaEmbeddings":{"category":"value","kind":"function","spans":[[52,140,2]]}
   }},
+  "@lowtolerance/taf/ai/voice":{"declaration":"src/ai/voice.d.ts","exports":{
+    "Voice":{"category":"type","kind":"interface","spans":[[380,652,10]]},
+    "VoiceBindings":{"category":"type","kind":"interface","spans":[[51,215,2]]},
+    "VoiceOptions":{"category":"type","kind":"typealias","spans":[[216,379,6]]},
+    "createVoice":{"category":"value","kind":"function","spans":[[653,710,18]]}
+  }},
+  "@lowtolerance/taf/ai/voice-ui":{"declaration":"src/ai/voice-ui.d.ts","exports":{
+    "TextReply":{"category":"type","kind":"typealias","spans":[[135,233,4]]},
+    "VoiceAssistant":{"category":"value","kind":"function","spans":[[234,350,5]]}
+  }},
+  "@lowtolerance/taf/ai/voice-browser":{"declaration":"src/ai/voice-browser.d.ts","exports":{
+    "BrowserVoiceOptions":{"category":"type","kind":"interface","spans":[[48,284,3]]},
+    "browserVoice":{"category":"value","kind":"function","spans":[[285,440,10]]}
+  }},
+  "@lowtolerance/taf/ai/voice-local":{"declaration":"src/ai/voice-local.d.ts","exports":{
+    "LocalSpeechOptions":{"category":"type","kind":"interface","spans":[[290,569,8]]},
+    "WhisperOptions":{"category":"type","kind":"interface","spans":[[41,289,2]]},
+    "localSpeech":{"category":"value","kind":"function","spans":[[656,759,17]]},
+    "whisper":{"category":"value","kind":"function","spans":[[570,655,16]]}
+  }},
+  "@lowtolerance/taf/ai/voice-windows":{"declaration":"src/ai/voice-windows.d.ts","exports":{
+    "WindowsVoice":{"category":"type","kind":"interface","spans":[[438,617,9]]},
+    "WindowsVoiceOptions":{"category":"type","kind":"interface","spans":[[0,437,1]]},
+    "windowsVoice":{"category":"value","kind":"function","spans":[[618,775,14]]}
+  }},
+  "@lowtolerance/taf/ai/voice-linux":{"declaration":"src/ai/voice-linux.d.ts","exports":{
+    "LinuxVoiceOptions":{"category":"type","kind":"interface","spans":[[47,389,2]]},
+    "linuxVoice":{"category":"value","kind":"function","spans":[[390,479,10]]}
+  }},
   "@lowtolerance/taf/ai/ui":{"declaration":"src/ai/ui.d.ts","exports":{
     "Assistant":{"category":"value","kind":"function","spans":[[96,147,3]]},
-    "Conversation":{"category":"value","kind":"function","spans":[[148,214,4]]},
-    "Prompt":{"category":"value","kind":"function","spans":[[215,317,5]]}
+    "Conversation":{"category":"value","kind":"function","spans":[[148,230,4]]},
+    "Prompt":{"category":"value","kind":"function","spans":[[231,333,5]]}
   }},
   "@lowtolerance/taf/ui":{"declaration":"src/ui/index.d.ts","exports":{
     "Activate":{"category":"type","kind":"typealias","spans":[[1237,1299,51,"src/ui/view.d.ts"]]},
