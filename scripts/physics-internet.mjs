@@ -151,11 +151,37 @@ function changed(a,b){
   return false;
 }
 
+// Keep socket, input and acknowledgement processing live during rasterization.
+// Worker threads share a monotonic clock. Time the completed frame, including
+// the transfer and any wait behind a previous draw.
+function pixelWorker(){
+  let draw=createDisplay(),control=createDisplay(),image;
+  parentPort.on('message',job=>{
+    const {view,baseline,previous,meta}=job;
+    if(previous) [draw,control]=[control,draw];
+    const frame=draw(view.room,view.player,'graphics',80,25);
+    assert.ok(frame.pixels instanceof Uint16Array);
+    const colors=new Set();
+    for(const color of frame.pixels) if(colors.add(color).size>=8) break;
+    assert.ok(colors.size>=8);
+    const rendered=performance.now();
+    const reference=previous?image:baseline && control(baseline.room,baseline.player,'graphics',80,25);
+    parentPort.postMessage({meta,rendered,different:!!reference && changed(frame,reference)});
+    image=frame;
+  });
+}
+
 async function seat(base,tier,i){
-  let s,timer,display;
+  let s,timer,display,inFlight=0;
   // A control redraw is independent of packet arrival. Only real replica
   // samples count toward network cadence and confirmed input delay.
   function paint(current,networkFrame,previous){
+    // Bound raster work under overload. Keep receiving every delta and
+    // reserve a slot for immediate controls. Always present the final pose.
+    if(raster && inFlight>=(networkFrame?2:3) && current.snapshot.tick!==ticks){
+      s.image=null;
+      return;
+    }
     const view=labView(current,s);
     const confirmed=applyConfirmedFlight(view,s.flight);
     const now=performance.now();
@@ -166,25 +192,34 @@ async function seat(base,tier,i){
       s.pred.apply(baseline,now,true,confirmed);
     }
     s.pred.apply(view,now,false,confirmed);
+    const meta={networkFrame,tick:current.snapshot.tick,ack:view.player.ack,seq:s.seq,
+      buffered:current.meta.players.find(p=>p.id===s.id).ack};
+    if(raster){
+      inFlight++;
+      raster.postMessage({view,baseline,previous:!!previous,meta});
+      s.image=true;
+      return;
+    }
     const frame=s.draw(view.room,view.player,tier,80,25);
-    if(i===3){
-      assert.ok(frame.pixels instanceof Uint16Array);
-      const colors=new Set();
-      for(const color of frame.pixels) if(colors.add(color).size>=8) break;
-      assert.ok(colors.size>=8);
-    }
-    else {
-      assert.ok(frame.ch.join('').includes('SKYLINE'));
-      if(!i) assert.ok(frame.fg.every(n=>n<16) && frame.bg.every(n=>n<8));
-    }
+    assert.ok(frame.ch.join('').includes('SKYLINE'));
+    if(!i) assert.ok(frame.fg.every(n=>n<16) && frame.bg.every(n=>n<8));
     const rendered=performance.now();
-    if(networkFrame) s.times.push(rendered);
     s.image=frame;
-    if(compare && changed(frame,previous??s.control(baseline.room,baseline.player,tier,80,25)))
-      s.responses.set(s.seq,rendered-s.sent.get(s.seq));
-    while(s.shown<view.player.ack) s.visible.push(rendered-s.sent.get(++s.shown));
-    return current.meta.players.find(p=>p.id===s.id).ack;
+    presented({meta,rendered,different:compare && changed(frame,previous??s.control(baseline.room,baseline.player,tier,80,25))});
   }
+  function presented({meta,rendered,different}){
+    if(raster) inFlight--;
+    if(different && !s.responses.has(meta.seq)) s.responses.set(meta.seq,rendered-s.sent.get(meta.seq));
+    while(s.shown<meta.ack) s.visible.push(rendered-s.sent.get(++s.shown));
+    if(meta.networkFrame){
+      s.times.push(rendered);
+      while(s.buffered.length<meta.buffered) s.buffered.push(rendered-s.sent.get(s.buffered.length+1));
+      s.last=meta.tick;
+      if(s.last===ticks && s.finalAck) s.finalAck();
+    }
+  }
+  const raster=i===3?new Worker(new URL(import.meta.url),{workerData:{raster:true}}):null;
+  raster?.on('message',presented);
   function schedule(){
     if(display || s.clock.due===undefined) return;
     display=setTimeout(()=>{
@@ -192,11 +227,7 @@ async function seat(base,tier,i){
       const current=s.clock.take(performance.now());
       if(current){
         s.current=current;
-        const acknowledged=paint(current,true);
-        const rendered=s.times.at(-1);
-        while(s.buffered.length<acknowledged) s.buffered.push(rendered-s.sent.get(s.buffered.length+1));
-        s.last=current.snapshot.tick;
-        if(s.last===ticks && s.finalAck) s.finalAck();
+        paint(current,true);
       }
       schedule();
     },Math.max(1,s.clock.due-performance.now()-1));
@@ -217,7 +248,7 @@ async function seat(base,tier,i){
       s.latency.push(elapsed);
     }
     function confirm({d,flight}){
-      if(!s || d!==s.d || flight.ack<=s.shown || flight.ack>s.seq || flight.id!==s.id) return;
+      if(!s || d!==s.d || flight.ack<=Math.max(s.shown,s.flight?.ack??0) || flight.ack>s.seq || flight.id!==s.id) return;
       s.flight=flight;
       paint(s.current,false);
     }
@@ -243,7 +274,7 @@ async function seat(base,tier,i){
           // A settled view has no time-dependent prediction. Reuse its
           // exact image and swap render targets to avoid overwriting it.
           const previous=s.pred.settled?s.image:null;
-          if(previous) [s.draw,s.control]=[s.control,s.draw];
+          if(previous && !raster) [s.draw,s.control]=[s.control,s.draw];
           assert.ok(s.pred.submit(seq,key,now));
           const command=[d,0,seq,key];
           socket.send(JSON.stringify(command),{compress:false});
@@ -318,6 +349,7 @@ async function seat(base,tier,i){
       continue;
     }
     try {await once(socket,'close');} finally {clearInterval(timer);}
+    await raster?.terminate();
     assert.equal(results.length,2);
     return results;
   }
@@ -325,7 +357,8 @@ async function seat(base,tier,i){
 
 // The bitmap renderer and comparison draw must never stall another seat's
 // ACKs or display clock. Start the ANSI 16 worker first.
-if(workerData?.tier) {
+if(workerData?.raster) pixelWorker();
+else if(workerData?.tier) {
   const {base,tier,index}=workerData;
   parentPort.postMessage(await seat(base,tier,index));
   workerData.reverse?.close();
