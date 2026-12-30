@@ -60,6 +60,7 @@ function Review({notes,page}) {
 
 function Chat({ai}) {
   const {memory} = ai;
+  const lifetime = ai.signal ?? memory?.signal;
   const ready = memory ? 'Memory on | /memory to review' : 'Enter to send';
   const [messages,show] = useState(() => {
     try { return memory?.read().messages ?? []; }
@@ -77,13 +78,13 @@ function Chat({ai}) {
       show([]);
       setReview(null);
     }
-    memory?.signal.addEventListener('abort',end,{once:true});
+    lifetime?.addEventListener('abort',end,{once:true});
     return () => {
-      memory?.signal.removeEventListener('abort',end);
+      lifetime?.removeEventListener('abort',end);
       request.current?.abort();
       request.current = null;
     };
-  },[memory]);
+  },[lifetime]);
 
   // Commands are local. Never forward mistyped commands or confirmation
   // responses (which can contain private notes) to the model.
@@ -126,7 +127,7 @@ function Chat({ai}) {
   }
 
   async function send(content) {
-    if (request.current || memory?.signal.aborted) return;
+    if (request.current || lifetime?.aborted) return;
     let prior = messages;
     if (memory) {
       const confirmation = pending.current;
@@ -161,17 +162,20 @@ function Chat({ai}) {
       if (!reply || job.signal.aborted) throw new Error('Incomplete response');
       if (memory) show(memory.read().messages);
       setStatus(ready);
-    } catch {
+    } catch (error) {
       if (request.current === job) {
         try { show(memory ? memory.read().messages : prior); }
         catch { show(null); }
-        setStatus(job.signal.aborted ? 'Cancelled' : 'AI unavailable. Try again.');
+        if (error?.code === 'AGENT_DENIED') setStatus('Tool denied.');
+        else if (error?.code === 'AGENT_BUSY') setStatus('Agent busy.');
+        else if (ai.signal) setStatus('Stopped. Check actions before retrying.');
+        else setStatus(job.signal.aborted ? 'Cancelled' : 'AI unavailable. Try again.');
       }
     } finally {
       if (request.current === job) request.current = null;
     }
   }
-  if (memory?.signal.aborted) return h('text',{},'Session ended.');
+  if (lifetime?.aborted) return h('text',{},'Session ended.');
   return h('column',{},
     review ? h(Review,review) : h(Conversation,{messages:messages ?? []}),
     h('text',{h:1,fg:14},messages ? status : 'Memory error. Try /memory again.'),

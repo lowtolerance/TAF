@@ -1,7 +1,8 @@
 # Experimental AI in TAF 1.8
 
 A1 provides a per-session service, A2 adds two local HTTP adapters and A3
-provides JSX components. A4 adds opt-in memory. Nothing is installed or started by importing TAF.
+provides JSX components. A4 adds opt-in memory. A5 adds a separate agent service.
+Nothing is installed or started by importing TAF.
 Use one Assistant per caller. Unmount it on logout or when changing grants
 or providers. Keep the application usable when the service is unavailable.
 
@@ -39,7 +40,7 @@ previous completed exchanges plus the current question. Cancelled and failed
 turns are discarded. Conversation displays the tail using printable ASCII,
 with unsupported characters replaced by question marks. Prompt and Conversation
 can also be composed separately. Without a memory handle, chat history lives
-only in the mounted Assistant. There is no tool execution.
+only in the mounted Assistant. Plain `createAI` never executes tools.
 
 Run `node --test test/ai.test.mjs` for synthetic loopback and headless UI checks.
 
@@ -140,3 +141,112 @@ Run the focused checks from the repository root with
 `node --test test/ai.test.mjs test/ai-memory.test.mjs test/ai-memory-ui.test.mjs test/ai-memory-disk.test.mjs`.
 The restart test opens a disposable SQLite file in a second Node process.
 It skips when node:sqlite is unavailable.
+
+## A5 — permission-controlled agents
+
+From a checkout, run `npm run demo:ai`. The [offline example](../examples/ai-agent/app.js)
+uses a scripted provider and temporary TAF preferences. Try `show color`,
+then `set amber`. Check the proposed tool and value, type the displayed
+`YES` and number, and press Enter. Try `set cyan` and press N. The header
+should stay amber. F10 exits and discards the session.
+
+### Connecting a host
+
+Create one agent per authenticated invocation. Keep the tool definitions,
+approval channel and policy under host control. The following host binds
+one optional setting. Supply a trusted provider and a live policy function
+for this caller. `session` is a TAF invocation with the preferences service.
+
+```jsx
+import {createAgent} from '@lowtolerance/taf/ai/agent';
+import {AgentAssistant, createApprovalChannel} from '@lowtolerance/taf/ai/approval';
+
+function launch(session, provider, canEdit) {
+  const approvals = createApprovalChannel();
+  const ai = createAgent({
+    enabled:true, identity:session.identity, provider,
+    tools:[{
+      name:'setCompact', effect:'write',
+      description:'Set compact layout for this account.',
+      parameters:{compact:'boolean'},
+      execute({compact}, {signal}) {
+        signal.throwIfAborted();
+        session.services.preferences.update(1,old=>({...old,compact}));
+        return 'Saved';
+      }
+    }],
+    authorize:(request,identity) =>
+      request.name === 'setCompact' && canEdit(identity) === true,
+    approve:approvals.approve
+  });
+  return () => <AgentAssistant ai={ai} approvals={approvals}/>;
+}
+```
+
+Leave the service out entirely or use `createAgent()` when disabled. Keep
+manual controls available. Dispose the invocation at logout and replace both
+the service and channel when changing callers. A4 memory is optional and
+must use the same invocation signal. Only the original question and final
+answer are committed. An answer can quote a tool result.
+
+### Host policy and review
+
+* Register trusted, narrowly scoped functions only. A read must have no side
+  effects. The host decides which descriptors a provider may see by choosing
+  the tools at construction. All registered descriptors go to the provider.
+* A synchronous `authorize(request, identity)` must return exactly true.
+  Missing, throwing and asynchronous policies deny access. Checks may run
+  repeatedly before dispatch, after execution and around subsequent model
+  requests. Use a side-effect-free policy. A permitted read runs automatically.
+* Every write additionally needs a fresh `approve(request, context)` returning
+  true, possibly asynchronously. Never let the model or an untrusted app
+  supply this hook. In the ANSI component, Left and Right page through the
+  exact escaped arguments. Only the last page accepts the displayed code.
+  Esc, N, unmatched Enter, an unmounted prompt or less than 40×7 cells deny.
+  The code distinguishes requests. It is not an authentication credential.
+* Parameters are required, flat strings, finite numbers or booleans. Optional
+  synchronous `validate(args)` can check ranges and enumerations. The agent
+  rejects extra fields and duplicate keys. It freezes the reviewed arguments
+  and passes the same object to `execute(args, {identity,signal,task,step})`.
+  Recheck resource ownership and preconditions at the operation itself.
+* Return a short string suitable for the provider. Limit results to information
+  the caller may disclose. A result can influence the next proposal. Never
+  give a tool unrestricted access to a command interpreter, paths or URLs.
+
+### Task lifetime
+
+Call `await ai.complete([{role:'user',content:'Show my preferences'}], {signal})`.
+For a custom transcript, place system messages first, then alternating user
+and assistant messages ending in the new question. With memory, send only
+the new question and optional system prefix. The agent reserves room for
+complete tool exchanges. It drops oldest pairs when needed.
+
+A1 text providers, including the A2 adapters, must emit one complete JSON
+decision per round. A request looks like `{"tool":"setCompact","args":{"compact":true}}`.
+The next round receives the request and a user-level JSON result containing
+`tool` and `result`. The provider finishes with `{"answer":"Saved."}`. Agent
+streams yield the validated final answer as a single chunk. Plain prose,
+incomplete responses, and calls embedded in text cannot dispatch actions.
+
+The default limit is four tool calls plus one final model turn, with a
+60-second deadline for the whole task including approval. Set `maxSteps`
+from 1 to 8 and `timeoutMs` as needed. Up to 16 tools are allowed, subject
+to the 8192-unit catalog prompt limit. Each accepts up to 12 fields,
+512 units per string and 2048 units of JSON arguments. Results allow
+2048 units, subject to the 8192-unit encoded message limit.
+
+Only one task may run per agent. Duplicate writes within a task are refused.
+A denial stops the task with `AGENT_DENIED`. Check for completed effects
+before retrying. Cancellation stops further steps and signals the tool.
+It cannot roll back an earlier write or interrupt blocking host code.
+A tool that ignores abort keeps the agent busy until the tool settles.
+Hosts should use cancellation-aware operations and durable request IDs
+when a repeated action across tasks would be harmful.
+
+Use `onEvent` for progress. It receives a task sequence, step, known tool
+name when applicable, and event type. Prompts, arguments and results are
+omitted. This optional observer is best effort. Keep any required durable
+audit and transaction handling inside the host.
+
+Run `npm run check:ai` for the full AI suite, including headless ANSI review,
+consent withdrawal and both synthetic HTTP provider protocols.

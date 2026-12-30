@@ -306,6 +306,22 @@
     "Provider":{"category":"type","kind":"typealias","spans":[[121,220,3]]},
     "createAI":{"category":"value","kind":"function","spans":[[468,582,10]]}
   }},
+  "@lowtolerance/taf/ai/agent":{"declaration":"src/ai/agent.d.ts","exports":{
+    "Agent":{"category":"type","kind":"interface","spans":[[1401,1470,42]]},
+    "AgentEvent":{"category":"type","kind":"interface","spans":[[884,1092,24]]},
+    "AgentOptions":{"category":"type","kind":"interface","spans":[[1093,1400,30]]},
+    "AgentTool":{"category":"type","kind":"interface","spans":[[512,788,18]]},
+    "ApproveTool":{"category":"type","kind":"typealias","spans":[[789,883,23]]},
+    "ToolArguments":{"category":"type","kind":"typealias","spans":[[141,216,5]]},
+    "ToolContext":{"category":"type","kind":"interface","spans":[[370,511,12]]},
+    "ToolRequest":{"category":"type","kind":"interface","spans":[[217,369,6]]},
+    "createAgent":{"category":"value","kind":"function","spans":[[1471,1545,45]]}
+  }},
+  "@lowtolerance/taf/ai/approval":{"declaration":"src/ai/approval.d.ts","exports":{
+    "AgentAssistant":{"category":"value","kind":"function","spans":[[370,451,11]]},
+    "ApprovalChannel":{"category":"type","kind":"interface","spans":[[171,312,6]]},
+    "createApprovalChannel":{"category":"value","kind":"function","spans":[[313,369,10]]}
+  }},
   "@lowtolerance/taf/ai/local":{"declaration":"src/ai/local.d.ts","exports":{
     "llamaCpp":{"category":"value","kind":"function","spans":[[112,183,3]]},
     "ollama":{"category":"value","kind":"function","spans":[[42,111,2]]}
