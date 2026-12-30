@@ -1,10 +1,11 @@
+import {createUndertow} from './undertow.js';
 import {createYard} from './yard.js';
 import {createRally} from './ride.js';
-import {inspectInput} from './inspector.js';
+import {inspectInput,selectedBody} from './inspector.js';
 import {labState,replayView,startReplay,advanceReplay,scrub} from './replay.js';
 import {createPhysicsStream} from '@lowtolerance/taf/physics';
 import {createCourse} from './breach.js';
-import {createPhysicsWorld} from '@lowtolerance/taf/physics';
+import {createPhysicsWorld,createPhysicsFactory} from '@lowtolerance/taf/physics';
 
 const fields = [-12, -2, 0, 5];
 const limit = (n, a, b) => Math.max(a, Math.min(n, b));
@@ -93,26 +94,33 @@ function makeBay(world, dimensions) {
 
 // Share one room explicitly between runApp calls, or let the standalone app
 // own it. Exactly one attached TAF clock ticks the active bay at a time.
-export async function createLab() {
+export async function createLab({undertow}={}) {
   const worlds=[], members=new Set(), stream=createPhysicsStream();
-  let bays;
+  let bays,factories;
   try {
     for(const dimensions of [2,3,2,3,2,3,2,3]) worlds.push(await createPhysicsWorld({dimensions,tickRate:60}));
     bays=worlds.slice(0,2).map((world,i)=>makeBay(world,2+i));
+    factories=await Promise.all([2,3].map(dimensions=>createPhysicsFactory({dimensions})));
+    if(undertow!==undefined) {
+      if(![2,3].includes(undertow?.dimensions)) throw TypeError('Invalid Undertow save');
+      const i=undertow.dimensions-2;
+      bays[8+i]=createUndertow(factories[i],i+2,undertow);
+    }
   } catch(error) {
     for(const world of worlds) world.free();
     throw error;
   }
-  let current=0,paused=false,closed=false,dirty=true,seat=0;
+  let current=undertow?8+undertow.dimensions-2:0,paused=!!undertow,closed=false,dirty=true,seat=0;
   function capture() {
     if(closed) throw Error('Physics Lab is closed');
     if(!dirty) return;
     const bay=bays[current];
-    stream.push(bay.world.snapshot(),labState(bay,members,paused));
+    stream.push(bay.world.snapshot(),labState(bay,members,paused || !!bay.ended));
     dirty=false;
   }
   function step() {
     const bay=bays[current];
+    if(bay.ended) return;
     bay.step();
     dirty=true;
     // Sample at 20 Hz, plus requests between samples and paused steps.
@@ -121,7 +129,8 @@ export async function createLab() {
   function switchBay(index) {
     current=index;
     const create=current>=6?createYard:current>=4?createRally:createCourse;
-    bays[current]??=create(worlds[current],members);
+    bays[current]??=current>=8?createUndertow(factories[current&1],2+(current&1)):
+      create(worlds[current],members);
     const bay=bays[current];
     for(const member of members) {
       member.notice='';
@@ -142,11 +151,13 @@ export async function createLab() {
       // packet-supplied id. Reject gaps so a retransmission cannot double fire.
       submit(sequence,key) {
         if(!members.has(player) || !Number.isSafeInteger(sequence) || sequence!==ack+1) return false;
-        const allowed=bays[current].yard?['left','right','up','down','s','enter',' ','b','c','g']:
+        const allowed=bays[current].undertow?['left','right','up','down','s','enter',' ','f','b','c','g','w']:
+          bays[current].yard?['left','right','up','down','s','enter',' ','b','c','g']:
           ['left','right','up','down','w','s','f','enter',' ','k','b','c'];
         if(!allowed.includes(key)) return false;
         if(player.replay) return false;
         player.input(key);
+        if(bays[current].undertow && player.notice) return false;
         ack=sequence;
         return true;
       },
@@ -162,6 +173,12 @@ export async function createLab() {
           if(!inspectInput(key,replayView(player).room.bay,player)) scrub(player.replay,key);
           return;
         }
+        if(bays[current].undertow && player.inspect && key==='j') {
+          const body=selectedBody(bays[current],player);
+          player.notice=body?.type==='dynamic'?bays[current].act('push:'+body.id,player):'Select a dynamic body';
+          dirty=true;
+          return;
+        }
         if(inspectInput(key,bays[current],player)) {
           if(key==='j') dirty=true;
           return;
@@ -169,15 +186,16 @@ export async function createLab() {
         dirty=true;
         if(key==='d') switchBay(current^1);
         else if(key==='m') switchBay((current&1)+(bays[current].course?0:2));
+        else if(key==='u') switchBay((current&1)+(bays[current].undertow?0:8));
         else if(key==='y') switchBay((current&1)+(bays[current].yard?0:6));
         else if(key==='a') switchBay((current&1)+(bays[current].ride?0:4));
-        else if(key==='p') paused=!paused;
+        else if(key==='p' && !bays[current].ended) paused=!paused;
         else if(key==='n' && paused) step();
-        else if(bays[current].yard || bays[current].course || bays[current].ride) player.notice=bays[current].act(key,player);
+        else if(bays[current].undertow || bays[current].yard || bays[current].course || bays[current].ride) player.notice=bays[current].act(key,player);
         else if(key==='left'||key==='right') player.x=limit(player.x+(key==='left'?-1:1),-11,11);
         else if(key==='w'||key==='s') player.z=limit(player.z+(key==='s'?-1:1),-2,2);
         else player.notice=bays[current].act(key,player);
-        if(['a','y','m','d','r'].includes(key)) capture();
+        if(['a','u','y','m','d','r','l','k'].includes(key)) capture();
       },
       leave(){
         if(!members.delete(player)) return;
@@ -192,12 +210,18 @@ export async function createLab() {
     capture();
     return player;
   }
-  return {join,get players(){return members.size;},get bay(){return bays[current];},get paused(){return paused;},
+  return {join,get players(){return members.size;},get bay(){return bays[current];},get paused(){return paused || !!bays[current].ended;},
+    saveUndertow(dimensions=bays[current].dimensions){
+      if(closed) throw Error('Physics Lab is closed');
+      if(![2,3].includes(dimensions)) throw TypeError('Expected 2D or 3D');
+      return bays[8+dimensions-2]?.save()??null;
+    },
     packet(sequence){capture();return stream.packet(sequence);},
     free(){
       if(members.size) throw Error('Physics Lab is in use');
       if(closed) return;
       closed=true;
+      for(const bay of bays) bay?.free?.();
       for(const world of worlds) world.free();
     }};
 }

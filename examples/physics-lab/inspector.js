@@ -1,6 +1,6 @@
 // Each viewer chooses a body independently. Never retain solver handles between
 // frames. A body can vanish during a reset, a terrain edit or a replay seek.
-const scope=bay=>(bay.yard?'foundry':bay.ride?'rally':bay.course?'breach':'lab')+bay.dimensions;
+const scope=bay=>(bay.undertow?'undertow':bay.yard?'foundry':bay.ride?'rally':bay.course?'breach':'lab')+bay.dimensions;
 
 export function selectedBody(bay,player,bodies=bay.world.bodies) {
   const current=player.inspectScope===scope(bay) && bodies.find(body=>body.id===player.inspectId);

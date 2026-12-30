@@ -1,3 +1,7 @@
+import type {EnvironmentOptions, PhysicsEnvironment} from './environment.js';
+export * from './environment.js';
+export * from './structures.js';
+export * from './timeline.js';
 import type {CollisionOptions, PhysicsQueries} from './spatial.js';
 import type {MaterialOptions, PhysicsMaterial, CapsuleGeometry, ConvexGeometry,
   CompoundGeometry, CompoundOptions} from './shapes.js';
@@ -119,6 +123,7 @@ export interface PhysicsTrigger<D extends Dimensions = Dimensions> {
   readonly other: PhysicsBody<D>;
 }
 export interface PhysicsWorld<D extends Dimensions = Dimensions> extends PhysicsQueries<D> {
+  environment(options: EnvironmentOptions<D>): PhysicsEnvironment<D>;
   readonly triggers: readonly PhysicsTrigger<D>[];
   readonly breaks: readonly PhysicsBreak<D>[];
   capsule(options: BodyOptions<D> & CapsuleGeometry): CapsuleBody<D>;
@@ -159,3 +164,7 @@ export interface PhysicsWorld<D extends Dimensions = Dimensions> extends Physics
 
 export function createPhysicsWorld(options?: WorldOptions<2> & {dimensions?: 2}): Promise<PhysicsWorld<2>>;
 export function createPhysicsWorld<D extends Dimensions>(options: WorldOptions<D> & {dimensions: D}): Promise<PhysicsWorld<D>>;
+
+/** Preload the optional solver, then create independent worlds synchronously. */
+export function createPhysicsFactory(options?: WorldOptions<2> & {dimensions?: 2}): Promise<() => PhysicsWorld<2>>;
+export function createPhysicsFactory<D extends Dimensions>(options: WorldOptions<D> & {dimensions: D}): Promise<() => PhysicsWorld<D>>;

@@ -161,6 +161,11 @@ for(const mode of ['kitty','sixel']) test('Lab '+mode+' packets, grant limits, h
     await b.send(' ');
     assert.ok((await a.send('n')).includes(marker));
     assert.equal(room.bay.machine.cuts,1);
+    assert.ok((await a.send('u')).includes(marker));
+    assert.equal(room.bay.undertow,true);
+    await b.send('g');
+    assert.ok((await a.send('n')).includes(marker));
+    assert.equal(room.bay.tide.flow,-4);
     const help=await a.send('h');
     assert.match(help,/CONTROLS/);
     assert.ok(!help.includes(marker));
@@ -177,4 +182,18 @@ for(const mode of ['kitty','sixel']) test('Lab '+mode+' packets, grant limits, h
     await Promise.allSettled([a.running,b.running]);
     room.free();
   }
+});
+
+
+test('Undertow keyboard, saved and reloaded current, plain view and compact help',async()=>{
+  const options={cols:40,rows:14,reducedMotion:true};
+  const preview=await capture('ansi',['p','u','d','g','n','k','g','n','l','n'],options);
+  assert.match(preview.text,/UNDERTOW +3D HOLD +ANSI 16/);
+  assert.match(preview.text,/DOCK 0 +DAM 0\/6 +60S +WEST/);
+  const help=await capture('ansi',['u','h'],options);
+  assert.match(help.text,/green dock[\s\S]+Late correction[\s\S]+Q quit/);
+  const plain=await capture('ansi',['p','u','g','n'],{plain:true});
+  assert.match(plain.text,/Undertow 2D paused/);
+  assert.match(plain.text,/Current -4/);
+  assert.doesNotMatch(plain.text,/[▀▄█\x1b]/);
 });

@@ -88,13 +88,13 @@ function Deck({ ctx, state, w, h, act, pointer }) {
     const controls = project.physics ? [
         ['i', 'Send lab keys'], ['l', 'Live app'], ['x', 'Inspector'],
         ['p', 'Pause / resume', true], ['n', 'One tick', true], ['[', 'Previous body', true], [']', 'Next body', true],
-        ['j', 'Apply impulse', true], ['d', '2D / 3D', true], ['a', 'Vehicle track', true], ['m', 'Breach', true], ['y', 'Foundry', true], ['v', 'Replay', true],
+        ['j', 'Apply impulse', true], ['d', '2D / 3D', true], ['a', 'Vehicle track', true], ['m', 'Breach', true], ['y', 'Foundry', true], ['u', 'Undertow', true, 'undertow'], ['v', 'Replay', true],
         ['u', 'Undo'], ['c', 'Profile'], ['r', 'Reset'],
     ] : [['i', 'Send keys'], ['l', 'Live app'], ['.', '+' + state.interval + ' ms'], [',', 'Next frame'], ['[', 'Smaller step'], [']', 'Larger step'],
         ['enter', 'Enter'], ['j', 'Tab'], ['c', 'Profile'], ['z', 'Size'], ['m', 'Motion'], ['r', 'Reset']];
     const last = steps.at(-1);
     const heading = profileLabel[profile] + '  ' + cols + 'x' + rows;
-    return _jsxs(Layer, { w: w, h: h, children: [wide && _jsxs(Panel, { w: side, h: h, title: " Simulator ", kind: "single", children: [_jsx(Text, { x: 1, fg: sea, children: heading }), _jsx(Text, { x: 1, y: 1, fg: soft, children: state.reduced ? 'Reduced motion' : 'Full motion' }), _jsx(Text, { x: 1, y: 2, fg: gold, children: 'Step ' + steps.length + (last ? '  /  ' + describeStep(last) : '') }), controls.slice(0, h - (project.samples && h >= 20 ? 8 : 6)).map(([key, name, send], i) => _jsx(Button, { id: 'cmd-' + key, x: 1, y: 4 + i, w: side - 4, h: 1, onActivate: () => send ? act('send', { key }) : act(key), children: (send || key === 'enter' ? '' : key.toUpperCase() + '  ') + name }, key)), project.samples && h >= 20 && _jsx(Button, { id: "sample", x: 1, y: h - 4, w: side - 4, onActivate: () => act('g'), children: "G  Sample" })] }), _jsxs(Layer, { x: side, w: w - side, h: h, children: [frame ? _jsx(Picture, { ...state, w: w - side, h: h, ...pointer }) :
+    return _jsxs(Layer, { w: w, h: h, children: [wide && _jsxs(Panel, { w: side, h: h, title: " Simulator ", kind: "single", children: [_jsx(Text, { x: 1, fg: sea, children: heading }), _jsx(Text, { x: 1, y: 1, fg: soft, children: state.reduced ? 'Reduced motion' : 'Full motion' }), _jsx(Text, { x: 1, y: 2, fg: gold, children: 'Step ' + steps.length + (last ? '  /  ' + describeStep(last) : '') }), controls.slice(0, h - (project.samples && h >= 20 ? 8 : 6)).map(([key, name, send, id = key], i) => _jsx(Button, { id: 'cmd-' + id, x: 1, y: 4 + i, w: side - 4, h: 1, onActivate: () => send ? act('send', { key }) : act(key), children: (send || key === 'enter' ? '' : key.toUpperCase() + '  ') + name }, id)), project.samples && h >= 20 && _jsx(Button, { id: "sample", x: 1, y: h - 4, w: side - 4, onActivate: () => act('g'), children: "G  Sample" })] }), _jsxs(Layer, { x: side, w: w - side, h: h, children: [frame ? _jsx(Picture, { ...state, w: w - side, h: h, ...pointer }) :
                         _jsx(Text, { w: w - side, center: true, align: "center", children: project.capture ? 'Press R to capture' : 'Reopen with --trust-project to run' }), wide && report && h >= frame.rows + 4 &&
                         _jsx(Text, { w: w - side, y: h - 1, fg: soft, align: "center", children: report.inspector?.summary ?? 'Captured frame' })] })] });
 }
@@ -610,7 +610,7 @@ async function studio(ui, project) {
         if (!ctx.drag)
             path = undefined;
         if (state.sending && frame)
-            return _jsxs(Layer, { w: w, h: rows, children: [_jsx(Picture, { ...state, w: w, h: rows - 1, ...pointer, input: input }), _jsxs(Row, { y: rows - 1, h: 1, children: [_jsx(Button, { id: "release", w: 14, onActivate: () => { state.sending = false; }, children: "F8 Release" }), _jsx(Status, { grow: 1, overflow: "clip", children: project.physics ? ' P run/hold  N step  [] body  J push  V replay  A track  Y Foundry' :
+            return _jsxs(Layer, { w: w, h: rows, children: [_jsx(Picture, { ...state, w: w, h: rows - 1, ...pointer, input: input }), _jsxs(Row, { y: rows - 1, h: 1, children: [_jsx(Button, { id: "release", w: 14, onActivate: () => { state.sending = false; }, children: "F8 Release" }), _jsx(Status, { grow: 1, overflow: "clip", children: project.physics ? ' P run/hold  N step  [] body  J push  V replay  U Undertow  H help' :
                                     ' APP KEYS  /  Step ' + state.steps.length + '  /  Ctrl+G returns to Studio' })] })] });
         if (state.expanded && frame)
             return _jsx(Picture, { ...state, w: w, h: rows, ...pointer });

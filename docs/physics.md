@@ -4,7 +4,7 @@ This experimental 1.7 module pairs TAF's [fixed-step loop](fixed-step.md) with R
 
 ## Try the Lab
 
-From a checkout of `experimental/1.7-taf-physics` with Node 24 or 26, run `npm ci --ignore-scripts` and `npm run physics`. For a local web cell preview use `npm run physics:web`. Every session starts in ANSI 16. Press **M** for the [Breach course](#breach-course), **A** to drive Rally or **Y** for the [Foundry](#foundry). Try dropping a crate on the right end of the beam, then pausing just before impact and stepping through it. Kick the hanging weight into the tower or aim underneath the stack and blast it apart.
+From a checkout of `experimental/1.7-taf-physics` with Node 24 or 26, run `npm ci --ignore-scripts` and `npm run physics`. For a local web cell preview use `npm run physics:web`. Every session starts in ANSI 16. Press **M** for the [Breach course](#breach-course), **A** to drive Rally, **Y** for the [Foundry](#foundry) or **U** for [Undertow](#undertow). Try dropping a crate on the right end of the beam, then pausing just before impact and stepping through it. Kick the hanging weight into the tower or aim underneath the stack and blast it apart.
 
 | Key | Action |
 | --- | --- |
@@ -17,6 +17,7 @@ From a checkout of `experimental/1.7-taf-physics` with Node 24 or 26, run `npm c
 | M | Switch between the sandbox and Breach |
 | A | Switch between the sandbox and Rally |
 | Y | Switch between the sandbox and the Foundry |
+| U | Switch between the sandbox and Undertow |
 | V | Replay this bay or return live |
 | I, [ and ], J | Inspect, select and push a body |
 | D | Switch bays. The inactive world keeps its state and stops ticking |
@@ -26,6 +27,36 @@ From a checkout of `experimental/1.7-taf-physics` with Node 24 or 26, run `npm c
 | H, Q | Toggle help or exit |
 
 For a local terminal with graphics support, run `npm run physics -- --detect` to negotiate. With known support you can grant `--graphics kitty` or `--graphics sixel --cell 8x16` explicitly, substituting the real cell dimensions. Use T to reach pixels. The normal web preview offers the three cell tiers. ANSI 16, indexed 256 and truecolor use native TAF-3D cell materials and a text HUD. Only the granted graphics path creates an RGB565 frame. H restores text controls. Plain mode reports a text summary. The minimum interactive grid is 40×14.
+
+## Undertow
+
+Press **U**, then **Space** to shoot the dam. Float cargo through the gap to the green dock beneath the lighthouse. Each buoy or soft crate counts once. The dam indicator counts failed bonds, including damage from impacts. Use the current and a gust to steer the floating cargo. The dashed trajectory helps you aim.
+
+| Key | Undertow action |
+| --- | --- |
+| Up, Down | Raise or lower the launcher |
+| Space, S, Enter or F | Fire a shot at the wall |
+| Left, Right | Move the cargo chute |
+| B, C | Drop a buoy or a deformable crate. Four loads can be in flight |
+| G, W | Reverse the current and prevailing wind, or send a gust |
+| E | Demonstrate a delayed correction |
+| K, L | Save or load a checkpoint in this bay for the current session |
+| D, R | Switch dimension or restart the active round |
+
+Both players share the same launcher, dam, water and score. Each dimension has its own 60-second round, capped at 1,024 commands. **R** starts a fresh round. **P** resumes a paused one. The waterline is level. Forces vary with immersion, while the decorative ripples and sun are rendered independently. The soft crates use four linked spheres in 2D and eight in 3D. The open spaces between them remain permeable.
+
+**E** runs a controlled mismatch on the local host. The predicted command reverses the current. After 18 ticks the host supplies a gust for that same input. While the live simulation advances, the corrected simulation replays at most six ticks per update. At the first matching tick it replaces the prediction. The rollback counter advances and remote viewers receive a fresh keyframe. **E** needs enough time left for both the delay and the catch-up. Only the host can start this demonstration. Networked apps can use [the timeline API](#p15--prediction-rollback-and-persistent-rounds) with their own transport.
+
+### Resume after exiting
+
+To keep a local round, start the native Lab with a new save filename. Press **U**, play and exit with **Q**. The first command writes a JSON log for the active dimension. The second loads that round paused and writes to another new file on exit.
+
+```sh
+npm run physics -- --save harbor.json
+npm run physics -- --resume harbor.json --save next-round.json
+```
+
+Existing files are never overwritten. Logs contain confirmed inputs and the current tick. An outstanding prediction is omitted. **K** waits for the correction before allowing a checkpoint. Loading reconstructs the solver from the start of the round, so longer rounds take more time. For an embedded session, serialize `room.saveUndertow()` and restore with `await createLab({undertow: saved})`. The offline browser demo keeps its checkpoints in memory until the page closes.
 
 ## Foundry
 
@@ -82,7 +113,7 @@ export default async function drop(ui) {
 
 Await `createPhysicsWorld` once before entering a synchronous update loop. Defaults are 2D, 60 ticks per second and gravity of −9.81 along Y. Supply 2 or 3 components per vector. Positions locate the body's local origin, which is the centre for a box, ball or capsule. Box sizes use full extents. Units are metres, seconds and kilograms. A 2D rotation is in radians. A 3D rotation is an [x, y, z, w] quaternion. Use a positive integer tick rate up to 240.
 
-Dynamic bodies respond to gravity and impacts. Fixed bodies stay put. Kinematic bodies use the velocity set by the app. A dynamic body's `applyForce` calls add up for the next tick and then clear. `applyImpulse` changes momentum immediately and accepts an optional world-space point for spin. Read `position`, `rotation`, `velocity` and `sleeping` to render. Use `setGravity` to wake sleeping objects when the field changes.
+Dynamic bodies respond to gravity and impacts. Fixed bodies stay put. Kinematic bodies use the velocity set by the app. A dynamic body's `applyForce` calls add up for the next tick and then clear. `applyImpulse` changes momentum immediately and accepts an optional world-space point for spin. Read `position`, `rotation`, `velocity` and `sleeping` to render. Use `setGravity` to wake sleeping objects when the field changes. Dynamic bodies stay awake at 1 and 2 Hz because a single coarse step can consume the solver's sleep interval.
 
 ### P2 · Contacts
 
@@ -336,6 +367,96 @@ dummy.free();
 
 The dummy starts upright in the XY plane with its torso centred at `position`. Scale defaults to 1 and total mass to 10 kg. Optional `layer` and `mask` apply to all ten bodies. Nine limited hinges connect the torso, head and paired arms and legs. Use `parts` for named handles. The `bodies` and `joints` arrays retain the initial handles after a break. Calling `free()` removes all remaining parts, including detached limbs, and is safe to repeat.
 
+### P13 · Water, current and wind
+
+Use `world.environment` to place an axis-aligned flow region. Supply its centre and full size in metres. The same calls work with three-component vectors in 3D. This example starts a 1 kg hull at rest halfway through the waterline, then sets a current.
+
+```js
+import {createPhysicsWorld} from '@lowtolerance/taf/physics';
+
+const world = await createPhysicsWorld();
+const water = world.environment({kind:'water', position:[0,-5], size:[20,10]});
+const wind = world.environment({kind:'wind', position:[0,5], size:[20,10], flow:[-1,0]});
+const hull = world.box({size:[2,1], mass:1});
+const wet = water.sample(hull); // fraction 0.5, volume 1, center [0,-0.25]
+water.setFlow([2,0]);
+world.step();
+wind.remove();
+water.remove();
+world.free();
+```
+
+Water pushes opposite gravity at the centre of displacement, so a tilted hull can roll. `buoyancy` sets displaced mass in kg per square metre in 2D or per cubic metre in 3D. Water defaults to 1. Wind requires zero. Set buoyancy to 1000 for water with a density of 1000 kg/m³ in 3D. Compare the hull mass with the mass of water displaced at full immersion to decide whether it sinks.
+
+`flow` is a velocity in m/s and defaults to zero. `drag` sets the linear and angular damping rate per second, scaled by immersion. Water defaults to 3 and wind to 1. In overlapping regions the lifts add and the drag rates weight the target velocities. Only dynamic solids respond. A region's optional 16-bit `mask` selects body layers independently of collision masks. Regions create no colliders or trigger events.
+
+`sample(body)` returns a frozen reading at the current pose. Empty samples, sensors and filtered bodies report zero displacement and the body origin. Boxes and convex parts use plane clipping. A circle or sphere crossing parallel boundaries uses a circular or spherical segment integral. Partial capsules and balls crossing multiple axes use a normalized polygonal approximation. Compound parts displace fluid separately, including any overlapping sections. Use disjoint parts for accurate displacement.
+
+### P14 · Structural damage and soft bodies
+
+Connect existing solids with breakable welds. Each pair must share a rest orientation and include at least one dynamic body. A structure owns its welds. Calling `free()` on it leaves the members in the world.
+
+```js
+import {createPhysicsWorld, createStructure, createSoftBody} from '@lowtolerance/taf/physics';
+
+const world = await createPhysicsWorld();
+const post = world.box({type:'fixed', size:[1,2]});
+const beam = world.box({position:[2,0], size:[3,0.5]});
+const bridge = createStructure(world, {
+  bonds:[{a:post,b:beam}], strength:8, impactThreshold:1
+});
+const bag = createSoftBody(world, {position:[2,4], size:[1,1], mass:2});
+bag.applyImpulse([0,-3]);
+world.step();
+bridge.damage(beam,8);
+const pieces = bridge.groups(); // Two disconnected groups
+bag.free();
+bridge.free();
+world.free();
+```
+
+Each bond starts with a `strength` budget of 10 N·s by default. For each dynamic endpoint the engine sums normal contact impulses in a tick and subtracts `impactThreshold` (default 1 N·s). Any excess reduces the health of every incident weld. Choose an allowance above the usual resting load. Individual bonds can override `strength` and the optional P12 `breakSpeed`. Read each bond's `health` and `broken` flag for cumulative damage. `damage(body,amount)` applies direct damage and returns the number of welds broken. `groups()` reports the remaining connected components, including isolated members.
+
+A soft body divides its total mass among four corner balls in 2D or eight in 3D. Springs link every pair, including diagonals. Size includes the ball radii. The default radius is one fifth of the smallest side, with a maximum of one quarter. Stiffness defaults to 180 and damping to 5. Optional `breakSpeed` lets springs tear. The `nodes` and `springs` arrays keep the original handles. `center` and `applyImpulse` use all surviving nodes, including detached ones. The balls supply collision and water displacement. `free()` removes them and their attached joints.
+
+### P15 · Prediction, rollback and persistent rounds
+
+A P7 snapshot lets a viewer redraw the world. A timeline rebuilds a playable round from a versioned recipe and an authoritative input log. Await `createPhysicsFactory` once to load a solver and capture its world options. Each factory call synchronously creates an independent tick-zero world.
+
+```js
+import {createPhysicsFactory, createPhysicsTimeline} from '@lowtolerance/taf/physics';
+
+const makeWorld = await createPhysicsFactory({dimensions:2, gravity:[0,0]});
+const recipe = {
+  id:'puck-v1',
+  create() {
+    const world = makeWorld();
+    return {world,puck:world.ball({radius:0.25})};
+  },
+  validate(input) { return input === -1 || input === 1; },
+  step({world,puck},commands) {
+    for (const command of commands) puck.applyImpulse([command.input,0]);
+    world.step();
+  }
+};
+const round = createPhysicsTimeline(recipe);
+const move = {tick:1, player:1, sequence:1, input:1};
+round.predict(move);
+round.advance();
+round.confirm({...move,input:-1}); // Rebuild tick 1 with the corrected impulse
+const saved = JSON.stringify(round.save());
+round.free();
+const resumed = createPhysicsTimeline({...recipe,saved:JSON.parse(saved)});
+resumed.advance();
+resumed.free();
+```
+
+The host assigns player IDs and authenticates senders. Use positive safe integers for player, sequence and tick. Each player uses a sequence number once per round. Commands at one tick run in player order, then sequence order. A prediction must target a future tick. Authority may `confirm` a command even without a prediction, or call `reject(player,sequence)` for a pending prediction. Settled IDs stay final. Check boolean return values for invalid inputs, duplicate messages or exhausted budgets. Inputs are copied, frozen JSON with a maximum depth of 16, 256 values and 4096 string units including object keys.
+
+The synchronous `step` callback must advance the world exactly once. Keep it deterministic. Record external inputs as commands and keep network sends, file writes and other side effects outside replay. Version the recipe ID whenever game logic, solver settings, seed or initial conditions change. A correction to a simulated tick rebuilds from tick zero and retires the old world. Read `round.model` again after correction to get current handles. For time-sensitive play, call `prepare(corrected)` on a pending prediction and `catchUp(6)` each frame to replay up to six ticks. When caught up, `confirm(corrected)` can swap in the prepared model. Check `preparing` after other corrections. `cancelPreparation()` discards only the candidate.
+
+`maxTicks` defaults to 1200 and is capped at 3600. `advance()` returns false at the limit. `maxCommands` defaults to 1024 and is capped at 4096, counting predictions, confirmations and rejections. Save the result of `save()` in host storage. It contains the recipe ID, dimensions, tick rate, current tick, confirmed commands including future inputs, and rejected IDs. Outstanding predictions are omitted. Supply the same recipe and compatible limits to resume. The default disposer frees the world. Supply `dispose(model)` when a model owns extra resources.
+
 ## Share one Lab in a host
 
 The standalone app owns a private room. For a local multiplayer room, use the [Lab model](../examples/physics-lab/lab.js) and [view](../examples/physics-lab/app.js) from this checkout. Create one room with `await createLab()` and call `runApp(session, ui => playLab(ui, room, {graphics:mode}))` for each participant. Use that session's actual granted mode or omit it for cells. Each participant owns a separate display, sandbox chute and help state. The Foundry has one shared crane. All can change gravity, switch bays, pause and reset. The first attached view supplies the clock. When it leaves the next attached view takes over. With no participants the room stops. Free the room after all callers leave.
@@ -344,4 +465,4 @@ The original sandbox supports up to 48 displayed parts per bay and rejects overl
 
 ## Reproduce the checks
 
-Run `npm run check:physics` for solver behavior, Foundry scoring and crane controls, full Breach and Rally crossings, two loopback viewers, dropped packets, replay, Studio integration, tyre load and braking, thin-wall impacts, edits across four voxel chunks, two callers, all four tiers, 2D and 3D trajectory comparisons, headless Kitty and Sixel output and a packed TypeScript consumer. The protocol checks inspect in-memory terminal output. They cannot verify a particular physical display.
+Run `npm run check:physics` for solver behavior, Undertow delivery and recovery, Foundry scoring and crane controls, full Breach and Rally crossings, two loopback viewers, dropped packets, replay, Studio integration, tyre load and braking, thin-wall impacts, edits across four voxel chunks, two callers, all four tiers, 2D and 3D trajectory comparisons, headless Kitty and Sixel output and a packed TypeScript consumer. The protocol checks inspect in-memory terminal output. They cannot verify a particular physical display.

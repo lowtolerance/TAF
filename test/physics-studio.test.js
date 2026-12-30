@@ -69,3 +69,9 @@ test('Live Studio opens a separate physics dock and returns the last frame',asyn
   assert.match(stopped.text,/Physics \/ live/);
   assert.match(stopped.text,/Last live frame/);
 });
+
+test('Studio can address Undertow independently from Undo',async()=>{
+  const view=await show(['x','i','u','g','n','f8','5'],{cols:112,rows:32});
+  assert.match(view.text,/Undertow 2D paused/);
+  assert.match(view.text,/WEST/);
+});

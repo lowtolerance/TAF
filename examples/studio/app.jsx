@@ -118,7 +118,7 @@ function Deck({ctx,state,w,h,act,pointer}) {
   const controls=project.physics ? [
     ['i','Send lab keys'],['l','Live app'],['x','Inspector'],
     ['p','Pause / resume',true],['n','One tick',true],['[','Previous body',true],[']','Next body',true],
-    ['j','Apply impulse',true],['d','2D / 3D',true],['a','Vehicle track',true],['m','Breach',true],['y','Foundry',true],['v','Replay',true],
+    ['j','Apply impulse',true],['d','2D / 3D',true],['a','Vehicle track',true],['m','Breach',true],['y','Foundry',true],['u','Undertow',true,'undertow'],['v','Replay',true],
     ['u','Undo'],['c','Profile'],['r','Reset'],
   ] : [['i','Send keys'],['l','Live app'],['.','+'+state.interval+' ms'],[',','Next frame'],['[','Smaller step'],[']','Larger step'],
     ['enter','Enter'],['j','Tab'],['c','Profile'],['z','Size'],['m','Motion'],['r','Reset']];
@@ -129,8 +129,8 @@ function Deck({ctx,state,w,h,act,pointer}) {
       <Text x={1} fg={sea}>{heading}</Text>
       <Text x={1} y={1} fg={soft}>{state.reduced?'Reduced motion':'Full motion'}</Text>
       <Text x={1} y={2} fg={gold}>{'Step '+steps.length+(last?'  /  '+describeStep(last):'')}</Text>
-      {controls.slice(0,h-(project.samples && h>=20?8:6)).map(([key,name,send],i)=>
-        <Button key={key} id={'cmd-'+key} x={1} y={4+i} w={side-4} h={1}
+      {controls.slice(0,h-(project.samples && h>=20?8:6)).map(([key,name,send,id=key],i)=>
+        <Button key={id} id={'cmd-'+id} x={1} y={4+i} w={side-4} h={1}
           onActivate={()=>send?act('send',{key}):act(key)}>{(send||key==='enter'?'':key.toUpperCase()+'  ')+name}</Button>)}
       {project.samples && h>=20 && <Button id="sample" x={1} y={h-4} w={side-4} onActivate={()=>act('g')}>G  Sample</Button>}
     </Panel>}
@@ -595,7 +595,7 @@ async function studio(ui,project) {
       <Picture {...state} w={w} h={rows-1} {...pointer} input={input}/>
       <Row y={rows-1} h={1}>
         <Button id="release" w={14} onActivate={()=>{state.sending=false;}}>F8 Release</Button>
-        <Status grow={1} overflow="clip">{project.physics?' P run/hold  N step  [] body  J push  V replay  A track  Y Foundry':
+        <Status grow={1} overflow="clip">{project.physics?' P run/hold  N step  [] body  J push  V replay  U Undertow  H help':
           ' APP KEYS  /  Step '+state.steps.length+'  /  Ctrl+G returns to Studio'}</Status>
       </Row>
     </Layer>;

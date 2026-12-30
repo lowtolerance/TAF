@@ -1,3 +1,7 @@
+import {environmentSystem} from './environment.js';
+export {createPhysicsTimeline} from './timeline.js';
+import {structureSystem} from './structures.js';
+export {createSoftBody,createStructure} from './structures.js';
 import {machineSystem} from './machines.js';
 export {createRagdoll} from './machines.js';
 import {shapeSystem} from './shapes.js';
@@ -55,7 +59,14 @@ function vector([x,y,z]) {
   return z === undefined ? {x,y} : {x,y,z};
 }
 
-export async function createPhysicsWorld({dimensions = 2, tickRate = 60,
+export async function createPhysicsWorld(options) {
+  const create = await createPhysicsFactory(options);
+  return create();
+}
+
+// Pin the dimension and clock once. Rollback can then build a fresh, isolated
+// world synchronously with the same solver and unmodified starting gravity.
+export async function createPhysicsFactory({dimensions = 2, tickRate = 60,
   gravity = dimensions === 2 ? [0,-9.81] : [0,-9.81,0]} = {}) {
   if (dimensions !== 2 && dimensions !== 3) throw RangeError('Expected dimensions 2 or 3');
   if (!Number.isInteger(tickRate) || tickRate < 1 || tickRate > 240)
@@ -64,6 +75,10 @@ export async function createPhysicsWorld({dimensions = 2, tickRate = 60,
   if (!engines.has(dimensions)) engines.set(dimensions, initialize(dimensions));
   const R = await engines.get(dimensions);
 
+  return () => makeWorld(R, dimensions, tickRate, {...initialGravity});
+}
+
+function makeWorld(R, dimensions, tickRate, initialGravity) {
   const world = new R.World(initialGravity);
   world.timestep = 1 / tickRate;
   world.maxCcdSubsteps = 4;
@@ -99,6 +114,9 @@ export async function createPhysicsWorld({dimensions = 2, tickRate = 60,
     const desc = type === 'fixed' ? R.RigidBodyDesc.fixed() :
       type === 'kinematic' ? R.RigidBodyDesc.kinematicVelocityBased() : R.RigidBodyDesc.dynamic();
     if (typeof ccd !== 'boolean') throw TypeError('Expected boolean ccd');
+    // At 1–2 Hz a single step can exhaust Rapier’s entire sleep interval,
+    // swallowing a wakeup before new forces are integrated.
+    if (tickRate <= 2 && type === 'dynamic') desc.setCanSleep(false);
     desc.setCcdEnabled(ccd);
     desc.setTranslation(...xyz).setLinvel(...speed);
     if (rotation !== undefined) {
@@ -233,6 +251,7 @@ export async function createPhysicsWorld({dimensions = 2, tickRate = 60,
   }
 
   const api = Object.freeze({
+    environment(options) { return environments.environment(options); },
     get triggers() { return triggers.slice(); },
     get breaks() { return machines.breaks; },
     raycast(options) { return spatial.raycast(options); },
@@ -320,12 +339,14 @@ export async function createPhysicsWorld({dimensions = 2, tickRate = 60,
   // Keep solver objects private. All systems share one step and lifetime.
   const context = {R, world, api, lookup, colliders, live, read, dimensions, tickRate,
     vector, tuple, positive, nonnegative, finite};
+  const environments = environmentSystem({...context,forced});
   const spatial = spatialSystem(context);
   const shapes = shapeSystem(context);
+  const structures = structureSystem({...context,joints});
   const machines = machineSystem({...context,joints});
   const characters = characterSystem({...context,spatial});
   const projectiles = projectileSystem(context);
   const vehicles = vehicleSystem({...context,spatial});
-  const systems = [spatial, characters, vehicles, machines, projectiles];
+  const systems = [spatial, environments, characters, vehicles, machines, structures, projectiles];
   return api;
 }

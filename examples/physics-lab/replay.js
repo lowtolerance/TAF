@@ -3,6 +3,7 @@
 export function labState(bay,members,paused) {
   const state={paused,hits:bay.hits,pieces:Array.from(bay.pieces,([body,kind])=>[body.id,kind]),
     players:Array.from(members,p=>({id:p.id,x:p.x,z:p.z,ack:p.ack}))};
+  if(bay.undertow) Object.assign(state,{undertow:true,tide:bay.tide});
   if(bay.yard) Object.assign(state,{yard:true,machine:bay.machine});
   if(bay.course) Object.assign(state,{
     course:true,dug:bay.dug,elapsed:bay.elapsed,platform:bay.platform.id,flashes:bay.flashes,
@@ -31,6 +32,7 @@ export function labView({snapshot,meta},viewer) {
   const player=seats.get(viewer.id)??{x:0,z:0};
   Object.assign(player,{notice:'',inspect:viewer.inspect,inspectId:viewer.inspectId,
     inspectScope:viewer.inspectScope,replay:viewer.replay});
+  if(meta.undertow) Object.assign(bay,{undertow:true,tide:meta.tide});
   if(meta.yard) Object.assign(bay,{yard:true,machine:meta.machine});
   if(meta.course) Object.assign(bay,{course:true,elapsed:meta.elapsed,dug:meta.dug,
     flashes:meta.flashes,platform:ids.get(meta.platform),terrain:{cells:meta.cells},

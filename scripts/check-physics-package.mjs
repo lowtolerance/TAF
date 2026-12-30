@@ -39,7 +39,8 @@ try {
     const vector = n === 2 ? '[1, 0]' : '[1, 0, 0]';
     writeFileSync(join(dir, n+'.ts'), `
       import {createPhysicsWorld,createVoxelTerrain,createPhysicsStream,createPhysicsReplica,
-        createRagdoll, type PhysicsVector} from '@lowtolerance/taf/physics';
+        createRagdoll,createStructure,createSoftBody,createPhysicsFactory,createPhysicsTimeline,
+        type PhysicsCommand,type PhysicsVector} from '@lowtolerance/taf/physics';
       import {createWorld} from '@lowtolerance/taf/voxel/world';
       const world = await createPhysicsWorld({dimensions:${n}});
       try {
@@ -104,6 +105,48 @@ try {
           throw Error('Missing joint break');
         doll.free();
       } finally { lab.free(); }
+
+      const factory=await createPhysicsFactory({dimensions:${n}});
+      const create=()=>{
+        const world=factory();
+        const water=world.environment({kind:'water',position:v(),size:v(4,4,4),buoyancy:4,mask:2});
+        const wind=world.environment({kind:'wind',position:v(),size:v(4,4,4),flow:v(1)});
+        const cargo=createSoftBody(world,{position:v(),size:v(1.5,1.5,1.5),mass:.5,material:'wood',layer:2});
+        const foot=world.box({position:v(5),size:v(1,1,1),type:'fixed'});
+        const top=world.box({position:v(5,1),size:v(1,1,1)});
+        const dam=createStructure(world,{bonds:[{a:foot,b:top,strength:2}]});
+        return {world,water,wind,cargo,top,dam};
+      };
+      const recipe={
+        id:'canal-1',create,
+        step({world,cargo,dam,top,water}:ReturnType<typeof create>,commands:readonly PhysicsCommand<number>[]) {
+          for (const {input} of commands) {
+            dam.damage(top,input);
+            water.setFlow(v(input));
+            cargo.applyImpulse(v(input));
+          }
+          world.step();
+        }
+      };
+      const line=createPhysicsTimeline(recipe);
+      try {
+        const id={tick:1,player:1,sequence:1};
+        if(!line.predict({...id,input:1}) || !line.advance() || line.model.dam.bonds[0].health!==1)
+          throw Error('Failed predicted damage');
+        if(!line.confirm({...id,input:2}) || line.rollbacks!==1 || !line.model.dam.bonds[0].broken)
+          throw Error('Failed fracture rollback');
+        const copy=createPhysicsTimeline({...recipe,saved:JSON.parse(JSON.stringify(line.save()))});
+        try {
+          const {cargo,water,wind,dam}=copy.model;
+          if(dam.groups().length!==2 || water.sample(cargo.nodes[0]).fraction<.99 ||
+              cargo.springs.length!==${n===2?6:28} || !(cargo.center[1]>0) ||
+              cargo.center[0]!==line.model.cargo.center[0]) throw Error('Failed resumed water and soft body');
+          water.remove();
+          wind.remove();
+          dam.free();
+          cargo.free();
+        } finally { copy.free(); }
+      } finally { line.free(); }
     `);
   }
   node(join(root, 'node_modules/typescript/bin/tsc'), '--strict', '--noEmitOnError',
