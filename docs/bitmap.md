@@ -17,6 +17,27 @@ Run `npm run bitmap` for the half-block version of a moving plasma. In a termina
 - Layout, focus, keyboard, pointer, opacity and semantics work as they do on a [Surface](graphics.md). Pointer events report cells of the allocation, not source pixels. Give the image a `describe` function or mark it `decorative`, and keep controls on the keyboard.
 - Reuse and mutate one pixel buffer if you like, then redraw. The session compares image content, so an unchanged image sends no bytes.
 
+## In an exported page
+
+A page written by [`taf build --web`](web.md) shows the original pixels of every `Bitmap`, at any size and beside other content. There is nothing to grant and the application does not change. The live preview and Studio still show half blocks.
+
+- The image replaces only the cells that still show it. A label, menu or dialog painted later keeps its own cells, in full.
+- Opacity, blends, palettes and masks apply to cells. An image under one of them stays half blocks. So does an image during a transition.
+- `ui.capabilities.graphicsMode` is `'web'` and `ui.capabilities.cellPixels` holds the size of one cell in device pixels. Multiply by the full cell count before rounding. Read it on each render. Rotation, zoom and moving to another display can trigger a resize even if the cell count stays the same. `presentationTier(caps, caps.graphicsMode)` returns `graphics`.
+- The page fits each image to its measured allocation before clipping. A matching aspect ratio fills the box, allowing for whole-pixel rounding of the source dimensions up to a 1% difference in scale. Other images stay centered with their proportions intact. Terminal half blocks retain their usual two samples per cell.
+- Enlarged pixels keep hard edges. Reduced images are smoothed. Up to 16 images are drawn per frame, keeping the latest painted.
+- Pass `pixels:false` to `mount` for the half-block version.
+
+```js
+// Full-screen game with a 512 × 512 pixel budget and a terminal fallback.
+const {cellPixels} = ui.capabilities
+const w = cols * (cellPixels?.width ?? 2)
+const h = rows * (cellPixels?.height ?? 4)
+const scale = Math.max(1, Math.sqrt(w * h / (512 * 512)), w / 8192, h / 8192)
+const width = Math.max(1, Math.round(w / scale))
+const height = Math.max(1, Math.round(h / scale))
+```
+
 ## When a caller sees pixels
 
 The host passes a grant when it creates the session. The application receives no session, encoder, escape sequence or capability flag.

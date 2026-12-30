@@ -96,6 +96,8 @@
     "./testing": "./src/testing/index.js",
     "./web": "./src/web/index.js",
     "./physics": "./src/physics/index.js",
+    "./physics/2d": "./src/physics/2d.js",
+    "./physics/3d": "./src/physics/3d.js",
     "./voxel/world": "./src/voxel/world.js"
   },
   "scripts": {

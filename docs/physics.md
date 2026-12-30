@@ -92,19 +92,28 @@ The scanner measures metres down to the nearest solid under the crane. Its dashe
 
 ## Add physics to an app
 
-Install the optional solver for each dimension you use alongside this branch's TAF package. The Lab needs both. The pinned Apache-2.0 Rapier compatibility packages embed WebAssembly. The TAF root export imports neither package.
+Install the Rapier compatibility package for each dimension you use. The Lab needs both. These Apache-2.0 packages include WebAssembly. The TAF root export imports neither package.
+
+| App | Import from | Install |
+| --- | --- | --- |
+| 2D | `@lowtolerance/taf/physics/2d` | `@dimforge/rapier2d-compat@0.21.0` |
+| 3D | `@lowtolerance/taf/physics/3d` | `@dimforge/rapier3d-compat@0.21.0` |
+| Switch between 2D and 3D | `@lowtolerance/taf/physics` | Both packages |
+
+For a single dimension, use the same entry point for all your physics imports. Both `createPhysicsWorld()` and `createPhysicsFactory()` default to that dimension and reject the opposite one. `taf build --web` embeds just the chosen solver even if both packages are installed. The mixed entry still defaults to 2D. Existing apps using it can build with only one solver installed, and requesting a missing solver rejects the creation promise.
+
+This example uses only 2D.
 
 ```sh
 npm install --save-exact @dimforge/rapier2d-compat@0.21.0
-npm install --save-exact @dimforge/rapier3d-compat@0.21.0
 ```
 
 ```js
 import {createElement as h, runView} from '@lowtolerance/taf';
-import {createPhysicsWorld} from '@lowtolerance/taf/physics';
+import {createPhysicsWorld} from '@lowtolerance/taf/physics/2d';
 
 export default async function drop(ui) {
-  const world = await createPhysicsWorld({dimensions:2, gravity:[0,-9.81]});
+  const world = await createPhysicsWorld({gravity:[0,-9.81]});
   try {
     world.box({position:[0,-0.5], size:[20,1], type:'fixed'});
     const ball = world.ball({position:[0,4], radius:0.5, mass:2, restitution:0.8});
@@ -516,5 +525,7 @@ The original sandbox supports up to 48 displayed parts per bay and rejects overl
 
 Run `npm run check:physics` for solver behavior, region transitions, Skyline scoring, Undertow delivery and recovery, Foundry scoring and crane controls, full Breach and Rally crossings, two loopback viewers, dropped packets, replay, Studio integration, tyre load and braking, thin-wall impacts, edits across four voxel chunks, two callers, all four tiers, 2D and 3D trajectory comparisons, headless Kitty and Sixel output and a packed TypeScript consumer. The protocol checks inspect in-memory terminal output. They cannot verify a particular physical display.
 
+
+Run `npm run check:physics-package -- DIRECTORY` with a directory containing `playwright-core` to also run the packed web exports offline in Chromium. Set `TAF_CHROMIUM` to the browser executable if Chrome is outside its usual location. This check applies an impulse and verifies a body moves in each exported page.
 
 Run `npm run bench:physics` for a bounded in-process P16 workload. It advances 16 pilots and 48 spectators for 360 ticks in each dimension, changes clock owners, jumps districts and delays selected packets. It checks live and replica frames at all four tiers, then flies a single pilot through every block of the 24 km route at accelerated test speed. The JSON output separates simulation, packet construction, decode and sampled render timings. Offered bytes count uncompressed JSON sent to all recipients before losses. The benchmark uses no sockets or real-time pacing.

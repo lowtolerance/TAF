@@ -5,6 +5,8 @@ import { createTheme, themes } from './theme.js';
 export function presentationTier(caps, mode = 'text') {
   if (!caps || caps.plain || caps.encoding === 'cp437' ||
       (caps.color !== 256 && caps.color !== 'truecolor')) return 'ansi16';
+  // An exported page draws images itself. Other cell hosts carry only text.
+  if (caps.cells && mode === 'web' && !caps.graphicsDisabled) return 'graphics';
   if (!caps.cells && !caps.graphicsDisabled && caps.encoding === 'utf8' &&
       (mode === 'kitty' || mode === 'sixel' || mode === 'web')) return 'graphics';
   return caps.color === 256 ? 'indexed256' : 'truecolor';

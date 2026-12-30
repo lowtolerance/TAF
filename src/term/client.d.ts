@@ -66,7 +66,9 @@ export interface AudioState {
 }
 export interface ViewCapabilities {
   /** Negotiated presentation hint. Does not authorize writes. */
-  readonly graphicsMode?: import('./bitmap.js').GraphicsMode;
+  readonly graphicsMode?: import('../ui/progressive.js').PresentationMode;
+  /** Device pixels per cell in an exported page. Use it to choose an image size. */
+  readonly cellPixels?: {readonly width: number; readonly height: number};
   readonly linkQuality: 'normal' | 'strained' | 'slow' | 'blocked';
   readonly maxFPS: number;
   readonly audio: AudioState;

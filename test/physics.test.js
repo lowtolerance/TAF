@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createPhysicsWorld} from '@lowtolerance/taf/physics';
+import * as flat from '@lowtolerance/taf/physics/2d';
+import * as deep from '@lowtolerance/taf/physics/3d';
 
 function near(actual, expected, tolerance = 1e-3) {
   assert.ok(Math.abs(actual - expected) <= tolerance, `${actual} ≈ ${expected} ± ${tolerance}`);
@@ -19,6 +21,23 @@ test('world configuration rejects invalid dimensions, rates and gravity', async 
 
 for (const dimensions of [2, 3]) {
   const v = (x = 0, y = 0, z = 0) => [x,y,z].slice(0, dimensions);
+  test(`${dimensions}D • the dedicated entry locks both worlds and factories to one dimension`, async t => {
+    const api = dimensions === 2 ? flat : deep;
+    const [world, factory] = await Promise.all([
+      api.createPhysicsWorld(), api.createPhysicsFactory({dimensions,gravity:v()})
+    ]);
+    const other = factory();
+    t.after(() => { world.free(); other.free(); });
+    assert.equal(world.dimensions, dimensions);
+    assert.deepEqual(other.gravity, v());
+    world.ball({radius:.5});
+    world.step();
+    assert.equal(api.readPhysicsSnapshot(world.snapshot()).tick, 1);
+    assert.equal(other.tick, 0);
+    for (const create of [api.createPhysicsWorld, api.createPhysicsFactory])
+      await assert.rejects(create({dimensions:5-dimensions}), RangeError);
+  });
+
   async function setup(t, options) {
     const world = await createPhysicsWorld({dimensions, gravity:v(), ...options});
     t.after(() => world.free());

@@ -4,10 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title><!--TITLE--></title>
+<!--META-->
 <style>
 :root{color-scheme:dark}*{box-sizing:border-box}html,body{height:100%;margin:0}
 body{display:flex;flex-direction:column;height:100dvh;overflow:hidden;overscroll-behavior:none;background:#0e0f1a;color:#e4e4f1;font:15px/1.4 "DejaVu Sans Mono",Consolas,monospace;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
-main{flex:1;min-height:0;position:relative}canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:0}
+main{flex:1;min-height:0;position:relative}canvas{object-fit:contain;position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:0}
 main:has(canvas:focus-visible)::after{content:"";position:absolute;inset:0;border:1px solid #6bf1f9;pointer-events:none}
 nav{display:none;gap:5px;padding:7px;background:#171927;border-top:1px solid #35384e;user-select:none;-webkit-user-select:none}@media(any-pointer:coarse){nav{display:grid;grid-template-columns:repeat(auto-fit,minmax(48px,1fr))}}
 nav.custom{display:grid;grid-template-columns:repeat(auto-fit,minmax(76px,1fr))}
@@ -20,6 +21,10 @@ button{font:inherit;color:inherit;background:#262a3e;border:1px solid #444963;bo
 dialog{color:inherit;background:#171927;border:1px solid #606784;border-radius:10px;width:min(92vw,32rem);padding:20px}
 dialog::backdrop{background:#080916b8}dialog input{width:100%;padding:10px;font:inherit;display:block;margin-top:10px}
 dialog form{display:flex;gap:8px;flex-wrap:wrap}dialog p{font-size:14px;overflow-wrap:anywhere}
+[data-taf=controls]{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 18px;padding:8px 12px;font-size:14px}
+[data-taf=controls] kbd{font:inherit;font-weight:bold;color:#6bf1f9}
+@media(any-pointer:coarse){[data-taf=controls]{display:none}}
+/*STYLES*/
 </style>
 </head>
 <body>
@@ -36,6 +41,7 @@ dialog form{display:flex;gap:8px;flex-wrap:wrap}dialog p{font-size:14px;overflow
 <nav data-taf="keys" aria-label="Keys">
 <button type="button" data-taf-key="escape">Esc</button><button type="button" data-taf-key="tab">Tab</button><button type="button" data-taf-key="left" aria-label="Left">◄</button><button type="button" data-taf-key="up" aria-label="Up">▲</button><button type="button" data-taf-key="down" aria-label="Down">▼</button><button type="button" data-taf-key="right" aria-label="Right">►</button><button type="button" data-taf-key="space">Spc</button><button type="button" data-taf-key="enter">OK</button><button type="button" data-taf-key="type">Type</button>
 </nav>
+<!--CONTROLS-->
 <input data-taf="typing" aria-label="Type into the app" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" tabindex="-1">
 <div id="taf-reading" data-taf="reading" class="sr"></div><div data-taf="live" class="sr" aria-live="polite"></div>
 <script>/*BUNDLE*/</script>

@@ -177,3 +177,80 @@ test('standalone export embeds local translations without changing JS-only proje
   const {web}=await buildPage({directory});
   assert.match(readFileSync(join(directory,web.file),'utf8'),/Local greeting/);
 });
+
+test('static page metadata, keyboard legend and local styles survive one-pass escaping',async t=>{
+  const config={title:'Jam & "Bass" /*BUNDLE*/',themeColor:'#00ffcc',
+    description:'Notes </title><script>oops()</script> $&',controls:[{key:'<↑>',label:'Hit & run'}]};
+  const directory=project(t,{files:{'src/web.json':JSON.stringify(config),
+    'src/web.css':'body { --ink: #123; } kbd::before { content: "</style><script>oops()</script>"; }'}});
+  const read=async()=>readFileSync(join(directory,(await buildPage({directory})).web.file),'utf8');
+  const html=await read();
+  assert.match(html,/<title>Jam &#38; &#34;Bass&#34; \/\*BUNDLE\*\/<\/title>/);
+  assert.match(html,/<meta name="theme-color" content="#00ffcc">/);
+  assert.match(html,/<meta name="description" content="Notes &#60;\/title&#62;/);
+  assert.match(html,/<kbd>&#60;↑&#62;<\/kbd> Hit &#38; run/);
+  assert.match(html,/--ink:\s*#123/);
+  for (const tag of ['script','style']) assert.equal(html.match(new RegExp('</'+tag,'gi')).length,1);
+  assert.equal(html,await read());
+});
+
+test('reject ambiguous page options, linked styles and external CSS requests',async t=>{
+  const directory=project(t), options=join(directory,'src/web.json'), css=join(directory,'src/web.css');
+  const fails=()=>assert.rejects(buildPage({directory}),{code:'TAF_WEB'});
+  for (const json of ['[]','{"title":null}','{"title":"x","title":"y"}','{"custom":"ignored"}',
+    '{"themeColor":"orange"}','{"controls":[{"key":1}]}','{"controls":[{"key":"x","label":"X","html":"x"}]}']) {
+    writeFileSync(options,json);
+    await fails();
+  }
+  rmSync(options);
+  symlinkSync(join(directory,'node_modules'),css,'junction');
+  await fails();
+  rmSync(css,{recursive:true});
+  for (const text of ['@import "./other.css";','@import "https://example.org/font.css";',
+      'main{background:url(https://example.org/image.png)}','main{background:url(./image.png)}']) {
+    writeFileSync(css,text);
+    await fails();
+  }
+});
+
+test('only an explicit boolean enables a page playback session and game controls are forwarded',async t=>{
+  const source=`export const touchPad={buttons:[{key:'z',label:'Jump'}]};
+    export const playbackSession=true;
+    export default function app() {}`;
+  const directory=project(t,{source});
+  // Observe actual options through small host and audio adapters. Checking
+  // emitted variable names would depend on the project's esbuild version.
+  const modules=join(directory,'node_modules/@lowtolerance');
+  rmSync(join(modules,'taf'),{recursive:true});
+  for (const [name,files] of Object.entries({
+    taf:{web:'export function start(app, options) { globalThis.result = [options.createAudio(),options.touchPad]; }'},
+    'taf-audio':{'web/page':'export const createPageAudio = options => options.playbackSession',
+      'web/worklet':'self.worklet = true',bank:'export const isBank = () => false, defineBank = () => null'}
+  })) {
+    const folder=join(modules,name);
+    mkdirSync(folder);
+    const entries={};
+    for (const [key,code] of Object.entries(files)) {
+      const file=key.replace('/','-')+'.js';
+      entries['./'+key]='./'+file;
+      writeFileSync(join(folder,file),code);
+    }
+    writeFileSync(join(folder,'package.json'),JSON.stringify({type:'module',exports:entries}));
+  }
+  async function read() {
+    const html=readFileSync(join(directory,(await buildPage({directory})).web.file),'utf8');
+    const context={document:{body:{}},Blob,TextEncoder,TextDecoder,
+      MessageChannel:class {port1={}; port2={}},URL:{createObjectURL:()=>'blob:worklet'}};
+    vm.runInNewContext(html.split('<script>')[1].split('</script>')[0],context,{timeout:1000});
+    return context.result;
+  }
+  const [enabled,pad]=await read();
+  assert.equal(enabled,true);
+  assert.equal(pad.buttons[0].key,'z');
+  writeFileSync(join(directory,'src/app.jsx'),source.replace('=true','=1'));
+  assert.equal((await read())[0],false);
+  writeFileSync(join(directory,'src/app.jsx'),'export default function app() {}');
+  const [defaultSession,defaultPad]=await read();
+  assert.equal(defaultSession,false);
+  assert.equal(defaultPad,undefined);
+});

@@ -1,9 +1,11 @@
-// Check installed consumers outside the checkout, with zero or one solver.
+// Check installed consumers outside the checkout, with zero, one or both solvers.
+import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
-import {cpSync, mkdtempSync, rmSync, writeFileSync} from 'node:fs';
+import {cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
-import {dirname, join} from 'node:path';
-import {fileURLToPath} from 'node:url';
+import {dirname, join, resolve} from 'node:path';
+import {createRequire} from 'node:module';
+import {fileURLToPath, pathToFileURL} from 'node:url';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const dir = mkdtempSync(join(tmpdir(), 'taf-physics-'));
@@ -18,6 +20,47 @@ function npm(cwd, ...args) {
 const node = (...args) => execFileSync(process.execPath, args,
   {cwd:dir, stdio:'inherit', timeout:30000});
 
+// Pass a directory containing playwright-core for an additional offline
+// browser check. Ordinary package checks only require the project's dev tools.
+let browser;
+async function web(n, mixed) {
+  const specifier = '@lowtolerance/taf/physics' + (mixed ? '' : '/'+n+'d');
+  writeFileSync(join(dir, 'src/app.ts'), `
+    import {createPhysicsWorld} from '${specifier}';
+    export default async function app() {
+      const world = await createPhysicsWorld(${mixed ? '{dimensions:'+n+'}' : ''});
+      try {
+        const body = world.ball({radius:0.5});
+        body.applyImpulse(${n===2?'[1,0]':'[1,0,0]'});
+        world.step();
+        if (world.dimensions !== ${n} || !(body.position[0] > 0)) throw Error('Solver did not advance');
+        Object.assign(globalThis, {physicsTick:world.tick});
+      } finally { world.free(); }
+    }
+  `);
+  node('node_modules/@lowtolerance/taf/src/dev/cli.js', 'build', '--web');
+  const filename = join(dir,'dist/web/index.html');
+  const html = readFileSync(filename, 'utf8');
+  assert.ok(html.includes('@dimforge/rapier'+n+'d-compat/'), 'selected solver must be embedded');
+  const absent = '@dimforge/rapier'+(5-n)+'d-compat';
+  // A guarded import in the mixed entry may name the missing package, but
+  // must not pull in any of its implementation or depend on it at startup.
+  assert.ok(!html.includes(absent+(mixed ? '/' : '')), 'unused solver in '+specifier);
+  if (browser) {
+    const page = await browser.newPage({offline:true});
+    try {
+      const address = pathToFileURL(filename).href, requests = [], errors = [];
+      page.on('request', request => { if (request.url() !== address) requests.push(request.url()); });
+      page.on('pageerror', err => errors.push(err.message));
+      await page.goto(address);
+      await page.waitForFunction(() => !document.querySelector('[data-taf=notice]').hidden, null, {timeout:10000});
+      assert.equal(await page.evaluate(() => globalThis.physicsTick), 1, await page.locator('[data-taf=notice]').textContent());
+      assert.deepEqual(requests, []);
+      assert.deepEqual(errors, []);
+    } finally { await page.close(); }
+  }
+}
+
 try {
   const [pkg] = JSON.parse(npm(root, 'pack', '--json', '--pack-destination', dir));
   writeFileSync(join(dir, 'package.json'), '{"private":true,"type":"module"}');
@@ -30,6 +73,8 @@ try {
     import {createPhysicsWorld} from '@lowtolerance/taf/physics';
     assert.equal(typeof createSurface, 'function');
     assert.equal(typeof createPhysicsWorld, 'function');
+    await assert.rejects(createPhysicsWorld(), /rapier2d-compat/);
+    await assert.rejects(createPhysicsWorld({dimensions:3}), /rapier3d-compat/);
     for (const n of [2, 3])
       assert.throws(() => import.meta.resolve('@dimforge/rapier'+n+'d-compat'), {code:'ERR_MODULE_NOT_FOUND'});
   `);
@@ -42,6 +87,16 @@ try {
         createRagdoll,createStructure,createSoftBody,createPhysicsFactory,createPhysicsTimeline,
         type PhysicsCommand,type PhysicsVector} from '@lowtolerance/taf/physics';
       import {createWorld} from '@lowtolerance/taf/voxel/world';
+      import * as single from '@lowtolerance/taf/physics/${n}d';
+      const make = await single.createPhysicsFactory();
+      const fixed: single.PhysicsWorld<${n}> = make();
+      fixed.free();
+      if (false) {
+        // @ts-expect-error This entry only accepts its own dimension.
+        await single.createPhysicsWorld({dimensions:${5-n}});
+        // @ts-expect-error A factory must reject a vector of the opposite dimension.
+        await single.createPhysicsFactory({gravity:${n===2?'[0,0,0]':'[0,0]'}});
+      }
       const world = await createPhysicsWorld({dimensions:${n}});
       try {
         const ball = world.ball({position:${vector}, radius:0.5, mass:1});
@@ -158,13 +213,34 @@ try {
   node(join(root, 'node_modules/typescript/bin/tsc'), '--strict', '--noEmitOnError',
     '--target', 'ES2022', '--module', 'NodeNext', '--lib', 'ES2022',
     '--typeRoots', join(dir, 'empty-types'), '2.ts', '3.ts');
+  for (const name of ['typescript','esbuild'])
+    symlinkSync(join(root,'node_modules',name), join(dir,'node_modules',name), 'junction');
+  mkdirSync(join(dir,'src'));
+  writeFileSync(join(dir,'tsconfig.json'), JSON.stringify({compilerOptions:{
+    target:'ES2022', module:'NodeNext', strict:true, types:[], lib:['ES2022'], rootDir:'src', outDir:'dist'
+  }, include:['src']}));
+  if (process.argv[2]) {
+    const load = createRequire(resolve(process.argv[2],'package.json'));
+    browser = await load('playwright-core').chromium.launch(process.env.TAF_CHROMIUM
+      ? {executablePath:process.env.TAF_CHROMIUM} : {channel:'chrome'});
+  }
   for (const n of [2, 3]) {
     const peer = 'node_modules/@dimforge/rapier'+n+'d-compat';
     cpSync(join(root, peer), join(dir, peer), {recursive:true});
     node(n+'.js');
+    await web(n, false);
+    await web(n, true);
     rmSync(join(dir, peer), {recursive:true});
   }
-  console.log('Packed physics passed with no solver, 2D alone and 3D alone.');
+  // Even a project with both packages installed gets only its chosen solver.
+  for (const n of [2,3]) {
+    const peer = 'node_modules/@dimforge/rapier'+n+'d-compat';
+    cpSync(join(root, peer), join(dir, peer), {recursive:true});
+  }
+  for (const n of [2,3]) await web(n, false);
+  console.log('Packed physics passed with no solver, 2D alone, 3D alone and both installed.' +
+    (browser ? ' All six pages ran offline in Chromium.' : ''));
 } finally {
+  await browser?.close();
   rmSync(dir, {recursive:true, force:true});
 }

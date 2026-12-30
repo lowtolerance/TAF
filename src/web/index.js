@@ -3,8 +3,10 @@
 import {EventEmitter} from 'node:events';
 import {actionKeys,bindMouse,frameScheduler,maxCols,maxRows} from '../dev/web/responsive.js';
 import {touchKeys as controls,rowKey,keyPad,touchInput,bindTouch} from '../dev/web/touch.js';
-import {encodeFrame,paintCells} from '../dev/web/painter.js';
+import {encodeFrame,paintCells,paintImages} from '../dev/web/painter.js';
 import {bindGamepad} from '../dev/web/gamepad.js';
+import {touchPadConfig,renderTouchPad,bindTouchPad} from '../dev/web/touch-pad.js';
+export {touchPadStyle} from '../dev/web/touch-pad-style.js';
 import {pageServices} from './page-services.js';
 import {runApp} from '../runtime/index.js';
 import {createSettings} from '../services/settings.js';
@@ -61,7 +63,7 @@ function pageSettings(id) {
   return createSettings({adapter,maxBytes:262144}).open({tenant:'page',app:id,user:'visitor',kind:'data'});
 }
 
-export function mount(app,{root,id = 'app',services = {},touchKeys,multiTouch,gamepad,audio,midi=false,share=false,cellWidth,minCols,minRows,onExit,onError} = {}) {
+export function mount(app,{root,id = 'app',services = {},touchKeys,touchPad,multiTouch,gamepad,audio,pixels = true,midi=false,share=false,cellWidth,minCols,minRows,onExit,onError} = {}) {
   const document = root.ownerDocument, window = document.defaultView;
   const part = name => root.querySelector('[data-taf='+name+']');
   const canvas = part('screen'), reading = part('reading'), live = part('live'), typing = part('typing');
@@ -70,11 +72,14 @@ export function mount(app,{root,id = 'app',services = {},touchKeys,multiTouch,ga
   const on = (target,type,listener,options) => target.addEventListener(type,listener,{signal,...options});
 
   const touch = multiTouch===true ? touchInput() : undefined;
-  const row = part('keys'), keys = controls(touchKeys);
-  // Keep the original DOM for a later mount that has no custom row.
-  const original = row && keys ? [...row.children] : undefined;
-  if (original) {
-    const type=original.find(button=>button.dataset.tafKey==='type');
+  const row = part('keys'), layout = touchPadConfig(touchPad), keys = controls(touchKeys);
+  // Keep the original DOM for a later mount that has no custom controls.
+  const original = row && (layout || keys) ? [...row.childNodes] : undefined;
+  const className = layout ? 'touch-pad' : 'custom';
+  const addClass = original && !row.classList.contains(className);
+  const groups = row && layout && renderTouchPad(row,layout);
+  if (original && !groups) {
+    const type=original.find(button=>button.dataset?.tafKey==='type');
     row.replaceChildren(...keys.map(({key,label})=>{
       const button=document.createElement('button');
       button.type='button';
@@ -83,12 +88,19 @@ export function mount(app,{root,id = 'app',services = {},touchKeys,multiTouch,ga
       return button;
     }));
     if (type) row.append(type);
-    row.classList.add('custom');
   }
+  if (addClass) row.classList.add(className);
   let frame, painted, paintedDpr, blink = true, paintedBlink, delivered = true, closed = false;
-  const box = () => { const {width,height} = canvas.getBoundingClientRect(); return gridSize(width,height,{cellWidth,minCols,minRows}); };
+  // Size the backing store and the app's pixel grid from one measurement.
+  // clientWidth would round fractional CSS sizes before scaling by DPR.
+  function measure() {
+    const {width,height} = canvas.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+    return {grid:gridSize(width,height,{cellWidth,minCols,minRows}),dpr,
+      width:Math.round(width*dpr),height:Math.round(height*dpr)};
+  }
+  let size = measure();
   const wire = Object.assign(new EventEmitter(),{
-    cells:true,...box(),closed:false,
+    cells:true,...size.grid,closed:false,
     // One frame in flight. The session keeps only the newest while we paint.
     write(next) {
       frame = encodeFrame(next);
@@ -99,13 +111,23 @@ export function mount(app,{root,id = 'app',services = {},touchKeys,multiTouch,ga
     },
     close() { if (!this.closed) { this.closed = true; this.emit('close'); } },
   });
+  // Bitmaps keep their pixels here. Report the real size of a cell, so an app
+  // can render at the detail this screen has.
+  if (pixels) Object.defineProperty(wire,'pixels',{get() {
+    return {width:size.width/wire.cols,height:size.height/wire.rows};
+  }});
+  let buffers;
   const drained = () => { if (!delivered) { delivered = true; queueMicrotask(() => wire.emit('drain')); } };
   function paint() {
     if (!frame || closed) return;
-    const dpr = window.devicePixelRatio || 1, width = Math.round(canvas.clientWidth*dpr), height = Math.round(canvas.clientHeight*dpr);
+    // A scheduled frame can arrive after rotation. Keep the previous canvas
+    // at its original aspect until a frame for the new grid is available.
+    if (frame.cols!==wire.cols || frame.rows!==wire.rows) return drained();
+    const {dpr,width,height} = size;
     if (width && height) {
       if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; painted = undefined; }
       paintCells(context,frame,{before:paintedDpr === dpr ? painted : undefined,blink,blinkChanged:blink !== paintedBlink,dpr});
+      if (frame.images || buffers?.length) buffers = paintImages(context,frame,buffers,(w,h) => Object.assign(document.createElement('canvas'),{width:w,height:h}));
       painted = frame; paintedDpr = dpr; paintedBlink = blink;
     }
     drained();
@@ -148,8 +170,11 @@ export function mount(app,{root,id = 'app',services = {},touchKeys,multiTouch,ga
   bindMouse(canvas,visible,send,{signal});
   const cancelTouches = touch && bindTouch(canvas,visible,send,{signal});
   const controller=bindGamepad(canvas,gamepad,physical,visible,{signal});
-  const pad=keyPad(physical,send,()=>{ wake(); focus(); },signal);
-  const cancel=()=>{ pad.reset(); physical.cancel(); cancelTouches?.(); };
+  const activate=()=>{ wake(); focus(); };
+  const pad=keyPad(physical,send,activate,signal);
+  const game=groups && bindTouchPad(groups,physical,visible,send,activate,signal);
+  const resetPad=()=>{ pad.reset(); game?.reset(); };
+  const cancel=()=>{ resetPad(); physical.cancel(); cancelTouches?.(); };
   const press = event => {
     const key = browserKey(event);
     if (!key) return;
@@ -180,24 +205,39 @@ export function mount(app,{root,id = 'app',services = {},touchKeys,multiTouch,ga
   });
   on(typing,'compositionend',() => typing.dispatchEvent(new window.Event('input')));
   for (const button of root.querySelectorAll('[data-taf-key]')) {
+    if (game && row.contains(button)) continue;
     const name = button.dataset.tafKey;
     if (name==='type') on(button,'click',()=>{ wake(); typing.focus(); });
     else pad.bind(button,rowKey(name));
   }
 
-  const observer = new window.ResizeObserver(() => {
-    const next = box();
-    if (next.cols !== wire.cols || next.rows !== wire.rows) {
+  function resize() {
+    if (closed) return;
+    const before = size;
+    size = measure();
+    const next = size.grid;
+    // A fixed grid can still gain or lose pixels. Ask the app to choose a
+    // new source resolution even for a static view with no animation loop.
+    if (next.cols !== wire.cols || next.rows !== wire.rows ||
+        (pixels && (before.width !== size.width || before.height !== size.height))) {
       controller?.reset();
-      pad.reset();
+      resetPad();
       physical.reset();
       cancelTouches?.();
       Object.assign(wire,next);
       wire.emit('resize',next);
     }
     schedule();
-  });
+  }
+  const observer = new window.ResizeObserver(resize);
   observer.observe(canvas);
+  // Moving a window between displays can change DPR without a CSS resize.
+  function watchScale() {
+    const query = window.matchMedia('(resolution: ' + size.dpr + 'dppx)');
+    if (query.addEventListener) on(query,'change',() => { resize(); watchScale(); },{once:true});
+  }
+  watchScale();
+  on(window,'resize',resize);
   const timer = setInterval(() => {
     if (frame?.cursor.visible || frame?.styles.some(style => style[3]&16)) { blink = !blink; schedule(); }
   },520);
@@ -207,10 +247,11 @@ export function mount(app,{root,id = 'app',services = {},touchKeys,multiTouch,ga
     if (closed) return;
     closed = true;
     listeners.abort();
-    pad.reset();
+    resetPad();
     physical.reset();
     touch?.close();
-    if (original) { row.replaceChildren(...original); row.classList.remove('custom'); }
+    if (original) row.replaceChildren(...original);
+    if (addClass) row.classList.remove(className);
     observer.disconnect();
     clearInterval(timer);
     clearTimeout(spoken);
