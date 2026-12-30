@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import {createHash,randomBytes} from 'node:crypto';
 import {mkdtemp,writeFile,rm} from 'node:fs/promises';
+import {isIPv4} from 'node:net';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {spawn} from 'node:child_process';
@@ -130,11 +131,30 @@ async function server() {
   }
 }
 
-async function client({url,key,d},index) {
+// Quick tunnels get a new record on every run. Check publication before
+// opening seats to avoid caching a negative response during registration.
+async function resolveEdge(url) {
+  const host=new URL(url).hostname;
+  assert.match(host,/^[a-z0-9-]+\.trycloudflare\.com$/);
+  for(let i=0;i<10;i++) {
+    const response=await fetch('https://cloudflare-dns.com/dns-query?type=A&name='+host,
+      {headers:{accept:'application/dns-json'},signal:AbortSignal.timeout(8000)});
+    assert.ok(response.ok,'DNS response '+response.status);
+    const record=(await response.json()).Answer?.find(a=>a.type===1 && isIPv4(a.data));
+    if(record) return (name,options,done)=>{
+      assert.equal(name,host);
+      done(null,options.all?[{address:record.data,family:4}]:record.data,4);
+    };
+    await sleep(1500);
+  }
+  throw Error('Relay DNS record missing');
+}
+
+async function client({url,key,d},index,lookup) {
   const deadline=Date.now()+60000;
   while(Date.now()<deadline) {
     const socket=new WebSocket(url+'/'+d,{headers:{authorization:'Bearer '+key,'x-seat':String(index)},
-      handshakeTimeout:8000,perMessageDeflate:false});
+      lookup,handshakeTimeout:8000,perMessageDeflate:false});
     const state={socket,replica:createPhysicsReplica(),frames:0,updates:0,edge:false};
     const draw=createDisplay(),tier=tiers[index];
     socket.on('upgrade',res=>{
@@ -182,7 +202,8 @@ else {
     assert.equal(config.d,dimension);
     assert.equal(config.url.startsWith('wss://'),relay);
     const result=once(worker,'message');
-    const seats=await Promise.all(tiers.map((_,i)=>client(config,i)));
+    const lookup=relay?await resolveEdge(config.url):undefined;
+    const seats=await Promise.all(tiers.map((_,i)=>client(config,i,lookup)));
     const [{final,max,over}]=await result;
     for(const [i,s] of seats.entries()) {
       assert.equal(s.edge,relay);
