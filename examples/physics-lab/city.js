@@ -97,7 +97,9 @@ function ring(scene,body,passed,detail,depth) {
 }
 function glider(scene,p,local,detail,tick,small=false) {
   const [x,y,z=0]=p.body.position;
-  const g=scene.group({x,y,z,scale:small?1.32:1,roll:Math.atan2(p.body.velocity[1],p.speed)*.62});
+  // Bank into the selected lane before lateral travel reaches a cell.
+  const pitch=p.body.position.length===3?Math.max(-.62,Math.min(.62,(p.lane-z)*.44)):0;
+  const g=scene.group({x,y,z,pitch,scale:small?1.32:1,roll:Math.atan2(p.body.velocity[1],p.speed)*.62});
   const paint=local?red:teal, trim=local?snow:aqua;
   const flare=p.boost?yellow:orange;
   const length=(p.boost?2.8:p.speed===22?1.85:p.speed===9?.45:.84)+.2*Math.cos(tick*1.6);

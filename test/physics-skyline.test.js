@@ -183,3 +183,21 @@ for(const d of [2,3]) test(d+'D live prediction reconciles without changing auth
   assert.ok(pred.settled);
   assert.deepEqual(pilot(replay),pilot(view()));
 });
+
+test('Skyline control changes affect the playfield before the server reply',async t=>{
+  const {createSkylinePrediction}=await import('../examples/physics-lab/prediction.js');
+  const {room,host}=await open(t,3,1);
+  const replica=createPhysicsReplica();
+  assert.ok(replica.receive(room.packet()));
+  for(const tier of tiers){
+    const draw=createDisplay();
+    const render=view=>picture(draw(view.room,view.player,tier,80,25));
+    const original=render(labView(replica.current,host));
+    for(const key of ['left','right',' ','up','down']){
+      const pred=createSkylinePrediction(),view=labView(replica.current,host);
+      pred.submit(1,key,0);
+      pred.apply(view,16);
+      assert.notDeepEqual(render(view),original,tier+' '+key);
+    }
+  }
+});

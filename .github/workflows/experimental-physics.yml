@@ -2,7 +2,13 @@ name: Physics internet checks
 on:
   push:
     branches: ['experimental/1.7-taf-physics']
-    paths: ['scripts/physics-internet.mjs', 'scripts/physics-peer.mjs', 'examples/physics-lab/transport.js']
+    paths:
+      - 'scripts/physics-internet.mjs'
+      - 'scripts/physics-peer.mjs'
+      - 'examples/physics-lab/transport.js'
+      - 'examples/physics-lab/prediction.js'
+      - 'examples/physics-lab/skyline.js'
+      - 'examples/physics-lab/city.js'
 permissions:
   contents: read
   actions: read
