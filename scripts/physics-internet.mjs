@@ -12,7 +12,7 @@ import WebSocket,{WebSocketServer} from 'ws';
 import {createPhysicsReplica} from '@lowtolerance/taf/physics';
 import {createLab} from '../examples/physics-lab/lab.js';
 import {createLabTransport,createLabPlayout} from '../examples/physics-lab/transport.js';
-import {createSkylinePrediction} from '../examples/physics-lab/prediction.js';
+import {createSkylinePrediction,confirmedFlight,applyConfirmedFlight} from '../examples/physics-lab/prediction.js';
 import {labView} from '../examples/physics-lab/replay.js';
 import {createDisplay} from '../examples/physics-lab/app.js';
 
@@ -49,7 +49,8 @@ async function serve(){
       if(ack) p.link.acknowledge(ack,performance.now());
       if(seq && running && seq>p.player.ack){
         assert.ok(p.player.submit(seq,key));
-        socket.send(JSON.stringify({echo:seq,d}));
+        p.confirm=true;
+        socket.send(JSON.stringify({echo:seq,d}),{compress:false});
       }
     });
   });
@@ -64,11 +65,13 @@ async function serve(){
       dimension=d;
       try {
         for(const p of seats){
+          p.confirm=false;
           p.player=room.join();
           p.link=createLabTransport(room,{limit:12,retryMs:650});
         }
         if(d===3) seats[0].player.input('d');
         seats[0].player.input('x');
+        const worldId=room.packet().snapshot.worldId;
         running=true;
         for(const p of seats) p.socket.send(JSON.stringify({d,id:p.player.id}));
         const costs=[],start=performance.now();
@@ -88,6 +91,11 @@ async function serve(){
           const t=performance.now();
           for(const p of seats) p.player.update();
           costs.push(performance.now()-t);
+          for(const p of seats) if(p.confirm && p.socket.bufferedAmount<65536){
+            p.confirm=false;
+            const flight=confirmedFlight(room.bay,p.player,worldId);
+            p.socket.send(JSON.stringify({flight,d}),{compress:false});
+          }
           if(n%3===0) send();
         }
         running=false;
@@ -135,10 +143,14 @@ async function seat(base,tier,i){
   // samples count toward network cadence and confirmed input delay.
   function paint(current,networkFrame){
     const view=labView(current,s);
+    applyConfirmedFlight(view,s.flight);
     const now=performance.now();
     const compare=s.seq>view.player.ack && !s.responses.has(s.seq);
     const baseline=compare?labView(current,s):null;
-    if(compare) s.pred.apply(baseline,now,true);
+    if(compare){
+      applyConfirmedFlight(baseline,s.flight);
+      s.pred.apply(baseline,now,true);
+    }
     s.pred.apply(view,now);
     const frame=s.draw(view.room,view.player,tier,80,25);
     if(i===3) assert.ok(frame.pixels instanceof Uint16Array && new Set(frame.pixels).size>=8);
@@ -150,7 +162,8 @@ async function seat(base,tier,i){
     if(networkFrame) s.times.push(rendered);
     if(compare && changed(frame,s.control(baseline.room,baseline.player,tier,80,25)))
       s.responses.set(s.seq,rendered-s.sent.get(s.seq));
-    return view.player.ack;
+    while(s.shown<view.player.ack) s.visible.push(rendered-s.sent.get(++s.shown));
+    return current.meta.players.find(p=>p.id===s.id).ack;
   }
   function schedule(){
     if(display || s.clock.due===undefined) return;
@@ -161,7 +174,7 @@ async function seat(base,tier,i){
         s.current=current;
         const acknowledged=paint(current,true);
         const rendered=s.times.at(-1);
-        while(s.shown<acknowledged) s.visible.push(rendered-s.sent.get(++s.shown));
+        while(s.buffered.length<acknowledged) s.buffered.push(rendered-s.sent.get(s.buffered.length+1));
         s.last=current.snapshot.tick;
       }
       schedule();
@@ -173,9 +186,9 @@ async function seat(base,tier,i){
       handshakeTimeout:7000,perMessageDeflate:{threshold:512,clientNoContextTakeover:true}});
     socket.on('upgrade',res=>{if(remote) assert.ok(res.socket.authorized && res.socket.encrypted);});
     socket.on('message',wire=>{
-      const {d,id,echo,done,inputs,retries,packet}=JSON.parse(wire);
+      const {d,id,echo,flight,done,inputs,retries,packet}=JSON.parse(wire);
       if(id){
-        s={id,d,pred:createSkylinePrediction(),responses:new Map(),control:createDisplay(),clock:createLabPlayout(),arrivals:[],visible:[],shown:0,replica:createPhysicsReplica(),draw:createDisplay(),times:[],latency:[],sent:new Map(),seq:0,first:performance.now()};
+        s={id,d,pred:createSkylinePrediction(),responses:new Map(),control:createDisplay(),clock:createLabPlayout(),arrivals:[],visible:[],buffered:[],shown:0,replica:createPhysicsReplica(),draw:createDisplay(),times:[],latency:[],sent:new Map(),seq:0,first:performance.now()};
         function input(){
           if(!s.last || s.last>=ticks-60) return;
           const seq=++s.seq,now=performance.now();
@@ -194,6 +207,13 @@ async function seat(base,tier,i){
         s.latency.push(performance.now()-s.sent.get(echo));
         return;
       }
+      if(flight){
+        if(flight.ack>s.shown && flight.ack<=s.seq){
+          s.flight=flight;
+          paint(s.current,false);
+        }
+        return;
+      }
       if(done){
         assert.equal(hash(s.replica.current),done);
         assert.equal(s.replica.current.snapshot.tick,ticks);
@@ -205,7 +225,9 @@ async function seat(base,tier,i){
         const gap95=percentile(gaps,.95),maxGap=percentile(gaps,1),rtt95=percentile(s.latency,.95);
         const elapsed=s.times.at(-1)-s.first;
         const arrival95=percentile(s.arrivals.slice(1).map((t,j)=>t-s.arrivals[j]),.95);
-        const visible95=percentile(s.visible,.95);
+        assert.equal(s.buffered.length,inputs);
+        const visible95=percentile(s.visible,.95),buffered95=percentile(s.buffered,.95);
+        const medianSavedMs=percentile(s.buffered.map((ms,j)=>ms-s.visible[j]),.5);
         assert.ok(s.pred.settled);
         assert.equal(s.seq,inputs);
         const early=s.responses.size;
@@ -214,7 +236,7 @@ async function seat(base,tier,i){
         const smooth=s.times.length>=ticks*.3 && gap95<=85 && maxGap<=250 && rtt95<=180 &&
           elapsed<=ticks*1000/60+500 && response95<=85 && early>=inputs*.95;
         const result={tier,d,remote,from:process.platform,to:peer?.platform,frames:s.times.length,
-          inputs,early,response95,retries,arrival95,gap95,maxGap,rtt95,visible95,elapsed:Math.round(elapsed),smooth};
+          inputs,early,response95,retries,arrival95,gap95,maxGap,rtt95,visible95,buffered95,medianSavedMs,elapsed:Math.round(elapsed),smooth};
         console.log(JSON.stringify(result));
         results.push(result);
         return;

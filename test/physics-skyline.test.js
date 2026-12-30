@@ -201,3 +201,29 @@ test('Skyline control changes affect the playfield before the server reply',asyn
     }
   }
 });
+
+for(const d of [2,3]) test(d+'D post-step confirmation bypasses only the local live pose',async t=>{
+  const {confirmedFlight,applyConfirmedFlight}=await import('../examples/physics-lab/prediction.js');
+  const {room,host,peer,bay}=await open(t,d);
+  const replica=createPhysicsReplica();
+  assert.ok(replica.receive(room.packet()));
+  const original=replica.current;
+  assert.ok(host.submit(1,' '));
+  host.update();
+  const flight=wire(confirmedFlight(bay,host,original.snapshot.worldId));
+  assert.equal(flight.tick,1);
+  const view=labView(original,host);
+  assert.ok(applyConfirmedFlight(view,flight));
+  assert.equal(view.player.ack,1);
+  assert.deepEqual(view.room.bay.pilots.get(view.player).body.position,bay.pilots.get(host).body.position);
+  assert.equal(view.room.bay.world.tick,0);
+  assert.equal(original.meta.players[0].ack,0);
+  assert.ok(!applyConfirmedFlight(view,flight));
+  assert.ok(!applyConfirmedFlight(labView(original,peer),flight));
+  assert.ok(!applyConfirmedFlight(labView(original,host),{...flight,worldId:'other'}));
+  const replay=labView(original,host);
+  replay.room.replayLabel='REPLAY';
+  assert.ok(!applyConfirmedFlight(replay,flight));
+  assert.ok(replica.receive(room.packet(replica.sequence)));
+  assert.ok(!applyConfirmedFlight(labView(replica.current,host),flight));
+});

@@ -70,3 +70,24 @@ export function createSkylinePrediction(){
   }
   return {submit,apply,get pending(){return pending.length;},get settled(){return !pending.length && !offset.length;}};
 }
+
+// Capture only after the authoritative physics step. Never advance the shared
+// delta baseline or publish provisional contacts, terrain or score here.
+export function confirmedFlight(bay,player,worldId){
+  const {body,speed,lane,boost}=bay.pilots.get(player);
+  return {worldId,tick:bay.world.tick,id:player.id,ack:player.ack,body:body.id,
+    position:body.position,velocity:body.velocity,speed,lane,boost};
+}
+
+// Merge into a disposable live view only. While buffered frames catch up,
+// keep their older local poses from undoing an already confirmed command.
+export function applyConfirmedFlight({room,player},flight){
+  const {bay}=room,p=bay.pilots?.get(player);
+  if(!flight || !p || p.done || room.paused || room.replayLabel ||
+     flight.worldId!==bay.world.worldId || flight.id!==player.id || flight.body!==p.body.id ||
+     flight.tick<=bay.world.tick || flight.ack<=player.ack) return false;
+  const {position,velocity,speed,lane,boost}=flight;
+  bay.pilots.set(player,{...p,speed,lane,boost,body:{...p.body,position,velocity}});
+  player.ack=flight.ack;
+  return true;
+}
