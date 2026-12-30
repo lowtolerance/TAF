@@ -518,3 +518,9 @@ Run `npm run check:physics` for solver behavior, region transitions, Skyline sco
 
 
 Run `npm run bench:physics` for a bounded in-process P16 workload. It advances 16 pilots and 48 spectators for 360 ticks in each dimension, changes clock owners, jumps districts and delays selected packets. It checks live and replica frames at all four tiers, then flies a single pilot through every block of the 24 km route at accelerated test speed. The JSON output separates simulation, packet construction, decode and sampled render timings. Offered bytes count uncompressed JSON sent to all recipients before losses. The benchmark uses no sockets or real-time pacing.
+
+### Paced TCP check
+
+Run `node scripts/physics-loopback.mjs` with Node 24.6 or newer. It starts a temporary IPv4 loopback listener on an OS-assigned port in a worker. The worker owns the 60 Hz room. The other thread simulates 64 independent TCP clients, including 16 pilots submitting commands. Each dimension runs for 360 ticks with a 20 Hz publication target. A slow connection can have only one unacknowledged state. Intermediate samples are skipped until the next acknowledged baseline, and every replica must catch up to the final snapshot.
+
+The JSON lines separate elapsed update cost (`tickMs`), CPU consumed on the host thread (`cpuMs`), lateness relative to the scheduled tick, sending and acknowledgement round trips. `overBudget` counts samples above 16.67 ms in each category. Acknowledgements include decoding by the synthetic clients. This check excludes display rendering, SSH, Telnet and Internet transit. Run on an idle host for timing comparisons.

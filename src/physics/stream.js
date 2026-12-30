@@ -10,8 +10,14 @@ function copyMeta(value, depth = 0) {
     if (Array.isArray(value)) return Object.freeze(Array.from(value, item => copyMeta(item,depth+1)));
     const proto = Object.getPrototypeOf(value);
     if (proto === null || proto === Object.prototype) {
-      return Object.freeze(Object.fromEntries(Object.entries(value).map(([key,item]) =>
-        [key,copyMeta(item,depth+1)])));
+      // Avoid two temporary arrays and a pair per property per viewer.
+      const copy = {};
+      for (const key of Object.keys(value)) {
+        const item = copyMeta(value[key],depth+1);
+        if (key==='__proto__') Object.defineProperty(copy,key,{value:item,enumerable:true});
+        else copy[key]=item;
+      }
+      return Object.freeze(copy);
     }
   }
   throw TypeError('Expected JSON physics metadata with at most 64 levels');

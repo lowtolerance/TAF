@@ -97,7 +97,7 @@ function makeBay(world, dimensions) {
 // own it. Exactly one attached TAF clock ticks the active bay at a time.
 export async function createLab({undertow}={}) {
   const worlds=[], members=new Set(), stream=createPhysicsStream();
-  let bays,factories;
+  let bays,factories,clock;
   try {
     for(const dimensions of [2,3,2,3,2,3,2,3]) worlds.push(await createPhysicsWorld({dimensions,tickRate:60}));
     bays=worlds.slice(0,2).map((world,i)=>makeBay(world,2+i));
@@ -147,7 +147,7 @@ export async function createLab({undertow}={}) {
       update(){
         if(!members.has(player)) return;
         if(player.replay) advanceReplay(player.replay);
-        if(!paused && members.values().next().value===player) step();
+        if(!paused && clock===player) step();
       },
       // Bind this endpoint to one caller. Never look up a player from a
       // packet-supplied id. Reject gaps so a retransmission cannot double fire.
@@ -207,12 +207,14 @@ export async function createLab({undertow}={}) {
       },
       leave(){
         if(!members.delete(player)) return;
+        if(clock===player) clock=members.values().next().value;
         player.replay=null;
         for(const bay of bays) bay?.leave?.(player);
         dirty=true;
       },
     };
     members.add(player);
+    clock??=player;
     if(bays[current].course || bays[current].ride || bays[current].skyline) bays[current].act(null,player);
     dirty=true;
     capture();

@@ -119,15 +119,24 @@ export function createSnapshotReader() {
   const link = event => ({...event,a:event.a.id,b:event.b.id});
   // Fixed colliders cannot move or change shape. Retain one validated pose
   // per live handle, without pinning retired terrain or recycled solver ids.
-  const fixed = new WeakMap();
+  const templates = new WeakMap();
   function capture(body,d) {
-    if (body.type !== 'fixed') return {...body,mass:body.type === 'dynamic' ? body.mass : null};
-    let cached = fixed.get(body);
-    if (!cached) {
-      cached = pose({...body,mass:null},d);
-      fixed.set(body,cached);
+    const template = templates.get(body);
+    if (!template) {
+      const initial = pose({...body,mass:body.type==='dynamic'?body.mass:null},d);
+      templates.set(body,initial);
+      return initial;
     }
-    return cached;
+    if (body.type==='fixed') return template;
+    // Only the pose changes on a live handle. Keep the validated, immutable
+    // geometry and coefficients, and validate every fresh solver reading.
+    const angle=body.rotation;
+    if (d===2) check(Number.isFinite(angle),'rotation');
+    const next={...template,position:vector(body.position,d),velocity:vector(body.velocity,d),
+      rotation:d===2?angle||0:direction(angle,4),sleeping:body.sleeping};
+    check(typeof next.sleeping==='boolean','body flags');
+    poses.add(next);
+    return Object.freeze(next);
   }
   return world => readPhysicsSnapshot({
     worldId:worldId ??= randomUUID(), revision:++revision,

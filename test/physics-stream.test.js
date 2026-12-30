@@ -204,3 +204,26 @@ test('delta cache is bounded per capture and invalidated on paused edits and wor
   assert.equal(stream.packet(19),stream.packet());
   assert.equal(stream.packet(19).snapshot.dimensions,3);
 });
+
+test('metadata retains inert special keys and rejects invalid nested data',async t=>{
+  const world=await scene(t,2), stream=createPhysicsStream();
+  const meta=JSON.parse('{"__proto__":{"id":42},"constructor":7}');
+  const copy=stream.push(world.snapshot(),meta).meta;
+  assert.deepEqual(copy,meta);
+  assert.equal(Object.getPrototypeOf(copy),Object.prototype);
+  assert.ok(Object.isFrozen(copy.__proto__));
+  assert.throws(()=>stream.push(world.snapshot(),{bad:NaN}));
+});
+
+for(const dimensions of [2,3]) test(dimensions+'D moving snapshots share only immutable geometry',async t=>{
+  const world=await scene(t,dimensions);
+  const body=world.box({size:Array(dimensions).fill(2),position:Array(dimensions).fill(5)});
+  const first=world.snapshot().bodies.at(-1);
+  world.step();
+  const next=world.snapshot().bodies.at(-1);
+  assert.equal(first.size,next.size);
+  assert.ok(Object.isFrozen(next.size));
+  assert.notDeepEqual(first.position,next.position);
+  assert.deepEqual(next.position,body.position);
+  assert.deepEqual(next.velocity,body.velocity);
+});
