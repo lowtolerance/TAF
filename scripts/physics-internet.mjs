@@ -141,13 +141,13 @@ async function seat(base,tier,i){
   let s,timer,display;
   // A control redraw is independent of packet arrival. Only real replica
   // samples count toward network cadence and confirmed input delay.
-  function paint(current,networkFrame){
+  function paint(current,networkFrame,previous){
     const view=labView(current,s);
     const confirmed=applyConfirmedFlight(view,s.flight);
     const now=performance.now();
     const compare=s.seq>view.player.ack && !s.responses.has(s.seq);
-    const baseline=compare?labView(current,s):null;
-    if(compare){
+    const baseline=compare && !previous?labView(current,s):null;
+    if(baseline){
       applyConfirmedFlight(baseline,s.flight);
       s.pred.apply(baseline,now,true,confirmed);
     }
@@ -165,7 +165,8 @@ async function seat(base,tier,i){
     }
     const rendered=performance.now();
     if(networkFrame) s.times.push(rendered);
-    if(compare && changed(frame,s.control(baseline.room,baseline.player,tier,80,25)))
+    s.image=frame;
+    if(compare && changed(frame,previous??s.control(baseline.room,baseline.player,tier,80,25)))
       s.responses.set(s.seq,rendered-s.sent.get(s.seq));
     while(s.shown<view.player.ack) s.visible.push(rendered-s.sent.get(++s.shown));
     return current.meta.players.find(p=>p.id===s.id).ack;
@@ -181,6 +182,7 @@ async function seat(base,tier,i){
         const rendered=s.times.at(-1);
         while(s.buffered.length<acknowledged) s.buffered.push(rendered-s.sent.get(s.buffered.length+1));
         s.last=current.snapshot.tick;
+        if(s.last===ticks && s.finalAck) s.finalAck();
       }
       schedule();
     },Math.max(1,s.clock.due-performance.now()-1));
@@ -200,9 +202,13 @@ async function seat(base,tier,i){
           const keys=d===3?['right',' ','left','up','right',' ','left','down']:['right',' ','left',' '];
           const key=keys[(seq-1)%keys.length];
           s.sent.set(seq,now);
+          // A settled view has no time-dependent prediction. Reuse its
+          // exact image and swap render targets to avoid overwriting it.
+          const previous=s.pred.settled?s.image:null;
+          if(previous) [s.draw,s.control]=[s.control,s.draw];
           assert.ok(s.pred.submit(seq,key,now));
           socket.send(JSON.stringify([d,0,seq,key]));
-          paint(s.current,false);
+          paint(s.current,false,previous);
         }
         timer=setInterval(input,250);
         return;
@@ -258,7 +264,12 @@ async function seat(base,tier,i){
           if(i===0) return; // Drop the first final ACK for ANSI 16 only.
         }
       }
-      socket.send(JSON.stringify([d,s.replica.sequence]));
+      const ack=JSON.stringify([d,s.replica.sequence]);
+      // Don't retire a round while a busy renderer still has the last
+      // sample queued. Mid-round ACKs remain independent of presentation.
+      if(s.replica.current?.snapshot.tick===ticks && s.last!==ticks){
+        s.finalAck=()=>socket.send(ack);
+      } else socket.send(ack);
     });
     try {await once(socket,'open');}
     catch(err){
