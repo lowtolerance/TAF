@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  BLOCK, createPlayer, createWorld, direction, EYE, mine, place, raycast, step, target,
+  BLOCK, canOccupy, createPlayer, createWorld, direction, EYE, mine, place, raycast, step, target,
 } from '@lowtolerance/taf/voxel';
 
 function arena() {
@@ -142,4 +142,16 @@ test('editing enforces reach, supported faces, valid materials and player cleara
   assert.equal(mine(world, p), null);
   assert.equal(place(world, p, BLOCK.WOOD), null);
   assert.equal(world.get(0, 0, 0), BLOCK.BEDROCK);
+});
+
+test('placement respects other bodies and occupied reconnect positions',()=>{
+  const w=createWorld(), p=createPlayer(w), other={x:1.2,y:12,z:4.5};
+  assert.equal(canOccupy(w,other),false);
+  mine(w,p);
+  assert.equal(canOccupy(w,other),true);
+  assert.equal(place(w,p,BLOCK.WOOD,[other]),null);
+  other.x=1.3;
+  assert.ok(place(w,p,BLOCK.WOOD,[other]));
+  assert.equal(canOccupy(w,other),true);
+  assert.equal(canOccupy(w,{...other,x:1e100}),false);
 });

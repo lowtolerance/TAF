@@ -46,3 +46,24 @@ test('bounded buffers, no invalid tier and no cross-viewport writes',()=>{
   assert.notDeepEqual(b.render(w,p),original);
   assert.deepEqual(f,original);
 });
+
+for (const tier of ['ansi16','indexed256','truecolor','graphics']) {
+  test(tier+' projects a peer through the same camera and hides it behind terrain',()=>{
+    const world=createWorld(), p=createPlayer(world);
+    const view=createVoxelViewport({tier});
+    const point={x:.5,y:12.6,z:5.4};
+    assert.equal(view.project(world,p,point),null);
+    mine(world,p);
+    mine(world,p);
+    const {x,y,depth}=view.project(world,p,point);
+    assert.equal(x,tier==='graphics' ? 160 : 40);
+    assert.ok(Math.abs(y-(tier==='graphics' ? 90 : 12))<=1);
+    assert.ok(depth>4 && depth<6);
+    assert.equal(view.project(world,p,{...point,z:60}),null);
+    assert.equal(view.project(world,p,{...point,z:-2}),null);
+    assert.equal(view.project(world,p,{...point,x:10}),null);
+    p.yaw=Math.PI/2;
+    assert.equal(view.project(world,p,point),null);
+    assert.equal(view.project(world,p,{...point,z:.5,x:5.4}).x,x);
+  });
+}
