@@ -4,7 +4,7 @@ import {blockRects,changedRows} from './responsive.js';
 
 // A frame is already detached from the app. Encode changes of ink once per
 // run, leaving one entry per cell (including empty wide continuations).
-export function encodeFrame({cols,rows,ch,fg,bg,at,cursor,pointerRevision,pointerDrag,actionRevision}) {
+export function encodeFrame({cols,rows,ch,fg,bg,at,cursor,pointerRevision,pointerDrag,actionRevision,images}) {
   const styles = [];
   for (let i = 0; i < ch.length; i++) {
     if (!i || fg[i] !== fg[i-1] || bg[i] !== bg[i-1] || at[i] !== at[i-1])
@@ -14,6 +14,7 @@ export function encodeFrame({cols,rows,ch,fg,bg,at,cursor,pointerRevision,pointe
   if (actionRevision) snapshot.actionRevision = actionRevision;
   if (pointerRevision !== undefined) snapshot.pointerRevision = pointerRevision;
   if (pointerDrag) snapshot.pointerDrag = true;
+  if (images?.length) snapshot.images = images;
   return snapshot;
 }
 
@@ -58,13 +59,59 @@ function border(ctx,{kind,index},x,y,w,h,scale) {
   ctx.stroke();
 }
 
+const placement = images => images?.length ? JSON.stringify(images.map(({x,y,w,h,runs})=>[x,y,w,h,runs])) : '';
+// Pixels lie over their cells. If an image moves, resizes or uncovers a cell,
+// repaint the rows it touched even though their characters are unchanged.
+function uncover(before,frame,dirty) {
+  if (!before || placement(before.images) === placement(frame.images)) return dirty;
+  for (const {runs} of [...before.images ?? [],...frame.images ?? []])
+    for (const [row] of runs) if (row < dirty.length) dirty[row] = 1;
+  return dirty;
+}
+
+/** Draw RGB565 images over the cells that still show them. Call after every
+ * paintCells. Returns the reusable source canvases for the next call. */
+export function paintImages(ctx,{cols,rows,images=[]},buffers=[],create=(w,h)=>new OffscreenCanvas(w,h)) {
+  const cw = ctx.canvas.width/cols, rh = ctx.canvas.height/rows;
+  images.forEach(({x,y,w,h,runs,width,height,pixels},n)=>{
+    let buffer = buffers[n];
+    if (buffer?.canvas.width !== width || buffer.canvas.height !== height) {
+      const canvas = create(width,height), source = canvas.getContext('2d');
+      buffer = buffers[n] = {canvas,source,data:source.createImageData(width,height)};
+    }
+    const {data} = buffer.data;
+    for (let i=0,j=0;i<pixels.length;i++,j+=4) {
+      const p = pixels[i];
+      data[j] = (p>>11)*255/31;
+      data[j+1] = (p>>5&63)*255/63;
+      data[j+2] = (p&31)*255/31;
+      data[j+3] = 255;
+    }
+    buffer.source.putImageData(buffer.data,0,0);
+    const left = Math.round(x*cw), top = Math.round(y*rh), right = Math.round((x+w)*cw), bottom = Math.round((y+h)*rh);
+    ctx.save();
+    ctx.beginPath();
+    for (const [row,from,to] of runs) {
+      const a = Math.round(from*cw), b = Math.round(row*rh);
+      ctx.rect(a,b,Math.round(to*cw)-a,Math.round((row+1)*rh)-b);
+    }
+    ctx.clip();
+    // Keep authored pixels square-edged when they grow. Average when they shrink.
+    ctx.imageSmoothingEnabled = right-left < width;
+    ctx.drawImage(buffer.canvas,left,top,right-left,bottom-top);
+    ctx.restore();
+  });
+  buffers.length = images.length;
+  return buffers;
+}
+
 // Lay out cells in device pixels so adjoining blocks share exact boundaries.
 // Text stays data, even for a cell containing HTML or an escape character.
 // The canvas must already have its device-pixel size. `before` is the last
 // painted frame at this size, or undefined to repaint every row.
 export function paintCells(ctx,frame,{before,blink = true,blinkChanged = false,dpr = 1} = {}) {
   const {cols,rows,ch,styles,cursor} = frame, {width,height} = ctx.canvas;
-  const dirty = changedRows(before,frame,blinkChanged);
+  const dirty = uncover(before,frame,changedRows(before,frame,blinkChanged));
   const cw = width/cols, rh = height/rows;
   const size = Math.max(1,Math.min(cw*1.63,rh*0.86));
   const fonts = Array.from({length:8},(_,i) => (i&1 ? 'bold ' : '')+(i&4 ? 'italic ' : '')+

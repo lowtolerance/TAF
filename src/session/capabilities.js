@@ -11,8 +11,9 @@ export function viewCapabilities(ui) {
     audio:audioState(output.plain ? undefined : ui.services?.audio),
     plain:output.plain,reducedMotion:!!output.reduced,pointer:!!output.mouse,
     // A presentation hint only. The output layer rechecks each grant at flush.
-    graphicsMode:!output.plain && !output.cells && !output.blocked() && output.bitmapBudget?.() > 0
+    graphicsMode:output.showsPixels ? 'web' : !output.plain && !output.cells && !output.blocked() && output.bitmapBudget?.() > 0
       ? graphicsMode(output.graphics?.(), 'auto') : 'text',
+    ...(output.showsPixels && {cellPixels:Object.freeze({...output.cellPixels()})}),
     drag:!!output.dragCapable,
     keyPhases:!!output.keyPhases,cells:output.cells,
   });
