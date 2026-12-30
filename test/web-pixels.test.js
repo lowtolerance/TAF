@@ -162,6 +162,7 @@ test('a static exported view gets fresh pixel sizes on same-grid resize and DPR 
 });
 
 test('suspended animation frames still paint the first screen and resume without stale drains',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
   const callbacks=[], ctx=canvas(0,0), boot={hidden:false};
   const window=Object.assign(new EventTarget(),{
     navigator:{language:'en'},devicePixelRatio:1,
@@ -180,7 +181,10 @@ test('suspended animation frames still paint the first screen and resume without
   let refresh;
   const page=mountPage(ui=>runView(ui,view=>{ refresh=view.invalidate; return null; }),{root});
   t.after(page.close);
-  for (let n=0;n<50 && !boot.hidden;n++) await new Promise(resolve=>setTimeout(resolve,20));
+  await turn();
+  assert.equal(boot.hidden,false);
+  t.mock.timers.tick(40); // Show short actions before the next 20 FPS update.
+  await turn();
   assert.equal(boot.hidden,true);
   assert.equal(row.hidden,false);
   assert.equal(screen.width,390);

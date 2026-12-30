@@ -145,7 +145,9 @@ export function mount(app,{root,id = 'app',services = {},touchKeys,touchPad,mult
   const schedule = frameScheduler(run => {
     if (closed) return;
     let pending=true, ticket;
-    const timer=setTimeout(fire,document.hidden ? 100 : 150);
+    // Leave room for a normal 30 Hz display, but keep the fallback
+    // responsive enough for action clips lasting only a few ticks.
+    const timer=setTimeout(fire,document.hidden ? 100 : 35);
     function cancel() {
       pending=false;
       clearTimeout(timer);
