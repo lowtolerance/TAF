@@ -21,6 +21,7 @@ try {
   for (const name of ['examples/lantern-run/app.js',
       'docs/ai-1.8.md','src/ai/index.js','src/ai/index.d.ts','src/ai/memory.js','src/ai/memory.d.ts',
       'src/ai/local.js','src/ai/local.d.ts','src/ai/ui.js','src/ai/ui.d.ts',
+      'src/ai/orchestration.js','src/ai/orchestration.d.ts','examples/ai-orchestration/app.js',
       'src/ai/agent.js','src/ai/agent.d.ts','src/ai/approval.js','src/ai/approval.d.ts','examples/ai-agent/app.js',
       'src/ai/search-store.js','examples/ai-search/app.js',
       'src/ai/world.js','src/ai/world.d.ts','src/ai/world-state.js','examples/ai-world/app.js',

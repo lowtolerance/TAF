@@ -6,6 +6,7 @@ A6 adds search with optional semantic ranking. A7 adds persistent story worlds.
 A8 adds optional dictation and readback to keyboard conversations.
 A9 inspects reviewed images, documents and TAF screen regions.
 A10 adds developer help to Studio and the CLI.
+A11 coordinates background jobs, scheduled tasks and cooperating agents.
 Nothing is installed or started by importing TAF.
 Use one Assistant per caller. Unmount it on logout or when changing grants
 or providers. Keep the application usable when the service is unavailable.
@@ -891,3 +892,96 @@ Changing the review, disposing the invocation or withdrawing its grant
 cancels outstanding work. Copilot ships with the development SDK. Generated
 runtime packages, including the full profile, omit the assistant and its
 development catalogs.
+
+## A11 — AI orchestration
+
+Try `npm run demo:orchestration` in the checkout. **Night Shift** is an
+ANSI 16 dispatch desk with three synthetic ferry routes. Select a route
+with **1**, **2** or **3**. **Enter** starts work now, **S** schedules it
+in three seconds, **X** cancels the selected job, and **Q** closes the
+desk. Switch routes while reports arrive. The clock and dock workers run
+in parallel. The desk waits for both and combines the results.
+
+The default demo uses local functions. To send the synthetic dispatches to
+a running local model, use `npm run demo:orchestration -- --ollama MODEL`
+or `--llama MODEL`. Those switches bind three independent A5 agents without
+tools. Each receives the request and only its direct dependencies. No
+booking, notification or file write takes place.
+
+### Schedule a background job
+
+```js
+import {createInvocation} from '@lowtolerance/taf/host';
+import {createOrchestrator} from '@lowtolerance/taf/ai/orchestration';
+
+const host = createInvocation({tenant:'demo',user:'keeper',app:'ferry',generation:1});
+const desk = createOrchestrator({
+  identity:host.identity, concurrency:2,
+  workers:[
+    {id:'clock',run:async ()=>'21:40'},
+    {id:'dock',run:async ()=>'Pier 3'},
+    {id:'desk',run:({input,results})=>[input,results.time,results.pier].join(' / ')}
+  ]
+});
+try {
+  const job = desk.submit({
+    input:'Cove', delayMs:100,
+    steps:[
+      {id:'time',worker:'clock'},
+      {id:'pier',worker:'dock'},
+      {id:'report',worker:'desk',needs:['time','pier']}
+    ]
+  });
+  // Other UI work can continue here. job.cancel() stops just this job.
+  const final = await job.done;
+  if (final.status==='succeeded') console.log(final.steps[2].output);
+} finally {
+  desk.dispose();
+  host.dispose();
+}
+```
+
+Use a host-authenticated invocation per caller. Keep worker bindings and
+plans in trusted application code. Treat the input and every output as
+untrusted data. Pass only data each recipient may see. The input is
+delivered to every step. The service never interprets worker output as a
+plan, executable command or permission. A host callback can have its own
+side effects and must enforce authorization at the point of use.
+
+To enable A5, set `enabled:true` on the orchestrator and supply a separate
+`agent` plus `instructions` on each applicable worker. Construct each agent
+with `createAgent({enabled:true,identity:host.identity,provider})`. The
+orchestrator checks the invocation signal and serializes calls per binding.
+Dedicate each agent to one worker and one desk. Avoid shared memory between
+independent tasks. A5 retains its authorization and approval checks on every
+run, including scheduled writes. With AI off, only the worker's `run`
+function is used. Failures end the job without retrying a possible write.
+A failed sibling cannot undo an external effect that already completed.
+
+### Timing and limits
+
+- Use an absolute Unix time in milliseconds with `at`, or a relative
+  `delayMs`. The default is immediate. A past time is ready now.
+  `repeat:{everyMs:60000,count:3}` runs three times in total. Each delay
+  starts after the previous success. Each run has a fresh signal and empty
+  results. The final snapshot retains only the last run. Scheduling lives
+  in the host process and ends at logout, shutdown or grant withdrawal.
+- The defaults are two concurrent workers, 16 outstanding jobs including
+  scheduled jobs, and a 30 second deadline per run from readiness, including
+  queue time. The upper bounds are 16 workers at once, 128 jobs, 32 worker
+  bindings, 32 steps, 16 dependencies per step, 1,000 runs and 2,147,483,647
+  milliseconds per timer. A step ID starts with an ASCII letter and uses
+  up to 32 letters, digits, underscores and hyphens. A plan must be acyclic.
+- Input and each output are strings up to 2,048 UTF-16 code units. An
+  agent's serialized input and dependency results must fit 8,192 units.
+  Worker callbacks are asynchronous in the host event loop. Move heavy
+  synchronous work to a separate host worker. Observe the supplied signal
+  for cancellation and release resources. A worker ignoring abort retains
+  its slot until it exits.
+- `onEvent` receives job number, run, status and optional step ID. Avoid
+  sensitive names. Use `job.snapshot()` to read immutable progress.
+  `job.done` resolves on success, failure, timeout or cancellation.
+  Invalid submissions throw synchronously. Pass a job `signal`, call
+  `job.cancel()`, revoke the desk's optional `grant` signal or call
+  `dispose()` to stop work. Clear any results already copied to your UI on
+  logout. Job handles cannot retract previously delivered data.

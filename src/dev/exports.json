@@ -306,6 +306,20 @@
     "Provider":{"category":"type","kind":"typealias","spans":[[121,220,3]]},
     "createAI":{"category":"value","kind":"function","spans":[[468,582,10]]}
   }},
+  "@lowtolerance/taf/ai/orchestration":{"declaration":"src/ai/orchestration.d.ts","exports":{
+    "BackgroundJob":{"category":"type","kind":"interface","spans":[[1221,1358,47]]},
+    "JobSnapshot":{"category":"type","kind":"interface","spans":[[1047,1220,40]]},
+    "JobStatus":{"category":"type","kind":"typealias","spans":[[734,834,32]]},
+    "Orchestrator":{"category":"type","kind":"interface","spans":[[1729,1850,69]]},
+    "OrchestratorOptions":{"category":"type","kind":"interface","spans":[[1490,1728,59]]},
+    "StepSnapshot":{"category":"type","kind":"interface","spans":[[835,1046,33]]},
+    "WorkContext":{"category":"type","kind":"interface","spans":[[91,331,4]]},
+    "WorkEvent":{"category":"type","kind":"interface","spans":[[1359,1489,53]]},
+    "WorkPlan":{"category":"type","kind":"interface","spans":[[561,733,24]]},
+    "WorkStep":{"category":"type","kind":"interface","spans":[[473,560,19]]},
+    "WorkerBinding":{"category":"type","kind":"interface","spans":[[332,472,13]]},
+    "createOrchestrator":{"category":"value","kind":"function","spans":[[1851,1928,74]]}
+  }},
   "@lowtolerance/taf/ai/agent":{"declaration":"src/ai/agent.d.ts","exports":{
     "Agent":{"category":"type","kind":"interface","spans":[[1401,1470,42]]},
     "AgentEvent":{"category":"type","kind":"interface","spans":[[884,1092,24]]},
