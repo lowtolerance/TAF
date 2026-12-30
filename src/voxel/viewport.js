@@ -136,5 +136,18 @@ export function createVoxelViewport({tier='ansi16',cols=80,rows=25,width=320,hei
     }
     return frame;
   }
-  return {render};
+  // Invert the render camera. Only expose points visible along the same
+  // world ray, with the same depth limit and cell aspect as the terrain.
+  function project(world,p,point) {
+    const dx=point.x-p.x, dy=point.y-p.y-EYE, dz=point.z-p.z;
+    const c=Math.cos(p.yaw),s=Math.sin(p.yaw),a=Math.cos(p.pitch),b=Math.sin(p.pitch);
+    const forward=s*dx+c*dz;
+    const depth=a*forward+b*dy;
+    if(!(depth>.05 && depth<=48)) return null;
+    const x=Math.round(Math.floor(w/2)+(c*dx-s*dz)/(scale*depth));
+    const row=Math.round(centerY-(a*dy-b*forward)/(scale*depth));
+    if(x<0 || x>=w || row<0 || row>=h || raycast(world,p.x,p.y+EYE,p.z,dx,dy,dz,1)) return null;
+    return {x,y:pixels ? row : row>>1,depth};
+  }
+  return {render,project};
 }

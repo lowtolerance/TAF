@@ -22,9 +22,9 @@ jobs:
           node-version: '24'
           package-manager-cache: false
       - run: node --version
-      - run: node --test test/voxel-world.test.js test/voxel-motion.test.js test/voxel-viewport.test.js test/progressive.test.js test/3d-native.test.js
+      - run: node --test "test/voxel*.test.js" test/progressive.test.js test/3d-native.test.js
       - if: github.ref_name == 'experimental/1.7-taf-craft'
-        run: node --test test/craft.test.js
+        run: node --test "test/craft*.test.js"
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npm run check:api
       - run: npm run check:package

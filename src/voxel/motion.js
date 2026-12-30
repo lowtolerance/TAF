@@ -24,6 +24,11 @@ function collides(world, x, y, z) {
   return false;
 }
 
+// A returning player's old position may have been built over while away.
+export function canOccupy(world, {x,y,z}) {
+  return Number.isFinite(x+y+z) && Math.abs(x)<2**25 && Math.abs(z)<2**25 && y>=1 && y<=50 && !collides(world,x,y,z);
+}
+
 export function createPlayer(world) {
   const { x, y, z } = world.spawn;
   return { x, y, z, yaw: 0, pitch: -0.20, vy: 0,
@@ -120,14 +125,19 @@ export function mine(world, p) {
   return world.set(hit.x, hit.y, hit.z, BLOCK.AIR) ? hit : null;
 }
 
-export function place(world, p, id) {
+function overlaps(p,x,y,z) {
+  return x < p.x + RADIUS - EPS && x + 1 > p.x - RADIUS + EPS &&
+    y < p.y + HEIGHT - EPS && y + 1 > p.y + EPS &&
+    z < p.z + RADIUS - EPS && z + 1 > p.z - RADIUS + EPS;
+}
+
+export function place(world, p, id, occupants = []) {
   if (!materials.has(id)) return null;
   const hit = target(world, p);
   if (!hit) return null;
   const x = hit.x + hit.nx, y = hit.y + hit.ny, z = hit.z + hit.nz;
   if (world.get(x, y, z)) return null;
-  if (x < p.x + RADIUS - EPS && x + 1 > p.x - RADIUS + EPS &&
-      y < p.y + HEIGHT - EPS && y + 1 > p.y + EPS &&
-      z < p.z + RADIUS - EPS && z + 1 > p.z - RADIUS + EPS) return null;
+  if (overlaps(p,x,y,z)) return null;
+  for (const other of occupants) if (overlaps(other,x,y,z)) return null;
   return world.set(x, y, z, id) ? hit : null;
 }

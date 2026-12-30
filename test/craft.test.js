@@ -6,15 +6,16 @@ import { runApp } from '@lowtolerance/taf/runtime';
 import { makeCaps } from '@lowtolerance/taf/term/caps';
 import { MemoryTransport } from '@lowtolerance/taf/transport/memory';
 import { bitmapSurface } from '@lowtolerance/taf/term/bitmap';
+import {createRoom} from '../examples/craft/room.js';
 import craft from '../examples/craft/app.js';
 
-function start(t,caps,{graphics=true,capacity=16,plain=false,cells=false}={}) {
+function start(t,caps,{graphics=true,capacity=16,plain=false,cells=false,room,id}={}) {
   const wire=new MemoryTransport({caps,cols:80,rows:25,capacity,cells});
   let label='', failure;
   const session=new TerminalSession(wire,{plain,keyPhases:cells,
     bitmap:graphics ? bitmapSurface(caps,'auto') : undefined,
     onSemantics:items=>{label=items.map(item=>item.label).join(' ');}});
-  const done=runApp(session,ui=>craft(ui,{graphics})).catch(error=>{failure=error;});
+  const done=runApp(session,ui=>craft(ui,{graphics,room,id})).catch(error=>{failure=error;});
   t.after(async()=>{session.close(); await done;});
   async function until(check) {
     const end=performance.now()+5000;
@@ -118,4 +119,60 @@ test('held movement stops on release and jump lands',async t=>{
   await game.until(s=>s.includes('0.5, 13.'));
   await game.until(s=>s===rest);
   await game.quit();
+});
+
+test('four tiers share terrain live, with personal inventories and independent menus',async t=>{
+  const room=createRoom();
+  const games=[
+    makeCaps('ansi'),makeCaps('modern',{color:256}),makeCaps('modern'),
+    makeCaps('modern',{kittyGraphics:true}),
+  ].map((caps,i)=>start(t,caps,{room,id:'miner'+i,capacity:120}));
+  const [ansi,indexed,rgb,pixel]=games;
+  const all=part=>Promise.all(games.map(game=>game.until(s=>s.includes(part))));
+  await all('4 online');
+  assert.doesNotMatch(ansi.bytes(),/\x1b_G|[34]8;[25];/);
+  assert.match(indexed.bytes(),/38;5;/);
+  assert.match(rgb.bytes(),/38;2;/);
+  assert.match(pixel.bytes(),/\x1b_Ga=T/);
+  for(const game of games) {
+    game.send('f');
+    await all('Stone at');
+    game.send('i');
+    await game.until(s=>s.includes('Crystal 1') && s.includes('Inventory'));
+    if(game!==pixel) {
+      game.send('i7e');
+      await all('Crystal at');
+    }
+  }
+  pixel.send('1');
+  await pixel.until(s=>s.includes('Made 4 Sand') && s.includes('Sand 4') && s.includes('Crystal 0'));
+  pixel.send('1');
+  await pixel.until(s=>s.includes('Need materials'));
+  pixel.send('i6e');
+  await all('Sand at');
+  ansi.send('i');
+  await ansi.until(s=>s.includes('Sand 0') && s.includes('Crystal 0'));
+  ansi.send('i');
+  rgb.send('ww');
+  await ansi.until(()=>ansi.screen().includes('MINER2'));
+  await rgb.quit();
+  await ansi.until(s=>s.includes('3 online') && !ansi.screen().includes('MINER2'));
+  await Promise.all([ansi.quit(),indexed.quit(),pixel.quit()]);
+  assert.equal(room.online,0);
+});
+
+test('a disconnected caller releases the profile and another caller can remove its floor',async t=>{
+  const room=createRoom();
+  const a=start(t,makeCaps('ansi'),{room,id:'first'});
+  await a.until(s=>s.includes('Crystal at'));
+  const other=room.join('other');
+  Object.assign(other.player,{x:.5,y:12,z:-.5,pitch:-1.05});
+  assert.equal(other.edit('mine').block,4);
+  await a.until(s=>s.includes('0.5, 11.0, 0.5'));
+  a.session.close();
+  await a.until(()=>room.online===1);
+  const back=room.join('first');
+  assert.equal(back.player.y,11);
+  back.leave();
+  other.leave();
 });
