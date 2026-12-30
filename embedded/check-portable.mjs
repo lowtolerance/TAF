@@ -42,6 +42,12 @@ const rejected={name:'reject.jsx',source:`export default function Rejected() {
   </layer>;
 }`};
 const generated=compileApps([...input,fixture,delayed,rejected]);
+const watch=input.find(f=>f.name==='watch.jsx').source;
+for (const [from,to] of [
+  ['https:', 'http:'],['api.github.com','user:pass@api.github.com'],['api.github.com','127.0.0.1'],
+  ['api.github.com','api.github.com:8080'],['stargazers_count','a..b'],['stargazers_count','x[1]'],
+  ['stargazers_count',''],['"stargazers_count"','stars'],['/repos/','/../'],
+]) assert.throws(()=>compile(watch.replace(from,to)),/practice\.jsx:\d+:\d+/);
 const tempo=input.find(f=>f.name==='tempo.jsx').source;
 for (const [from,to] of [
   ['/tempo','//example.org'],['/tempo','/../admin'],['"/tempo"','bpm'],['fetchInt','fetch'],
@@ -88,6 +94,7 @@ try {
     ['checklist',['enter','down','enter','tab','enter','down','enter','down','enter','backtab','up','enter']],
     ['scorekeeper',['left','right','enter','down','enter','right','right','left','down','enter','tab','backtab']],
     ['setlist',['right','enter','enter','enter','enter','down','enter','enter',1000,'down','enter','down','enter','up','enter','up','enter']],
+    ['watch',[]],
     ['tempo',['down','enter']],
     ['reject',['enter','right']],
     ['delayed',['enter','enter',100,'enter',100]],
@@ -118,6 +125,15 @@ try {
     assert.match(text(all.at(-1)),/Boost +\/ +60%/);
     if (id==='checklist') assert.match(text(frames[7]),/Ready to play/);
     if (id==='scorekeeper') assert.match(text(frames[7]),/Away leads/);
+    if (id==='watch') {
+      const grid=run([...open,'enter',1]).at(-1);
+      const clock=createTestClock();
+      const report=await captureApp(ui=>module.runWithClock(ui,clock,()=>Promise.reject(0)),
+        {clock,cols:40,rows:15,mouse:false,steps:[{key:'enter'}]});
+      assertCleanCapture(report);
+      assert.deepEqual(pack(report.frame),grid);
+      assert.match(text(grid),/Unavailable/);
+    }
     if (id==='tempo') {
       assert.match(text(frames[2]),/120 BPM/);
       await checkHTTP(dir,index,module.runWithClock);

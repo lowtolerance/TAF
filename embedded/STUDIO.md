@@ -347,3 +347,63 @@ the Studio simulator report error 0 for requests. Local promises still run.
   uses nonblocking sockets from the UI loop. No DNS, internet gateway,
   arbitrary URLs, request bodies, JS promise constructors or nested async
   callbacks are supported.
+
+## E14 · HTTPS and JSON
+
+Run `npm run portable -- watch` and select **Refresh from GitHub**.
+[Repository watch](../examples/portable/watch.jsx) reads one public field
+on demand. It sends no API tokens. Run `node embedded/check-internet.mjs`
+to try the same endpoint without a terminal. The hosted smoke test is
+optional because rate limits and outages are outside the build's control.
+
+```jsx
+<button id="read" y={5} onActivate={async () => {
+  const stars = await fetchJSON("https://api.github.com/repos/lowtolerance/TAF",
+    "stargazers_count").catch(() => 0);
+  setStars(stars);
+}}>Refresh</button>
+```
+
+- Supply a literal HTTPS URL using a lowercase DNS name and default port.
+  The compiler accepts up to 256 characters. Only include public data.
+  URLs are compiled into the app. Review endpoints before running JSX.
+- Select a single JSON field with up to 12 dotted components, at most
+  128 characters total. For example `results.0.count` selects the first
+  array entry's count. Integers 0–9999 and booleans (1 or 0) fit the state
+  model. Strings, fractions, missing values and objects reject.
+- HTTP 200 requires an uncompressed UTF-8 JSON or +json body up to
+  16 KiB and 12 container levels. Other HTTP statuses reject with their
+  status code. Offline, TLS, timeout and data errors reject with 0.
+  Redirects are disabled. Use the E13 promise forms and slot limits.
+- The HTTPS deadline is 12 seconds. The radio uses one worker and two
+  replaceable request slots. Exit and replacement invalidate stale results.
+  An in-flight socket operation may finish after cancellation. The UI
+  does not wait for DNS, TLS or parsing.
+
+### Configure a radio board
+
+The standard A2, updater, ARM and Studio simulator profiles remain offline.
+Use an ESP-IDF 5.5.2 shell in `embedded/esp32s3` for a fresh A2 radio build.
+The radio profile has its own partition table. Back up existing device data
+before changing profiles. Never mix radio and updater partition images.
+
+```sh
+idf.py -B build-radio -DIDF_TARGET=esp32s3 -DSDKCONFIG=sdkconfig.radio.local -DSDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.a2;sdkconfig.radio" build
+idf.py -B build-radio -p PORT flash
+python wifi.py --port PORT
+```
+
+Replace PORT with the board's serial port. The helper prompts for a
+2.4 GHz WPA2 or stronger network's SSID (1–31 bytes) and passphrase
+(8–63 bytes). It replaces only the named taf_net partition on a flashed
+radio board. The temporary files and on-board credentials are plaintext.
+Use a trusted computer and a test network. The helper removes temporary
+files on exit. To check image generation without a board, use
+`python wifi.py --check`. No credentials are built into the firmware.
+
+Restart the board. Allow time for DHCP and clock synchronization via
+pool.ntp.org before refreshing. Keep the upstream network separate from
+the panel's 192.168.4.0/24 access point. Without provisioning, the local
+access point still supports E13. The radio profiles use the ESP certificate
+bundle and certificate date checks. Real hardware needs separate checks
+for Wi-Fi association, clock sync, TLS heap use and audio timing.

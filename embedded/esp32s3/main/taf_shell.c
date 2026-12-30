@@ -23,10 +23,13 @@ static uint32_t clock_ms(void *ctx) {
 // INT_MIN means pending, nonnegative values succeed, -(status+1) rejects.
 static inline void portable_get(taf_core *c,unsigned id,unsigned slot,const char *path) {
     taf_shell *s=c->hal.context;
+    bool secure=path[0]=='h';
+    taf_transport send=secure?s->https:s->http;
+    s->requests[id].send=send;
     s->requests[id].slot=slot;
-    s->requests[id].deadline=clock_ms(s)+3000;
+    s->requests[id].deadline=clock_ms(s)+(secure?12000:3000);
     s->requests[id].live=true;
-    s->portable.result[id]=s->http ? s->http(slot,path) : -1;
+    s->portable.result[id]=send ? send(slot,path) : -1;
     taf_schedule(c,id,1,0);
 }
 static inline int portable_poll(taf_core *c,unsigned id) {
@@ -35,9 +38,9 @@ static inline int portable_poll(taf_core *c,unsigned id) {
     int value=s->portable.result[id];
     if (value==INT_MIN) {
         if (clock_ms(s)-s->requests[id].deadline<=INT32_MAX) {
-            s->http(slot,"");
+            s->requests[id].send(slot,"");
             value=-1;
-        } else value=s->http(slot,NULL);
+        } else value=s->requests[id].send(slot,NULL);
     }
     if (value==INT_MIN) taf_schedule(c,id,20,0);
     else s->requests[id].live=false;
@@ -201,7 +204,7 @@ static bool launch(taf_shell *s) {
         [LAUNCHER] = {.event=menu_event,.view=menu_view}
     };
     for (unsigned i=0;i<TAF_TIMERS;i++) {
-        if (s->requests[i].live && s->http) s->http(s->requests[i].slot,"");
+        if (s->requests[i].live && s->requests[i].send) s->requests[i].send(s->requests[i].slot,"");
         s->requests[i].live=false;
     }
     taf_close(&s->core);

@@ -1,3 +1,4 @@
+import {checkJSON} from './check-json.mjs';
 import assert from 'node:assert/strict';
 import {execFile,execFileSync} from 'node:child_process';
 import {createServer} from 'node:http';
@@ -12,9 +13,10 @@ export async function checkHTTP(dir,index,view) {
   const win=process.platform==='win32',exe=join(dir,win?'http.exe':'http');
   execFileSync(process.env.CC||(win?'gcc':'cc'),['-std=c11','-Wall','-Wextra','-Werror','-O2',
     '-DCONFIG_TAF_A2=1','-DCONFIG_TAF_I2S=1','-I',native,
-    ...[...sources,'taf_http.c'].map(f=>join(native,f)),join(root,'esp32s3/native/http_test.c'),
+    ...[...sources,'taf_http.c','taf_json.c'].map(f=>join(native,f)),join(root,'esp32s3/native/http_test.c'),
     '-o',exe,...(win?['-lws2_32']:[])],{stdio:'inherit'});
 
+  await checkJSON(dir,exe);
   let code=200,body='137',hits=0;
   const server=createServer((req,res)=>{
     assert.equal(req.method,'GET');

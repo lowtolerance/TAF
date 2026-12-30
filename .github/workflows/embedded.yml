@@ -35,6 +35,9 @@ jobs:
       - run: npm run check:api
       - run: npm run check:jsx
       - run: npm run check:embedded
+      - name: Smoke test public HTTPS without credentials
+        continue-on-error: true
+        run: node embedded/check-internet.mjs
       - run: python embedded/check-update.py
       - run: node --test test/reference/studio.test.js test/dev/embedded.test.js
       - run: node --test --test-name-pattern="Control Panel" test/reference/consistency.test.js
@@ -175,6 +178,11 @@ jobs:
               done
               readelf --wide --symbols build-services/taf_panel.elf > build-services/symbols.txt
               grep -qw taf_start_remote build-services/symbols.txt
+              grep -qw taf_internet build-services/symbols.txt
+              grep -qw taf_json build-services/symbols.txt
+              grep -qw esp_crt_bundle_attach build-services/symbols.txt
+              grep -q "^#define CONFIG_MBEDTLS_HAVE_TIME_DATE 1" build-services/config/sdkconfig.h
+              python wifi.py --check
               grep -qw ble_sm_inject_io build-services/symbols.txt
               if [ "${{ matrix.profile }}" = a2-radio ]; then
                 grep -qw taf_i2s_start build-services/symbols.txt

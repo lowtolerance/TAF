@@ -24,6 +24,14 @@ static void draw(unsigned x,unsigned y,const uint8_t *p,unsigned n) {
 void taf_i2s_update(const pedalboard *p) { (void)p; }
 
 int main(int argc,char **argv) {
+    if (argc==5) {
+        extern int taf_json(const char *,const char *);
+        char text[16385];
+        size_t n=fread(text,1,sizeof text-1,stdin);
+        text[n]=0;
+        printf("%d",taf_json(text,argv[4]));
+        return 0;
+    }
     assert(argc==4);
 #ifdef _WIN32
     WSADATA data;

@@ -1,6 +1,6 @@
 // Lower a bounded JSX component to desktop TAF and native C. Never evaluate
 // source or inject identifiers into generated code. State lives in typed slots.
-import {fetchInt} from './portable-http.mjs';
+import {fetchInt,fetchJSON} from './portable-http.mjs';
 import ts from 'typescript';
 import {createHash} from 'node:crypto';
 import {existsSync,readFileSync,readdirSync,writeFileSync} from 'node:fs';
@@ -187,17 +187,34 @@ function parse(source,name) {
       bad=take('catch');
       good=take('then');
     }
-    if (!ts.isCallExpression(op)||op.questionDotToken||op.arguments.length!==1)
+    const secure=call(op,'fetchJSON');
+    if (!ts.isCallExpression(op)||op.questionDotToken||op.arguments.length!==(secure?2:1))
       fail(node,'Expected promise source');
     const id=tasks.length,arg=op.arguments[0];
     let start;
-    if (call(op,'fetchInt')) {
-      if (!ts.isStringLiteral(arg)||!/^\/[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*$/.test(arg.text)||arg.text.length>80)
-        fail(arg,'Expected local endpoint path (80 characters max)');
+    if (secure||call(op,'fetchInt')) {
+      let spec;
+      if (secure) {
+        const field=op.arguments[1];
+        if (!ts.isStringLiteral(arg)||arg.text.length>256||arg.text.includes('??')||
+            !/^https:\/\/(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}(?:\/[a-zA-Z0-9_.~%/?=&+-]*)?$/.test(arg.text))
+          fail(arg,'Expected literal HTTPS DNS endpoint without credentials, port or fragment');
+        if (!URL.canParse(arg.text)) fail(arg,'Invalid HTTPS endpoint');
+        const url=new URL(arg.text);
+        if (url.href!==arg.text&&url.href!==arg.text+'/') fail(arg,'Use canonical HTTPS URL');
+        if (!ts.isStringLiteral(field)||field.text.length>128||
+            !/^(?:[A-Za-z_][A-Za-z0-9_-]*|0|[1-9][0-9]*)(?:\.(?:[A-Za-z_][A-Za-z0-9_-]*|0|[1-9][0-9]*)){0,11}$/.test(field.text))
+          fail(field,'Expected dotted JSON field or index');
+        spec=arg.text+'|'+field.text;
+      } else {
+        if (!ts.isStringLiteral(arg)||!/^\/[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*$/.test(arg.text)||arg.text.length>80)
+          fail(arg,'Expected local endpoint path (80 characters max)');
+        spec=arg.text;
+      }
       const slot=tasks.filter(t=>t.network).length;
       if (slot>=2) fail(op,'Expected at most two network sites');
-      const path=q(arg.text);
-      start={network:true,js:'request('+id+','+path+');',c:'portable_get(c,'+id+','+slot+','+path+');'};
+      const path=q(spec);
+      start={network:true,secure,js:'request('+id+','+path+');',c:'portable_get(c,'+id+','+slot+','+path+');'};
     } else {
       const reject=call(op,'Promise.reject');
       if (!reject&&!call(op,'Promise.resolve')) fail(op,'Unsupported promise source');
@@ -422,7 +439,7 @@ ${tasks.map((t,i)=>t.good?'        case '+i+': '+settled(t,'js')+' break;':'').j
   }
 `+(tasks.some(t=>t.network)?`  function request(id,path) {
     const controller=new AbortController();
-    const timeout=clock.setTimeout(()=>controller.abort(),3000);
+    const timeout=clock.setTimeout(()=>controller.abort(),${tasks.some(t=>t.secure)?"path.startsWith('https:')?12000:3000":"3000"});
     settle(id,Promise.resolve().then(()=>get(path,controller.signal)),()=>{
       clock.clearTimeout(timeout);
       controller.abort();
@@ -463,6 +480,7 @@ ${tasks.map((steps,i)=>steps.good?'':'        case '+i+': '+actions(steps,'js')+
 function desktop(ir) {
   const {widgets,buttons,initial,tasks,effects}=ir;
   const timed=tasks.length>0,network=tasks.some(t=>t.network);
+  const secure=tasks.some(t=>t.secure);
   const controls=buttons.map(b=>b.id);
   const lines=widgets.map(w=>{
     const props={x:w.x,y:w.y,w:w.w,h:1,fg:w.fg,bg:w.bg,align:w.align};
@@ -475,7 +493,7 @@ function desktop(ir) {
   });
   const handlers=buttons.flatMap(b=>Object.entries(b.handlers).map(([key,steps])=>
     "    if (i==="+b.index+" && key==='"+key+"') { "+steps.map(s=>s.js).join(' ')+" }"));
-  return `import {createElement as h,runView} from '@lowtolerance/taf';${network?'\n'+normalize(fetchInt.toString()):''}
+  return `import {createElement as h,runView} from '@lowtolerance/taf';${network?'\n'+normalize(fetchInt.toString()):''}${secure?'\n'+normalize(fetchJSON.toString())+"\nconst transport=(path,signal)=>path.startsWith('https:')?fetchJSON(path,signal):fetchInt(path,signal);":''}
 const bound=n=>Math.max(0,Math.min(9999,n));
 function bar(value,max,width) {
   const n=Math.floor(Math.min(value,max)*width/max);
@@ -484,7 +502,7 @@ function bar(value,max,width) {
 export default function portable(ui) {${timed?`
   return runWithClock(ui,globalThis);
 }
-export function runWithClock(ui,clock${network?',get=fetchInt':''}) {`:''}
+export function runWithClock(ui,clock${secure?',get=transport':network?',get=fetchInt':''}) {`:''}
   const s=${q(initial)},ids=${q(controls)};
 ${runtimeJS(ir)}  function act(i,key) {
 ${handlers.join('\n')}${effects.length?'\n    commit();':''}

@@ -3,6 +3,7 @@
 #include "bootloader_random.h"
 #include <unistd.h>
 #include "esp_wifi.h"
+#include "esp_internet.h"
 #include "esp_netif.h"
 #include "esp_event.h"
 #include "nvs_flash.h"
@@ -44,17 +45,20 @@ static void receive_udp(void *arg) {
     close(fd);
     vTaskDelete(NULL);
 }
-static bool start_ap(char *label,size_t cap) {
+static bool start_ap(char *label,size_t cap,taf_shell *shell) {
     if (esp_netif_init()!=ESP_OK || esp_event_loop_create_default()!=ESP_OK ||
         !esp_netif_create_default_wifi_ap()) return false;
+    wifi_config_t station={0};
+    bool online=taf_station(&station);
     wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
     if (esp_wifi_init(&cfg)!=ESP_OK || esp_wifi_set_storage(WIFI_STORAGE_RAM)!=ESP_OK ||
-        esp_wifi_set_mode(WIFI_MODE_AP)!=ESP_OK) return false;
+        esp_wifi_set_mode(online?WIFI_MODE_APSTA:WIFI_MODE_AP)!=ESP_OK) return false;
     wifi_config_t ap = {.ap={.ssid="TAF-Panel",.max_connection=1,.authmode=WIFI_AUTH_WPA2_PSK}};
     bootloader_random_enable();
     snprintf((char *)ap.ap.password,sizeof ap.ap.password,"%08lx%08lx",
              (unsigned long)esp_random(),(unsigned long)esp_random());
     bootloader_random_disable();
+    if (online && esp_wifi_set_config(WIFI_IF_STA,&station)!=ESP_OK) return false;
     if (esp_wifi_set_config(WIFI_IF_AP,&ap)!=ESP_OK || esp_wifi_start()!=ESP_OK) return false;
     int fd = socket(AF_INET,SOCK_DGRAM,IPPROTO_UDP);
     struct sockaddr_in addr = {.sin_family=AF_INET,.sin_port=htons(4765)};
@@ -65,6 +69,7 @@ static bool start_ap(char *label,size_t cap) {
         esp_wifi_stop();
         return false;
     }
+    if (online) taf_internet(shell);
     snprintf(label,cap,"TAF-Panel  %.16s",(char *)ap.ap.password);
     return true;
 }
@@ -121,7 +126,7 @@ void taf_start_remote(taf_shell *s) {
     s->ble = "BLE unavailable";
     remote = xQueueCreate(1,sizeof(uint8_t));
     if (!remote || nvs_flash_init()!=ESP_OK) return;
-    if (start_ap(wifi,sizeof wifi)) { s->wifi = wifi; s->http = taf_http; }
+    if (start_ap(wifi,sizeof wifi,s)) { s->wifi = wifi; s->http = taf_http; }
     if (nimble_port_init()!=ESP_OK) return;
     pin = esp_random()%1000000;
     ble_hs_cfg.sync_cb = advertise;
