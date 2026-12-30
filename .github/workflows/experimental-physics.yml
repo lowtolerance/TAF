@@ -22,7 +22,7 @@ jobs:
           - {os: windows-latest, peer: Linux}
           - {os: ubuntu-latest, peer: Windows}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 9
+    timeout-minutes: 13
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -53,4 +53,5 @@ jobs:
       - if: always()
         run: node scripts/physics-peer.mjs --close
       - run: node scripts/physics-loopback.mjs
+      - run: node --test test/3d-scene.test.js test/3d-tiers.test.js
       - run: npm run check:physics

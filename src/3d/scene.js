@@ -63,7 +63,9 @@ class Group {
     const a=[l,t,n], e=[r,t,n], i=[r,b,n], o=[l,b,n];
     const A=[l,t,f], E=[r,t,f], I=[r,b,f], O=[l,b,f];
     const faces = [[a,e,i,o],[E,A,O,I],[A,a,o,O],[e,E,I,i],[A,E,e,a],[o,i,I,O]];
-    return this.add(geometry(faces.map(points => face(points,quadUV)), material));
+    const box=geometry(faces.map(points => face(points,quadUV)), material);
+    box.bounds={l,r,t,b,n,f};
+    return this.add(box);
   }
 }
 
@@ -162,6 +164,8 @@ export function createGeometryPass(width,height,cells) {
   const pixels = width*height, cx = width/2, cy = height/2;
   const depth = new Float32Array(pixels);
   const rgba = cells ? null : new Uint8ClampedArray(pixels*4);
+  const packed = cells ? null : new Uint32Array(rgba.buffer);
+  const littleEndian=new Uint8Array(new Uint32Array([1]).buffer)[0]===1;
   const surfaces = cells ? new Array(pixels) : null;
   const uv = cells ? new Float32Array(pixels*2) : null;
   const normals = new Float32Array(pixels*4), light = new Float32Array(pixels*3);
@@ -185,6 +189,23 @@ export function createGeometryPass(width,height,cells) {
     const emission = (material.emissive ?? 0)*255;
     const tex = cells ? null : material.texture, data = tex?.rgba, tw=tex?.width, th=tex?.height;
     const iz=a.iz, biz=b.iz-iz, ciz=c.iz-iz;
+    // Flat, fully emissive pixel geometry needs only depth and RGB. Keep
+    // the same edge tests and depth rounding as the textured/cell path.
+    if (packed && !data && emission===255) {
+      const pixel=littleEndian ? r|(g<<8)|(blue<<16)|0xff000000 : (r<<24)|(g<<16)|(blue<<8)|255;
+      for(let y=minY;y<=maxY;y++){
+        const start=y*width;
+        let wb=(minX+.5-ax)*bx+(y+.5-ay)*by, wc=(minX+.5-ax)*cx+(y+.5-ay)*cy;
+        for(let x=minX;x<=maxX;x++,wb+=bx,wc+=cx){
+          if(wb < -1e-8 || wc < -1e-8 || wb+wc > 1.00000001) continue;
+          const z=Math.fround(1/(iz+wb*biz+wc*ciz)), i=start+x;
+          if(z>=depth[i]) continue;
+          depth[i]=z;
+          packed[i]=pixel;
+        }
+      }
+      return;
+    }
     const uz=a.uz, buz=b.uz-uz, cuz=c.uz-uz;
     const vz=a.vz, bvz=b.vz-vz, cvz=c.vz-vz;
     // Barycentric weights at pixel centers. Clamp iteration to the viewport.
@@ -291,6 +312,27 @@ export function createGeometryPass(width,height,cells) {
         dimensions(tex.width,tex.height);
         if (tex.rgba?.length !== tex.width*tex.height*4) throw RangeError('Invalid RGBA texture');
       }
+      // The six faces of a solid box have a known order. Cull hidden
+      // faces only when near clipping cannot expose the inside. Textured
+      // boxes can have holes and the cell renderer keeps its own path.
+      if (!cells && !tex && item.bounds && item.material.emissive===1) {
+        const {l,r,t,b,n,f}=item.bounds;
+        const nearest=m[11]+m[8]*(m[8]<0?r:l)+m[9]*(m[9]<0?t:b)+m[10]*(m[10]<0?f:n);
+        if(nearest>near){
+          const inv=-1/(scale*scale);
+          const eyeX=(m[0]*m[3]+m[4]*m[7]+m[8]*m[11])*inv;
+          const eyeY=(m[1]*m[3]+m[5]*m[7]+m[9]*m[11])*inv;
+          const eyeZ=(m[2]*m[3]+m[6]*m[7]+m[10]*m[11])*inv;
+          const faces=item.faces;
+          if(eyeZ<n) drawFace(faces[0],m,scale,item.material);
+          if(eyeZ>f) drawFace(faces[1],m,scale,item.material);
+          if(eyeX<l) drawFace(faces[2],m,scale,item.material);
+          if(eyeX>r) drawFace(faces[3],m,scale,item.material);
+          if(eyeY>t) drawFace(faces[4],m,scale,item.material);
+          if(eyeY<b) drawFace(faces[5],m,scale,item.material);
+          continue;
+        }
+      }
       for (const f of item.faces) drawFace(f,m,scale,item.material);
     }
   }
@@ -304,6 +346,7 @@ export function createGeometryPass(width,height,cells) {
       if (d===Infinity) {
         rgba[k]=bgR; rgba[k+1]=bgG; rgba[k+2]=bgB;
       } else {
+        if (rgba[k+3]===255 && d<=fogStart) continue;
         const t=d<=fogStart ? 0 : Math.min(1,(d-fogStart)/(far-fogStart));
         const haze=t*t*(3-2*t), lit=1-haze;
         const emission=rgba[k+3]/255, diff=(1-emission)*lit;

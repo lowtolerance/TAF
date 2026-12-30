@@ -18,7 +18,7 @@ import {createDisplay} from '../examples/physics-lab/app.js';
 
 const tiers=['ansi16','indexed256','truecolor','graphics'];
 const remote=process.argv.includes('--remote') || !isMainThread && process.env.LAB_REMOTE==='1';
-const ticks=remote?3600:720;
+const ticks=remote?10800:720;
 const read=name=>readFileSync(join(process.env.RUNNER_TEMP,name),'utf8');
 const peer=remote?JSON.parse(read('peer/public.json')):null;
 const tls=remote?{key:read('lab.key'),cert:read('lab.pem'),ca:peer.cert,rejectUnauthorized:true}:null;
@@ -159,12 +159,14 @@ function pixelWorker(){
   parentPort.on('message',job=>{
     const {view,baseline,previous,meta}=job;
     if(previous) [draw,control]=[control,draw];
+    const started=performance.now();
     const frame=draw(view.room,view.player,'graphics',80,25);
     assert.ok(frame.pixels instanceof Uint16Array);
     const colors=new Set();
     for(const color of frame.pixels) if(colors.add(color).size>=8) break;
     assert.ok(colors.size>=8);
     const rendered=performance.now();
+    meta.drawMs=rendered-started;
     const reference=previous?image:baseline && control(baseline.room,baseline.player,'graphics',80,25);
     parentPort.postMessage({meta,rendered,different:!!reference && changed(frame,reference)});
     image=frame;
@@ -208,7 +210,7 @@ async function seat(base,tier,i){
     presented({meta,rendered,different:compare && changed(frame,previous??s.control(baseline.room,baseline.player,tier,80,25))});
   }
   function presented({meta,rendered,different}){
-    if(raster) inFlight--;
+    if(raster){inFlight--;s.draws.push(meta.drawMs);}
     if(different && !s.responses.has(meta.seq)) s.responses.set(meta.seq,rendered-s.sent.get(meta.seq));
     while(s.shown<meta.ack) s.visible.push(rendered-s.sent.get(++s.shown));
     if(meta.networkFrame){
@@ -264,7 +266,7 @@ async function seat(base,tier,i){
       const {command,d,id,echo,flight,done,inputs,retries,packet}=JSON.parse(wire);
       if(command){reverse?.postMessage({remoteInput:command});return;}
       if(id){
-        s={id,d,received:new Set(),primary:[],reverseWins:0,pred:createSkylinePrediction(),responses:new Map(),control:createDisplay(),clock:createLabPlayout(),arrivals:[],visible:[],buffered:[],shown:0,replica:createPhysicsReplica(),draw:createDisplay(),times:[],latency:[],sent:new Map(),seq:0,first:performance.now()};
+        s={id,d,draws:[],received:new Set(),primary:[],reverseWins:0,pred:createSkylinePrediction(),responses:new Map(),control:createDisplay(),clock:createLabPlayout(),arrivals:[],visible:[],buffered:[],shown:0,replica:createPhysicsReplica(),draw:createDisplay(),times:[],latency:[],sent:new Map(),seq:0,first:performance.now()};
         function input(){
           if(!s.last || s.last>=ticks-60 || performance.now()-s.first>=ticks*1000/60-1000) return;
           const seq=++s.seq,now=performance.now();
@@ -316,6 +318,7 @@ async function seat(base,tier,i){
         const smooth=s.times.length>=ticks*.3 && gap95<=85 && maxGap<=250 && rtt95<=180 &&
           elapsed<=ticks*1000/60+500 && response95<=85 && early>=inputs*.95;
         const result={tier,d,remote,from:process.platform,to:peer?.platform,frames:s.times.length,
+          draw95:raster?percentile(s.draws,.95):undefined,drawMax:raster?percentile(s.draws,1):undefined,
           inputs,early,response95,retries,reverseWins:s.reverseWins,primary95:percentile(s.primary,.95),arrival95,gap95,maxGap,rtt95,visible95,buffered95,medianSavedMs,elapsed:Math.round(elapsed),smooth};
         console.log(JSON.stringify(result));
         results.push(result);

@@ -136,3 +136,25 @@ test('invalid geometry, limits, textures and projections fail before rasterizati
   scene.box(0,0,2,1,1,1,{texture:{width:2,height:2,rgba:new Uint8Array(2)}});
   assert.throws(()=>renderer.render(scene),RangeError);
 });
+
+test('solid emissive boxes match the textured path through rotations, fog and near clipping',()=>{
+  const renderer=createRenderer(97,61);
+  const white={width:1,height:1,rgba:new Uint8Array([255,255,255,255])};
+  for(const z of [-1,0,.75,2.4,5,8,10]){
+    const scene=createScene({near:.1,far:11,fogStart:6,fog:0x241379});
+    const g=scene.group({yaw:.39,pitch:-.24,z,scale:1.2}).group({roll:.22});
+    const box=g.box(0,0,0,2,3,2,ink(0x13ba72));
+    scene.box(-1.5,1,4,1,2,2,0x996633);
+    scene.light(-2,1,3,0xffccaa,6);
+    for(const x of [-2,0,2]){
+      const camera={x,y:x/2,yaw:-x*.15};
+      box.material.texture=white;
+      const ref=renderer.render(scene,camera);
+      const pixels=ref.rgba.slice(),depth=ref.depth.slice();
+      delete box.material.texture;
+      const actual=renderer.render(scene,camera);
+      assert.deepEqual(actual.rgba,pixels);
+      assert.deepEqual(actual.depth,depth);
+    }
+  }
+});
