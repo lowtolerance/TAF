@@ -218,6 +218,7 @@ try {
   const starter = join(dir,'moved');
   renameSync(join(dir,'generated'),starter);
   npm(starter,'ci');
+  npm(starter,'test');
   const local = join(starter,'node_modules','@lowtolerance','taf');
   assert.equal(JSON.parse(readFileSync(join(local,'package.json'))).version,manifest.version);
   assert.equal(readFileSync(join(local,'src/dev/web/client.js'),'utf8'),

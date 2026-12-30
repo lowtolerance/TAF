@@ -5,6 +5,7 @@ import {
   assertSnapshot, snapshotCapture
 } from '@lowtolerance/taf/testing'
 import app from '../dist/app.js'
+import { cues } from '../dist/cues.js'
 
 // Check the actual caller output. Plain readers receive only changes after startup.
 test('keyboard state, available actions and result survive every tier and grant loss', async () => {
@@ -12,7 +13,7 @@ test('keyboard state, available actions and result survive every tier and grant 
     steps:[{key:'enter'}, {key:'tab'}, {key:'enter'}], withdrawAfter:1, expectedResult:1,
     check({tier, step, text, semantics, frame}) {
       if (tier !== 'plain' || step < 2)
-        assert.ok(text.includes(step === 0 ? '1 / 4  Intro' : '2 / 4  Verse'))
+        assert.ok(text.includes(step === 0 ? '1 / 4  ' + cues[0] : '2 / 4  Verse'))
       if (tier !== 'plain' || step === 0) {
         assert.ok(text.includes('Next cue'))
         assert.ok(text.includes('Quit'))
