@@ -113,30 +113,51 @@ part of the image. Plain text includes recipe costs and stack counts.
 
 ## Embedding in a TAF host
 
+Create one board per world in a single host process. Route all callers to
+that board and await each game before resuming its caller's menu.
+
 ```js
 import {runApp} from '@lowtolerance/taf/runtime';
-import craft from './app.js';
-import {createRoom} from './room.js';
+import {createCraftBoard} from './board.js';
 import {openStore} from './store.js';
 
 const store=openStore('sunspire.sqlite',1701);
-const room=createRoom({store});
+const board=createCraftBoard({store,capacity:8});
 function play(session,account) {
-  return runApp(session,ui=>craft(ui,{
-    room,id:account.id,name:account.handle,graphics:session.bitmapReady,
+  return runApp(session,ui=>board.play(ui,{
+    id:account.id,name:account.handle,graphics:session.bitmapReady,
   }));
 }
-// Call store.close() after the last session finishes at host shutdown.
 ```
 
-Pass a stable authenticated ID (1–64 ASCII letters, digits, dots, underscores
-or hyphens) and a display name. A second active session for an ID is rejected.
-Share one room in a single process. It owns a 5 Hz clock while occupied.
-For deterministic fixtures pass `automatic:false` to `createRoom` and call
-`room.advance()` once per 200 ms of simulation. Each caller owns a viewport and a 30 Hz
-simulation with up to 15 scheduled frames per second. Peers wake idle views
-through each caller's own simulation clock. Pausing a menu affects only that
-caller. Without a room, each invocation creates an isolated game.
+Inside an existing TAF app, use `await ui.push(child=>board.play(child,account))`
+with the same host-supplied fields. Map authenticated accounts to stable,
+case-sensitive string IDs of 1–64 ASCII letters, digits, dots, underscores
+or hyphens. Display names are filtered to 12 characters and default to Guest.
+The host controls each caller's capabilities. ANSI 16 works without a bitmap.
+Graphics requires both `graphics:true` and a live session grant.
+
+The board admits eight players by default. Handle admission errors by
+`error.code` and let other errors reach the host's normal failure handling.
+
+| Code | Meaning |
+| --- | --- |
+| `CRAFT_ID` | Missing or invalid account ID |
+| `CRAFT_DUPLICATE` | Account already playing |
+| `CRAFT_FULL` | All slots occupied |
+| `CRAFT_CLOSED` | Board shut down |
+
+`board.online` tracks current players. Quitting or disconnecting releases
+the player's slot. At shutdown stop admitting callers, wait for games to
+finish, then call `board.close()`. It returns false while busy. Once idle
+it closes the store once, rejects future games and returns true. Omit
+`store` to keep the world in memory only.
+
+The shared room owns a 5 Hz clock while occupied. For deterministic tests
+pass `automatic:false` to `createCraftBoard` and call `board.room.advance()`
+once per 200 ms of simulation. Keep direct room access inside trusted host
+code. Each caller owns a viewport and a 30 Hz simulation with up to 15
+scheduled frames per second. Pausing a menu affects only that caller.
 
 See [the engine guide](../../docs/voxel.md). Run the focused checks with
 `node --test "test/voxel*.test.js" "test/craft*.test.js"`.
