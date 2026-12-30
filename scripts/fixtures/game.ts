@@ -114,3 +114,8 @@ chart.submit('Sailor',tally,trail);
 sampleGhost(chart.standings()[0].ghost!,0);
 harbor.close();
 disk.close();
+
+import {createBlockArt} from '@lowtolerance/taf/game/blocks';
+const beacon=createBlockArt(2,1,{m:[1,160,0xff0000],w:[15,231,0xffffff]});
+beacon.stamp(0,0,[' w','mm']);
+beacon.finish();

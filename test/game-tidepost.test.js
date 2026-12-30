@@ -48,7 +48,7 @@ for (const [label,caps] of [
   const text=()=>session.screen.ch.join('');
   await turn();
   assert.match(text(),/TIDEPOST/);
-  for (const c of ['Nia','@','+','~','#','Next up']) assert.ok(text().includes(c),c);
+  for (const c of ['Nia','█','▀','Next up','gold flag']) assert.ok(text().includes(c),c);
   if (cells) {
     assert.match(text(),/ANSI 16/);
     assert.ok(wire.take().every(frame=>!frame.images?.length));

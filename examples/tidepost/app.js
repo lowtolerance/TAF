@@ -1,4 +1,4 @@
-import {createElement as h,Layer,Surface,Bitmap,Text,presentationTier,runView} from '@lowtolerance/taf';
+import {createElement as h,createSurface,Layer,Surface,Bitmap,Text,presentationTier,runView} from '@lowtolerance/taf';
 import {createRenderer2D} from '@lowtolerance/taf/2d';
 import {createMemoryGameStore} from '@lowtolerance/taf/game/persistent';
 import {restoreCompetition} from '@lowtolerance/taf/game/competition';
@@ -12,10 +12,10 @@ const tiers=['ansi16','indexed256','truecolor','graphics'];
 const labels=['ANSI 16','ANSI 256','RGB','PIXEL'];
 export function prompt({state:s,next,notice}) {
   switch (s.phase) {
-    case 'build':return next==='use'?'X Build lamp & post 6c job':'Take @ to + and build a lighthouse';
+    case 'build':return next==='use'?'X Build lamp & post 6c job':'Build at the gold flag on the pier';
     case 'night':return 'Lamp built. Nia left 6c in escrow';
     case 'claim':return 'Low tide! X Claim Nia\'s 6c job';
-    case 'carry':return next==='use'?'X Light beacon and collect 6c':'Carry fuel to A across the sand';
+    case 'carry':return next==='use'?'X Light beacon and collect 6c':'Carry fuel across sand to the tower';
     case 'mail':return 'Sol earned 6c. Mail sent to Nia';
     case 'done':return 'MAIL  '+notice+'  /  6c paid';
   }
@@ -63,32 +63,46 @@ export default async function app(ui) {
   const play=local(ui.services.data);
   const maxTier=()=>tiers.indexOf(presentationTier(ui.capabilities,
     ui.capabilities.graphicsMode==='web'?'web':'text'));
-  let selected=ui.capabilities.graphicsMode==='web'?0:maxTier(),auto=false,delay=0,renderer;
+  let selected=ui.capabilities.graphicsMode==='web'?0:maxTier(),auto=false,tick=0,delay=0,renderer;
   function act(key) {
     play.act(key);
+    if (!ui.reducedMotion) tick++;
     const phase=play.read().state.phase;
     if (phase==='done') auto=false;
     if (auto && ['night','mail','claim'].includes(phase)) delay=3;
   }
   try {
-    return await runView(ui,({cols,rows})=>{
+    return await runView(ui,({cols,rows,simulation})=>{
+      if (auto) simulation.resume(); else simulation.pause();
       if (cols<40 || rows<14) return h(Text,{},'Need 40x14. Q quits.');
       const view=play.read(),{scene,state,who,next}=view,done=state.phase==='done';
       const slot=Math.min(selected,maxTier()),tier=tiers[slot],graphic=slot===3;
-      const pad=graphic?0:(rows-14)>>1;
-      const title='TIDEPOST   '+labels[slot]+'   '+(who??'OFFLINE')+'   '+(scene.dawn?'II':'I');
+      const w=Math.min(152,cols),height=graphic?rows-5:Math.min(58,rows-5),pad=(rows-height-5)>>1;
+      const banner=createSurface(cols,1);
+      banner.fill(0,0,cols,1,' ',{fg:7,bg:0});
+      banner.put(0,0,' TIDEPOST ',{fg:15,bg:4});
+      const tide=scene.dawn?'LOW':'HIGH';
+      const end=' '+(who??'OFFLINE')+'  '+tide+' ';
+      const tag=cols-end.length;
+      banner.put(tag,0,end,{fg:0,bg:scene.dawn?6:3});
+      banner.put((tag+10-labels[slot].length)>>1,0,labels[slot],{fg:14,bg:0});
+      if (cols>=60) {
+        banner.put(10,0,'▓▒░  ≈≈≈',{fg:4,bg:0});
+        banner.put(tag-9,0,'≈≈≈   ░▒▓',{fg:scene.dawn?6:3,bg:0});
+      }
+      const title='TIDEPOST   '+labels[slot]+'   '+(who??'OFFLINE')+'   '+tide+' tide';
       const line=(y,fg,s)=>h(Text,{w:cols,h:1,y,align:'center',fg,bg:0},s);
       const status=done?restoreCompetition(state.cove).standings()
         .map(row=>row.rank+'. '+row.board+' '+row.score).join('   '):
         next==='next'?'C Next login  +8h  '+(scene.lit?'Nia':'Sol'):
-        (auto?'AUTO  ':'')+'Next '+(next==='use'?'X':next)+'    '+(scene.dawn?'Nia trail :':'Job reward 6c');
+        (auto?'AUTO  ':'')+'Next '+(next==='use'?'X':next)+'    '+(scene.dawn?'Cyan trail':'Job reward 6c');
       const describe=()=>title+'. '+prompt(view)+'. '+status+'. Position '+scene.actor.x+','+
         scene.actor.y+'. Lighthouse at 7,4. '+(scene.lit?'Lit.':scene.built?'Built.':'Site.');
       return h(Layer,{w:cols,h:rows},
-        line(pad,14,title),
+        h(Surface,{w:cols,h:1,y:pad,frame:banner,describe:()=>title}),
         graphic?h(Bitmap,{w:cols,h:rows-5,y:1,describe,
           frame:bitmap(scene,renderer??=createRenderer2D({...pixels,tier}))}):
-          h(Surface,{w:38,h:9,x:(cols-38)>>1,y:pad+1,describe,frame:cells(scene,tier)}),
+          h(Surface,{w,h:height,x:(cols-w)>>1,y:pad+1,describe,frame:cells(scene,tier,w,height,tick)}),
         line(rows-pad-4,11,prompt(view)),
         line(rows-pad-3,10,status),
         line(rows-pad-2,15,play.unsaved?'Save unavailable. Playing in memory':

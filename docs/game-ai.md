@@ -7,16 +7,16 @@ wait or whistle advances one tick, including an attempt to walk into a wall.
 
 | ANSI 16 | Meaning |
 |---|---|
-| `@`, `K`, `E` | Runner, key, exit |
-| `#`, `.` | Wall, open floor |
-| `^`, `>`, `v`, `<` | Guard facing |
-| `:` | Current sight cone, cropped by walls |
+| Teal mask, gold K, green E | Runner, key, exit |
+| Blue steel, dark deck | Wall, open floor |
+| `^`, `»`, `v`, `«` | Guard facing |
+| Red hatching | Current sight cone, cropped by walls |
 | `+` | Planned route when inspecting a guard |
 
 Move with the arrows or WASD. Press X to whistle and draw a guard toward
 your current location. Space waits one turn. I inspects the first guard,
 then the second, then returns to the normal view. Inspection costs no
-turns. R resets and Q quits. The text view fits 38 × 14 and includes a
+turns. T changes the display tier, R resets and Q quits. The text view fits 38 × 14 and includes a
 plain description. The web pixel view uses red hatching for sight.
 
 ## From evidence to action

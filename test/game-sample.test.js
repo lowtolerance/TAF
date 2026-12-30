@@ -40,23 +40,26 @@ for (const [tier,caps] of [
     for (const ch of keys) {
       wire.send(cells ? {name:'char',ch} : caps.encode(ch));
       await turn();
-      wire.take();
+      if (ch!=='t') wire.take();
     }
   }
   await turn();
   assert.match(text(),/Inlet +0\/4/);
   const out = wire.take();
   if (cells) {
-    const [image] = out.at(-1).images;
+    assert.match(text(),/ANSI 16/);
+    assert.ok(!out.at(-1).images?.length);
+    await send('ttt');
+    const [image] = wire.take().at(-1).images;
     assert.equal(image.pixels.length,120*72);
     assert.ok(new Set(image.pixels).size>12);
   } else {
-    assert.match(text(),/@/);
-    assert.equal(text().split('*').length,4,'two stars plus legend');
+    assert.match(text(),/█/);
+    assert.match(text(),/Collect both gold stars/);
     const bytes = out.map(b=>Buffer.from(b).toString('latin1')).join('');
     if (tier==='ansi16') assert.doesNotMatch(bytes,/\x1b\[(?:\d+;)*(?:38|48);[25];/);
-    if (tier==='indexed256') assert.match(bytes,/38;5;220/);
-    if (tier==='truecolor') assert.match(bytes,/38;2;255;198;67/);
+    if (tier==='indexed256') assert.match(bytes,/(?:38|48);5;220/);
+    if (tier==='truecolor') assert.match(bytes,/(?:38|48);2;255;198;67/);
   }
   await send(inlet);
   assert.match(text(),/Sound +2\/4/);

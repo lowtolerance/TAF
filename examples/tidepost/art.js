@@ -1,43 +1,141 @@
-import {createSurface} from '@lowtolerance/taf';
+import {createBlockArt} from '@lowtolerance/taf/game/blocks';
 import {loadGameAssets,packGameAssets} from '@lowtolerance/taf/game';
 
-const ink=(glyph,fg,rgb)=>({glyph,fg,variants:{truecolor:{fg:rgb}}});
-const atlas=loadGameAssets(packGameAssets({version:1,sprites:{
-  deep:ink('~',4,0x34557f),crest:ink('~',6,0x4085a0),haze:ink('~',5,0xb05888),
-  sky:ink('~',13,0xf08a92),sun:ink('~',11,0xffdc87),foam:ink('~',12,0x64a7cd),
-  rock:ink('#',8,0x706080),rim:ink('#',7,0xb39199),grass:ink('.',10,0x91dd86),
-  pier:ink('=',3,0xd78151),plank:ink('=',11,0xf2b064),sand:ink('-',11,0xffce86),
-  track:ink(':',14,0x57dcff),site:ink('+',11,0xffeb60),tower:ink('A',9,0xff675d),
-  light:ink('*',11,0xfffca3),sailor:ink('@',15,0xffffff),
-  sea:ink('~',0,0x08152c),land:ink('.',0,0x113338),wood:ink('=',0,0x382131),
-  shadow:ink('#',0,0x211e3c),
-}}));
+// Sunset, clinker boats, a copper roof and a causeway that drains at dawn.
+// The first column of each swatch is the master composition.
+const bay={
+  k:[0,16,0x11102a],v:[4,54,0x493877],p:[5,132,0xb35188],r:[1,167,0xe25a5c],
+  R:[9,209,0xff8270],o:[3,215,0xffad64],y:[11,222,0xffde79],w:[15,231,0xfffdd2],
+  P:[13,212,0xfc95bb],b:[4,24,0x1d4579],B:[12,62,0x6167bf],i:[0,17,0x101f43],
+  t:[6,31,0x237699],T:[14,87,0x79ffff],g:[2,35,0x48ac66],G:[10,113,0xabdd68],
+  s:[8,60,0x685677,5],a:[7,181,0xd5b7af],d:[0,52,0x461f38],m:[1,130,0x965443],
+};
 
-export function cells({rows,actor,goal,trail,built,lit,dawn,offline},tier='ansi16') {
-  const frame=createSurface(38,9);
-  const tile=id=>atlas.cell(id,tier);
-  function mark({x,y},id) {
-    const {glyph,fg}=tile(id),bg=tile('sea').fg;
-    frame.set(x*2,y,glyph,fg,bg);
-    frame.set(x*2+1,y,' ',fg,bg);
+export function cells({rows,actor,goal,trail,built,lit,dawn,offline},tier='ansi16',cols=38,h=9,tick=0) {
+  const art=createBlockArt(cols,h,bay,tier),{dot,rect,stamp}=art,H=h*2;
+  const horizon=Math.max(4,Math.round(H*.29)),sun=Math.floor(cols*.63);
+  const radius=Math.min(Math.floor(cols*.12),Math.max(2,Math.floor(horizon*.49)));
+  const sky=dawn?'vBBppPooo':'vppprRooo';
+  for (let y=0;y<horizon;y++) {
+    rect(0,y,cols,1,sky[Math.floor(y*sky.length/horizon)]);
+    const span=Math.floor(Math.sqrt(radius**2-(y-horizon+radius*.68)**2));
+    if (span>=0 && y!==horizon-2)
+      rect(sun-span,y,span*2+1,1,y<horizon-radius*.7?'w':'y');
   }
-  for (let y=0;y<9;y++) for (let x=0;x<19;x++) {
-    const c=rows[y][x],n=(7*x+11*y)%5;
-    let left,right,bg='sea';
-    if (c==='#') { left='rim'; right='rock'; bg='shadow'; }
-    else if (c==='.') { left='grass'; bg='land'; }
-    else if (c==='=') { left='plank'; right='pier'; bg='wood'; }
-    else if (c==='-' && dawn) { left=right='sand'; bg='wood'; }
-    else if (c==='-') left='foam';
-    else if (y<2) left=Math.abs(x-11)<=y?'sun':y===1 && n?'sky':'haze';
-    else left=n===0?'crest':'deep';
-    const a=tile(left),b=right?tile(right):null,base=tile(bg).fg;
-    frame.set(x*2,y,a.glyph,a.fg,base);
-    frame.set(x*2+1,y,b?.glyph??' ',b?.fg??a.fg,base);
+  // Stair-stepped clouds catch the last light.
+  if (horizon>=7) for (const [u,v,len] of [[.05,.26,.22],[.4,.47,.12],[.77,.18,.16],[.85,.54,.23]]) {
+    const x=Math.floor(u*cols),y=Math.floor(v*horizon),n=Math.ceil(len*cols);
+    rect(x,y,n,1,'P');
+    rect(x+2,y-1,n>>1,1,'p');
+    dot(x-2,y,'P');
   }
-  for (const p of trail) mark(p,'track');
-  mark(goal,lit?'light':built?'tower':'site');
-  if (!offline) mark(actor,'sailor');
+  for (let x=0;x<cols;x++) {
+    const u=x/cols;
+    const peak=Math.max(.52-2*Math.abs(u-.04),.38-2*Math.abs(u-.31),
+      .45-2*Math.abs(u-.84),.6-2*Math.abs(u-1),0);
+    const n=Math.round(peak*horizon);
+    rect(x,horizon-n,1,n,'v');
+    rect(x,horizon-Math.ceil(n*.6),1,Math.ceil(n*.6),'i');
+  }
+  for (let y=horizon;y<H;y++) {
+    const depth=(y-horizon)/(H-horizon);
+    rect(0,y,cols,1,depth<.16?'t':depth<.62?'b':'i');
+    for (let x=(y*19+3)%11;x<cols;x+=11) {
+      const flash=(x*3+y+tick)%11;
+      if (y%3 && x%3) continue;
+      rect(x,y,1+(x*y%3),1,flash===0?'T':depth<.36?'B':depth<.8?'t':'b');
+    }
+    const span=Math.round((1-depth)*radius*(.52+.35*Math.sin(2*y)));
+    const dx=Math.round(Math.sin(y*4+Math.floor(tick/3)));
+    if (span && y%4!==3) rect(sun+dx-span,y,2*span,1,depth<.3?'y':depth<.52?'o':'p');
+  }
+  if (cols>=58) {
+    stamp(Math.floor(cols*.13),horizon-4,['  w ',' ww ','www ',' kkkk','  d ']);
+    stamp(Math.floor(cols*.44),horizon-5,['k k',' k ']);
+  }
+  // Project the shore from the actual collision tiles.
+  const X=x=>Math.floor(x*cols/19),Y=y=>horizon+Math.floor((y-2)*(H-horizon)/7);
+  const mid=x=>(X(x)+X(x+1))>>1,foot=y=>Y(y+1)-1;
+  const ground=(x,y)=>'.#='.includes(rows[y]?.[x]??'~') || (rows[y]?.[x]==='-' && dawn);
+  for (let y=2;y<9;y++) for (let x=0;x<19;x++) {
+    const c=rows[y][x],l=X(x),top=Y(y),w=X(x+1)-l,n=Y(y+1)-top;
+    if (ground(x,y) && !ground(x,y+1)) {
+      rect(l,top+n,w,1,'t');
+      rect(l,top+n,w-1,1,'T');
+    }
+    if (c==='.') {
+      rect(l,top,w,n,'g');
+      if (w>=3 && n>=3) {
+        // Moss picks up a warm edge along the open slopes.
+        if (rows[y-1][x]!=='.') rect(l,top,w,1,'G');
+        if (rows[y][x-1]!=='.') rect(l,top,1,n,'G');
+        if (rows[y+1]?.[x]!=='.') rect(l,top+n-1,w,1,'t');
+      }
+      dot(l+((x+2*y)%w),top+(x%n),'G');
+    } else if (c==='#') {
+      rect(l,top,w,n,'d');
+      rect(l,top,w,Math.ceil(n*.58),'s');
+      rect(l,top,w-1,1,'a');
+      if (w>=3) rect(l+1,top+1,1,n-1,'v');
+      if (w>=4 && n>=3 && !ground(x,y-1) && [3,13,15,18].includes(x))
+        stamp(mid(x)-2,top-4,['  k  ',' kgk ',' kkg ','kgkkk','  d  ']);
+    } else if (c==='=') {
+      rect(l,top,w,n,'m');
+      rect(l,top,w-1,n-1,'o');
+      rect(l,top+n-1,w,1,'d');
+      dot(l,top,'y');
+    } else if (c==='-') {
+      if (dawn) {
+        rect(l,top,w,n,'o');
+        rect(l,top,w,n-1,'y');
+        dot(l,top,'o');
+      } else rect(l,top+Math.floor(n/2),w-1,1,'T');
+    }
+  }
+  for (const p of trail) {
+    const x=mid(p.x),y=foot(p.y);
+    dot(x,y,'b');dot(x,y-1,'T');
+  }
+  const cx=mid(goal.x),base=foot(goal.y),big=cols>=57 && H>=30;
+  if (built) {
+    const lamp=base-Math.min(base-2,Math.max(4,Math.round(H*.36)));
+    if (lit) for (let x=0;x<cx;x++) {
+      const width=Math.floor((cx-x)*.1);
+      rect(x,lamp,1,width+1,'y');
+      dot(x,lamp,'w');
+    }
+    for (let y=lamp+2;y<=base;y++) {
+      const edge=big && y>base-4?2:1,band=(base-y)%5<2;
+      rect(cx-edge,y,2*edge+1,1,band?'r':'w');
+      dot(cx+edge,y,band?'d':'a');
+    }
+    stamp(cx-2,lamp-2,['  k  ',' rrr ',lit?'kywyk':'kbBbk','kkkkk']);
+    dot(cx,base,'k');
+  } else {
+    // Construction pennant and suspended brass diamond.
+    rect(cx-1,base-3,1,4,'d');
+    stamp(cx-1,base-3,['kyy','ky ','k  ','mom']);
+    stamp(cx-1,base-7,[' y ','ywy',' y ']);
+  }
+  if (!offline) {
+    const x=mid(actor.x),y=foot(actor.y);
+    if (big) stamp(x-2,y-5,[' www ','kwwww','kookk','kTTTk','krkrk',' k k ']);
+    else stamp(x-1,y-3,[' ww',' ok','kTk',' k ']);
+  }
+  const frame=art.finish();
+  // Darken solid water with fine hatching. Do this only in two matching
+  // samples so the edges, ripples, reflections and sprites are all intact.
+  const ink=art.color;
+  const deep=ink('i'),blue=ink('b');
+  for (let y=Math.ceil(horizon/2);y<h;y++) for (let x=0;x<cols;x++) {
+    const j=y*cols+x;
+    if (frame.ch[j]!=='█') continue;
+    const tileX=Math.ceil((x+1)*19/cols)-1;
+    const tileY=v=>1+Math.ceil((v+1-horizon)*7/(H-horizon));
+    if (ground(tileX,tileY(2*y)) || ground(tileX,tileY(2*y+1))) continue;
+    if (frame.fg[j]===deep && (x+2*y)%11<6) frame.set(x,y,'░',blue,deep);
+    if (frame.fg[j]===blue && (x+5*y)%13<4) frame.set(x,y,'░',ink('t'),blue);
+  }
   return frame;
 }
 

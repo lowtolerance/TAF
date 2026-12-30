@@ -1,4 +1,4 @@
-import {Bitmap,Layer,Surface,Text,createElement as h,presentationTier,runView} from '@lowtolerance/taf';
+import {Bitmap,Layer,Surface,Text,createElement as h,createSurface,presentationTier,runView} from '@lowtolerance/taf';
 import {createRenderer2D} from '@lowtolerance/taf/2d';
 import {createWatch,directions,height,width,wall} from './simulation.js';
 import {bitmap,cells,facingName,pixels} from './art.js';
@@ -37,29 +37,54 @@ export default function nightWatch(ui) {
     if (cols<width*2 || rows<height+4) return h(Text,{},'Need 38x14. Q quits.');
     const {game:{world},guards,player}=watch;
     const slot=Math.min(selected,maxTier()), tier=tiers[slot];
-    const pad=tier==='graphics' ? 0 : (rows-14)>>1;
-    const row=(y,fg,text)=>h(Text,{w:cols,h:1,y,fg,bg:0,align:'center'},text);
+    const graphics=tier==='graphics';
     const describe=()=>report(watch,inspect);
+    const frame=graphics ? bitmap(watch,inspect,screen??=createRenderer2D({...pixels,tier})) :
+      cells(watch,inspect,tier,{cols,rows:rows-4,reducedMotion:ui.reducedMotion});
+    const w=graphics ? cols : frame.cols, boardRows=graphics ? rows-4 : frame.rows;
+    const pad=(rows-boardRows-4)>>1, bottom=pad+boardRows+1;
+    const full=cols>=56;
     const key=world.get(player,'key'), end=watch.result();
     const states=guards.map(id=>world.get(id,'mind').state.toUpperCase());
-    const title='NIGHT WATCH  '+labels[slot]+'  '+(key?'KEY HELD':'GET K')+'  T'+world.tick;
-    let status='1 '+states[0]+'   2 '+states[1]+(tier==='graphics' ? '   Red = sight' : '   : sight');
+
+    // Each ribbon reads as a single line, without purely visual ornaments.
+    function strip(y,parts) {
+      const text=parts.map(([s])=>s).join('');
+      const frame=createSurface(text.length,1);
+      let x=0;
+      for (const [s,fg,bg=0] of parts) x=frame.put(x,0,s,{fg,bg});
+      return h(Surface,{x:(cols-text.length)>>1,y,w:text.length,h:1,frame,
+        describe:()=>text.replace(/[░▒▓█■]+/gu,'').trim()});
+    }
+    const gap=full ? '    ' : ' ';
+    const title=[[' NIGHT WATCH ',15,4],[gap+labels[slot]+gap,12],
+      [' '+(key?'KEY HELD':'GET K')+' ',key?10:11],[' T'+world.tick,14]];
+    if (full) {
+      title.unshift(['░▒▓█',4]);
+      title.push([' █▓▒░',4]);
+    }
+
+    let status=[[full ? '■ You'+gap : 'You',14]];
+    for (const [i,state] of states.entries()) {
+      status.push([' G'+(i+1)+' '+state+gap,state==='CHASE'?9:state==='PATROL'?7:11]);
+    }
+    status.push([full ? ' ▓▒ Red sight' : 'Red sight',9]);
     if (inspect) {
       const id=guards[inspect-1], point=watch.destination(id);
       const memory=world.get(id,'memory');
-      status='G'+inspect+' '+states[inspect-1]+'  '+(memory?.sense??'post')+' '+point.x+','+point.y+'  + path';
+      status=[['G'+inspect+' '+states[inspect-1],15],['  '+(memory?.sense??'post')+' '+point.x+','+point.y,11],
+        ['  + path',13]];
     }
-    const goal=end==='caught' ? 'CAUGHT   R to retry' : end==='escaped' ? 'ESCAPED   R to replay' :
-      key ? 'Reach E   X whistle   Space wait' : 'Steal K   X whistle   Space wait';
+    const goal=end==='caught' ? [[' CAUGHT ',15,1],['   R to retry',9]] :
+      end==='escaped' ? [[' ESCAPED ',0,2],['   R to replay',10]] :
+      [[key ? 'Reach E' : 'Steal K',key?10:11],[full && !key ? ' then reach E' : '',10],
+        [gap+' X ',14],['whistle'+gap,7],[' Space ',14],['wait',7]];
+    const controls=[['WASD',14],[' move'+gap,7],['I ',14],['intel'+gap,7],['T ',14],
+      ['tier'+gap,7],['R ',14],['reset'+gap,7],['Q',14],[full ? ' quit' : '',7]];
     return h(Layer,{w:cols,h:rows},
-      row(pad,11,title),
-      tier==='graphics'
-        ? h(Bitmap,{y:1,w:cols,h:rows-4,describe,frame:bitmap(watch,inspect,
-          screen??=createRenderer2D({...pixels,tier}))})
-        : h(Surface,{x:(cols-width*2)>>1,y:pad+1,w:width*2,h:height,describe,frame:cells(watch,inspect,tier)}),
-      row(rows-pad-3,states.includes('CHASE')?12:15,status),
-      row(rows-pad-2,end==='caught'?12:end==='escaped'?10:14,goal),
-      row(rows-pad-1,7,'WASD   I intel   T tier   R reset   Q'));
+      strip(pad,title),
+      h(graphics ? Bitmap : Surface,{x:(cols-w)>>1,y:pad+1,w,h:boardRows,describe,frame}),
+      strip(bottom,status),strip(bottom+1,goal),strip(bottom+2,controls));
   },{
     actions:{left:['left','a'],right:['right','d'],up:['up','w'],down:['down','s']},
     onAction({name,phase}) { if (phase!=='release') watch.move(name); },

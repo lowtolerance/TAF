@@ -20,6 +20,7 @@ export function encodeFrame({cols,rows,ch,fg,bg,at,cursor,pointerRevision,pointe
 
 const palette = ['#070811','#dc535c','#45ca79','#e8ae60','#5664d9','#bd6ed3','#28acbb','#d2d5e2',
   '#80849b','#ff7777','#6befab','#ffe98c','#8e96ff','#ef9dea','#6bf1f9','#ffffff'];
+export const ansiPalette=Object.freeze(palette.slice());
 const channel = [0,95,135,175,215,255];
 for (let i=16; i<256; i++) {
   const j = i-16, v = 8 + 10*(i-232);

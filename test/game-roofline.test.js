@@ -8,6 +8,7 @@ import {makeCaps} from '@lowtolerance/taf/term/caps';
 import {assertAccessible,assertCleanCapture,captureApp,createTestClock} from '@lowtolerance/taf/testing';
 import {presentation} from '../src/session/presentation.js';
 import roofline from '../examples/roofline/app.js';
+import {cells as drawCourse} from '../examples/roofline/art.js';
 import {createCourse} from '../examples/roofline/course.js';
 
 test('Roofline keeps simulation and animation in step across a mid-route JSON restore',()=>{
@@ -47,6 +48,50 @@ test('Roofline needs timed jumps to clear the first gap',()=>{
   assert.equal(course.result(),'missed');
 });
 
+test('Roofline paints a CP437 skyline, landing ledges and a visible finish light at each size',()=>{
+  const course=createCourse(),start=course.frame(),caps=makeCaps('ansi');
+  for (let n=0;n<400 && !course.result();n++) course.step({demo:true});
+  assert.equal(course.result(),'delivered');
+  for (const [w,h] of [[40,10],[40,20],[80,21],[101,31],[120,38]]) {
+    const picture=drawCourse(start,'ansi16',false,w,h);
+    assert.deepEqual([picture.cols,picture.rows],[w,h]);
+    const glyphs=picture.ch.join('');
+    assert.equal(caps.decode(caps.encode(glyphs)),glyphs);
+    assert.ok([...picture.coverage].every(Boolean));
+    assert.ok([...picture.fg].every(ink=>ink>=0 && ink<16));
+    assert.ok([...picture.bg].every(ink=>ink>=0 && ink<8));
+    for (const ch of '▀▄█░▒▓') assert.ok(glyphs.includes(ch),ch+' at '+w+'x'+h);
+    // The warm deck projects from world coordinates, leaving the gap open.
+    const deck=(Math.round(h*1.6)>>1)*w;
+    assert.equal(picture.fg[deck+Math.round(w*.32)],11);
+    assert.notEqual(picture.fg[deck+Math.round(w*.45)],11);
+    const finish=drawCourse(course.frame(),'ansi16',false,w,h);
+    assert.ok(finish.fg.includes(10),'beacon stays visible above courier at '+w+'x'+h);
+  }
+});
+
+test('Roofline limits idle animation to the scarf and honours reduced motion',()=>{
+  const course=createCourse(),frame=course.frame();
+  const draw=(frame,reduced)=>drawCourse(frame,'ansi16',reduced,80,21).snapshot();
+  for (let i=0;i<12;i++) course.step();
+  const later=course.frame(),before=draw(frame,false),after=draw(later,false);
+  const changed=before.ch.filter((ch,i)=>ch!==after.ch[i] || before.fg[i]!==after.fg[i] || before.bg[i]!==after.bg[i]);
+  assert.ok(changed.length>0 && changed.length<=12);
+  assert.deepEqual(draw(frame,true),draw(later,true));
+});
+
+test('Roofline expands with the terminal and charts the five roofs in the wide HUD',async()=>{
+  const result=await captureApp(roofline,{profile:'ansi',cols:80,rows:25});
+  assertCleanCapture(result);
+  assertAccessible(result);
+  const header=result.frame.ch.slice(0,80).join('');
+  assert.match(header,/ROOFLINE.*ANSI 16.*IDLE/);
+  assert.equal(header.match(/[▄█▐]+/g)?.length,5);
+  const field=result.frame.ch.slice(80,-240);
+  assert.equal(field.length,80*21);
+  assert.ok(field.every(ch=>ch!==' '),'playfield fills the available area');
+});
+
 for (const [label,caps] of [
   ['ANSI 16',makeCaps('ansi')],
   ['ANSI 256',makeCaps('modern',{color:256})],
@@ -68,7 +113,10 @@ for (const [label,caps] of [
   }
   await turn();
   assert.match(text(),/ROOFLINE/);
-  assert.ok(text().includes('@') && text().includes('#'));
+  const field=text().slice(40,40*11);
+  assert.doesNotMatch(field,/[@#]/);
+  assert.match(field,/[▀▄]/);
+  assert.match(field,/[░▒▓]/);
   if (cells) {
     assert.match(text(),/ANSI 16/);
     assert.ok(wire.take().every(frame=>!frame.images?.length));
@@ -84,7 +132,10 @@ for (const [label,caps] of [
   } else {
     assert.ok(text().includes(label),text());
     const ansi=wire.take().map(buf=>Buffer.from(buf).toString('latin1')).join('');
-    if (label==='ANSI 16') assert.doesNotMatch(ansi,/\x1b\[(?:\d+;)*(?:38|48);[25];/);
+    if (label==='ANSI 16') {
+      assert.doesNotMatch(ansi,/\x1b\[(?:\d+;)*(?:38|48);[25];/);
+      for (const byte of caps.encode('▀▄█░▒▓')) assert.ok(ansi.includes(String.fromCharCode(byte)));
+    }
     if (label==='ANSI 256') {
       assert.ok([...ansi.matchAll(/(?:38|48);5;(\d+)/g)].some(m=>Number(m[1])>=16));
       assert.doesNotMatch(ansi,/(?:38|48);2;\d+;/);

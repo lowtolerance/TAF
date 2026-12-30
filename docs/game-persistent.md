@@ -120,9 +120,9 @@ the whole record, so partition unrelated matches by key.
 
 ## Try Tidepost
 
-Run `npm run tidepost` or `npm run tidepost:web`. Move @ to + and press X
+Run `npm run tidepost` or `npm run tidepost:web`. Take the white-capped sailor to the gold flag and press X
 to build the lighthouse and offer six credits. C advances eight simulated
-hours to Sol's login. Claim with X, follow the exposed sand to A and use X
+hours to Sol's login. Claim with X, follow the exposed sand to the tower and use X
 to light the beacon. C brings Nia back to read her mail. A job left open or claimed for 72
 hours expires, refunds Nia and resets this example for a new shift. V navigates
 automatically, T changes tier, R resets the local example and Q quits.

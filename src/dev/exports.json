@@ -1393,6 +1393,11 @@
     "restoreCompetition":{"category":"value","kind":"function","spans":[[2269,2458,66]]},
     "sampleGhost":{"category":"value","kind":"function","spans":[[478,630,16]]}
   }},
+  "@lowtolerance/taf/game/blocks":{"declaration":"src/game/blocks.d.ts","exports":{
+    "BlockArt":{"category":"type","kind":"interface","spans":[[196,740,6]]},
+    "BlockPalette":{"category":"type","kind":"typealias","spans":[[59,195,3]]},
+    "createBlockArt":{"category":"value","kind":"function","spans":[[741,939,18]]}
+  }},
   "@lowtolerance/taf/2d":{"declaration":"src/2d/index.d.ts","exports":{
     "Particles2D":{"category":"type","kind":"interface","spans":[[2041,2406,58]]},
     "Renderer2D":{"category":"type","kind":"interface","spans":[[902,1907,33]]},

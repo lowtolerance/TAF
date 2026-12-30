@@ -1,10 +1,11 @@
 # TAF Game • experimental 1.7
 
 Run `npm run star-ferry` in a terminal or `npm run star-ferry:web` in
-development. Steer the ferry (@) with the arrows or WASD. Collect two
-stars (*) on each chart, then sail through the dock (>) on the right.
-Reefs (#) block movement. R restarts and Q exits. The example fits 30 × 12
-cells and has a plain description for each turn.
+development. Steer the white sail with the arrows or WASD. Collect two
+gold stars on each chart, then sail into the green dock on the right.
+Violet reefs block movement. V engages the pilot from the current position.
+T changes the tier, R restarts and Q exits. The example fits 30 × 12 cells
+and has a plain description for each turn.
 
 [Star Ferry](../examples/star-ferry/app.js) uses [entities and systems](game-world.md),
 scenes and [asset packs](game-assets.md). These APIs are optional. Import
@@ -32,9 +33,9 @@ and an optional [SQLite store](game-sqlite-store.md) for hosts. Use
 ## Explore Echo Vault
 
 Run `npm run echo-vault` or `npm run echo-vault:web` at 40 × 14 or larger.
-Use arrows or WASD to guide @ to the beacon (*) and then the exit (E).
+Use arrows or WASD to guide the white diver to the gold beacon and then the green exit.
 Each diver has a separate beacon. All four must reach the exit. X toggles
-the sonar path (+) and a spoken-reader hint. The HUD gives direction,
+the sonar trail and a spoken-reader hint. The HUD gives direction,
 distance and wall occlusion even on silent terminals. V starts automatic
 navigation. A manual move takes back control. N changes the seed, T changes
 tier, R resets and Q exits.
@@ -55,20 +56,21 @@ does not load them.
 
 ## Export the demos
 
-Run `npm run export:game` from the checkout to write four standalone
+Run `npm run export:game` from the checkout to write five standalone
 HTML files in a new temporary directory. The command prints their paths.
-Open a file in a browser with JavaScript. All four start in ANSI 16. Night Watch
+Open a file in a browser with JavaScript. All five start in ANSI 16. Night Watch
 shows the board immediately and waits for a move. T changes tiers without
 advancing a turn.
 
 Some mobile file viewers block scripts. The [web exporter](web.md) explains
-how to start a game there. The Night Watch download also offers a short
-branching route using only HTML labels and radio buttons. Its boards and
-outcomes are precomputed by the actual simulation. Choosing a route takes
+how to start a game there. All five files contain a guided mode. The build
+runs the simulation and encodes the ANSI board with both cell colors,
+block geometry and shading. Star Ferry follows the pilot to both docks.
+Night Watch offers a branching route using HTML labels and radio buttons. Choosing a route takes
 several turns at once. Echo Vault provides a guided dive through seed 17,
 one turn per tap, with a restart control. Tidepost includes the entire
 handoff as a guided route without live saves. A read-only viewer may also
-disable those controls. Roofline requires a running simulation.
+disable those controls. Roofline lets you step through the courier’s run.
 
 ## Run the rooftops
 
@@ -91,9 +93,9 @@ and the next step resumes from those components.
 - Map each motion to an [animation clip](game-animator.md). Keep frame
   events on the simulation clock so skipping a paint never drops a footstep.
   An action clip can drive a physics controller with root motion.
-- Start the [renderer](../examples/roofline/art.js) with a two-cell runner.
-  The upper cell always marks the head with @. The lower glyph changes with
-  the stride. Higher color tiers retain the same layout. With a web bitmap
+- The [renderer](../examples/roofline/art.js) uses the stride and facing
+  to draw the courier and trailing scarf. The skyline scrolls behind the
+  roof edges. Higher color tiers retain the same layout. With a web bitmap
   grant the same clip rotates nine bones. Two-link inverse kinematics plant
   both feet for idle and landing poses. See [rigs and ragdolls](game-rig.md)
   for procedural reach and recovery after a hit.
@@ -203,7 +205,12 @@ data. The ECS save alone cannot resume native contacts and constraints.
 
 ## Presentation and tests
 
-Design the ANSI 16 cells and controls first. Star Ferry uses the negotiated
+Design the ANSI 16 cells and controls first. [Drawing with ANSI blocks](game-blocks.md)
+shows how to draw two samples per cell, preserve bright foregrounds and
+choose the background when two highlights meet. Test the smallest and
+roomiest supported grids, then compare the same move in all four tiers.
+Keep landmarks, actor poses, paths and HUD information at each tier.
+Use extra colors to refine the lighting. Star Ferry uses the negotiated
 ANSI 16, indexed 256 or truecolor text path and draws RGB565 art only with
 a web image region. The HUD remains text. Other clients keep the cell path.
 A plain reader can follow the available directions, objectives and coordinates.

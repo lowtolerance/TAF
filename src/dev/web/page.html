@@ -29,6 +29,23 @@ dialog form{display:flex;gap:8px;flex-wrap:wrap}dialog p{font-size:14px;overflow
 [data-taf=boot] p{margin:0;max-width:36em}
 [data-taf=boot][hidden],[data-taf=keys][hidden]{display:none!important}
 /*STYLES*/
+/* Keep the whole standalone board accessible. Custom hosts can continue
+   to place an overlay over scenery of their own choosing. */
+@media (any-pointer:coarse) and (orientation:landscape) {
+  body{--rail:min(20vw,43dvh,174px)}
+  body:has(>nav.touch-pad:not([hidden])) main{margin-inline:calc(var(--rail) + 16px)}
+  nav[data-taf=keys].touch-pad{--pad-size:var(--rail)}
+  nav.touch-pad [data-taf=system]{width:var(--rail);gap:6px;grid-column:auto}
+  nav.touch-pad [data-taf=system] button{flex:1;min-width:0;font-size:12px}
+  nav.touch-pad>div{opacity:1}
+}
+@media (any-pointer:coarse) and (orientation:landscape) and (min-height:540px) and (max-aspect-ratio:3/2) {
+  body:has(>nav.touch-pad:not([hidden])) main{margin-inline:0}
+  nav[data-taf=keys].touch-pad{position:static;align-items:center;padding:10px 8px;background:var(--pad-base)}
+  nav.touch-pad [data-taf=dpad],nav.touch-pad [data-taf=actions]{justify-self:center}
+  nav.touch-pad [data-taf=system]{position:static;width:182px;grid-column:1/-1}
+  nav.touch-pad [data-taf=system] button{flex:0 0 88px}
+}
 </style>
 </head>
 <body>

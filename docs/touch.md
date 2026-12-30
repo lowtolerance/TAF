@@ -37,7 +37,7 @@ export const touchPad = {
 }
 ```
 
-`taf build --web` shows the pad on devices with a coarse pointer. In portrait it sits below the game. In landscape it overlays the lower corners and leaves the center free for canvas input. The pad replaces the key row, including Type. Use `touchKeys` for text entry or as a fallback in the live development preview.
+`taf build --web` shows the pad on devices with a coarse pointer. In portrait it sits below the game. The standalone export reserves side space for controls on wide landscape screens. On squarer tablets it places them below the game. Custom hosts can still use the overlay. The pad replaces the key row, including Type. Use `touchKeys` for text entry or as a fallback in the live development preview.
 
 - Supply one to four action buttons starting with the primary action. The optional `system` row takes up to two more. Use the same keys and label rules as `touchKeys`, with short labels for small screens. Each key must be unique across both groups. The arrows are reserved. If any entry fails validation, the whole pad falls back to `touchKeys` or the standard row.
 - The left thumb selects one of eight directions. The center 18% of the radius is neutral. Slide from right to up-right to add Up while keeping Right held. The right thumb can slide between buttons or press several with separate fingers. None of these contacts use the two canvas slots.
