@@ -241,6 +241,10 @@ export class Screen {
     for (let y = 0; y < rows; y++) {
       for (let x = 0; x < cols; x++) {
         const i = y * cols + x;
+        // Printable ASCII projects identically in every cell-art mode.
+        const raw = this.ch[i];
+        if (raw === pch[i] && raw.length === 1 && raw.charCodeAt(0) < 128 &&
+            this.fg[i] === pfg[i] && this.bg[i] === pbg[i] && this.at[i] === pat[i]) continue;
         // A saved or externally supplied grid can contain orphan continuations.
         // Diff those as spaces so the terminal clears any previous content.
         let glyph = this.ch[i] === '' && (x === 0 || glyphWidth(this.ch[i-1],true) !== 2)

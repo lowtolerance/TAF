@@ -18,6 +18,8 @@ export function charWidth(ch) {
   const c = ch.codePointAt(0);
   if (c === undefined) return 0; // empty continuation cell
   if (c < 0x300) return c < 0x20 || (c >= 0x7f && c <= 0x9f) ? 0 : 1;
+  // Box drawing, block elements and braille are all single-column.
+  if (c >= 0x2500 && c <= 0x259f || c >= 0x2800 && c <= 0x28ff) return 1;
   if ((c >= 0x300 && c <= 0x36f) || c === 0x200b || c === 0x200c || c === 0x200d ||
       (c >= 0xfe00 && c <= 0xfe0f) || (c >= 0x1f3fb && c <= 0x1f3ff) || (c >= 0xe0020 && c <= 0xe007f)) return 0;
   let lo = 0, hi = WIDE.length - 1;

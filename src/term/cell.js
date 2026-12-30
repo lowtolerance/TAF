@@ -7,7 +7,7 @@ const utf8 = {width:'grapheme',encoding:'utf8'};
 // can request a continuation for a symbol, keycap or regional indicator
 // whose first code point alone is narrow. Reject multiple unrelated glyphs.
 export function glyphWidth(ch,hasTail) {
-  if (typeof ch!=='string' || !ch || (ch.length===1 && /[\ud800-\udfff]/.test(ch))) return 0;
+  if (typeof ch!=='string' || !ch || (ch.length===1 && (ch.charCodeAt(0) >>> 11)===0x1b)) return 0;
   const width = charWidth(ch);
   const single = ch.length===1 || (ch.length===2 && ch.codePointAt(0)>0xffff);
   if (single && (!hasTail || width===2)) return width;
