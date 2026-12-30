@@ -27,6 +27,10 @@
       "types": "./src/bank.d.ts",
       "default": "./src/bank.js"
     },
+    "./composer": {
+      "types": "./src/composer.d.ts",
+      "default": "./src/composer.js"
+    },
     "./preview": "./src/preview.js",
     "./web/*": "./src/web/*.js"
   },

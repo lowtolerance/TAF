@@ -376,3 +376,9 @@ The workshop holds up to 12 objects in the caller's session. Closing it discards
 the layout. To reuse a layout in an application, copy the coordinates, scale and
 ink values into the example's initial list. The [scene API](scene3d.md) also
 accepts mesh data and supports rendering a camera move into a cutscene.
+
+## Test a platformer route
+
+Open **Lantern Run** in the samples gallery. Its Tests command runs a bounded search, then plays the successful directions from a fresh spawn. In Live, press **V** to watch that input sequence or **R** to take over from the start. Reach the lantern with the arrows, **Z** to jump and **X** to dash.
+
+See [level verification](levels.md) for the reusable solver and route format. A search that exhausts its budget leaves the level unresolved.

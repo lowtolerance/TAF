@@ -79,7 +79,7 @@ export function referenceProject(index=0) {
   const physics = folder==='physics-lab';
   const sources = physics ?
     ['app.js','lab.js','inspector.js','replay.js','breach.js','ride.js','track.js','yard.js','foundry.js','undertow.js','harbor.js','skyline.js','city.js','stage.js','panel.js'] :
-    [['bitmap','scene3d'].includes(folder) ? 'app.js' : 'app.jsx'];
+    [['bitmap','scene3d','lantern-run'].includes(folder) ? 'app.js' : 'app.jsx'];
   const files = sources.map(source=>folder+'/'+source);
   return {
     name,mode:'Samples',samples:samples.map(([label])=>label),index,physics,
@@ -97,6 +97,12 @@ export function referenceProject(index=0) {
     live:options=>openPreviewSession({...options,entry}),
     async test() {
       const lines = [];
+      if (folder==='lantern-run') {
+        const {findPath}=await import(url);
+        const result=findPath();
+        if (result.status!=='solved') throw Error('No verified route in the search budget');
+        lines.push('Route verified on a fresh run in '+result.route.ticks+' ticks. V replays it in the game.');
+      }
       for (const profile of ['ansi','web']) {
         const keys=physics ? ['p','i','n'] : ['tab'];
         const result = await capture({profile,cols:80,rows:25,reducedMotion:true,inspect:true,seed:42,

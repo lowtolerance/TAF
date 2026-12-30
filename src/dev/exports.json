@@ -1178,6 +1178,36 @@
     "pageStorage":{"category":"value","kind":"function","spans":[[4105,4429,93]]},
     "touchPadStyle":{"category":"value","kind":"variable","spans":[[1312,1333,37]]}
   }},
+  "@lowtolerance/taf/2d":{"declaration":"src/2d/index.d.ts","exports":{
+    "Particles2D":{"category":"type","kind":"interface","spans":[[2041,2406,58]]},
+    "Renderer2D":{"category":"type","kind":"interface","spans":[[902,1907,33]]},
+    "Sprite2D":{"category":"type","kind":"interface","spans":[[161,273,6]]},
+    "Tier2D":{"category":"type","kind":"typealias","spans":[[51,123,3]]},
+    "Tilemap2D":{"category":"type","kind":"interface","spans":[[496,753,17]]},
+    "createParticles":{"category":"value","kind":"function","spans":[[2407,2501,66]]},
+    "createRenderer2D":{"category":"value","kind":"function","spans":[[1908,2039,51]]},
+    "createSprite":{"category":"value","kind":"function","spans":[[274,494,12]]},
+    "createTilemap":{"category":"value","kind":"function","spans":[[754,900,26]]}
+  }},
+  "@lowtolerance/taf/platformer":{"declaration":"src/platformer/index.d.ts","exports":{
+    "Platformer":{"category":"type","kind":"interface","spans":[[2027,2781,76]]},
+    "PlatformerAbilities":{"category":"type","kind":"interface","spans":[[0,101,1]]},
+    "PlatformerEvent":{"category":"type","kind":"typealias","spans":[[1921,2025,74]]},
+    "PlatformerInput":{"category":"type","kind":"interface","spans":[[103,310,8]]},
+    "PlatformerOptions":{"category":"type","kind":"interface","spans":[[764,1265,36]]},
+    "PlatformerState":{"category":"type","kind":"interface","spans":[[1267,1919,51]]},
+    "PlatformerTuning":{"category":"type","kind":"interface","spans":[[312,762,17]]},
+    "createPlatformer":{"category":"value","kind":"function","spans":[[2783,2940,95]]}
+  }},
+  "@lowtolerance/taf/levels":{"declaration":"src/levels/index.d.ts","exports":{
+    "Level":{"category":"type","kind":"interface","spans":[[147,445,8]]},
+    "LevelModel":{"category":"type","kind":"interface","spans":[[0,146,1]]},
+    "LevelResult":{"category":"type","kind":"typealias","spans":[[714,833,31]]},
+    "Route":{"category":"type","kind":"interface","spans":[[446,570,17]]},
+    "SearchOptions":{"category":"type","kind":"interface","spans":[[571,713,24]]},
+    "replayRoute":{"category":"value","kind":"function","spans":[[924,1022,34]]},
+    "solveLevel":{"category":"value","kind":"function","spans":[[834,923,33]]}
+  }},
   "@lowtolerance/taf/physics":{"declaration":"src/physics/index.d.ts","exports":{
     "BallBody":{"category":"type","kind":"typealias","spans":[[3013,3130,71]]},
     "BallCastOptions":{"category":"type","kind":"interface","spans":[[1061,1163,28,"src/physics/spatial.d.ts"]]},
