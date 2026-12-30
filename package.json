@@ -23,6 +23,7 @@
     "docs/client-negotiation.md",
     "docs/w10-ecosystem.md",
     "docs/sprites.md",
+    "docs/physics.md",
     "docs/scene3d.md",
     "docs/scene3d-obj.md",
     "docs/scene3d-sequence.md",
@@ -93,7 +94,8 @@
     "./locale": "./src/services/locale.js",
     "./dev": "./src/dev/index.js",
     "./testing": "./src/testing/index.js",
-    "./web": "./src/web/index.js"
+    "./web": "./src/web/index.js",
+    "./physics": "./src/physics/index.js"
   },
   "scripts": {
     "verify": "npm run check:api && npm test && npm run check:foundations && npm run check:jsx && npm run check:dev && npm run check:clients && node scripts/check-workbench.mjs && node scripts/bench-animation.mjs --quick && node scripts/bench-graphics.mjs --quick && node scripts/bench-studio.mjs --quick && node scripts/bench-responsive.mjs --quick && node scripts/bench-testing.mjs --quick && node scripts/bench-testing.mjs --quick --debug && npm run check:package && npm run check:sdk && npm run check:studio-host && npm run check:w10",
@@ -166,7 +168,11 @@
     "check:sdk": "node scripts/check-sdk.mjs",
     "check:w10": "node --expose-gc --test scripts/check-w10-clients.mjs && node scripts/bench-effects.mjs && node scripts/qualify-w10.mjs --quick && npm run check:archives",
     "qualify:w10": "node scripts/qualify-w10.mjs",
-    "check:archives": "node scripts/rehearse-release.mjs"
+    "check:archives": "node scripts/rehearse-release.mjs",
+    "physics": "node examples/physics-lab/run.js",
+    "physics:web": "node src/dev/cli.js dev examples/physics-lab/app.js --inspect --reader",
+    "check:physics-package": "node scripts/check-physics-package.mjs",
+    "check:physics": "node --test test/physics.test.js test/physics-lab.test.js && npm run check:physics-package"
   },
   "author": "lowtolerance",
   "repository": {
@@ -174,6 +180,8 @@
     "url": "git+https://github.com/lowtolerance/TAF.git"
   },
   "devDependencies": {
+    "@dimforge/rapier2d-compat": "0.21.0",
+    "@dimforge/rapier3d-compat": "0.21.0",
     "@types/node": "22.20.8",
     "@types/ssh2": "1.15.6",
     "@types/ws": "8.18.2",
@@ -182,5 +190,17 @@
     "ssh2": "1.17.0",
     "typescript": "5.9.3",
     "ws": "8.23.4"
+  },
+  "peerDependencies": {
+    "@dimforge/rapier2d-compat": "0.21.0",
+    "@dimforge/rapier3d-compat": "0.21.0"
+  },
+  "peerDependenciesMeta": {
+    "@dimforge/rapier2d-compat": {
+      "optional": true
+    },
+    "@dimforge/rapier3d-compat": {
+      "optional": true
+    }
   }
 }

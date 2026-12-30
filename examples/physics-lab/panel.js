@@ -1,0 +1,40 @@
+// Only the exclusive bitmap needs raster lettering. The three terminal tiers
+// keep the instrument strip and controls as ordinary, readable text.
+const alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-./';
+const masks=[
+  '699f99','e9e99e','788887','e9999e','f8e88f','f8e888','789997','99f999','e4444e',
+  '311196','9acaa9','88888f','9ff999','9ddbb9','699996','e99e88','6999b7','e99ea9',
+  '78611e','f22222','999996','999966','999ff9','996699','996222','f1248f',
+  '69bd96','4c444e','69168f','e1611e','99f111','f8e11e','68e996','f12244','696996',
+  '699716','000f00','000044','112488',
+];
+const letters=new Map([...alphabet].map((ch,i)=>[ch,[...masks[i]].map(v=>parseInt(v,16))]));
+const pack=(r,g,b)=>(r>>3)<<11|(g>>2)<<5|(b>>3);
+const blue=pack(13,22,45), cyan=pack(78,243,225), gold=pack(255,190,65), white=pack(225,240,255);
+export function createPanel(width,height) {
+  const pixels=new Uint16Array(width*(height+48));
+  const frame={width,height:height+48,pixels};
+  function text(x,y,label,ink) {
+    for(const ch of label.toUpperCase()){
+      const rows=letters.get(ch);
+      if(rows) for(let row=0;row<6;row++) for(let col=0;col<4;col++) {
+        if(!(rows[row] & (8>>col))) continue;
+        const i=(y+2*row)*width+x+2*col;
+        pixels[i]=pixels[i+1]=pixels[i+width]=pixels[i+width+1]=ink;
+      }
+      x+=10;
+    }
+  }
+  return function panel({rgba},room,player) {
+    const {bay}=room;
+    pixels.fill(blue,0,width*24);
+    pixels.fill(blue,width*(height+24));
+    for(let i=0,k=0;i<width*height;i++,k+=4) pixels[i+width*24]=pack(rgba[k],rgba[k+1],rgba[k+2]);
+    text(8,6,'PHYSICS LAB',cyan);
+    text(140,6,bay.dimensions+'D  '+(room.paused?'HOLD':'LIVE'),gold);
+    text(248,6,'G '+bay.gravity+'  HITS '+bay.hits,white);
+    text(width-68,6,'PIXELS',cyan);
+    text(8,height+30,player.notice||'B BALL  C CRATE  SPACE BLAST  H HELP  Q QUIT',gold);
+    return frame;
+  };
+}

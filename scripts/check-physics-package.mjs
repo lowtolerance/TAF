@@ -1,0 +1,61 @@
+// Check installed consumers outside the checkout, with zero or one solver.
+import {execFileSync} from 'node:child_process';
+import {cpSync, mkdtempSync, rmSync, writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {dirname, join} from 'node:path';
+import {fileURLToPath} from 'node:url';
+
+const root = fileURLToPath(new URL('../', import.meta.url));
+const dir = mkdtempSync(join(tmpdir(), 'taf-physics-'));
+const cli = process.env.npm_execpath || (process.platform === 'win32' &&
+  join(dirname(process.execPath), 'node_modules/npm/bin/npm-cli.js'));
+function npm(cwd, ...args) {
+  args.push('--offline', '--ignore-scripts', '--no-update-notifier', '--no-audit',
+    '--no-fund', '--cache', join(dir, 'cache'));
+  return execFileSync(cli ? process.execPath : 'npm', cli ? [cli, ...args] : args,
+    {cwd, encoding:'utf8', timeout:60000});
+}
+const node = (...args) => execFileSync(process.execPath, args,
+  {cwd:dir, stdio:'inherit', timeout:30000});
+
+try {
+  const [pkg] = JSON.parse(npm(root, 'pack', '--json', '--pack-destination', dir));
+  writeFileSync(join(dir, 'package.json'), '{"private":true,"type":"module"}');
+  npm(dir, 'install', '--no-save', join(dir, pkg.filename));
+  node('--input-type=module', '-e', `
+    import assert from 'node:assert/strict';
+    import {createSurface} from '@lowtolerance/taf';
+    import {createPhysicsWorld} from '@lowtolerance/taf/physics';
+    assert.equal(typeof createSurface, 'function');
+    assert.equal(typeof createPhysicsWorld, 'function');
+    for (const n of [2, 3])
+      assert.throws(() => import.meta.resolve('@dimforge/rapier'+n+'d-compat'), {code:'ERR_MODULE_NOT_FOUND'});
+  `);
+
+  // Even the declarations must work before a solver is installed.
+  for (const n of [2, 3]) {
+    const vector = n === 2 ? '[1, 0]' : '[1, 0, 0]';
+    writeFileSync(join(dir, n+'.ts'), `
+      import {createPhysicsWorld} from '@lowtolerance/taf/physics';
+      const world = await createPhysicsWorld({dimensions:${n}});
+      try {
+        const ball = world.ball({position:${vector}, radius:0.5, mass:1});
+        ball.applyImpulse(${vector});
+        world.step();
+        if (!(ball.position[0] > 1)) throw Error('Ball did not move');
+      } finally { world.free(); }
+    `);
+  }
+  node(join(root, 'node_modules/typescript/bin/tsc'), '--strict', '--noEmitOnError',
+    '--target', 'ES2022', '--module', 'NodeNext', '--lib', 'ES2022',
+    '--typeRoots', join(dir, 'empty-types'), '2.ts', '3.ts');
+  for (const n of [2, 3]) {
+    const peer = 'node_modules/@dimforge/rapier'+n+'d-compat';
+    cpSync(join(root, peer), join(dir, peer), {recursive:true});
+    node(n+'.js');
+    rmSync(join(dir, peer), {recursive:true});
+  }
+  console.log('Packed physics passed with no solver, 2D alone and 3D alone.');
+} finally {
+  rmSync(dir, {recursive:true, force:true});
+}

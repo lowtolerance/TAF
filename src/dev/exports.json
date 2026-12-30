@@ -1174,5 +1174,22 @@
     "gridSize":{"category":"value","kind":"function","spans":[[3044,3208,73]]},
     "mount":{"category":"value","kind":"function","spans":[[2844,3043,71]]},
     "pageStorage":{"category":"value","kind":"function","spans":[[3462,3786,77]]}
+  }},
+  "@lowtolerance/taf/physics":{"declaration":"src/physics/index.d.ts","exports":{
+    "BallBody":{"category":"type","kind":"typealias","spans":[[1849,1966,49]]},
+    "BodyOptions":{"category":"type","kind":"interface","spans":[[578,977,15]]},
+    "BoxBody":{"category":"type","kind":"typealias","spans":[[1725,1848,45]]},
+    "Dimensions":{"category":"type","kind":"typealias","spans":[[0,31,1]]},
+    "HingeOptions":{"category":"type","kind":"typealias","spans":[[2338,2514,62]]},
+    "JointOptions":{"category":"type","kind":"interface","spans":[[2055,2337,55]]},
+    "PhysicsBody":{"category":"type","kind":"typealias","spans":[[1967,2053,53]]},
+    "PhysicsContact":{"category":"type","kind":"interface","spans":[[3297,3461,84]]},
+    "PhysicsJoint":{"category":"type","kind":"typealias","spans":[[3145,3295,81]]},
+    "PhysicsRotation":{"category":"type","kind":"typealias","spans":[[161,333,5]]},
+    "PhysicsVector":{"category":"type","kind":"typealias","spans":[[32,160,2]]},
+    "PhysicsWorld":{"category":"type","kind":"interface","spans":[[3463,4858,90]]},
+    "SpringOptions":{"category":"type","kind":"interface","spans":[[2515,2653,66]]},
+    "WorldOptions":{"category":"type","kind":"interface","spans":[[335,576,8]]},
+    "createPhysicsWorld":{"category":"value","kind":"function","spans":[[4860,4967,116],[4968,5095,117]]}
   }}
 }
