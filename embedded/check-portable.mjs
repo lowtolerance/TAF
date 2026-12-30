@@ -42,6 +42,11 @@ const rejected={name:'reject.jsx',source:`export default function Rejected() {
   </layer>;
 }`};
 const generated=compileApps([...input,fixture,delayed,rejected]);
+const forecast=input.find(f=>f.name==='forecast.jsx').source;
+for (const [from,to] of [
+  ['slice(0,4)','slice(0,5)'],['slice(0,4)','slice(1,4)'],['timezone, 32','timezone, 41'],
+  ['high,1','high,5'],['report.current','other.current'],['useJSON()','useJSON(1)'],
+]) assert.throws(()=>compile(forecast.replace(from,to)),/practice\.jsx:\d+:\d+/);
 const watch=input.find(f=>f.name==='watch.jsx').source;
 for (const [from,to] of [
   ['https:', 'http:'],['api.github.com','user:pass@api.github.com'],['api.github.com','127.0.0.1'],
@@ -95,6 +100,7 @@ try {
     ['checklist',['enter','down','enter','tab','enter','down','enter','down','enter','backtab','up','enter']],
     ['scorekeeper',['left','right','enter','down','enter','right','right','left','down','enter','tab','backtab']],
     ['setlist',['right','enter','enter','enter','enter','down','enter','enter',1000,'down','enter','down','enter','up','enter','up','enter']],
+    ['forecast',[]],
     ['watch',[]],
     ['tempo',['down','enter']],
     ['reject',['enter','right']],
@@ -126,6 +132,31 @@ try {
     assert.match(text(all.at(-1)),/Boost +\/ +60%/);
     if (id==='checklist') assert.match(text(frames[7]),/Ready to play/);
     if (id==='scorekeeper') assert.match(text(frames[7]),/Away leads/);
+    if (id==='forecast') {
+      const inputs=[[2.7,4.3,5.1,6.3,7],[8.2],['bad'],[]];
+      for (let count=1;count<=inputs.length;count++) {
+        const clock=createTestClock();
+        const data=inputs.slice(0,count).map((highs,i)=>({
+          timezone:i===2?'Broken':'East',current:{temperature_2m:-4.25},daily:{temperature_2m_max:highs}
+        }));
+        const nativeGrid=Buffer.from(execFileSync(httpExe,[String(count),String(index+3),'9'],
+          {input:data.map(x=>JSON.stringify(x)+'\n').join(''),encoding:'utf8'}),'hex');
+        let call=0;
+        const get=async spec=>{
+          assert.ok(spec.includes('|@t,32,-1,0:timezone'));
+          const highs=inputs[call++].slice(0,4);
+          if (highs[0]==='bad') throw 0;
+          return ['East','-4.3',String(highs.length),...highs.map(String)];
+        };
+        const result=await captureApp(ui=>module.runWithClock(ui,clock,get),{clock,cols:40,rows:15,mouse:false,
+          steps:Array.from({length:count},()=>({key:'enter'}))});
+        assertCleanCapture(result);
+        assert.deepEqual(pack(result.frame),nativeGrid);
+        if (count===3) assert.match(text(nativeGrid),/East.*-4.3.*Day 1 +8.2.*Unavailable/);
+        if (count===4) assert.doesNotMatch(text(nativeGrid),/Day 1/);
+      }
+      console.log('Forecast frames matched through truncation, shrinking arrays, failed refresh and recovery');
+    }
     if (id==='watch') {
       const grid=run([...open,'enter',1]).at(-1);
       const clock=createTestClock();

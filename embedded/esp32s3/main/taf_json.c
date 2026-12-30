@@ -6,7 +6,7 @@
 #include <stdlib.h>
 #include <math.h>
 
-typedef struct { const char *p; int result; } reader;
+typedef struct { const char *p; int result; char kind; unsigned width; char *out; } reader;
 static bool digit(char c) { return c>='0' && c<='9'; }
 static char peek(reader *r) {
     while (*r->p && strchr(" \t\r\n",*r->p)) r->p++;
@@ -17,7 +17,7 @@ static bool take(reader *r,char c) {
     r->p++;
     return true;
 }
-static bool string_token(reader *r,const char *key,size_t len,bool *match) {
+static bool string_token(reader *r,const char *key,size_t len,bool *match,bool copy) {
     if (!take(r,'"')) return false;
     size_t i=0;
     bool same=key!=NULL;
@@ -36,19 +36,22 @@ static bool string_token(reader *r,const char *key,size_t len,bool *match) {
                     else return false;
                 }
             } else if (!c || !strchr("\"\\/bfnrt",c)) return false;
-            else c=256; // No short escape can occur in a selector.
+            else if (c!='/' && c!='"' && c!=92) c=256; // No short escape can occur in a selector.
         } else if (c>=128) {
             if (c<194 || c>244) return false;
             int n=c<224?1:c<240?2:3;
             unsigned first=(unsigned char)*r->p;
             if ((c==224&&first<160)||(c==237&&first>=160)||
                 (c==240&&first<144)||(c==244&&first>=144)) return false;
+            if (copy && n==3 && i<r->width) r->out[i++]='?';
             while (n--) if (((unsigned char)*r->p++ & 192)!=128) return false;
         }
+        if (copy && i<r->width) r->out[i]=(c>=32 && c<=126)?(char)c:'?';
         if (same && (i>=len || c!=(unsigned char)key[i])) same=false;
         i++;
     }
     r->p++;
+    if (copy) { r->out[i<r->width?i:r->width]=0; r->result=1; }
     if (match) *match=same && i==len;
     return true;
 }
@@ -71,7 +74,25 @@ static bool number(reader *r,bool wanted) {
     }
     if (wanted) {
         double n=strtod(start,NULL);
-        if (n>=0 && n<=9999 && n==(int)n) r->result=(int)n;
+        if (r->kind=='d') {
+            unsigned scale=1;
+            for (unsigned i=0;i<r->width;i++) scale*=10;
+            double scaled=fabs(n)*scale;
+            if (!(scaled<10000*scale)) return true;
+            unsigned units=(unsigned)scaled;
+            if (scaled-units>=0.5) units++;
+            if (units>=10000*scale) return true;
+            int used=snprintf(r->out,41,"%s%u",n<0 && units?"-":"",units/scale);
+            if (r->width) {
+                r->out[used++]='.';
+                for (unsigned i=r->width;i>0;i--) {
+                    r->out[used+i-1]='0'+units%10;
+                    units/=10;
+                }
+                r->out[used+r->width]=0;
+            }
+            r->result=1;
+        } else if (!r->kind && n>=0 && n<=9999 && n==(int)n) r->result=(int)n;
     }
     return true;
 }
@@ -83,30 +104,68 @@ static bool value(reader *r,const char *path,unsigned depth) {
         if (depth>=12) return false;
         r->p++;
         char close=c=='{'?'}':']';
-        if (take(r,close)) return true;
+        bool count=wanted && c=='[' && r->kind=='a';
+        if (take(r,close)) {
+            if (count) { strcpy(r->out,"0"); r->result=1; }
+            return true;
+        }
         const char *dot=path?strchr(path,'.'):NULL;
         size_t len=dot?(size_t)(dot-path):path?strlen(path):0;
         unsigned index=0;
         do {
             bool match=false;
             if (c=='{') {
-                if (!string_token(r,path,len,&match)||!take(r,':')) return false;
-            } else if (len) {
+                if (!string_token(r,path,len,&match,false)||!take(r,':')) return false;
+            } else {
                 char id[12];
                 snprintf(id,sizeof id,"%u",index++);
                 match=strlen(id)==len && !memcmp(path,id,len);
             }
             if (!value(r,match && len?(dot?dot+1:""):NULL,depth+1)) return false;
         } while (take(r,','));
+        if (count) {
+            snprintf(r->out,41,"%u",index<r->width?index:r->width);
+            r->result=1;
+        }
         return take(r,close);
     }
-    if (c=='"') return string_token(r,NULL,0,NULL);
-    if (!strncmp(r->p,"true",4)) { r->p+=4; if (wanted) r->result=1; return true; }
-    if (!strncmp(r->p,"false",5)) { r->p+=5; if (wanted) r->result=0; return true; }
+    if (c=='"') return string_token(r,NULL,0,NULL,wanted && r->kind=='t');
+    if (!strncmp(r->p,"true",4)) { r->p+=4; if (wanted && !r->kind) r->result=1; return true; }
+    if (!strncmp(r->p,"false",5)) { r->p+=5; if (wanted && !r->kind) r->result=0; return true; }
     if (!strncmp(r->p,"null",4)) { r->p+=4; return true; }
     return number(r,wanted);
 }
 int taf_json(const char *text,const char *path) {
-    reader r={text,-1};
+    reader r={.p=text,.result=-1};
     return value(&r,path,0) && !peek(&r) ? r.result : -1;
+}
+
+// The plan is compiler-owned. Validate every requested field into a staging
+// buffer on the worker and publish only when the entire projection succeeds.
+int taf_project(const char *text,const char *plan,char fields[24][41]) {
+    unsigned i=0;
+    while (*plan) {
+        char kind;
+        unsigned width,row;
+        int guard;
+        const char *colon=strchr(plan,':');
+        if (!colon || i>=24 || sscanf(plan,"%c,%u,%d,%u",&kind,&width,&guard,&row)!=4 ||
+            guard>=(int)i || guard< -1 ||
+            !(kind=='d'?width<=4:kind=='t'?width<=40:kind=='a'&&width<=9999)) return -1;
+        plan=colon+1;
+        size_t n=strcspn(plan,";");
+        if (n>128) return -1;
+        char path[129];
+        memcpy(path,plan,n);
+        path[n]=0;
+        plan+=n;
+        if (*plan) plan++;
+        fields[i][0]=0;
+        if (guard<0 || (unsigned)atoi(fields[guard])>row) {
+            reader r={text,-1,kind,width,fields[i]};
+            if (!value(&r,path,0) || peek(&r) || r.result!=1) return -1;
+        }
+        i++;
+    }
+    return i?1:-1;
 }

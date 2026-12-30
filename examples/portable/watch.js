@@ -38,6 +38,30 @@ async function fetchJSON(spec,signal) {
       else if (!quoted&&(c==='}'||c===']')) depth--;
     }
     let value=JSON.parse(text);
+    if (selector.startsWith('@')) {
+      const fields=[];
+      for (const item of selector.slice(1).split(';')) {
+        const [format,path]=item.split(':');
+        const [kind,width,guard,row]=format.split(',');
+        if (+guard>=0 && +fields[+guard]<=+row) { fields.push(''); continue; }
+        let part=value;
+        for (const key of path?path.split('.'):[]) {
+          if (!part||typeof part!=='object'||!Object.hasOwn(part,key)||
+              (Array.isArray(part)&&!/^\d+$/.test(key))) throw 0;
+          part=part[key];
+        }
+        if (kind==='a'&&Array.isArray(part)) fields.push(String(Math.min(+width,part.length)));
+        else if (kind==='t'&&typeof part==='string') {
+          fields.push(part.slice(0,+width).replace(/[^\x20-\x7e]/g,'?'));
+        } else if (kind==='d'&&Number.isFinite(part)) {
+          const scale=10**width,units=Math.round(Math.abs(part)*scale);
+          if (units>=10000*scale) throw 0;
+          const fraction=+width?'.'+String(units%scale).padStart(+width,'0'):'';
+          fields.push((part<0&&units?'-':'')+Math.floor(units/scale)+fraction);
+        } else throw 0;
+      }
+      return fields;
+    }
     for (const key of selector.split('.')) {
       if (!value||typeof value!=='object'||!Object.hasOwn(value,key)||
           (Array.isArray(value)&&!/^\d+$/.test(key))) throw 0;

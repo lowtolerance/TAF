@@ -41,6 +41,20 @@ export async function checkJSON(dir,exe) {
       assert.equal(Number(c),result,data);
       assert.equal(await read(path).catch(()=>-1),result,data);
     }
+    const plan='@t,8,-1,0:label;a,2,-1,0:rows;t,5,1,0:rows.0.name;d,2,1,0:rows.0.n;d,0,1,1:rows.1.n';
+    for (const [data,expected] of [
+      [{label:'abcdefghij',rows:[]},['abcdefgh','0','','','']],
+      [{label:'a"b/\\c',rows:[{name:'First!',n:-1.125}]},['a"b/\\c','1','First','-1.13','']],
+      [{label:'ç\n😀',rows:[{name:'tab\t',n:-0.001},{n:2.5},{}]},['????','2','tab?','0.00','3']],
+      [{label:'a',rows:[{name:'n',n:9999.999}]},null],
+      [{label:1,rows:[]},null], [{label:'ok',rows:[{}]},null], [{label:'ok',rows:{}},null],
+    ]) {
+      body=JSON.stringify(data);
+      const out=execFileSync(exe,['0','0','5',plan],{input:body,encoding:'utf8'});
+      assert.deepEqual(out==='error'?null:out.split(/\r?\n/).slice(0,5),expected);
+      assert.deepEqual(await read(plan).catch(()=>null),expected);
+    }
+    console.log('HTTPS JSON strings, signed decimals, objects and bounded array projection passed');
     code=302;
     await assert.rejects(read('x'),e=>e===302);
     code=200;

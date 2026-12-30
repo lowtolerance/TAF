@@ -407,3 +407,52 @@ the panel's 192.168.4.0/24 access point. Without provisioning, the local
 access point still supports E13. The radio profiles use the ESP certificate
 bundle and certificate date checks. Real hardware needs separate checks
 for Wi-Fi association, clock sync, TLS heap use and audio timing.
+
+## E15 · JSON documents in JSX
+
+Run `npm run portable -- forecast` and choose **Refresh** for the
+[Virginia Beach forecast](../examples/portable/forecast.jsx). The same
+JSX runs on a provisioned E14 radio board. Weather data comes from
+[Open-Meteo](https://open-meteo.com/). The city is fixed in the example.
+
+Declare one `const report = useJSON()` before the component return. Pass
+the hook as the second argument to `fetchJSON(url, report)`. The compiler
+collects the paths your JSX reads and allocates room for those fields.
+The request resolves with 1 after all selected values are available.
+The E14 string selector still returns an integer or boolean directly.
+
+For a document containing an array of objects, a list can look like this.
+
+```jsx
+<layer y={2} h={3}>
+  {report.products.slice(0, 3).map((product, i) =>
+    <text>{`${i + 1}. ${jsonText(product.title, 18)} $${jsonDecimal(product.price, 2)}`}</text>)}
+</layer>
+```
+
+- Access object properties with dots or literal keys like
+  `report["daily-high"]`. Array indexes are nonnegative integer literals.
+  Pass the hook itself to read a root string, number or array.
+- `jsonText(path, width)` clips strings to 1–40 cells. Printable ASCII
+  survives unchanged. Each control or non-ASCII UTF-16 unit becomes
+  a question mark so it cannot issue terminal commands.
+- `jsonDecimal(path, places)` produces signed display text with 0–4
+  fractional places. Magnitudes round to nearest after binary floating
+  point scaling, ties away from zero. A result outside ±9999.9999 rejects.
+  A rounded zero has no negative sign. This is display formatting, not a
+  general floating point arithmetic or currency type.
+- `jsonCount(path)` returns an integer array length capped at 9999.
+  `.slice(0, limit).map(...)` reserves 1–12 text rows. A short array
+  leaves unused rows blank. Additional elements are ignored.
+- One document request site per app can select 24 distinct fields,
+  counting array lengths and expanded rows. Each path has at most 12
+  components and 128 characters. The E14 transport limits still apply.
+  Fields are blank and counts zero before the first successful load.
+  Missing, null, wrong-type or out-of-range values in visible rows reject
+  with code 0. Failed refreshes preserve the previous document.
+
+Native firmware validates and extracts the fields on the HTTPS worker.
+Only a complete current result reaches the display. The retained field
+buffer occupies 984 bytes per shell. No full JSON tree lives in the UI.
+Use `node embedded/check-portable.mjs` to compare native and desktop
+frames and run the local HTTPS fixtures.

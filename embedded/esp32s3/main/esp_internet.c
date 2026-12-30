@@ -32,7 +32,9 @@ bool taf_station(wifi_config_t *config) {
 }
 
 typedef struct { unsigned slot,version; int64_t deadline; const char *spec; } job;
-typedef struct { unsigned version; int value; } answer;
+int taf_project(const char *,const char *,char [24][41]);
+typedef struct { unsigned version; int value; bool projected; char fields[24][41]; } answer;
+static taf_portable *display; // Used only by the UI owner.
 static QueueHandle_t inbox[2],outbox[2];
 static atomic_uint generation[2];
 static TaskHandle_t worker;
@@ -61,7 +63,7 @@ static esp_err_t receive(esp_http_client_event_t *e) {
     return r->failed ? ESP_FAIL : ESP_OK;
 }
 
-static int perform(const job *j) {
+static int perform(const job *j,answer *a) {
     const char *field=strchr(j->spec,'|');
     if (!field || field-j->spec>256 || time(NULL)<1704067200) return -1;
     char url[257]={0};
@@ -83,7 +85,8 @@ static int perform(const job *j) {
             if (status!=200) result=status>=100 && status<=599 ? -status-1 : -1;
             else if (r.json && !r.failed && esp_http_client_is_complete_data_received(h)) {
                 r.body[r.used]=0;
-                result=taf_json(r.body,field+1);
+                a->projected=field[1]=='@';
+                result=a->projected?taf_project(r.body,field+2,a->fields):taf_json(r.body,field+1);
             }
         }
         esp_http_client_cleanup(h);
@@ -98,7 +101,8 @@ static void run(void *arg) {
         for (unsigned i=0;i<2;i++) {
             job j;
             if (xQueueReceive(inbox[i],&j,0)!=pdTRUE || !current(&j)) continue;
-            answer a={j.version,perform(&j)};
+            answer a={.version=j.version};
+            a.value=perform(&j,&a);
             if (current(&j)) xQueueOverwrite(outbox[i],&a);
         }
     }
@@ -112,9 +116,11 @@ static int request(unsigned slot,const char *spec) {
         xQueueOverwrite(inbox[slot],&j);
         xTaskNotifyGive(worker);
     } else {
-        answer a;
-        if (xQueueReceive(outbox[slot],&a,0)==pdTRUE && a.version==atomic_load(&generation[slot]))
+        static answer a;
+        if (xQueueReceive(outbox[slot],&a,0)==pdTRUE && a.version==atomic_load(&generation[slot])) {
+            if (a.projected && a.value==1) memcpy(display->fields,a.fields,sizeof a.fields);
             return a.value;
+        }
     }
     return INT_MIN;
 }
@@ -134,5 +140,6 @@ void taf_internet(taf_shell *shell) {
     esp_sntp_setservername(0,"pool.ntp.org");
     esp_sntp_init();
     esp_wifi_connect();
+    display=&shell->portable;
     shell->https=request;
 }

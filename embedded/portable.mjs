@@ -42,6 +42,33 @@ function parse(source,name) {
     return text;
   }
   const val=(type,js,c=js,size=type==='int'?4:1)=>({type,js,c,size});
+  let documentName;
+  const fields=[],aliases=new Map(),loads=[];
+  function pathOf(node) {
+    let n=node;
+    const parts=[];
+    while (ts.isPropertyAccessExpression(n)||ts.isElementAccessExpression(n)) {
+      if (n.questionDotToken) fail(n,'Optional paths are unsupported');
+      const arg=n.argumentExpression;
+      const key=n.name?.text??(arg&&ts.isStringLiteral(arg)?arg.text:String(integer(arg,0,9999)));
+      if (!/^(?:[a-zA-Z_][a-zA-Z0-9_-]*|0|[1-9][0-9]*)$/.test(key)) fail(n,'Invalid JSON key');
+      parts.unshift(key);
+      n=n.expression;
+    }
+    if (!ts.isIdentifier(n)||(!aliases.has(n.text)&&n.text!==documentName)) fail(node,'Expected JSON path');
+    const alias=aliases.get(n.text);
+    const path=[alias?.path,...parts].filter(Boolean).join('.');
+    if (path.length>128||path.split('.').length>12) fail(node,'JSON path too deep or long');
+    return {path,guard:alias?.guard??-1,row:alias?.row??0};
+  }
+  function project(node,kind,width) {
+    const {path,guard,row}=pathOf(node);
+    const spec=[kind,width,guard,row].join(',')+':'+path;
+    let i=fields.indexOf(spec);
+    if (i<0) i=fields.push(spec)-1;
+    if (i>=24) fail(node,'Expected at most 24 JSON fields including expanded rows');
+    return i;
+  }
   const body=fn.body.statements;
   const names=new Set(),setters=new Map(),lists=new Map(),locals=new Map();
   const effects=[],tasks=[],watched=new Set();
@@ -74,6 +101,11 @@ function parse(source,name) {
     for (const d of decl.declarations) {
       let v=d.initializer,key=d.name,setter;
       if (!v||slots.size>=16) fail(d,'Expected initialized state (limit 16)');
+      if (hook&&call(v,'useJSON')) {
+        if (documentName||v.arguments.length) fail(d,'Expected one useJSON() per app');
+        documentName=bind(key);
+        continue;
+      }
       if (hook&&call(v,'useList')) {
         const k=bind(key),[seed,cap]=v.arguments;
         const limit=integer(cap,1,12);
@@ -107,6 +139,14 @@ function parse(source,name) {
     const n=unwrap(node);
     if (!n||depth>12) fail(n,'Expected a bounded expression');
     const sub=x=>expr(x,depth+1);
+    if (call(n,'jsonText')||call(n,'jsonDecimal')||call(n,'jsonCount')) {
+      const kind=call(n,'jsonText')?'t':call(n,'jsonDecimal')?'d':'a';
+      if (n.arguments.length!==(kind==='a'?1:2)) fail(n,'Invalid JSON arguments');
+      const width=kind==='a'?9999:integer(n.arguments[1],kind==='d'?0:1,kind==='d'?4:40);
+      const i=project(n.arguments[0],kind,width);
+      if (kind==='a') return val('int','Number(fields['+i+'])','atoi(s->fields['+i+'])');
+      return val('text','fields['+i+']','s->fields['+i+']',kind==='t'?width:5+(width?width+1:0));
+    }
     if (ts.isIdentifier(n)) {
       if (locals.has(n.text)) return locals.get(n.text);
       const s=slot(n);
@@ -202,10 +242,15 @@ function parse(source,name) {
         if (!URL.canParse(arg.text)) fail(arg,'Invalid HTTPS endpoint');
         const url=new URL(arg.text);
         if (url.href!==arg.text&&url.href!==arg.text+'/') fail(arg,'Use canonical HTTPS URL');
-        if (!ts.isStringLiteral(field)||field.text.length>128||
-            !/^(?:[A-Za-z_][A-Za-z0-9_-]*|0|[1-9][0-9]*)(?:\.(?:[A-Za-z_][A-Za-z0-9_-]*|0|[1-9][0-9]*)){0,11}$/.test(field.text))
-          fail(field,'Expected dotted JSON field or index');
-        spec=arg.text+'|'+field.text;
+        if (documentName&&ts.isIdentifier(field)&&field.text===documentName) {
+          if (loads.length) fail(field,'One JSON document request per app');
+          spec=arg.text+'|@';
+        } else {
+          if (!ts.isStringLiteral(field)||field.text.length>128||
+              !/^(?:[A-Za-z_][A-Za-z0-9_-]*|0|[1-9][0-9]*)(?:\.(?:[A-Za-z_][A-Za-z0-9_-]*|0|[1-9][0-9]*)){0,11}$/.test(field.text))
+            fail(field,'Expected dotted JSON field or index');
+          spec=arg.text+'|'+field.text;
+        }
       } else {
         if (!ts.isStringLiteral(arg)||!/^\/[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*$/.test(arg.text)||arg.text.length>80)
           fail(arg,'Expected local endpoint path (80 characters max)');
@@ -213,8 +258,14 @@ function parse(source,name) {
       }
       const slot=tasks.filter(t=>t.network).length;
       if (slot>=2) fail(op,'Expected at most two network sites');
-      const path=q(spec);
-      start={network:true,secure,js:'request('+id+','+path+');',c:'portable_get(c,'+id+','+slot+','+path+');'};
+      start={network:true,secure,document:spec.endsWith('|@')};
+      const emit=plan=>{
+        const path=q(spec+plan);
+        start.js='request('+id+','+path+');';
+        start.c='portable_get(c,'+id+','+slot+','+path+');';
+      };
+      if (start.document) loads.push(emit);
+      else emit('');
     } else {
       const reject=call(op,'Promise.reject');
       if (!reject&&!call(op,'Promise.resolve')) fail(op,'Unsupported promise source');
@@ -354,19 +405,29 @@ function parse(source,name) {
         if (!map||!ts.isCallExpression(map)||map.questionDotToken||!ts.isPropertyAccessExpression(map.expression)||
             map.expression.questionDotToken||map.expression.name.text!=='map'||map.arguments.length!==1)
           fail(child,'Expected list.map');
-        const list=slot(map.expression.expression),cb=map.arguments[0];
+        const source=map.expression.expression,cb=map.arguments[0];
+        let list;
+        if (ts.isCallExpression(source)&&!source.questionDotToken&&ts.isPropertyAccessExpression(source.expression)&&
+            !source.expression.questionDotToken&&source.expression.name.text==='slice'&&source.arguments.length===2) {
+          integer(source.arguments[0],0,0);
+          const limit=integer(source.arguments[1],1,12),root=source.expression.expression;
+          list={type:'list',limit,path:pathOf(root).path,guard:project(root,'a',limit)};
+        } else list=slot(source);
         if (list.type!=='list'||!ts.isArrowFunction(cb)||cb.modifiers||cb.parameters.length<1||cb.parameters.length>2||
             cb.parameters.some(p=>p.initializer||p.dotDotDotToken)||!ts.isJsxElement(unwrap(cb.body))||
             unwrap(cb.body).openingElement.tagName.getText()!=='text') fail(child,'Expected (item, index) => <text>');
         const args=cb.parameters.map(p=>bind(p.name));
         for (let j=0;j<list.limit;j++) {
-          locals.set(args[0],val('int','items['+list.index+']['+j+']','s->items['+list.index+']['+j+']'));
+          if (list.guard!==undefined) aliases.set(args[0],{path:[list.path,String(j)].filter(Boolean).join('.'),guard:list.guard,row:j});
+          else locals.set(args[0],val('int','items['+list.index+']['+j+']','s->items['+list.index+']['+j+']'));
           if (args[1]) locals.set(args[1],val('int',String(j)));
           if (j>=box.h) fail(child,'List exceeds available rows');
           visit(cb.body,{...box,y:box.y+j,h:box.h-j},depth+1);
-          widgets.at(-1).guard={js:'s['+list.i+']>'+j,c:'s->v['+list.i+']>'+j};
+          widgets.at(-1).guard=list.guard!==undefined?
+            {js:'Number(fields['+list.guard+'])>'+j,c:'atoi(s->fields['+list.guard+'])>'+j}:
+            {js:'s['+list.i+']>'+j,c:'s->v['+list.i+']>'+j};
         }
-        for (const k of args) { locals.delete(k); names.delete(k); }
+        for (const k of args) { aliases.delete(k); locals.delete(k); names.delete(k); }
       }
       return;
     }
@@ -402,6 +463,10 @@ function parse(source,name) {
   const ret=body.at(-1);
   if (!ret||!ts.isReturnStatement(ret)) fail(fn,'Expected return of a layer');
   visit(ret.expression,{x:0,y:0,w:40,h:15},0);
+  if (documentName) {
+    if (!loads.length||!fields.length) fail(fn,'useJSON requires fetchJSON and displayed fields');
+    loads[0](fields.join(';'));
+  }
   if (!widgets.length) fail(fn,'Empty application');
   return {title,widgets,buttons,tasks,effects,lists:[...lists.values()].map(l=>l.values),initial:[...slots.values()].map(s=>s.value)};
 }
@@ -428,7 +493,11 @@ function promisesJS(tasks,effects) {
     function finish(ok,value) {
       if (closed||pending.get(id)!==abort) return;
       pending.delete(id);
-      abort();
+      abort();${tasks.some(t=>t.document)?`
+      if (ok && id===${tasks.findIndex(t=>t.document)}) {
+        if (Array.isArray(value)) { fields=value; value=1; }
+        else { ok=false; value=0; }
+      }`:''}
       if (!Number.isInteger(value)||value<0||value>9999) { ok=false; value=0; }
       switch (id) {
 ${tasks.map((t,i)=>t.good?'        case '+i+': '+settled(t,'js')+' break;':'').join('\n')}
@@ -456,7 +525,7 @@ function nativeCase(task,i) {
   return label+'{ '+load+' (void)value; '+settled(task,'c')+' break; }';
 }
 function runtimeJS({lists,effects,tasks}) {
-  return (lists.length?'  const items='+q(lists)+';\n':'')+
+  return (tasks.some(t=>t.document)?"  let fields=Array(24).fill('');\n":'')+(lists.length?'  const items='+q(lists)+';\n':'')+
     (effects.length?`  let previous;
   function commit(mount=false) {
 ${effectCode(effects,'js')}

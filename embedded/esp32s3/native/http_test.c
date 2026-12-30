@@ -26,19 +26,32 @@ static void draw(unsigned x,unsigned y,const uint8_t *p,unsigned n) {
 void taf_i2s_update(const pedalboard *p) { (void)p; }
 
 extern int taf_json(const char *,const char *);
+extern int taf_project(const char *,const char *,char [24][41]);
+static const char *plan;
 static int scenario;
 static bool live;
 static int secure(unsigned slot,const char *spec) {
     assert(slot==0);
     if (spec && !*spec) { live=false; return -1; }
     if (spec) {
-        assert(!strcmp(spec,"https://api.github.com/repos/lowtolerance/TAF|stargazers_count"));
+        if (scenario==9) {
+            plan=strstr(spec,"|@");
+            assert(plan);
+            plan+=2;
+        } else assert(!strcmp(spec,"https://api.github.com/repos/lowtolerance/TAF|stargazers_count"));
         live=true;
         return INT_MIN;
     }
     assert(live);
     if (scenario==8) return INT_MIN;
     live=false;
+    if (scenario==9) {
+        char body[4096],fields[24][41]={0};
+        assert(fgets(body,sizeof body,stdin));
+        int result=taf_project(body,plan,fields);
+        if (result==1) memcpy(shell.portable.fields,fields,sizeof fields);
+        return result;
+    }
     return scenario==6 ? taf_json("{\"stargazers_count\":73}","stargazers_count") : -404;
 }
 int main(int argc,char **argv) {
@@ -46,7 +59,12 @@ int main(int argc,char **argv) {
         char text[16385];
         size_t n=fread(text,1,sizeof text-1,stdin);
         text[n]=0;
-        printf("%d",taf_json(text,argv[4]));
+        if (argv[4][0]=='@') {
+            char fields[24][41]={0};
+            int result=taf_project(text,argv[4]+1,fields);
+            if (result<0) printf("error");
+            else for (unsigned i=0;i<24;i++) printf("%s\n",fields[i]);
+        } else printf("%d",taf_json(text,argv[4]));
         return 0;
     }
     assert(argc==4);
@@ -77,6 +95,14 @@ int main(int argc,char **argv) {
         now=mode==8?12000:20;
         taf_shell_step(&shell,0);
         assert(!live);
+    }
+    if (mode==9) {
+        for (unsigned i=1;i<taf_test_port;i++) {
+            taf_dispatch(&shell.core.screen,TAF_ENTER);
+            now+=20;
+            taf_shell_step(&shell,0);
+            assert(!live);
+        }
     }
     if (mode==3) now=3000;
     if (mode==4) taf_dispatch(&shell.core.screen,TAF_ENTER);
