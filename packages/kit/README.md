@@ -67,7 +67,7 @@ The exported `kitCatalogs.en` and `kitCatalogs.es` contain the namespaced contro
 Use matching release candidate archives. From the checkout run `npm pack --offline --ignore-scripts` and then `npm pack ./packages/kit --offline --ignore-scripts`. Move both archives to your project and install them together.
 
 ```sh
-npm install --offline --ignore-scripts ./lowtolerance-taf-1.6.0-dev.1.tgz ./lowtolerance-taf-kit-1.6.0-dev.1.tgz
+npm install --offline --ignore-scripts ./lowtolerance-taf-1.6.0.tgz ./lowtolerance-taf-kit-1.6.0.tgz
 ```
 
 The kit ships precompiled JavaScript, JSX source and declarations. Its only peer is TAF. Both packages are private release candidates. The core-only starter and older consumers can run without the kit.

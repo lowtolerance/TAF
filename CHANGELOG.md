@@ -1,6 +1,6 @@
 # TAF changelog
 
-## 1.6.0-dev.1 (unreleased)
+## 1.6.0 (pending approval)
 
 - Integrate Office and nested links with creative input, scheduled audio, Stepdeck and Studio supervision. Carry forward 1.5 manifest support. Pair Kit guide 0.2.3 with this core.
 
