@@ -53,12 +53,17 @@ async function server() {
       const room=await createLab(), peers=new Map();
       function accept(socket,req) {
         const index=Number(req.headers['x-seat']);
-        if(req.url!=='/'+d || !tiers[index] || peers.has(index)) return socket.terminate();
+        if(req.url!=='/'+d || !tiers[index] || peers.get(index)?.ready) return socket.terminate();
+        const old=peers.get(index);
+        if(old) {old.socket.terminate();old.player.leave();}
         const peer={socket,player:room.join(),sent:0,ack:0,inputs:0};
         peers.set(index,peer);
         socket.on('message',message=>{
           const [ack,key]=JSON.parse(message);
-          if(ack===0 && !peer.ready) {peer.ready=true;return;}
+          if(ack===0) {
+            peer.ready=true;socket.send('true');
+            return;
+          }
           assert.ok(ack>peer.ack && ack===peer.sent);
           peer.ack=ack;
           if(key && room.bay.world.tick<ticks) {
@@ -136,6 +141,7 @@ async function client({url,key,d},index) {
       handshakeTimeout:22000,perMessageDeflate:true});
     const state={socket,replica:createPhysicsReplica(),frames:0,updates:0,edge:false};
     const draw=createDisplay(),tier=tiers[index];
+    socket.on('error',err=>{if(state.ready) throw err;});
     socket.on('upgrade',res=>{
       if(relay) {
         assert.ok(res.socket.encrypted && res.socket.authorized);
@@ -144,6 +150,7 @@ async function client({url,key,d},index) {
       }
     });
     socket.on('message',wire=>{
+      if(wire.toString()==='true') {state.ready=true;return;}
       const [id,edge,packet]=JSON.parse(wire);
       state.id=id;
       state.edge=edge;
@@ -164,7 +171,15 @@ async function client({url,key,d},index) {
       state.last=tick;
       state.frames++;
     });
-    try {await once(socket,'open');socket.send('[0,null]');return state;}
+    try {
+      await once(socket,'open');
+      for(let n=0;n<25 && !state.ready && socket.readyState===WebSocket.OPEN;n++){
+        if(n%5===0) socket.send('[0,null]');
+        await sleep(200);
+      }
+      if(state.ready || state.updates) return state;
+      throw Error('seat confirmation missing');
+    }
     catch (err) {
       if(!index) console.warn('Handshake',err.code??err.message.match(/response: [0-9]+/)?.[0]??err.name);
       socket.terminate();await sleep(1500);
@@ -182,7 +197,8 @@ else {
     assert.equal(config.d,dimension);
     assert.equal(config.url.startsWith('wss://'),relay);
     const result=once(worker,'message');
-    const seats=await Promise.all(tiers.map((_,i)=>client(config,i)));
+    const seats=[];
+    for(const i of tiers.keys()) seats.push(await client(config,i));
     const [{final,max,over}]=await result;
     for(const [i,s] of seats.entries()) {
       assert.equal(s.edge,relay);
