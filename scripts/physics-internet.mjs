@@ -17,23 +17,24 @@ import {createDisplay} from '../examples/physics-lab/app.js';
 const tiers=['ansi16','indexed256','truecolor','graphics'];
 const relay=isMainThread?process.argv.includes('--relay'):workerData.relay;
 const ticks=360;
+const publicName=/^(?!admin\.|www\.|docs\.)[a-z0-9-]+\.(?:lhr\.life|localhost\.run|localhost\.life)$/;
 async function tunnel(port,dir) {
   // No agent, keys, local SSH configuration or persistent trust store.
-  const child=spawn('ssh',['-F','none','-tt','-o','BatchMode=yes','-o','IdentityAgent=none',
+  const child=spawn('ssh',['-F','none','-T','-o','BatchMode=yes','-o','IdentityAgent=none',
     '-o','PubkeyAuthentication=no','-o','StrictHostKeyChecking=accept-new',
     '-o','UserKnownHostsFile=known_hosts','-o','ExitOnForwardFailure=yes',
-    '-o','ConnectTimeout=15','-R','80:127.0.0.1:'+port,'nokey@localhost.run'],
+    '-o','ConnectTimeout=15','-R','80:127.0.0.1:'+port,'nokey@localhost.run','--','--output','json'],
     {stdio:['ignore','pipe','pipe'],cwd:dir});
   let diagnostic='';
   for(const stream of [child.stdout,child.stderr])
     stream.on('data',b=>{diagnostic=(diagnostic+b).slice(-16384);});
   for(let i=0;i<88 && child.exitCode===null;i++) {
-    const url=diagnostic.match(/https:\/\/(?!admin\.|www\.|docs\.)[a-z0-9-]+\.(?:lhr\.life|localhost\.run|localhost\.life)\b/);
-    if(url) return {child,url:url[0].replace('https:','wss:')};
+    const host=diagnostic.match(/"address"\s*:\s*"([a-z0-9.-]+)"/i)?.[1];
+    if(host && publicName.test(host)) return {child,url:'wss://'+host};
     await sleep(250);
   }
   child.kill();
-  console.warn('Relay diagnostics',diagnostic.replace(/[a-z0-9-]+\.([a-z0-9-]+\.[a-z]+)/gi,'[host].$1').replace(/[a-z0-9]{8,}/gi,'[redacted]').replace(/[^ -~]/g,' ').slice(-700));
+  console.warn('Relay domains',diagnostic.match(/"address"\s*:\s*"[a-z0-9.-]+"/gi)?.map(v=>v.split('.').slice(1).join('.')));
   throw Error('Relay setup failed '+child.exitCode);
 }
 
@@ -134,7 +135,7 @@ async function client({url,key,d},index) {
     socket.on('upgrade',res=>{
       if(relay) {
         assert.ok(res.socket.encrypted && res.socket.authorized);
-        assert.match(new URL(url).hostname,/^(?!admin\.|www\.|docs\.)[a-z0-9-]+\.(?:lhr\.life|localhost\.run|localhost\.life)$/);
+        assert.match(new URL(url).hostname,publicName);
         state.tls=true;
       }
     });
