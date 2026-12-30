@@ -2,16 +2,19 @@ name: Physics internet checks
 on:
   push:
     branches: ['experimental/1.7-taf-physics']
-    paths: ['scripts/physics-internet.mjs']
+    paths: ['scripts/physics-internet.mjs', 'scripts/physics-peer.mjs', 'examples/physics-lab/transport.js']
 permissions:
   contents: read
+  actions: read
 jobs:
   internet:
     if: github.repository == 'lowtolerance/TAF' && github.event.repository.private == false
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest]
+        include:
+          - {os: windows-latest, peer: Linux}
+          - {os: ubuntu-latest, peer: Windows}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 9
     steps:
@@ -23,6 +26,25 @@ jobs:
           node-version: '24'
           package-manager-cache: false
       - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: node scripts/physics-peer.mjs
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: public-${{ runner.os }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/public.json
+          retention-days: 1
+      - name: Pair with other OS
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PEER: public-${{ matrix.peer }}-${{ github.run_attempt }}
+        run: |
+          for i in {1..40}; do
+            if gh run download "$GITHUB_RUN_ID" --name "$PEER" --dir "$RUNNER_TEMP/peer"; then exit 0; fi
+            sleep 3
+          done
+          exit 1
+      - run: node scripts/physics-internet.mjs --remote
+      - if: always()
+        run: node scripts/physics-peer.mjs --close
       - run: node scripts/physics-loopback.mjs
-      - run: node scripts/physics-internet.mjs --relay
       - run: npm run check:physics
