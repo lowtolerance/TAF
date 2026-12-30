@@ -7,6 +7,8 @@ A8 adds optional dictation and readback to keyboard conversations.
 A9 inspects reviewed images, documents and TAF screen regions.
 A10 adds developer help to Studio and the CLI.
 A11 coordinates background jobs, scheduled tasks and cooperating agents.
+A12 adds [Daybreak](ai-board.md), a caller-scoped board guide with local search,
+reviewed explanations and host-controlled navigation.
 Nothing is installed or started by importing TAF.
 Use one Assistant per caller. Unmount it on logout or when changing grants
 or providers. Keep the application usable when the service is unavailable.

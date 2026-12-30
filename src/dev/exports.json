@@ -306,6 +306,16 @@
     "Provider":{"category":"type","kind":"typealias","spans":[[121,220,3]]},
     "createAI":{"category":"value","kind":"function","spans":[[468,582,10]]}
   }},
+  "@lowtolerance/taf/ai/board":{"declaration":"src/ai/board.d.ts","exports":{
+    "BoardItem":{"category":"type","kind":"interface","spans":[[227,387,6]]},
+    "BoardKind":{"category":"type","kind":"typealias","spans":[[167,226,5]]},
+    "BoardOptions":{"category":"type","kind":"interface","spans":[[388,615,13]]},
+    "BoardSession":{"category":"type","kind":"interface","spans":[[616,972,22]]},
+    "createBoard":{"category":"value","kind":"function","spans":[[973,1036,32]]}
+  }},
+  "@lowtolerance/taf/ai/board-ui":{"declaration":"src/ai/board-ui.d.ts","exports":{
+    "runBoard":{"category":"value","kind":"function","spans":[[97,194,4]]}
+  }},
   "@lowtolerance/taf/ai/orchestration":{"declaration":"src/ai/orchestration.d.ts","exports":{
     "BackgroundJob":{"category":"type","kind":"interface","spans":[[1221,1358,47]]},
     "JobSnapshot":{"category":"type","kind":"interface","spans":[[1047,1220,40]]},

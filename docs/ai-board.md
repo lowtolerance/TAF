@@ -1,0 +1,132 @@
+# A12 · Board intelligence
+
+Daybreak gives callers one place to check a board's news, apps, files,
+events and help. The briefing and keyboard search work offline. The host
+chooses which public descriptions to include and who may see each one.
+
+From a source checkout, run `npm run demo:board` in an interactive terminal.
+Try `/`, type `ferry`, then press Enter. Down highlights the radio swap.
+Enter shows its details. A second Enter returns `swap` to the demo, which
+prints the ID and exits. All the harbor material is fictional.
+
+| Key | Result |
+| --- | --- |
+| Up, Down, PgUp, PgDn, Home, End | Move through the briefing or matches |
+| / | Start a new search. Backspace edits. Enter with no text restores the briefing |
+| Enter | Show details, then explicitly return the selected ID from details |
+| F3 | Review a local explanation request from details when AI is enabled |
+| PgUp, PgDn | Page through details, evidence or an answer |
+| Y | Send once from the last review page |
+| N | Discard the review |
+| Esc | Cancel editing, review or generation, go back one screen, or leave the list |
+
+The panel uses ANSI 16 colors, text labels and a selection marker. It fits
+40×14. At 22 rows and above it adds a decorative harbor skyline. Plain
+output skips the artwork. Below 40×14 callers can resize or exit. Resizing
+during a review cancels that review.
+
+## Add the panel to a host
+
+Pass the `ui` received by `runApp` to `runBoard`. Await it while the parent
+menu is suspended, using the same terminal and input reader. Supply a fresh
+host invocation and a synchronous policy for this caller.
+
+```js
+import {runBoard} from '@lowtolerance/taf/ai/board-ui';
+
+async function openBriefing(ui, host, publicItems, canRead, openItem, grant) {
+  const id = await runBoard(ui, {
+    identity: host.identity,
+    items: publicItems,
+    authorize: canRead,
+    grant
+  });
+  if (id === null || grant?.aborted || host.identity.signal.aborted) return;
+  if (canRead(id, host.identity) === true) await openItem(id, host.identity);
+}
+```
+
+The panel returns a string ID on explicit selection or `null` on exit or
+revocation. The host must look up that ID against its current catalog and
+enforce the operation's permission at the point of use. Keep actions in the
+host. Never use the title, the summary, an answer or an arbitrary ID as a
+path, command or URL. Give changed content a new ID or replace the session.
+
+- Supply up to 256 items. Each needs a unique ID of 1–96 ASCII characters.
+  Start with a letter or digit and continue with letters, digits, periods,
+  underscores, colons or hyphens.
+- Set `kind` to `post`, `app`, `file`, `event` or `help`. Use an app entry for a
+  door. Supply a nonblank single-line `title` and `summary` up to 96 and 384
+  UTF-16 code units respectively. Control and format characters are
+  rejected. Prefer ASCII for CP437 clients. The optional `priority` is an
+  integer from 0 to 100 and defaults to zero.
+- Publish only text suitable for the caller and for possible local review.
+  Exclude private messages, personal details, file contents, credentials and
+  hidden operational fields. The panel cannot recognize sensitive text
+  embedded in a public title or summary.
+- `authorize(id, identity)` grants visibility only on synchronous `true`.
+  Throwing or returning a promise denies access. Keep this callback cheap,
+  deterministic and free of side effects. The board checks it before
+  projecting visible records, during search, on reads, and around model
+  requests. Newly granted items need a fresh snapshot.
+- Pass an optional `grant` AbortSignal and revoke it on access changes.
+  Revocation or ending the invocation cancels outstanding work and closes
+  the panel. Clear any copied results and redraw your parent screen when
+  the panel closes. Cancellation cannot retract data already shown or sent.
+
+## Use the local index separately
+
+```js
+import {createBoard} from '@lowtolerance/taf/ai/board';
+
+async function findFiles(identity, items, authorize) {
+  const board = createBoard({identity, items, authorize});
+  try {
+    return await board.search('file tide');
+  } finally {
+    board.dispose();
+  }
+}
+```
+
+Five local [A11 workers](ai-1.8.md) rank allowed records in their own areas.
+A sixth merges their ordered indexes. With an empty query, the merge takes
+one entry from each area before taking second entries, ordered by priority
+within each round. With a query, every whitespace-separated term must match
+somewhere in the title, kind or summary, ignoring case. Matching title
+phrases and terms get a boost. Source order breaks ties. Queries are limited
+to 80 UTF-16 code units. A session supports four outstanding search jobs.
+
+`search()` returns a frozen array of detached public records. `read(id)`
+rechecks the policy and returns the record or `null`. Keep the session scoped
+to one invocation. Dispose of it when the caller leaves.
+
+## Optional local explanations
+
+For a running loopback service, use `npm run demo:board -- --ollama MODEL`
+or `npm run demo:board -- --llama MODEL` with an installed model name. No
+service starts automatically. The demo imports the local adapter only when
+requested. The adapters use ports 11434 and 8080 respectively.
+
+For a host, pass both `enabled: true` and a trusted local `provider` to
+`runBoard` or `createBoard`. Use `ollamaVision` or `llamaCppVision` from
+`@lowtolerance/taf/ai/vision-local`. Custom providers run with host privileges.
+Verify their destination, retention and cancellation behavior. The default
+model timeout is 15 seconds. Set `timeoutMs` to change it.
+
+The panel uses the A9 document review. It shows numbered excerpts of one
+selected kind, title and summary, escaping non-ASCII evidence for review.
+The model receives a fixed instruction, an empty question, a line and word
+count and those excerpts. The board omits caller identity, item ID, search
+terms, priorities, other records and history. It supplies no action tools.
+Compare the answer with the displayed source. Citation checks validate
+reference IDs and cannot establish factual accuracy. Invalid output or
+timeouts leave the local details available.
+
+For a custom UI, check `board.available`, call `board.inspect(id)`, show the
+review summary and every evidence line, then wait for explicit approval.
+Pass the original review once to
+`board.explain(review, {confirm: true, signal})`. Keep generated text separate
+from controls. A fresh inspection, search or `board.discard()` invalidates a
+pending review and aborts active generation. Handle cancellation and
+permission errors without displaying stale results.
