@@ -1,3 +1,10 @@
+import type {CollisionOptions, PhysicsQueries} from './spatial.js';
+import type {MaterialOptions, PhysicsMaterial, CapsuleGeometry, ConvexGeometry,
+  CompoundGeometry, CompoundOptions} from './shapes.js';
+import type {MotorOptions, MotorJoint, PhysicsBreak} from './machines.js';
+export * from './spatial.js';
+export * from './shapes.js';
+export * from './machines.js';
 export * from './stream.js';
 import type {VehicleOptions,PhysicsVehicle} from './vehicle.js';
 export * from './vehicle.js';
@@ -23,22 +30,18 @@ export interface WorldOptions<D extends Dimensions> {
   gravity?: PhysicsVector<D>;
 }
 
-export interface BodyOptions<D extends Dimensions> {
+export interface BodyOptions<D extends Dimensions> extends CollisionOptions, MaterialOptions {
   type?: 'fixed' | 'dynamic' | 'kinematic';
   position?: PhysicsVector<D>;
   rotation?: PhysicsRotation<D>;
   velocity?: PhysicsVector<D>;
   /** Positive mass in kilograms. Defaults to 1. */
   mass?: number;
-  /** Nonnegative coefficient, default 0.5. */
-  friction?: number;
-  /** Coefficient from 0 to 1, default 0. */
-  restitution?: number;
   /** Continuous collision detection for fast-moving dynamic bodies. */
   ccd?: boolean;
 }
 
-interface BodyState<D extends Dimensions> {
+interface BodyState<D extends Dimensions> extends Readonly<Required<CollisionOptions>>, PhysicsMaterial {
   /** Positive identity unique to this world, never recycled after removal. */
   readonly id: number;
   readonly type: 'fixed' | 'dynamic' | 'kinematic';
@@ -48,8 +51,6 @@ interface BodyState<D extends Dimensions> {
   readonly sleeping: boolean;
   /** Effective mass. Fixed and kinematic bodies report Infinity. */
   readonly mass: number;
-  readonly friction: number;
-  readonly restitution: number;
   readonly ccd: boolean;
   setVelocity(velocity: PhysicsVector<D>): void;
   /** Dynamic bodies only. Contributions add for the next tick and then clear. */
@@ -66,7 +67,11 @@ export type BallBody<D extends Dimensions> = BodyState<D> & {
   readonly shape: 'ball';
   readonly radius: number;
 };
-export type PhysicsBody<D extends Dimensions = Dimensions> = BoxBody<D> | BallBody<D>;
+export type CapsuleBody<D extends Dimensions> = BodyState<D> & CapsuleGeometry & {readonly shape:'capsule'};
+export type ConvexBody<D extends Dimensions> = BodyState<D> & ConvexGeometry<D> & {readonly shape:'convex'};
+export type CompoundBody<D extends Dimensions> = BodyState<D> & CompoundGeometry<D> & {readonly shape:'compound'};
+export type PhysicsBody<D extends Dimensions = Dimensions> =
+  BoxBody<D> | BallBody<D> | CapsuleBody<D> | ConvexBody<D> | CompoundBody<D>;
 
 export interface JointOptions<D extends Dimensions> {
   /** Body-local offsets from the centre. Both default to zero. */
@@ -74,8 +79,11 @@ export interface JointOptions<D extends Dimensions> {
   anchorB?: PhysicsVector<D>;
   /** Allow the connected bodies to collide with each other. Default false. */
   collide?: boolean;
+  /** Positive relative speed at the anchors in metres per second. */
+  breakSpeed?: number;
 }
-export type HingeOptions<D extends Dimensions> = JointOptions<D> & {
+export type SliderOptions<D extends Dimensions> = JointOptions<D> & MotorOptions & {axis:PhysicsVector<D>};
+export type HingeOptions<D extends Dimensions> = JointOptions<D> & MotorOptions & {
   /** Local axis, default [0,0,1] in 3D. Omit in 2D. */
   axis?: D extends 3 ? PhysicsVector<3> : never;
 };
@@ -84,13 +92,15 @@ export interface SpringOptions<D extends Dimensions> extends JointOptions<D> {
   stiffness: number;
   damping: number;
 }
-type JointState<D extends Dimensions> = Readonly<Required<JointOptions<D>>> & {
+type JointState<D extends Dimensions> = Readonly<Required<Omit<JointOptions<D>,'breakSpeed'>>> & {
+  readonly breakSpeed?:number;
   readonly a: PhysicsBody<D>;
   readonly b: PhysicsBody<D>;
 };
 type JointKinds<D extends Dimensions> = {
   fixed: {readonly type: 'fixed'};
-  hinge: {readonly type: 'hinge'; readonly axis: D extends 3 ? PhysicsVector<3> : undefined};
+  slider: MotorJoint & {readonly type:'slider'; readonly axis:PhysicsVector<D>};
+  hinge: MotorJoint & {readonly type: 'hinge'; readonly axis: D extends 3 ? PhysicsVector<3> : undefined};
   rope: {readonly type: 'rope'; readonly length: number};
   spring: {readonly type: 'spring'; readonly length: number; readonly stiffness: number; readonly damping: number};
 };
@@ -103,7 +113,18 @@ export interface PhysicsContact<D extends Dimensions = Dimensions> {
   readonly b: PhysicsBody<D>;
 }
 
-export interface PhysicsWorld<D extends Dimensions = Dimensions> {
+export interface PhysicsTrigger<D extends Dimensions = Dimensions> {
+  readonly type: 'enter' | 'exit';
+  readonly sensor: PhysicsBody<D>;
+  readonly other: PhysicsBody<D>;
+}
+export interface PhysicsWorld<D extends Dimensions = Dimensions> extends PhysicsQueries<D> {
+  readonly triggers: readonly PhysicsTrigger<D>[];
+  readonly breaks: readonly PhysicsBreak<D>[];
+  capsule(options: BodyOptions<D> & CapsuleGeometry): CapsuleBody<D>;
+  convex(options: BodyOptions<D> & ConvexGeometry<D>): ConvexBody<D>;
+  compound(options: BodyOptions<D> & CompoundOptions<D>): CompoundBody<D>;
+  slider(a: PhysicsBody<D>, b: PhysicsBody<D>, options: SliderOptions<D>): PhysicsJoint<D,'slider'>;
   /** A detached, immutable display snapshot. Capturing never advances the simulation. */
   snapshot(): PhysicsSnapshot<D>;
   readonly dimensions: D;

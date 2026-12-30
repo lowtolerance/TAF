@@ -38,7 +38,8 @@ try {
   for (const n of [2, 3]) {
     const vector = n === 2 ? '[1, 0]' : '[1, 0, 0]';
     writeFileSync(join(dir, n+'.ts'), `
-      import {createPhysicsWorld,createVoxelTerrain,createPhysicsStream,createPhysicsReplica} from '@lowtolerance/taf/physics';
+      import {createPhysicsWorld,createVoxelTerrain,createPhysicsStream,createPhysicsReplica,
+        createRagdoll, type PhysicsVector} from '@lowtolerance/taf/physics';
       import {createWorld} from '@lowtolerance/taf/voxel/world';
       const world = await createPhysicsWorld({dimensions:${n}});
       try {
@@ -68,6 +69,41 @@ try {
         if(!viewer.receive(stream.packet(viewer.sequence)) || viewer.current?.meta?.driver!==car.body.id
           || viewer.current.snapshot.tick!==world.tick || !car.wheels.length) throw Error('Vehicle sync failed');
       } finally { world.free(); }
+
+      const v = (x=0,y=0,z=0): PhysicsVector<${n}> => ${n===2?'[x,y]':'[x,y,z]'};
+      const lab = await createPhysicsWorld({dimensions:${n},gravity:v()});
+      try {
+        const gate = lab.ball({type:'fixed',radius:1,sensor:true,layer:2,mask:4});
+        const target = lab.capsule({radius:.3,halfHeight:.4,layer:4,mask:2,
+          material:'rubber',frictionCombine:'min',restitutionCombine:'max'});
+        const cast = {origin:v(-3),direction:v(1),maxDistance:5,mask:4,includeSensors:false};
+        if (lab.raycast(cast)?.body!==target || lab.castBall({...cast,radius:.1})?.body!==target ||
+            lab.overlapBall({position:v(),radius:1,exclude:gate})[0]!==target ||
+            lab.overlapBox({position:v(),size:v(1,1,1),mask:2,includeSensors:true})[0]!==gate)
+          throw Error('Filtered shape queries failed');
+        const frame = lab.convex({type:'fixed',position:v(6),
+          points:[v(),v(1),v(0,1)${n===3?',v(0,0,1)':''}]});
+        const cart = lab.compound({position:v(6),material:'steel',parts:[
+          {shape:'box',size:v(1,1,1)},{shape:'ball',position:v(1),radius:.3}]});
+        const rail = lab.slider(frame,cart,{axis:v(1),limits:[0,1],motor:{position:.5},breakSpeed:2});
+        const doll = createRagdoll(lab,{position:v(12),mass:12,scale:.5});
+        doll.joints[0].setMotor({velocity:1,maxForce:2});
+        lab.step();
+        if (lab.triggers[0]?.sensor!==gate || lab.triggers[0]?.other!==target ||
+            target.material!=='rubber' || cart.parts.length!==2 || frame.points.length!==${n+1} ||
+            !(doll.parts.leftShin.halfHeight>0) || !(cart.velocity[0]>0))
+          throw Error('Sensor, geometry or motor integration failed');
+        const pose = lab.snapshot();
+        const slider = pose.joints[0];
+        if (pose.triggers[0]?.sensor!==gate.id || slider.type!=='slider' ||
+            slider.motor?.position!==.5 || 'setMotor' in slider) throw Error('Invalid machine snapshot');
+        rail.setMotor(null);
+        cart.applyImpulse(v(0,5));
+        lab.step();
+        if (lab.breaks[0]?.joint!==rail || lab.snapshot().breaks[0]?.b!==cart.id)
+          throw Error('Missing joint break');
+        doll.free();
+      } finally { lab.free(); }
     `);
   }
   node(join(root, 'node_modules/typescript/bin/tsc'), '--strict', '--noEmitOnError',

@@ -1,12 +1,14 @@
+import {collisionGroups} from './spatial.js';
+
 // Rapier supplies swept movement, walkable slopes and autostep.
 // The host owns the fixed tick and queues one movement intent.
-export function characterSystem({world,api,lookup,colliders,live,read,dimensions,tickRate,
+export function characterSystem({R,world,api,lookup,colliders,spatial,live,read,dimensions,tickRate,
   vector,tuple,positive,nonnegative}) {
   const actors = new Map();
   const zero = Array(dimensions).fill(0);
   const dt = 1 / tickRate;
 
-  function character({position, size = [0.6,1.8,0.6].slice(0,dimensions),
+  function character({position, layer, mask, size = [0.6,1.8,0.6].slice(0,dimensions),
     speed = 4, jumpSpeed = 6, stepHeight = 0.35, maxSlope = Math.PI / 4}) {
     live();
     positive(speed, 'speed');
@@ -14,7 +16,7 @@ export function characterSystem({world,api,lookup,colliders,live,read,dimensions
     nonnegative(stepHeight, 'step height');
     if (nonnegative(maxSlope, 'slope angle') >= Math.PI / 2)
       throw RangeError('Expected maxSlope below pi/2 radians');
-    const body = api.box({type:'kinematic', position:read(position, 'position'), size});
+    const body = api.box({type:'kinematic', position:read(position, 'position'), size, layer, mask});
     const raw = lookup(body);
     const offset = Math.min(0.01, ...body.size.map(n => n / 10));
     const controller = world.createCharacterController(offset);
@@ -50,22 +52,14 @@ export function characterSystem({world,api,lookup,colliders,live,read,dimensions
     center[1] -= body.size[1] / 2;
     const half = body.size.map((n,i) => i===1 ? reach : n / 2);
     let best = null, distance = reach;
-    function check(other) {
-      const candidate = colliders.get(other.handle);
-      if (candidate && candidate !== body) {
-        const hit = other.contactCollider(collider, reach);
-        if (hit && hit.distance <= distance && hit.normal1.y >= Math.max(1e-5, normalY - 1e-5)) {
-          best = candidate;
-          distance = hit.distance;
-          actor.normal = tuple(hit.normal1);
-        }
+    spatial.supportCandidates(body, center, half, (other, candidate) => {
+      const hit = other.contactCollider(collider, reach);
+      if (hit && hit.distance <= distance && hit.normal1.y >= Math.max(1e-5, normalY - 1e-5)) {
+        best = candidate;
+        distance = hit.distance;
+        actor.normal = tuple(hit.normal1);
       }
-      return true;
-    }
-    // The broad phase is populated during the first simulation step.
-    if (actor.fresh) {
-      for (const candidate of colliders.values()) check(lookup(candidate).collider(0));
-    } else world.collidersWithAabbIntersectingAabb(vector(center), vector(half), check);
+    });
     return best;
   }
 
@@ -80,16 +74,18 @@ export function characterSystem({world,api,lookup,colliders,live,read,dimensions
     desired[1] = actor.vy * dt;
     actor.direction = zero;
     actor.jump = false;
+    let delta = desired, filter;
     if (support?.type === 'kinematic' && actor.vy <= 0) {
       // Rapier may carry a rider at contact but omit lateral motion during
       // a descending snap. Walk in the platform's plane and add its actual
       // displacement once. Sweep against all other geometry, including walls.
       const [nx,ny,nz=0] = actor.normal;
       desired[1] = -(nx * desired[0] + nz * (desired[2] ?? 0)) / ny;
-      const delta = support.velocity.map((speed,i) => desired[i] + speed * dt);
-      controller.computeColliderMovement(collider, vector(delta), undefined, undefined,
-        other => colliders.get(other.handle) !== support);
-    } else controller.computeColliderMovement(collider, vector(desired));
+      delta = support.velocity.map((speed,i) => desired[i] + speed * dt);
+      filter = other => colliders.get(other.handle) !== support;
+    }
+    controller.computeColliderMovement(collider, vector(delta), R.QueryFilterFlags.EXCLUDE_SENSORS,
+      collisionGroups(actor.body), filter);
     // A ceiling cancels upward momentum immediately instead of pinning the
     // player to it until the intended jump would have reached its apex.
     if (actor.vy > 0) {
@@ -102,6 +98,14 @@ export function characterSystem({world,api,lookup,colliders,live,read,dimensions
 
   function beforeStep() {
     for (const actor of actors.values()) {
+      const reach = actor.stepHeight + 3 * actor.offset + dt * (actor.speed + actor.jumpSpeed
+        + Math.abs(actor.vy) + Math.abs(world.gravity.y) * dt);
+      if (!actor.fresh && spatial.needsRefresh(actor.body, reach)) {
+        // Hold the pose until the new geometry is indexed. Otherwise the
+        // previous tick's velocity would move us twice on this tick.
+        actor.raw.setLinvel(vector(zero), true);
+        actor.fresh = true;
+      }
       if (actor.fresh) {
         actor.support = supportUnder(actor);
         continue;
@@ -113,14 +117,14 @@ export function characterSystem({world,api,lookup,colliders,live,read,dimensions
 
   function afterStep() {
     for (const actor of actors.values()) {
-      // New geometry enters the broad phase during world.step. Resolve the
-      // very first move here so even a first-tick jump sees its floor.
+      // Resolve moves near new geometry here so even a first-tick jump sees its floor.
       if (actor.fresh) {
         actor.fresh = false;
         const delta = movement(actor);
         actor.raw.setTranslation(vector(actor.body.position.map((p,i) => p + delta[i])), true);
         actor.raw.setLinvel(vector(delta.map(n => n * tickRate)), true);
         world.propagateModifiedBodyPositionsToColliders();
+        spatial.onPoseChange();
       }
       actor.support = actor.vy > 0 ? null : supportUnder(actor);
       if (actor.support) actor.vy = 0;

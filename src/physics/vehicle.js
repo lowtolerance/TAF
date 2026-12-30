@@ -20,10 +20,10 @@ function axes(body) {
     [2*(x*z+y*w),2*(y*z-x*w),1-2*(x*x+y*y)],
   ];
 }
-export function vehicleSystem({api,world,R,dimensions,lookup,colliders,vector,tuple,
+export function vehicleSystem({api,spatial,dimensions,lookup,vector,tuple,
   tickRate,read,finite,positive,nonnegative,live}) {
-  const fleet=new Map(), fresh=new Set(), depth=dimensions===3;
-  function vehicle({position,rotation,velocity,size=[3.2,.65,1.65].slice(0,dimensions),mass=900,
+  const fleet=new Map(), depth=dimensions===3;
+  function vehicle({position,rotation,velocity,layer,mask,size=[3.2,.65,1.65].slice(0,dimensions),mass=900,
     radius=.46,travel=.65,stiffness,damping,grip=1.25,acceleration=9,maxSpeed=23}={}) {
     live();
     const [length,height,width]=read(size,'size');
@@ -37,7 +37,7 @@ export function vehicleSystem({api,world,R,dimensions,lookup,colliders,vector,tu
     positive(grip,'grip');
     positive(maxSpeed,'maxSpeed');
     positive(acceleration,'acceleration');
-    const body=api.box({position,rotation,velocity,size,mass,ccd:true,friction:.5});
+    const body=api.box({position,rotation,velocity,size,mass,layer,mask,ccd:true,friction:.5});
     const mounts=[];
     for(const end of [-1,1]) for(const side of depth?[-1,1]:[0])
       mounts.push([end*length*.36,-height*.3,side*(width??0)*.47].slice(0,dimensions));
@@ -66,25 +66,15 @@ export function vehicleSystem({api,world,R,dimensions,lookup,colliders,vector,tu
     const impulses=[];
     const wheels=car.mounts.map((offset,i)=>{
       const mount=offset.reduce((p,v,j)=>add(p,basis[j],v),origin);
-      const ray=new R.Ray(vector(mount),vector(down));
-      let hit=world.castRayAndGetNormal(ray,travel+radius,false,undefined,undefined,undefined,raw);
-      // The broad phase is refreshed by step(). Also check supports just
-      // added by this tick's level builder or terrain edits.
-      for(const support of fresh) {
-        if(support===body) continue;
-        const collider=lookup(support).collider(0);
-        const probe=collider.castRayAndGetNormal(ray,hit?.timeOfImpact??travel+radius,false);
-        if(probe && (!hit || probe.timeOfImpact<hit.timeOfImpact))
-          hit={collider,timeOfImpact:probe.timeOfImpact,normal:probe.normal};
-      }
+      const hit=spatial.supportRay(body,mount,down,travel+radius);
       const steer=depth && offset[0]>0 ? car.steer*.43 : 0;
-      const normal=hit && tuple(hit.normal);
+      const normal=hit?.normal;
       const grounded=!!hit && dot(normal,up)>.25;
-      const compression=grounded?Math.min(travel,travel+radius-hit.timeOfImpact):0;
+      const compression=grounded?Math.min(travel,travel+radius-hit.distance):0;
       const position=add(mount,down,travel-compression);
       if(grounded && apply) {
-        const point=vector(add(mount,down,hit.timeOfImpact));
-        const other=lookup(colliders.get(hit.collider.handle));
+        const point=vector(hit.point);
+        const other=lookup(hit.body);
         const relative=add(tuple(raw.velocityAtPoint(point)),tuple(other.velocityAtPoint(point)),-1);
         const force=Math.max(0,compression*car.stiffness-car.damping*dot(relative,normal));
         // Project the axle's heading into the surface. Limit the combined
@@ -120,14 +110,12 @@ export function vehicleSystem({api,world,R,dimensions,lookup,colliders,vector,tu
   return {vehicle,
     beforeStep(){for(const car of fleet.values()) measure(car,true);},
     afterStep(){
-      fresh.clear();
       for(const car of fleet.values()) {
         car.wheels=measure(car,false);
         car.steer=car.throttle=car.brake=0;
       }
     },
-    onCreate(body){fresh.add(body);},
-    onRemove(body){fleet.delete(body);fresh.delete(body);},
-    free(){fleet.clear();fresh.clear();}
+    onRemove(body){fleet.delete(body);},
+    free(){fleet.clear();}
   };
 }

@@ -34,7 +34,7 @@ export function createPanel(width,height) {
     pixels.fill(blue,width*(height+24));
     for(let i=0,k=0;i<width*height;i++,k+=4) pixels[i+width*24]=pack(rgba[k],rgba[k+1],rgba[k+2]);
     const replay=room.replayLabel;
-    const title=player.inspect?'INSPECT':bay.ride?'RALLY':bay.course?'BREACH':'PHYSICS LAB';
+    const title=player.inspect?'INSPECT':bay.yard?'FOUNDRY':bay.ride?'RALLY':bay.course?'BREACH':'PHYSICS LAB';
     text(8,6,replay||title,cyan);
     text(replay?148:140,6,bay.dimensions+'D  '+(room.paused?'HOLD':room.replayLabel?'PLAY':'LIVE'),gold);
     text(width-68,6,'PIXELS',cyan);
@@ -48,6 +48,13 @@ export function createPanel(width,height) {
       text(8,height+30,player.notice||controls,gold);
       return frame;
     }
+    if(bay.yard) {
+      const m=bay.machine;
+      text(230,6,'G'+bay.hits+' '+m.material+' '+m.range.toFixed(1)+'M',white);
+      const action=m.held?'DROP':'LOAD';
+      text(8,height+30,player.notice||(replay?hint:'L/R CRANE  SPACE '+action+'  B/C LOAD  G SPIN  H HELP'),gold);
+      return frame;
+    }
     if(bay.ride) {
       const car=bay.cars.get(player);
       const speed=car?Math.round(car.speed*3.6)+' KM/H '+Math.round(car.compression*1000)+' MM':'WAITING';
@@ -58,7 +65,7 @@ export function createPanel(width,height) {
     const actor=bay.runners?.get(player);
     const label=actor?.done?'GATE CLEAR':actor?'AIM '+actor.aim+'  DUG '+bay.dug:'WAITING';
     text(248,6,bay.course?label:'G '+bay.gravity+'  HITS '+bay.hits,white);
-    const keys=bay.course?'ARROWS MOVE/AIM   SPACE JUMP   F FIRE   H HELP':'M BREACH  B BALL  C CRATE  SPACE BLAST  H HELP';
+    const keys=bay.course?'ARROWS MOVE/AIM   SPACE JUMP   F FIRE   H HELP':'Y FOUNDRY  A RALLY  M BREACH  B/C DROP  H HELP';
     text(8,height+30,player.notice||(replay?hint:keys),gold);
     return frame;
   };

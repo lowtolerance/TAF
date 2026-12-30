@@ -1,3 +1,6 @@
+import {material,geometry} from './shapes.js';
+import {normalizeMotor,normalizeLimits} from './machines.js';
+import {normalizeCollision} from './spatial.js';
 import {randomUUID} from 'node:crypto';
 
 // Only objects created and frozen here may skip decoding. A parsed keyframe
@@ -38,13 +41,7 @@ function pose(body, d) {
   if (d === 2) check(Number.isFinite(rotation), 'rotation');
   const result = {id:key,type,shape,position:vector(body.position,d),velocity:vector(body.velocity,d),
     rotation:rotation || 0,mass,friction:friction || 0,restitution:restitution || 0,ccd,sleeping};
-  if (shape === 'box') {
-    result.size = vector(body.size,d);
-    check(result.size.every(positive), 'box');
-  } else {
-    check(shape === 'ball' && positive(body.radius), 'ball');
-    result.radius = body.radius;
-  }
+  Object.assign(result,material(body),normalizeCollision(body),geometry(shape,body,d));
   poses.add(result);
   return Object.freeze(result);
 }
@@ -53,6 +50,12 @@ function joint(link, d, endpoints) {
   const {type,a,b,collide,length,stiffness,damping} = link;
   check(endpoints(a,b) && typeof collide === 'boolean', 'joint');
   const result = {type,a,b,collide,anchorA:vector(link.anchorA,d),anchorB:vector(link.anchorB,d)};
+  if (link.breakSpeed !== undefined) {
+    check(positive(link.breakSpeed),'break speed');
+    result.breakSpeed = link.breakSpeed;
+  }
+  if (type !== 'hinge' && type !== 'slider')
+    check(link.limits === undefined && link.motor === undefined, 'motor joint');
   if (type === 'spring') {
     check(Number.isFinite(length) && length >= 0 && positive(stiffness)
       && Number.isFinite(damping) && damping >= 0, 'spring');
@@ -60,8 +63,11 @@ function joint(link, d, endpoints) {
   } else if (type === 'rope') {
     check(positive(length), 'rope');
     result.length = length;
-  } else if (type === 'hinge') {
-    if (d === 3) result.axis = direction(link.axis,3);
+  } else if (type === 'hinge' || type === 'slider') {
+    if (d === 3 || type === 'slider') result.axis = direction(link.axis,d);
+    else check(link.axis === undefined,'hinge axis');
+    if (link.limits !== undefined) result.limits = normalizeLimits(link.limits);
+    result.motor = normalizeMotor(link.motor === undefined ? null : link.motor);
   } else check(type === 'fixed', 'joint type');
   return Object.freeze(result);
 }
@@ -71,12 +77,12 @@ export function readPhysicsSnapshot(value) {
   const {worldId,revision,dimensions:d,tickRate,tick} = value;
   check(typeof worldId === 'string' && worldId.length > 0 && worldId.length <= 128 && id(revision), 'snapshot identity');
   check((d === 2 || d === 3) && id(tickRate) && tickRate <= 240 && validTick(tick), 'clock or dimensions');
-  const ids = new Set();
+  const ids = new Map();
   let last = 0;
   const bodies = list(value.bodies, b => {
     const body = pose(b,d);
     check(body.id > last, 'body order');
-    ids.add(body.id);
+    ids.set(body.id,body);
     last = body.id;
     return body;
   });
@@ -84,8 +90,19 @@ export function readPhysicsSnapshot(value) {
   const result = Object.freeze({worldId,revision,dimensions:d,tickRate,tick,gravity:vector(value.gravity,d),bodies,
     joints:list(value.joints,j => joint(j,d,endpoints)),
     contacts:list(value.contacts, ({type,a,b}) => {
-      check(endpoints(a,b) && (type === 'start' || type === 'end'), 'contact');
+      check(endpoints(a,b) && !ids.get(a).sensor && !ids.get(b).sensor &&
+        (type === 'start' || type === 'end'), 'contact');
       return Object.freeze({type,a,b});
+    }),
+    triggers:list(value.triggers === undefined ? [] : value.triggers, ({type,sensor,other}) => {
+      check(endpoints(sensor,other) && ids.get(sensor).sensor &&
+        (type === 'enter' || type === 'exit'), 'trigger');
+      return Object.freeze({type,sensor,other});
+    }),
+    breaks:list(value.breaks === undefined ? [] : value.breaks, ({type,a,b,speed}) => {
+      check(endpoints(a,b) && ['fixed','rope','spring','hinge','slider'].includes(type)
+        && positive(speed), 'joint break');
+      return Object.freeze({type,a,b,speed});
     }),
     impacts:list(value.impacts, ({projectile,target,position}) => {
       // Either body may have retired before the host captures the impact.
@@ -105,11 +122,13 @@ export function createSnapshotReader() {
     dimensions:world.dimensions, tickRate:world.tickRate, tick:world.tick, gravity:world.gravity,
     bodies:world.bodies.map(body => ({...body,mass:body.type === 'dynamic' ? body.mass : null})),
     joints:world.joints.map(link), contacts:world.contacts.map(link),
+    triggers:world.triggers.map(({type,sensor,other}) => ({type,sensor:sensor.id,other:other.id})),
+    breaks:world.breaks.map(({joint:{type,a,b},speed}) => ({type,a:a.id,b:b.id,speed})),
     impacts:world.impacts.map(hit => ({projectile:hit.projectile.id,target:hit.target.id,position:hit.position}))
   });
 }
 
-const extras = ['gravity','joints','contacts','impacts'];
+const extras = ['gravity','joints','contacts','impacts','triggers','breaks'];
 // Decoding above puts every field into a canonical order.
 const same = (a,b) => a === b || JSON.stringify(a) === JSON.stringify(b);
 

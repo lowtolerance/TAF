@@ -107,6 +107,101 @@ for (const dimensions of [2,3]) {
     assert.deepEqual(local.contacts,[]);
   });
 
+  function machine(world) {
+    const sensor = world.capsule({type:'fixed',radius:.5,halfHeight:.25,sensor:true,layer:2,mask:4});
+    const points = [v(),v(1),v(0,1)];
+    if (dimensions === 3) points.push(v(0,0,1));
+    const frame = world.convex({type:'fixed',points,mask:0});
+    const cart = world.compound({layer:4,mask:2,material:'steel',frictionCombine:'min',
+      restitutionCombine:'max',parts:[
+        {shape:'box',size:v(.5,.5,.5),rotation:dimensions === 2 ? .25 : [0,0,1,2]},
+        {shape:'ball',radius:.1,position:v(.3)}
+      ]});
+    const rail = world.slider(frame,cart,{axis:v(2),limits:[-1,1],motor:{velocity:2},breakSpeed:5});
+    return {sensor,frame,cart,rail};
+  }
+
+  test(`${dimensions}D replicas preserve shape data, paused motor edits and transient events`, async t => {
+    const world = await setup(t);
+    let local = world.snapshot();
+    function receive() {
+      const next = world.snapshot();
+      const delta = wire(diffPhysicsSnapshots(local,next));
+      local = applyPhysicsDelta(local,delta);
+      assert.deepEqual(local,next);
+      assert.deepEqual(readPhysicsSnapshot(wire(next)),next);
+      return delta;
+    }
+    const {sensor,frame,cart,rail} = machine(world);
+    const initial = receive();
+    const [gate,hull,load] = local.bodies;
+    assert.deepEqual([gate.sensor,gate.layer,gate.mask,gate.halfHeight],[true,2,4,.25]);
+    assert.deepEqual(hull.points,frame.points);
+    assert.deepEqual(load.parts,cart.parts);
+    assert.deepEqual([load.material,load.frictionCombine,load.restitutionCombine],['steel','min','max']);
+    initial.bodies[2].parts[1].position[0] = 99;
+    assert.deepEqual(load.parts[1].position,v(.3));
+    assert.throws(() => { hull.points[1][0] = 9; });
+    const [joint] = local.joints;
+    assert.deepEqual(joint.axis,v(1));
+    assert.deepEqual(joint.limits,[-1,1]);
+    assert.equal(joint.breakSpeed,5);
+    assert.equal('setMotor' in joint,false);
+    rail.setMotor({position:.35,maxForce:8});
+    const edit = receive();
+    assert.deepEqual(edit.bodies,[]);
+    assert.equal(joint.motor.velocity,2);
+    assert.deepEqual(local.joints[0].motor,rail.motor);
+    assert.ok(Object.isFrozen(local.joints[0].motor));
+    rail.setMotor(null);
+    assert.equal(receive().joints[0].motor,null);
+
+    cart.setVelocity(v(0,8));
+    world.step();
+    receive();
+    assert.deepEqual(local.joints,[]);
+    assert.deepEqual(local.breaks,[{type:'slider',a:frame.id,b:cart.id,speed:8}]);
+    assert.deepEqual(local.triggers,[{type:'enter',sensor:sensor.id,other:cart.id}]);
+    assert.deepEqual(local.contacts,[]);
+    world.step();
+    const cleared = receive();
+    assert.deepEqual(cleared.breaks,[]);
+    assert.deepEqual(cleared.triggers,[]);
+    for (let i=0; i<15 && !local.triggers.length; i++) {
+      world.step();
+      receive();
+    }
+    assert.deepEqual(local.triggers,[{type:'exit',sensor:sensor.id,other:cart.id}]);
+    world.step();
+    assert.deepEqual(receive().triggers,[]);
+  });
+
+  test(`${dimensions}D keyframes and deltas reject invalid shapes, filters, motors and events`, async t => {
+    const world = await setup(t), base = world.snapshot();
+    machine(world);
+    const next = world.snapshot(), delta = diffPhysicsSnapshots(base,next);
+    const [gate,hull,cart] = next.bodies, [rail] = next.joints;
+    const invalid = [
+      ...[{layer:0},{mask:65536},{sensor:1},{halfHeight:0}].map(edit =>
+        ({bodies:[{...gate,...edit},hull,cart]})),
+      {bodies:[gate,{...hull,points:hull.points.slice(1)},cart]},
+      ...[{material:'unknown'},{frictionCombine:'bad'},{parts:[]},{parts:[cart]}].map(edit =>
+        ({bodies:[gate,hull,{...cart,...edit}]})),
+      ...[{axis:v()},{limits:[1,0]},{breakSpeed:-1},{motor:{velocity:0,position:0}},
+        {motor:{position:1,maxForce:0}},{type:'fixed'}].map(edit => ({joints:[{...rail,...edit}]})),
+      {contacts:[{type:'start',a:gate.id,b:cart.id}]},
+      {triggers:[{type:'enter',sensor:cart.id,other:gate.id}]},
+      {triggers:[{type:'exit',sensor:gate.id,other:999}]},
+      {breaks:[{type:'slider',a:hull.id,b:cart.id,speed:0}]},
+      {breaks:[{type:'unknown',a:hull.id,b:cart.id,speed:8}]}
+    ];
+    for (const edit of invalid) {
+      assert.throws(() => readPhysicsSnapshot(wire({...next,...edit})));
+      assert.throws(() => applyPhysicsDelta(base,wire({...delta,...edit})));
+    }
+    assert.deepEqual(applyPhysicsDelta(base,wire(delta)),next);
+  });
+
   test(`${dimensions}D invalid physics data is rejected without changing the accepted frame`, async t => {
     const world = await setup(t);
     const ball = world.ball({radius:1});

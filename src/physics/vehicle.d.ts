@@ -1,5 +1,6 @@
 import type {BoxBody,Dimensions,PhysicsRotation,PhysicsVector} from './index.js';
-export interface VehicleOptions<D extends Dimensions> {
+import type {CollisionOptions} from './spatial.js';
+export interface VehicleOptions<D extends Dimensions> extends Pick<CollisionOptions, 'layer' | 'mask'> {
   position?: PhysicsVector<D>;
   velocity?: PhysicsVector<D>;
   rotation?: PhysicsRotation<D>;

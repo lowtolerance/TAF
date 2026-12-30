@@ -20,6 +20,8 @@ Press **X** in the sample gallery or open `/studio/project/physics-lab/preview` 
 2. Open **5 Stats** for the selected body's position and velocity, the contact transitions and joint count. These figures describe the captured solver tick. Studio's frame timing and framework counters follow. **2** returns to Preview. **U** undoes one recorded input and **X** toggles the inspector.
 3. **L** starts a fresh live simulation. **P** pauses the Lab, **N** steps once and **V** opens replay. With the app in focus, **I** toggles inspection. The physics dock appears at 112 columns. At 64 columns or more, **F8**, **X** selects it and **F8** returns to the app. **F8**, **Q** stops Live and retains its final frame for inspection.
 
+With the Lab focused, press **Y** to run the [Foundry](physics.md#foundry). Press **Space** followed by **N** while paused to inspect the clamp release.
+
 Studio displays terminal cells. For negotiated Kitty or Sixel graphics, run the [standalone Lab](physics.md#try-the-lab).
 
 ## Edit and qualify your own app

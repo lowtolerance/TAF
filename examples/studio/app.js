@@ -88,7 +88,7 @@ function Deck({ ctx, state, w, h, act, pointer }) {
     const controls = project.physics ? [
         ['i', 'Send lab keys'], ['l', 'Live app'], ['x', 'Inspector'],
         ['p', 'Pause / resume', true], ['n', 'One tick', true], ['[', 'Previous body', true], [']', 'Next body', true],
-        ['j', 'Apply impulse', true], ['d', '2D / 3D', true], ['a', 'Vehicle track', true], ['m', 'Breach', true], ['v', 'Replay', true],
+        ['j', 'Apply impulse', true], ['d', '2D / 3D', true], ['a', 'Vehicle track', true], ['m', 'Breach', true], ['y', 'Foundry', true], ['v', 'Replay', true],
         ['u', 'Undo'], ['c', 'Profile'], ['r', 'Reset'],
     ] : [['i', 'Send keys'], ['l', 'Live app'], ['.', '+' + state.interval + ' ms'], [',', 'Next frame'], ['[', 'Smaller step'], [']', 'Larger step'],
         ['enter', 'Enter'], ['j', 'Tab'], ['c', 'Profile'], ['z', 'Size'], ['m', 'Motion'], ['r', 'Reset']];
@@ -610,7 +610,7 @@ async function studio(ui, project) {
         if (!ctx.drag)
             path = undefined;
         if (state.sending && frame)
-            return _jsxs(Layer, { w: w, h: rows, children: [_jsx(Picture, { ...state, w: w, h: rows - 1, ...pointer, input: input }), _jsxs(Row, { y: rows - 1, h: 1, children: [_jsx(Button, { id: "release", w: 14, onActivate: () => { state.sending = false; }, children: "F8 Release" }), _jsx(Status, { grow: 1, overflow: "clip", children: project.physics ? ' P run/hold  N step  [] body  J push  V replay  A track  H help' :
+            return _jsxs(Layer, { w: w, h: rows, children: [_jsx(Picture, { ...state, w: w, h: rows - 1, ...pointer, input: input }), _jsxs(Row, { y: rows - 1, h: 1, children: [_jsx(Button, { id: "release", w: 14, onActivate: () => { state.sending = false; }, children: "F8 Release" }), _jsx(Status, { grow: 1, overflow: "clip", children: project.physics ? ' P run/hold  N step  [] body  J push  V replay  A track  Y Foundry' :
                                     ' APP KEYS  /  Step ' + state.steps.length + '  /  Ctrl+G returns to Studio' })] })] });
         if (state.expanded && frame)
             return _jsx(Picture, { ...state, w: w, h: rows, ...pointer });

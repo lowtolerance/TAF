@@ -133,6 +133,60 @@ for(const d of [2,3]) {
       assert.match(past,/V live/);
     } finally {second.leave();}
   });
+
+  test(d+'D Foundry inspector tracks motor targets, layers, materials and shaped bounds',async t=>{
+    const {room,player}=await open(t,d);
+    const draw=createDisplay();
+    player.input('y');
+    player.input('i');
+    const {bay}=room;
+    const text=()=>draw(room,player,'ansi16',40,14).ch.join('');
+    function select(name) {
+      const count=bay.world.bodies.length;
+      for(let i=0;i<count;i++) {
+        if(bay.pieces.get(selectedBody(bay,player))===name) return;
+        player.input(']');
+      }
+      assert.fail('Missing Foundry body '+name);
+    }
+    assert.equal(selectedBody(bay,player).shape,'compound');
+    assert.match(describeInspector(bay,player),/dynamic compound .+Layer 1.+Material steel.+Hinge motor -1.65 rad\/s/);
+    for(const tier of ['ansi16','indexed256','truecolor','graphics']) {
+      const frame=draw(room,player,tier,40,14);
+      if(frame.pixels) {
+        // Cyan probe corners in RGB565 on the 3D playfield.
+        assert.ok(frame.pixels.subarray(44*480,-24*480).includes(0x5ffe));
+        continue;
+      }
+      const display=frame.ch.join('');
+      assert.match(display,/COMPOUND L1 STEEL SOLID/);
+      assert.match(display,/MOTOR -1.65 RAD\/S/);
+      assert.ok(display.indexOf('┐')-display.indexOf('┌')>5);
+    }
+    player.input('g');
+    assert.match(text(),/MOTOR 1.65 RAD\/S/);
+    player.input('v');
+    assert.match(text(),/V live.+MOTOR -1.65 RAD\/S/);
+    player.input('n');
+    assert.match(text(),/MOTOR 1.65 RAD\/S/);
+    player.input('v');
+    select('ramp');
+    const ramp=text();
+    assert.match(ramp,/CONVEX L1 ICE SOLID/);
+    assert.ok(ramp.indexOf('┐')-ramp.indexOf('┌')>10);
+    select('gate');
+    assert.match(text(),/BOX L4 STEEL SENSOR/);
+    assert.match(describeInspector(bay,player),/Layer 4.+Material steel.+Sensor/);
+    select('crane');
+    player.input('right');
+    assert.match(describeInspector(bay,player),/Slider motor 1.5 m/);
+    select('leftUpperArm');
+    const arm=draw(room,player,'ansi16',80,25).ch.join('');
+    assert.match(arm,/CAPSULE/);
+    assert.match(arm,/MOTOR OFF/);
+    assert.match(arm,/[┌┐└┘]/);
+    assert.equal(bay.world.tick,0);
+  });
 }
 
 test('Inspector uses the application keyboard path, resize, replay, reader and plain output',async()=>{
@@ -154,4 +208,7 @@ test('Inspector uses the application keyboard path, resize, replay, reader and p
   const plain=await inspect(['p','i','n'],{plain:true});
   assert.match(plain.text,/Inspector\. Tick 1/);
   assert.doesNotMatch(plain.text,/[┌┐└┘\x1b]/);
+  const foundry=await inspect(['p','y','i'],{plain:true});
+  assert.match(foundry.text,/dynamic compound .+Layer 1.+Material steel.+Hinge motor -1.65 rad\/s/);
+  assert.doesNotMatch(foundry.text,/[┌┐└┘\x1b]/);
 });

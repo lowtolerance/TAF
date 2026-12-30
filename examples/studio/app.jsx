@@ -118,7 +118,7 @@ function Deck({ctx,state,w,h,act,pointer}) {
   const controls=project.physics ? [
     ['i','Send lab keys'],['l','Live app'],['x','Inspector'],
     ['p','Pause / resume',true],['n','One tick',true],['[','Previous body',true],[']','Next body',true],
-    ['j','Apply impulse',true],['d','2D / 3D',true],['a','Vehicle track',true],['m','Breach',true],['v','Replay',true],
+    ['j','Apply impulse',true],['d','2D / 3D',true],['a','Vehicle track',true],['m','Breach',true],['y','Foundry',true],['v','Replay',true],
     ['u','Undo'],['c','Profile'],['r','Reset'],
   ] : [['i','Send keys'],['l','Live app'],['.','+'+state.interval+' ms'],[',','Next frame'],['[','Smaller step'],[']','Larger step'],
     ['enter','Enter'],['j','Tab'],['c','Profile'],['z','Size'],['m','Motion'],['r','Reset']];
@@ -595,7 +595,7 @@ async function studio(ui,project) {
       <Picture {...state} w={w} h={rows-1} {...pointer} input={input}/>
       <Row y={rows-1} h={1}>
         <Button id="release" w={14} onActivate={()=>{state.sending=false;}}>F8 Release</Button>
-        <Status grow={1} overflow="clip">{project.physics?' P run/hold  N step  [] body  J push  V replay  A track  H help':
+        <Status grow={1} overflow="clip">{project.physics?' P run/hold  N step  [] body  J push  V replay  A track  Y Foundry':
           ' APP KEYS  /  Step '+state.steps.length+'  /  Ctrl+G returns to Studio'}</Status>
       </Row>
     </Layer>;

@@ -155,6 +155,12 @@ for(const mode of ['kitty','sixel']) test('Lab '+mode+' packets, grant limits, h
     await a.send('n');
     assert.equal(room.bay.world.tick,prior);
     assert.ok((await a.send('v')).includes(marker));
+    // Check a real sensor/constraint scene through both bitmap encoders.
+    assert.ok((await a.send('y')).includes(marker));
+    assert.ok(room.bay.yard);
+    await b.send(' ');
+    assert.ok((await a.send('n')).includes(marker));
+    assert.equal(room.bay.machine.cuts,1);
     const help=await a.send('h');
     assert.match(help,/CONTROLS/);
     assert.ok(!help.includes(marker));

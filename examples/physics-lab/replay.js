@@ -3,6 +3,7 @@
 export function labState(bay,members,paused) {
   const state={paused,hits:bay.hits,pieces:Array.from(bay.pieces,([body,kind])=>[body.id,kind]),
     players:Array.from(members,p=>({id:p.id,x:p.x,z:p.z,ack:p.ack}))};
+  if(bay.yard) Object.assign(state,{yard:true,machine:bay.machine});
   if(bay.course) Object.assign(state,{
     course:true,dug:bay.dug,elapsed:bay.elapsed,platform:bay.platform.id,flashes:bay.flashes,
     cells:bay.terrain.cells.map(({position,id})=>({position,id})),
@@ -21,13 +22,16 @@ export function labState(bay,members,paused) {
 export function labView({snapshot,meta},viewer) {
   const ids=new Map(snapshot.bodies.map(body=>[body.id,body]));
   const link=pair=>({...pair,a:ids.get(pair.a),b:ids.get(pair.b)});
-  const world={...snapshot,joints:snapshot.joints.map(link),contacts:snapshot.contacts.map(link)};
+  const world={...snapshot,joints:snapshot.joints.map(link),contacts:snapshot.contacts.map(link),
+    triggers:snapshot.triggers.map(t=>({type:t.type,sensor:ids.get(t.sensor),other:ids.get(t.other)})),
+    breaks:snapshot.breaks.map(({speed,...pair})=>({joint:link(pair),speed}))};
   const pieces=new Map(meta.pieces.map(([id,kind])=>[ids.get(id),kind]));
   const bay={world,dimensions:world.dimensions,gravity:world.gravity[1],pieces,hits:meta.hits};
   const seats=new Map(meta.players.map(p=>[p.id,{...p}]));
   const player=seats.get(viewer.id)??{x:0,z:0};
   Object.assign(player,{notice:'',inspect:viewer.inspect,inspectId:viewer.inspectId,
     inspectScope:viewer.inspectScope,replay:viewer.replay});
+  if(meta.yard) Object.assign(bay,{yard:true,machine:meta.machine});
   if(meta.course) Object.assign(bay,{course:true,elapsed:meta.elapsed,dug:meta.dug,
     flashes:meta.flashes,platform:ids.get(meta.platform),terrain:{cells:meta.cells},
     shots:new Map(meta.shots.map(([id,velocity])=>[ids.get(id),{velocity}])),

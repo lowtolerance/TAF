@@ -1,6 +1,7 @@
 import type {BoxBody, Dimensions, PhysicsBody, PhysicsVector} from './index.js';
+import type {CollisionOptions} from './spatial.js';
 
-export interface CharacterOptions<D extends Dimensions> {
+export interface CharacterOptions<D extends Dimensions> extends Pick<CollisionOptions, 'layer' | 'mask'> {
   /** Initial box centre, not the feet. */
   position: PhysicsVector<D>;
   /** Full extents in metres, default 0.6 x 1.8 with depth 0.6 in 3D. */

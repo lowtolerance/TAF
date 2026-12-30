@@ -1,6 +1,6 @@
 // Each viewer chooses a body independently. Never retain solver handles between
 // frames. A body can vanish during a reset, a terrain edit or a replay seek.
-const scope=bay=>(bay.ride?'rally':bay.course?'breach':'lab')+bay.dimensions;
+const scope=bay=>(bay.yard?'foundry':bay.ride?'rally':bay.course?'breach':'lab')+bay.dimensions;
 
 export function selectedBody(bay,player,bodies=bay.world.bodies) {
   const current=player.inspectScope===scope(bay) && bodies.find(body=>body.id===player.inspectId);
@@ -45,6 +45,17 @@ export function inspectInput(key,bay,player) {
 
 const number=value=>Number(value.toFixed(1));
 const vector=values=>values.map(number).join('/');
+function motorReading(joints,body) {
+  // Resolve from the displayed joints so a replay shows the recorded drive.
+  const links=joints.filter(j=>(j.a===body || j.b===body) && j.motor!==undefined);
+  const joint=links.find(j=>j.motor) || links[0];
+  if(!joint) return;
+  const {motor,type}=joint;
+  if(!motor) return {type,target:'off'};
+  const unit=type==='hinge'?'rad':'m';
+  const target=motor.velocity!==undefined?motor.velocity+' '+unit+'/s':motor.position+' '+unit;
+  return {type,target};
+}
 function read(bay,player) {
   const {world}=bay, body=selectedBody(bay,player);
   const {contacts,tick,joints}=world;
@@ -53,14 +64,17 @@ function read(bay,player) {
   const car=bay.ride && [...bay.cars.values()].find(c=>c.body===body);
   const wheels=car && car.wheels.filter(w=>w.grounded).length+'/'+car.wheels.length;
   const mm=car && Math.round(car.compression*1000);
-  return {body,name,tick,start,end:contacts.length-start,joints:joints.length,wheels,mm};
+  const motor=motorReading(joints,body);
+  return {body,name,tick,start,end:contacts.length-start,joints:joints.length,wheels,mm,motor};
 }
 
 export function describeInspector(bay,player) {
   if(!player.inspect) return '';
-  const {body,name,tick,start,end,joints,wheels,mm}=read(bay,player);
+  const {body,name,tick,start,end,joints,wheels,mm,motor}=read(bay,player);
   const detail=body?'Body '+body.id+', '+body.type+' '+body.shape+
     (name!==body.shape?' ('+name+')':'')+(body.sleeping?', sleeping':'')+
+    '. Layer '+body.layer+'. Material '+body.material+'. '+(body.sensor?'Sensor':'Solid')+
+    (motor?'. '+(motor.type==='hinge'?'Hinge':'Slider')+' motor '+motor.target:'')+
     '. Position '+body.position.map(number).join(', ')+
     ' metres. Velocity '+body.velocity.map(number).join(', ')+' metres per second.':'No bodies.';
   return 'Inspector. Tick '+tick+'. '+detail+' Contacts '+start+' started, '+end+' ended. Joints '+joints+
@@ -71,16 +85,27 @@ export function describeInspector(bay,player) {
 // Use the same instrument readings in the 40-column view and pixel panel.
 // The + and - counts are contact transitions during the latest solver tick.
 export function inspectorRows(bay,player,width) {
-  const {body,name,tick,start,end,joints,wheels,mm}=read(bay,player);
+  const {body,name,tick,start,end,joints,wheels,mm,motor}=read(bay,player);
   const wide=width>=72;
   const id=body?'#'+body.id+' '+name.toUpperCase():'NO BODY';
-  const title=id+(wide && body?'  '+body.type.toUpperCase()+(body.sleeping?' ASLEEP':''):'');
+  const shape=body && body.shape.toUpperCase();
+  const title=id+(wide && body?(name!==body.shape?' '+shape:'')+
+    '  '+body.type.toUpperCase()+(body.sleeping?' ASLEEP':''):'');
   const events=wide?'TICK '+tick+'   CONTACTS +'+start+' -'+end+'   JOINTS '+joints:
     'T'+tick+' C+'+start+'-'+end+' J'+joints;
   const pos=body?(wide?'POS ':'P')+vector(body.position):'';
   const vel=body?(wide?'   VEL ':'  V')+vector(body.velocity):'';
   const units=wide && body?'   M/S':'';
   const suspension=wheels?'  '+wheels+' WHEELS '+mm+' MM':'';
+  if(bay.yard && body) {
+    const surface=(wide?'LAYER ':'L')+body.layer+' '+body.material.toUpperCase()+
+      (body.sensor?' SENSOR':' SOLID');
+    const values=(wide?pos+vel+units+'   ':shape+' ')+surface;
+    const drive=motor?' '+(wide?motor.type.toUpperCase()+' ':'')+'MOTOR '+motor.target.toUpperCase():'';
+    const controls='[] body '+(player.replay?'V live':'J push')+' I off'+
+      (wide?'   P/N pause/step   ':'')+drive;
+    return {title,events,values,controls};
+  }
   const controls=wheels && !wide?'[] body  '+(player.replay?'V live':'J push')+suspension:
     player.replay?'[] body  Arrows scrub  V live  I close':
     wide?'[ ] select body    J push    P pause    N step    I close    H help':

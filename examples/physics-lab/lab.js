@@ -1,3 +1,4 @@
+import {createYard} from './yard.js';
 import {createRally} from './ride.js';
 import {inspectInput} from './inspector.js';
 import {labState,replayView,startReplay,advanceReplay,scrub} from './replay.js';
@@ -96,7 +97,7 @@ export async function createLab() {
   const worlds=[], members=new Set(), stream=createPhysicsStream();
   let bays;
   try {
-    for(const dimensions of [2,3,2,3,2,3]) worlds.push(await createPhysicsWorld({dimensions,tickRate:60}));
+    for(const dimensions of [2,3,2,3,2,3,2,3]) worlds.push(await createPhysicsWorld({dimensions,tickRate:60}));
     bays=worlds.slice(0,2).map((world,i)=>makeBay(world,2+i));
   } catch(error) {
     for(const world of worlds) world.free();
@@ -119,7 +120,7 @@ export async function createLab() {
   }
   function switchBay(index) {
     current=index;
-    const create=current>=4?createRally:createCourse;
+    const create=current>=6?createYard:current>=4?createRally:createCourse;
     bays[current]??=create(worlds[current],members);
     const bay=bays[current];
     for(const member of members) {
@@ -140,8 +141,10 @@ export async function createLab() {
       // Bind this endpoint to one caller. Never look up a player from a
       // packet-supplied id. Reject gaps so a retransmission cannot double fire.
       submit(sequence,key) {
-        if(!members.has(player) || !Number.isSafeInteger(sequence) || sequence!==ack+1 ||
-          !['left','right','up','down','w','s','f','enter',' ','k','b','c'].includes(key)) return false;
+        if(!members.has(player) || !Number.isSafeInteger(sequence) || sequence!==ack+1) return false;
+        const allowed=bays[current].yard?['left','right','up','down','s','enter',' ','b','c','g']:
+          ['left','right','up','down','w','s','f','enter',' ','k','b','c'];
+        if(!allowed.includes(key)) return false;
         if(player.replay) return false;
         player.input(key);
         ack=sequence;
@@ -166,14 +169,15 @@ export async function createLab() {
         dirty=true;
         if(key==='d') switchBay(current^1);
         else if(key==='m') switchBay((current&1)+(bays[current].course?0:2));
+        else if(key==='y') switchBay((current&1)+(bays[current].yard?0:6));
         else if(key==='a') switchBay((current&1)+(bays[current].ride?0:4));
         else if(key==='p') paused=!paused;
         else if(key==='n' && paused) step();
-        else if(bays[current].course || bays[current].ride) player.notice=bays[current].act(key,player);
+        else if(bays[current].yard || bays[current].course || bays[current].ride) player.notice=bays[current].act(key,player);
         else if(key==='left'||key==='right') player.x=limit(player.x+(key==='left'?-1:1),-11,11);
         else if(key==='w'||key==='s') player.z=limit(player.z+(key==='s'?-1:1),-2,2);
         else player.notice=bays[current].act(key,player);
-        if(['a','m','d','r'].includes(key)) capture();
+        if(['a','y','m','d','r'].includes(key)) capture();
       },
       leave(){
         if(!members.delete(player)) return;

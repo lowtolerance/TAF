@@ -1,3 +1,4 @@
+import {paintFoundry} from './foundry.js';
 import {createScene,createViewport3D} from '@lowtolerance/taf/3d';
 import {selectedBody} from './inspector.js';
 import {paintTrack} from './track.js';
@@ -266,7 +267,8 @@ const marks={
 
 // Bound the projected collider, including a rotating beam or tilted chassis.
 // Use the body's rotation in world space, before applying the camera.
-function corners(body,position,project) {
+function corners(body,position,visit) {
+  if(body.shape==='ball') return visit(position,body.radius);
   const rotation=body.rotation;
   let axes;
   if(typeof rotation==='number') {
@@ -280,12 +282,29 @@ function corners(body,position,project) {
       [2*(x*z+y*w),2*(y*z-x*w),1-2*(x*x+y*y)],
     ];
   }
+  // The caller converts world points to screen space. A child first maps
+  // its local points into the parent frame, then through the body transform.
+  function local(point,radius) {
+    visit(position.map((n,i)=>n+axes.reduce((sum,axis,j)=>sum+axis[i]*point[j],0)),radius);
+  }
+  if(body.shape==='compound') {
+    for(const part of body.parts) corners(part,part.position,local);
+    return;
+  }
+  if(body.shape==='convex') {
+    for(const point of body.points) local(point);
+    return;
+  }
+  if(body.shape==='capsule') {
+    for(const sign of [-1,1]) local([0,sign*body.halfHeight,0],body.radius);
+    return;
+  }
   let points=[position];
   axes.forEach((axis,i)=>{
     const h=body.size[i]/2;
     points=points.flatMap(point=>[-h,h].map(d=>point.map((n,k)=>n+axis[k]*d)));
   });
-  return points.map(project).filter(Boolean);
+  for(const point of points) visit(point);
 }
 
 function probe(bay,player,camera,cols,rows,detail) {
@@ -321,24 +340,25 @@ function probe(bay,player,camera,cols,rows,detail) {
       mark(wheel.grounded?'=':'x',project(wheel.position));
   }
   const position=body.position,velocity=body.velocity,center=project(position);
-  if(!center) return items;
-  const [u,v,k]=center;
   // A dotted arrow projects a quarter second at the instantaneous velocity.
   const tip=project(position.map((n,i)=>n+.25*velocity[i]));
-  if(tip) {
+  if(center && tip) {
+    const [u,v]=center;
     const dx=tip[0]-u,dy=tip[1]-v;
     const count=Math.min(cols,Math.ceil(Math.max(Math.abs(dx),Math.abs(dy))/(detail?5:1)));
     for(let i=1;i<count;i++) mark('·',[u+Math.round(i*dx/count),v+Math.round(i*dy/count)]);
     if(count) mark(Math.abs(dx)>Math.abs(dy)?dx<0?'<':'>':dy<0?'^':'v',tip);
   }
   const pad=detail?6:1;
-  const rx=Math.ceil(k*cols*(body.radius??0));
-  const ry=Math.floor(k*rows*aspect*(body.radius??0));
-  let left=u-rx,right=u+rx,top=v-ry,bottom=v+ry;
-  if(body.shape==='box') for(const [x,y] of corners(body,position,project)) {
-    left=Math.min(left,x); right=Math.max(right,x);
-    top=Math.min(top,y); bottom=Math.max(bottom,y);
-  }
+  let left=Infinity,right=-Infinity,top=Infinity,bottom=-Infinity;
+  corners(body,position,(point,radius=0)=>{
+    const screen=project(point);
+    if(!screen) return;
+    const [u,v,k]=screen;
+    const rx=Math.ceil(k*cols*radius), ry=Math.floor(k*rows*aspect*radius);
+    left=Math.min(left,u-rx); right=Math.max(right,u+rx);
+    top=Math.min(top,v-ry); bottom=Math.max(bottom,v+ry);
+  });
   left=Math.max(0,left-pad); right=Math.min(cols-1,right+pad);
   top=Math.max(0,top-pad); bottom=Math.min(rows-1,bottom+pad);
   if(left<right && top<bottom) {
@@ -383,10 +403,11 @@ export function createStage(tier,cols,rows) {
   let fixed,course,paintCourse;
   const models=new WeakMap();
   return function render(bay,player) {
-    if(bay.ride){
+    if(bay.ride || bay.yard){
       scene.children.length=0;
       fixed=undefined;
-      const camera=paintTrack(scene,bay,player,detail,{link,pose,orb,aspect});
+      const paint=bay.yard?paintFoundry:paintTrack;
+      const camera=paint(scene,bay,player,detail,{link,pose,orb,aspect});
       return instrument(view,scene,camera,bay,player,cols,rows,detail);
     }
     if(fixed===undefined || course!==bay.course){

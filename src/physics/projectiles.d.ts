@@ -1,6 +1,9 @@
 import type {BallBody, Dimensions, PhysicsBody, PhysicsVector} from './index.js';
+import type {CollisionOptions} from './spatial.js';
 
-export interface ProjectileOptions<D extends Dimensions> {
+/** Shots and explosions ignore sensors and require both masks to match. */
+type ImpactFilter = Pick<CollisionOptions, 'layer' | 'mask'>;
+export interface ProjectileOptions<D extends Dimensions> extends ImpactFilter {
   position: PhysicsVector<D>;
   velocity: PhysicsVector<D>;
   /** Radius in metres. Default 0.1. */
@@ -13,7 +16,7 @@ export interface ProjectileOptions<D extends Dimensions> {
   lifetime?: number;
 }
 
-export interface ExplosionOptions<D extends Dimensions> {
+export interface ExplosionOptions<D extends Dimensions> extends ImpactFilter {
   position: PhysicsVector<D>;
   /** Radius in metres, measured to the centre of each dynamic body. */
   radius: number;

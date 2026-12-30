@@ -7,16 +7,17 @@ import {createPanel} from './panel.js';
 
 // The standalone web export retains the Type button for less common keys.
 export const touchKeys=[
-  {key:'left',label:'Left'},{key:'right',label:'Right'},{key:'s',label:'Brake'},
+  {key:'left',label:'Left'},{key:'right',label:'Right'},{key:'s',label:'Brake / Drop'},
   {key:'a',label:'Rally'},{key:'d',label:'2D / 3D'},{key:'i',label:'Inspect'},
-  {key:'v',label:'Replay'},{key:'t',label:'Tier'},
+  {key:'v',label:'Replay'},{key:'y',label:'Foundry'},
 ];
 
 const tiers=['ansi16','indexed256','truecolor','graphics'];
 const names=['ANSI 16','256 COLOR','TRUECOLOR','PIXELS'];
 const breaks={rgb:{client:{color:'truecolor'}},indexed:{client:{color:256}},plain:{client:{plain:true}}};
 const common=[
-  'A Rally   M Breach   D 2D/3D   R reset',
+  'A Rally   M Breach   Y Foundry',
+  'D 2D/3D   R reset',
   'P pause/run   N single step   T tier',
   'I inspect   [ ] select   J push',
   'V replay/live   H close help   Q quit',
@@ -48,6 +49,15 @@ const rallyKeys=[
   'A returns to the sandbox.',
   ...common,
 ];
+const yardKeys=[
+  'Send loads through the green gate.',
+  'Left / Right   Move the crane',
+  'Space or S     Release / reload dummy',
+  'B / C          Drop ball / crate',
+  'Up / Down      Choose material',
+  'G              Reverse rotors',
+  ...common,
+];
 const replayKeys=[
   'Only your view changes during replay.',
   'Left / Right   Scrub 5 frames',
@@ -59,6 +69,12 @@ const replayKeys=[
   'V              Return to live room',
   'H / Q          Close help / quit',
 ];
+function yardStatus(bay,wide) {
+  const m=bay.machine;
+  const state=m.held?'HELD':'OPEN';
+  return ' GATE '+bay.hits+'  '+state+'  '+m.material.toUpperCase()+'  '+m.range.toFixed(1)+' M'+
+    (wide?'    BREAKS '+m.cuts+'    ROTORS '+(m.reverse?'OUT':'IN'):'');
+}
 function rallyStatus(car) {
   if(!car) return 'Waiting for grid';
   const speed=Math.round(car.speed*3.6), distance=Math.round(car.body.position[0]);
@@ -75,6 +91,8 @@ function courseStatus(bay,player) {
 }
 function summary(room,player) {
   const {bay,paused}=room;
+  if(bay.yard) return 'Foundry '+bay.dimensions+'D '+(paused?'paused':'live')+'.'+yardStatus(bay,true)+
+    '. Crane X '+bay.machine.x.toFixed(1)+'. Space releases or reloads the dummy. '+player.notice;
   if(bay.ride) return 'Rally '+bay.dimensions+'D '+(paused?'paused':'live')+'. '+rallyStatus(bay.cars.get(player))+
     '. Left and right drive. S brakes. A returns to the sandbox.';
   if(bay.course) {
@@ -111,24 +129,26 @@ export function createDisplay() {
     const wide=w>=72;
     const label=wide?'  /  '+dims+'   '+state+'    '+room.players+' ONLINE':' '+dims+' '+state;
     frame.fill(0,0,w,1,' ',{bg:4});
-    const name=room.replayLabel||(bay.ride?'    RALLY':bay.course?'   BREACH':' PHYSICS LAB');
+    const name=room.replayLabel||(bay.yard?'   FOUNDRY':bay.ride?'    RALLY':bay.course?'   BREACH':' PHYSICS LAB');
     frame.put(0,0,name.padEnd(14),{fg:0,bg:6});
     frame.put(room.replayLabel?14:13,0,label,{fg:15,bg:4});
     frame.put(w-title.length-2,0,' '+title+' ',{fg:11,bg:4});
     const stats=wide?' GRAVITY '+bay.gravity+'   PARTS '+bay.pieces.size+'   HITS '+bay.hits+'   CHUTE X'+player.x+depth
       :' G'+bay.gravity+'  N'+bay.pieces.size+'  HIT '+bay.hits+'  X'+player.x+depth;
     frame.fill(0,hgt+1,w,1,' ',{bg:4});
-    const info=bay.ride?' '+rallyStatus(bay.cars.get(player))+(wide?'     SUSPENSION / DISTANCE':''):bay.course?' '+courseStatus(bay,player)+(wide?'     REACH THE GREEN EXIT':''):stats;
+    const info=bay.yard?yardStatus(bay,wide):bay.ride?' '+rallyStatus(bay.cars.get(player))+(wide?'     SUSPENSION / DISTANCE':''):bay.course?' '+courseStatus(bay,player)+(wide?'     REACH THE GREEN EXIT':''):stats;
     frame.put(0,hgt+1,player.notice?' '+player.notice:info,{fg:player.notice?11:15,bg:4});
     frame.fill(0,hgt+2,w,2,' ',{bg:0});
     const hints=room.replayLabel?
-      [' Arrows scrub  P play/pause  N next',' V live   I inspect   T tier   H help']:bay.ride?
+      [' Arrows scrub  P play/pause  N next',' V live   I inspect   T tier   H help']:bay.yard?
+      [wide?' Left/Right crane   Space dummy   B ball   C crate   Up/Down material':' L/R crane  SPC dummy  B ball  C crate',
+       wide?' G reverse  Y lab  D 2/3D  I inspect  V replay  R reset  T tier  H help':' G spin  Y lab  D 2/3D  R reset  H help']:bay.ride?
       [wide?' Left/Right drive   Up/Down steer in 3D   S brake   R restart':' Arrows drive/steer   S brake   R reset',
        wide?' A sandbox   D 2D/3D   I inspect   V replay   P pause   T tier   H help':' A lab  D 2/3D  I inspect  V replay  H ?']:bay.course?
       [wide?' Left/Right walk   Up/Down aim   W/S depth   Space jump   F fire':' Arrows move/aim  Space jump  F fire',
        wide?' M sandbox  A rally  D 2/3D  I inspect  V replay  T tier  H help  Q quit':' M lab  D 2/3D  R reset  T tier  H help']:
       [wide?' Arrows aim   B ball   C crate   Space blast   K kick   G gravity':' Arrows aim  B ball  C crate  SPC blast',
-       wide?' M Breach   A rally  D 2/3D  I inspect  V replay  T tier  H help  Q quit':' M Breach  A Rally  I inspect V replay H'];
+       wide?' Y Foundry  M Breach  A Rally  D 2/3D  I inspect  V replay  T tier  H ?':' Y Foundry  M Breach  A Rally  H help'];
     frame.put(0,hgt+2,hints[0],{fg:11,bg:0});
     frame.put(0,hgt+3,hints[1],{fg:14,bg:0});
     drawInspector(frame,room,player);
@@ -152,11 +172,11 @@ export async function playLab(ui,room,{graphics='text'}={}) {
     const view=player.replay?replayView(player):{room,player};
     const {bay,replayLabel}=view.room;
     const detail=[replayLabel,summary(view.room,view.player),describeInspector(bay,view.player)].filter(Boolean).join(' ');
-    if(help) return h('text',{fg:14},[(replayLabel?' REPLAY':bay.ride?' RALLY':bay.course?' BREACH':' PHYSICS LAB')+'   /   CONTROLS',
-      '',...(replayLabel?replayKeys:bay.ride?rallyKeys:bay.course?courseKeys:controls)].join('\n'));
+    if(help) return h('text',{fg:14},[(replayLabel?' REPLAY':bay.yard?' FOUNDRY':bay.ride?' RALLY':bay.course?' BREACH':' PHYSICS LAB')+'   /   CONTROLS',
+      '',...(replayLabel?replayKeys:bay.yard?yardKeys:bay.ride?rallyKeys:bay.course?courseKeys:controls)].join('\n'));
     if(plain) return h('text',{},'Physics Lab\n'+detail+'\n'+
-      (replayLabel?'Arrows scrub. V returns live.':bay.ride?'S brake.':bay.course?'Arrows walk and aim. Space jump. F fire.':
-        'B ball, C crate, Space blast. M Breach. A Rally.')+' I inspect. V replay. H help. Q quit.');
+      (replayLabel?'Arrows scrub. V returns live.':bay.yard?'Arrows move and choose material. B ball. C crate.':bay.ride?'S brake.':bay.course?'Arrows walk and aim. Space jump. F fire.':
+        'B ball, C crate, Space blast. M Breach. A Rally. Y Foundry.')+' I inspect. V replay. H help. Q quit.');
     const frame=display(view.room,view.player,tiers[index],cols,rows);
     const props={id:'bay',frame,describe:()=>detail+' Press H for controls.'};
     if(index===3) return h(Bitmap,{...props,w:cols,h:rows});

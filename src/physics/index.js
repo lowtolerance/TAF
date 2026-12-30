@@ -1,3 +1,7 @@
+import {machineSystem} from './machines.js';
+export {createRagdoll} from './machines.js';
+import {shapeSystem} from './shapes.js';
+import {spatialSystem} from './spatial.js';
 export {createPhysicsStream,createPhysicsReplica} from './stream.js';
 import {vehicleSystem} from './vehicle.js';
 import {characterSystem} from './character.js';
@@ -65,7 +69,8 @@ export async function createPhysicsWorld({dimensions = 2, tickRate = 60,
   world.maxCcdSubsteps = 4;
   const queue = new R.EventQueue(true);
   const bodies = new Map(), colliders = new Map(), joints = new Map();
-  const forced = new Set();
+  const forced = new Set(), pairs = new Map();
+  let triggers = [];
   const origin = Array(dimensions).fill(0);
   const identity = dimensions === 2 ? 0 : {x:0, y:0, z:0, w:1};
   let tick = 0, nextBodyId = 1, disposed = false, contacts = [];
@@ -83,8 +88,9 @@ export async function createPhysicsWorld({dimensions = 2, tickRate = 60,
     return raw;
   }
 
-  function createBody(shape, {position = origin, velocity = origin, rotation,
-    type = 'dynamic', mass = 1, friction = 0.5, restitution = 0, ccd = false, size, radius}) {
+  function createBody(shape, options) {
+    const {position = origin, velocity = origin, rotation, type = 'dynamic', mass = 1,
+      ccd = false} = options;
     live();
     if (!['dynamic','fixed','kinematic'].includes(type)) throw TypeError('Invalid body type');
     const xyz = read(position, 'position'), speed = read(velocity, 'velocity');
@@ -103,21 +109,20 @@ export async function createPhysicsWorld({dimensions = 2, tickRate = 60,
       }
     }
     positive(mass, 'mass');
-    nonnegative(friction, 'friction');
-    if (nonnegative(restitution, 'restitution') > 1)
-      throw RangeError('Expected restitution between 0 and 1');
-    const geometry = shape === 'box' ? {size: Object.freeze(read(size, 'size'))} :
-      {radius: positive(radius, 'radius')};
-    const collider = shape === 'box'
-      ? R.ColliderDesc.cuboid(...geometry.size.map(n => positive(n / 2, 'box extent')))
-      : R.ColliderDesc.ball(radius);
-    collider.setMass(mass).setFriction(friction).setRestitution(restitution)
-      .setActiveEvents(R.ActiveEvents.COLLISION_EVENTS);
+    const surface = shapes.material(options);
+    const collision = spatial.normalize(options);
+    const {geometry,parts} = shapes.prepare(shape, options);
+    const share = positive(mass / parts.length, 'part mass');
+    for (const collider of parts) {
+      collider.setMass(share).setActiveEvents(R.ActiveEvents.COLLISION_EVENTS);
+      shapes.configure(collider, surface);
+      spatial.configure(collider, collision);
+    }
 
     // Public handles are scoped by object identity. Never expose a recycled
     // solver handle or call a method on a removed WASM object.
     const body = Object.freeze({
-      id:nextBodyId++, type, shape, ...geometry, friction, restitution, ccd,
+      id:nextBodyId++, type, shape, ...geometry, ...surface, ...collision, ccd,
       mass: type === 'dynamic' ? mass : Infinity,
       get position() { return tuple(lookup(body).translation()); },
       get velocity() { return tuple(lookup(body).linvel()); },
@@ -149,15 +154,22 @@ export async function createPhysicsWorld({dimensions = 2, tickRate = 60,
       }
     });
     const raw = world.createRigidBody(desc);
-    const attached = world.createCollider(collider, raw);
+    const handles = [];
+    try {
+      for (const part of parts) handles.push(world.createCollider(part, raw).handle);
+    } catch (error) {
+      world.removeRigidBody(raw);
+      throw error;
+    }
     bodies.set(body, raw);
-    colliders.set(attached.handle, body);
-    vehicles.onCreate(body);
+    for (const handle of handles) colliders.set(handle, body);
+    spatial.onCreate(body);
     return body;
   }
 
-  function connect(type, a, b, {anchorA = origin, anchorB = origin, collide = false,
-    axis, length, stiffness, damping} = {}) {
+  function connect(type, a, b, options = {}) {
+    const {anchorA = origin, anchorB = origin, collide = false,
+      axis, length, stiffness, damping} = options;
     live();
     if (a === b) throw TypeError('Joint requires two distinct bodies');
     if (typeof collide !== 'boolean') throw TypeError('Expected boolean collide');
@@ -174,6 +186,9 @@ export async function createPhysicsWorld({dimensions = 2, tickRate = 60,
         joint.axis = Object.freeze(unit(axis === undefined ? [0,0,1] : axis, 3, 'axis'));
         data = R.JointData.revolute(p, q, vector(joint.axis));
       }
+    } else if (type === 'slider') {
+      joint.axis = Object.freeze(unit(axis, dimensions, 'axis'));
+      data = R.JointData.prismatic(p, q, vector(joint.axis));
     } else if (type === 'fixed') {
       data = R.JointData.fixed(p, identity, q, identity);
     } else if (type === 'rope') {
@@ -185,13 +200,49 @@ export async function createPhysicsWorld({dimensions = 2, tickRate = 60,
       joint.damping = nonnegative(damping, 'damping');
       data = R.JointData.spring(length, stiffness, damping, p, q);
     }
+    machines.configure(joint, options);
     const raw = world.createImpulseJoint(data, lookup(a), lookup(b), true);
-    raw.setContactsEnabled(collide);
+    try {
+      raw.setContactsEnabled(collide);
+      machines.attach(joint, raw);
+    } catch (error) {
+      world.removeImpulseJoint(raw, true);
+      throw error;
+    }
     joints.set(joint, raw);
     return Object.freeze(joint);
   }
 
+  // One public transition per body pair even when several compound parts overlap.
+  function transition(first, second, started) {
+    const a = colliders.get(first), b = colliders.get(second);
+    if (!a || !b || a === b) return;
+    const key = a.id < b.id ? a.id+','+b.id : b.id+','+a.id;
+    const pair = pairs.get(key);
+    if (started) {
+      if (pair) { pair.count++; return; }
+      pairs.set(key, {a,b,count:1});
+    } else {
+      if (!pair || --pair.count) return;
+      pairs.delete(key);
+    }
+    const type = started ? 'enter' : 'exit';
+    if (a.sensor) triggers.push(Object.freeze({type, sensor:a, other:b}));
+    if (b.sensor) triggers.push(Object.freeze({type, sensor:b, other:a}));
+    if (!a.sensor && !b.sensor) contacts.push(Object.freeze({type: started ? 'start' : 'end', a, b}));
+  }
+
   const api = Object.freeze({
+    get triggers() { return triggers.slice(); },
+    get breaks() { return machines.breaks; },
+    raycast(options) { return spatial.raycast(options); },
+    castBall(options) { return spatial.castBall(options); },
+    overlapBall(options) { return spatial.overlapBall(options); },
+    overlapBox(options) { return spatial.overlapBox(options); },
+    capsule(options) { return createBody('capsule', options); },
+    convex(options) { return createBody('convex', options); },
+    compound(options) { return createBody('compound', options); },
+    slider(a, b, options) { return connect('slider', a, b, options); },
     dimensions, tickRate,
     snapshot() { live(); return capture(api); },
     vehicle(options) { return vehicles.vehicle(options); },
@@ -227,7 +278,9 @@ export async function createPhysicsWorld({dimensions = 2, tickRate = 60,
       const raw = lookup(body);
       for (const system of systems) system.onRemove(body);
       forced.delete(raw);
-      colliders.delete(raw.collider(0).handle);
+      for (let i=0; i<raw.numColliders(); i++) colliders.delete(raw.collider(i).handle);
+      for (const [key,pair] of pairs) if (pair.a === body || pair.b === body) pairs.delete(key);
+      triggers = triggers.filter(t => t.sensor !== body && t.other !== body);
       // Rapier removes the collider and its attached joints with the body.
       world.removeRigidBody(raw);
       bodies.delete(body);
@@ -245,10 +298,8 @@ export async function createPhysicsWorld({dimensions = 2, tickRate = 60,
       for (const raw of forced) raw.resetForces(false);
       forced.clear();
       contacts = [];
-      queue.drainCollisionEvents((first, second, started) => {
-        const a = colliders.get(first), b = colliders.get(second);
-        if (a && b) contacts.push(Object.freeze({type: started ? 'start' : 'end', a, b}));
-      });
+      triggers = [];
+      queue.drainCollisionEvents(transition);
       for (const system of systems) system.afterStep();
     },
     free() {
@@ -260,6 +311,8 @@ export async function createPhysicsWorld({dimensions = 2, tickRate = 60,
       joints.clear();
       forced.clear();
       contacts = [];
+      triggers = [];
+      pairs.clear();
       queue.free();
       world.free();
     }
@@ -267,9 +320,12 @@ export async function createPhysicsWorld({dimensions = 2, tickRate = 60,
   // Keep solver objects private. All systems share one step and lifetime.
   const context = {R, world, api, lookup, colliders, live, read, dimensions, tickRate,
     vector, tuple, positive, nonnegative, finite};
-  const characters = characterSystem(context);
+  const spatial = spatialSystem(context);
+  const shapes = shapeSystem(context);
+  const machines = machineSystem({...context,joints});
+  const characters = characterSystem({...context,spatial});
   const projectiles = projectileSystem(context);
-  const vehicles = vehicleSystem(context);
-  const systems = [characters, vehicles, projectiles];
+  const vehicles = vehicleSystem({...context,spatial});
+  const systems = [spatial, characters, vehicles, machines, projectiles];
   return api;
 }
