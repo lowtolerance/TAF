@@ -1,0 +1,40 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createInvocation} from '@lowtolerance/taf/host';
+import {createSettings} from '@lowtolerance/taf/settings';
+import {createHub} from '@lowtolerance/taf/interop';
+
+const caller = {tenant:'board',user:'pat',app:'example.mail',generation:1};
+test('retiring a generation rejects late results and writes while its replacement keeps running',async()=>{
+  const abort = new AbortController(), hub = createHub();
+  const providers = {preferences:createSettings(),interop:{hub,grants:['presence']},audio:{}};
+  const old = createInvocation({...caller,signal:abort.signal},providers);
+  const next = createInvocation({...caller,generation:2},providers);
+  assert.equal(old.services.data,undefined);
+  old.services.preferences.update(1,()=>true);
+  old.services.interop.enter();
+  const late = old.run(async()=>42);
+  abort.abort();
+  await assert.rejects(late,/abort/i);
+  assert.throws(()=>old.services.preferences.update(1,()=>false),/abort/i);
+  assert.throws(()=>old.services.interop.enter(),/closed/i);
+  assert.equal(next.services.preferences.read().data,true);
+  assert.equal(hub.stats().ports,1);
+  old.dispose();
+  next.dispose();
+  assert.equal(hub.stats().ports,0);
+});
+test('failed resolution rolls back earlier grants and providers cannot override identity',()=>{
+  const hub = createHub();
+  const interop = {hub,grants:['presence'],user:'other'};
+  assert.throws(()=>createInvocation(caller,{interop,audio:{limit:0}}),/limit/);
+  assert.equal(hub.stats().ports,0);
+  assert.deepEqual(Object.keys(createInvocation(caller).services),[]);
+  const open = createHub({canSee:()=>true});
+  const watch = open.open({tenant:caller.tenant,user:'watcher',app:'example.view',grants:['watch']});
+  const scoped = createInvocation(caller,{interop:{...interop,hub:open}});
+  scoped.services.interop.enter();
+  assert.equal(watch.snapshot()[0].user,caller.user);
+  scoped.dispose();
+  watch.close();
+});

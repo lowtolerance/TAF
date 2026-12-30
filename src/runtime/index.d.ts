@@ -4,6 +4,7 @@ import type { KeyInput, ViewHost } from '../ui/view.js';
 /** An app receives only its view and the services its caller supplied. */
 export interface AppView<S extends object = {}> extends ViewHost {
   readonly signal: AbortSignal;
+  readonly capabilities: import('../term/client.js').ViewCapabilities;
   readonly canCheckpoint: boolean;
   readonly services: Readonly<S>;
   key(ms?: undefined, cancel?: AbortSignal): Promise<KeyInput>;
@@ -152,3 +153,6 @@ export function createUpdateManager(options?:{
   sourceBytes?:number;
   onEvent?(event:Readonly<{name:string; type:'staged'|'discarded'|'published'|'rolledBack'|'fenced'|'invalid'|'migrated'|'rejected'; from:number; to:number}>):void;
 }):UpdateManager;
+
+/** Bind a host lifetime to a new runApp or ui.push entry, including nested apps. */
+export function scopeApplication<R,S extends object = {}>(app: Application<R,S>,signal: AbortSignal): Application<R,S>;

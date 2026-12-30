@@ -1,7 +1,8 @@
 // Check package exports from outside the checkout, with no runtime dependencies.
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, mkdtempSync, rmSync, writeFileSync, readFileSync, renameSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync, readFileSync, renameSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -17,15 +18,47 @@ const npm = (cwd, ...args) => execFileSync(process.execPath, [
 try {
   const [pkg] = JSON.parse(npm(root, 'pack', '--json', '--pack-destination', dir));
   const files = new Set(pkg.files.map(entry => entry.path));
-  for (const name of ['LICENSE','CHANGELOG.md','docs/release.md','docs/live.md','src/runtime/live.js','src/runtime/process.js','src/runtime/process.d.ts','src/jsx-runtime.d.ts','src/jsx-dev-runtime.d.ts','src/index.d.ts',
-      'src/ui/view.d.ts','examples/checklist/app.js','docs/views.md','docs/widgets.md',
+  for (const name of ['src/term/effects.js','src/term/effects.d.ts','src/dev/web/effect-preview.js','docs/terminal-fonts.md','docs/midi.md','docs/touch.md','docs/editing.md','src/services/share.js','src/services/midi.js','src/web/midi.js','src/ui/history.js','docs/client-negotiation.md','docs/w10-ecosystem.md','docs/deep-links.md','docs/roadmap-1.6.md','src/term/client.js','src/term/client.d.ts','docs/fixed-step.md','docs/input-1.6.md','docs/sprites.md','docs/tick-audio.md','docs/exchanges.md','src/ui/bitmap.js','src/ui/bitmap.d.ts','src/session/bitmap.js','examples/bitmap/app.js','examples/bitmap/run.js','src/ui/tilemap.js','src/ui/tilemap.d.ts','src/game/tick-audio.js','src/game/view-loop.js','src/ui/actions.js','LICENSE','CHANGELOG.md','docs/release.md','docs/live.md','src/runtime/live.js','src/runtime/process.js','src/runtime/process.d.ts','docs/foundations.md','docs/panels.md','src/jsx-runtime.d.ts','src/jsx-dev-runtime.d.ts','src/index.d.ts',
+      'docs/studio.md','examples/studio/app.js','examples/studio/app.jsx','examples/studio/project.js',
+      ...['host','jobs','job-worker','review','preview','previews','admission','scheduling','inspect'].map(name=>'examples/studio/'+name+'.js'),'src/dev/embedded.js','src/dev/embedded.d.ts',
+      'src/dev/sources.js','src/dev/sources.d.ts','src/dev/project-worker.js',
+      'docs/graphics.md','docs/bitmap.md','examples/light-table/app.js','examples/light-table/app.jsx',
+      ...['ui/brushes','ui/composite','term/bitmap'].flatMap(path=>['src/'+path+'.js','src/'+path+'.d.ts']),
+      'docs/agents.md','src/dev/api.d.ts','src/dev/capture.js','src/dev/checks.js','src/dev/qualify.js',
+      'src/dev/components.json','src/dev/exports.json','src/dev/schemas.js','src/dev/diagnostics.js','src/dev/templates/AGENTS.md',
+      'docs/intents.md','src/intents/router.js','src/intents/contracts.js',
+      ...['intents/index','intents/exchange','ui/link','ui/routes'].flatMap(path=>['src/'+path+'.js','src/'+path+'.d.ts']),
+      'docs/security.md','src/runtime/scope.js','src/registry/signed.js','src/security/admission.js','src/security/host.js',
+      ...['index','audit','publishers','resources'].flatMap(name=>['src/security/'+name+'.js','src/security/'+name+'.d.ts']),
+      'src/dev/registry.js','src/registry/paths.js','docs/registry.md','src/services/versions.js',
+      ...['index','resolve','snapshot'].flatMap(name=>['src/registry/'+name+'.js','src/registry/'+name+'.d.ts']),
+      'src/packages/plan.js','src/packages/inventory.js','src/packages/inventory.d.ts',
+      'src/packages/policy.js','src/packages/policy.d.ts','src/packages/store.js','src/packages/store.d.ts','src/packages/files.js','src/packages/archive.js',
+      'docs/responsive.md','src/ui/flow.js','src/ui/reflow.js','src/ui/responsive.js','src/ui/responsive.d.ts',
+      'docs/animation.md','examples/harbor/coast.js','src/ui/motion-audio.js','examples/harbor/app.js','examples/harbor/app.jsx','src/ui/animation.js','src/ui/animation.d.ts',
+      'src/ui/frames.js','src/ui/frames.d.ts','src/ui/particles.js','src/ui/particles.d.ts',
+      'docs/audio.md','src/dev/audio.js','src/ui/audio.js','src/ui/audio.d.ts','docs/semantics.md','docs/localization.md','docs/translation-tools.md','src/dev/locales.js',
+      'src/session/plain.js','src/ui/locale.js','src/ui/locale.d.ts','src/ui/semantics.js','src/ui/semantics.d.ts',
+      'src/services/locale-packs.js','src/services/locale-packs.d.ts','src/services/json.js',
+      ...['catalog','reader','workbench'].flatMap(app=>['en','es'].map(tag=>'examples/'+app+'/locales/'+tag+'.json')),
+      'src/transport/ssh.js','src/transport/ssh.d.ts','docs/ssh.md',
+      'src/dev/packages.js','src/dev/templates/jsx/taf.json','docs/packages.md','docs/package-cli.md','docs/catalog.md',
+      'examples/catalog/app.jsx','examples/catalog/app.js','src/ui/components.js','src/ui/components.d.ts','src/ui/focus.js','src/ui/focus.d.ts','src/dev/inspect.js',
+      'docs/components.md','docs/focus.md','docs/workbench.md','examples/workbench/app.jsx','examples/workbench/app.js',
+      'src/ui/diagnostics.js','src/ui/diagnostics.d.ts','src/dev/web/percussion.js','src/dev/preview-audio.js',
+      'src/dev/templates/jsx/app.jsx','src/dev/templates/jsx/Counter.jsx','src/dev/templates/jsx/check.mjs','src/dev/templates/jsx/tsconfig.json',
+      'examples/stepdeck/app.js','examples/stepdeck/app.jsx','examples/stepdeck/clock.js',
+      'examples/components/cell-grid.js','examples/components/cell-grid.jsx','examples/surface/app.js',
+      'src/ui/view.d.ts','src/ui/timeline.d.ts','src/ui/timeline.js','src/ui/motion.js','src/ui/motion-layout.js',
+      'src/session/presentation.js','examples/animation/app.js','examples/animation/app.jsx','examples/checklist/app.js','docs/views.md','docs/widgets.md',
       'src/ui/theme.d.ts','examples/logbook/app.js','docs/data-entry.md',
       'docs/development.md','examples/horizon/app.js','src/dev/cli.js','src/dev/worker.js',
+      'docs/declarative.md','src/ui/workspace.js','src/ui/workspace.d.ts','examples/harbor-office/app.js','src/ui/game.js','src/ui/game.d.ts','examples/game/app.js','src/ui/social.js','src/ui/social.d.ts','examples/social/app.js','src/ui/visualizations.js','examples/charts/app.js',
       'docs/sqlite.md','examples/sqlite/app.js','src/sqlite/app.js','src/sqlite/app.d.ts','src/sqlite/runner.js','src/sqlite/database.js',
       'src/dev/web/index.html','src/dev/web/client.js','src/dev/web/style.css','src/dev/web/mark.svg'])
     assert.ok(files.has(name), name);
   for (const path of files)
-    assert.match(path, /^(src\/|examples\/|docs\/(views|widgets|data-entry|development|sqlite|release|live)\.md$|LICENSE$|CHANGELOG\.md$|README\.md$|package\.json$)/);
+    assert.match(path, /^(src\/|examples\/|docs\/(web|editing|touch|midi|declarative|terminal-fonts|client-negotiation|w10-ecosystem|sprites|tick-audio|exchanges|fixed-step|input-1\.6|sdk|agents|studio|graphics|bitmap|intents|security|registry|roadmap-1\.5|roadmap-1\.6|deep-links|views|responsive|animation|audio|localization|semantics|translation-tools|packages|package-cli|catalog|ssh|components|focus|workbench|widgets|data-entry|development|sqlite|release|live|foundations|panels)\.md$|LICENSE$|CHANGELOG\.md$|README\.md$|package\.json$)/);
 
   writeFileSync(join(dir,'package.json'), '{"private":true,"type":"module"}');
   npm(dir, 'install', '--no-save', join(dir,pkg.filename));
@@ -39,13 +72,48 @@ try {
   assert.deepEqual(Object.keys(manifest.dependencies ?? {}), []);
   assert.equal(manifest.bin.taf,'src/dev/cli.js');
 
+  copyFileSync(join(root,'scripts/fixtures/actions.js'),join(dir,'actions.js'));
+  writeFileSync(join(dir,'probe.mjs'),`
+    import assert from 'node:assert/strict';
+    import {captureApp,assertCleanCapture} from '@lowtolerance/taf/testing';
+    import actions from './actions.js';
+    import pulse from './node_modules/@lowtolerance/taf/examples/pulse-lab/src/app.js';
+    for (const profile of ['ansi','modern','web']) {
+      const keys=await captureApp(actions,{profile,mouse:false,
+        steps:[{key:'left'},{key:'space'},{key:'escape'}]});
+      assertCleanCapture(keys);
+      assert.equal(keys.result,2);
+      assert.match(keys.text,/- - tap fire 2/);
+      const report=await captureApp(pulse,{profile,debug:true,mouse:false,
+        steps:[{key:'left'},{key:'space'},{advance:200}]});
+      assertCleanCapture(report);
+      assert.match(report.text,/Probe 7,3  Ping 200ms/);
+      assert.equal(report.debug.frame.simulation.tick,4);
+      assert.ok(report.debug.events.some(e=>e.kind==='frame' && e.tick===4));
+    }
+    console.log('Installed JS action map and Pulse Lab debug parity passed.');
+  `);
+  execFileSync(process.execPath,['probe.mjs'],{cwd:dir,stdio:'inherit',timeout:10000});
+
   // Resolve TAF exclusively from the packed install. Borrow the compiler
   // and ambient Node and provider declarations from the checkout.
-  const fixtures = ['consumer.ts','providers.ts'].map(name => {
+  const fixtures = ['client.ts','media.ts','fixed-step.ts','graphics.ts','developer.ts','security.ts','intents.ts','packages.ts','providers.ts','foundations.ts','combined.ts','motion-pointer.ts'].map(name => {
     const file = join(dir,name);
     copyFileSync(join(root,'scripts/fixtures',name), file);
     return file;
   });
+  // 1.2 (a7997d0) only appended live-update checks to the 1.1 consumer
+  // (1d3bb92). Run each exact snapshot without Git history or a second copy.
+  const stable = readFileSync(join(root,'scripts/fixtures/consumer.ts'),'utf8').replaceAll('\r\n','\n');
+  for (const [version,source,digest] of [
+    ['1.1', stable.split('\nimport { createLiveResource,')[0], '4d78e850166312cd5599a87f5f0554b7acab8508d1449444860885e486347c58'],
+    ['1.2', stable, '5c873e3a95bdd81cb98edadba09d2cd655a08eda894811769a3ea3934e118279'],
+  ]) {
+    assert.equal(createHash('sha256').update(source).digest('hex'),digest,'Changed '+version+' consumer');
+    const file = join(dir,'consumer-'+version+'.ts');
+    writeFileSync(file,source);
+    fixtures.push(file);
+  }
   const program = ts.createProgram(fixtures, {
     target:ts.ScriptTarget.ES2022, module:ts.ModuleKind.NodeNext, verbatimModuleSyntax:true,
     lib:['lib.es2022.d.ts'], types:['node'], typeRoots:[join(root,'node_modules/@types')],
@@ -55,7 +123,60 @@ try {
   const host = ts.createCompilerHost(program.getCompilerOptions());
   assert.equal(ts.formatDiagnostics(emitted.diagnostics,host), '');
   assert.equal(emitted.emitSkipped, false);
-  execFileSync(process.execPath,['consumer.js'],{cwd:dir,stdio:'inherit',timeout:10000});
+  for (const script of ['consumer-1.1.js','consumer-1.2.js','foundations.js','motion-pointer.js','graphics.js','fixed-step.js','media.js'])
+    execFileSync(process.execPath,[script],{cwd:dir,stdio:'inherit',timeout:10000});
+  console.log('Verified unmodified TAF 1.1 and 1.2 consumers and the 1.3 byte and cell application.');
+
+  mkdirSync(join(dir,'fixtures'));
+  for (const name of ['intent-host.mjs','tar.mjs']) copyFileSync(join(root,'scripts/fixtures',name),join(dir,'fixtures',name));
+  writeFileSync(join(dir,'check-intents.mjs'),`
+    import {intentHost} from './fixtures/intent-host.mjs';
+    import {apps,intents,exercise} from './intents.js';
+    const signed = intentHost({apps,intents});
+    try { await exercise(signed.host); } finally { signed.close(); }
+  `);
+  execFileSync(process.execPath,['check-intents.mjs'],{cwd:dir,stdio:'inherit',timeout:20000});
+  copyFileSync(join(root,'scripts/check-agent-intents.mjs'),join(dir,'check-agent-intents.mjs'));
+  const handoff = JSON.parse(execFileSync(process.execPath,['check-agent-intents.mjs'],{cwd:dir,encoding:'utf8',timeout:20000}));
+  assert.equal(handoff.ok,true);
+  assert.deepEqual(handoff.checks.map(c=>c.profile),['ansi','web']);
+  assert.ok(handoff.checks.every(c=>c.step===1 && c.code==='INTENT_DENIED' && c.replayed && c.controlDenied && c.active===0));
+  console.log('Installed W9 verified denied intent, repair, replay and unchanged access policy on ANSI and web.');
+
+  // First prove core alone. Then install the separate peer beside the same
+  // core archive using an empty cache, with no compiler on the runtime path.
+  const [kit] = JSON.parse(npm(join(root,'packages','kit'),'pack','--json','--pack-destination',dir));
+  assert.equal(kit.version,pkg.version);
+  for (const path of ['taf.json','index.js','index.d.ts','split.jsx','navigation.jsx','document.jsx','example/app.js','example/workspace.jsx','example/workspace.js'])
+    assert.ok(kit.files.some(f => f.path === path),path);
+  npm(dir,'install','--no-save',join(dir,pkg.filename),join(dir,kit.filename));
+  const components = join(dir,'components.tsx');
+  copyFileSync(join(root,'scripts/fixtures/components.tsx'),components);
+  const kitFixture = join(dir,'kit.tsx');
+  copyFileSync(join(root,'scripts/fixtures/kit.tsx'),kitFixture);
+  execFileSync(process.execPath,['node_modules/@lowtolerance/taf-kit/example/check.mjs'],{cwd:dir,stdio:'inherit',timeout:15000});
+
+  // UI-only consumers need neither Node nor DOM declarations. Exercise both
+  // automatic JSX runtimes against the installed package and its exports.
+  const responsive = join(dir,'responsive.tsx');
+  copyFileSync(join(root,'scripts/fixtures/responsive.tsx'),responsive);
+  const panel = join(dir,'panel.tsx');
+  copyFileSync(join(root,'scripts/fixtures/panel.tsx'),panel);
+  for (const mode of ['ReactJSX','ReactJSXDev']) {
+    const outDir = join(dir,mode);
+    const ui = ts.createProgram([panel,kitFixture,components,responsive], {
+      ...program.getCompilerOptions(), types:[], typeRoots:[], outDir,
+      jsx:ts.JsxEmit[mode], jsxImportSource:'@lowtolerance/taf',
+    });
+    const result = ui.emit();
+    assert.equal(ts.formatDiagnostics(result.diagnostics,host),'');
+    assert.equal(result.emitSkipped,false);
+    execFileSync(process.execPath,[join(outDir,'panel.js')],{cwd:dir,stdio:'inherit',timeout:10000});
+    execFileSync(process.execPath,[join(outDir,'kit.js')],{cwd:dir,stdio:'inherit',timeout:10000});
+    execFileSync(process.execPath,[join(outDir,'components.js')],{cwd:dir,stdio:'inherit',timeout:10000});
+    execFileSync(process.execPath,[join(outDir,'responsive.js')],{cwd:dir,stdio:'inherit',timeout:10000});
+    console.log('Verified '+mode+' panel, surface, component lifetimes and JSX kit with keyboard and pointer input.');
+  }
 
   const cli = (...args) => execFileSync(process.execPath,[join(installed,manifest.bin.taf),...args], {
     cwd:dir, encoding:'utf8', timeout:30000,
@@ -63,6 +184,25 @@ try {
   });
   assert.equal(cli('--version').trim(),manifest.version);
   assert.match(cli('--help'),/taf sqlite/);
+  assert.match(cli('create','reader project','--template','reader'),/npm test/);
+  const reader = join(dir,'reader project');
+  assert.match(cli('check',join(reader,'taf.json')),/example[.]reader@0[.]1[.]0/);
+  const english = join(reader,'src/locales/en.json');
+  assert.match(cli('locale','check',english,join(reader,'src/locales/es.json'),'--locale','es'),/Valid es/);
+  const expanded = JSON.parse(cli('locale','pseudo',english));
+  assert.deepEqual(Object.keys(expanded).sort(),Object.keys(JSON.parse(readFileSync(english,'utf8'))).sort());
+  npm(reader,'ci');
+  const [readerPkg] = JSON.parse(npm(reader,'pack','--json','--pack-destination',dir));
+  execFileSync(process.execPath,['packages.js',kit.filename,readerPkg.filename],{cwd:dir,stdio:'inherit',timeout:20000});
+  execFileSync(process.execPath,['security.js',readerPkg.filename],{cwd:dir,stdio:'inherit',timeout:20000});
+  console.log('Verified local package installation, approved kit and Reader launches, revocation and rollback on CP437 and cells.');
+  assert.match(npm(reader,'test'),/example[.]reader@0[.]1[.]0/);
+  // Check the exact files delivered to a new developer, including the
+  // exported result, command callbacks and headless transport fixture.
+  const starterProgram = ts.createProgram(['app.js','check.mjs'].map(name=>join(reader,'src',name)), {
+    ...program.getCompilerOptions(), allowJs:true, checkJs:true, resolveJsonModule:true, noEmit:true,
+  });
+  assert.equal(ts.formatDiagnostics(ts.getPreEmitDiagnostics(starterProgram),host), '');
   cli('create','generated');
   // Move the project and reinstall from its lockfile and vendored archive.
   const starter = join(dir,'moved');
@@ -110,6 +250,8 @@ try {
     import { createView, run, Menu, Panel, createElement as h } from '@lowtolerance/taf';
     import sqlite from '@lowtolerance/taf/sqlite';
     import { logbook } from './node_modules/@lowtolerance/taf/examples/logbook/app.js';
+    import stepdeck from './node_modules/@lowtolerance/taf/examples/stepdeck/app.js';
+    import { createViewDiagnostics } from '@lowtolerance/taf/ui/diagnostics';
     import { checklist } from './node_modules/@lowtolerance/taf/examples/checklist/app.js';
     import { gallery } from './node_modules/@lowtolerance/taf/examples/tinycode/gallery.js';
     for (const mode of ['ReactJSX','ReactJSXDev']) {
@@ -139,6 +281,14 @@ try {
       for (const name of ['down','enter','escape']) t.send({name});
       assert.equal((await tasks)[1].done,true);
       assert.ok(t.take().some(frame => frame.ch.join('').includes('2 / 4 complete')));
+      const stats = createViewDiagnostics();
+      const deck = runApp(session, stats.track(stepdeck));
+      for (const name of ['f2','down','enter','right','enter','escape']) t.send({name});
+      const beat = await deck;
+      assert.equal(beat.slot,1);
+      assert.equal(beat.bank[1].tracks[0][1],true);
+      assert.equal(stats.snapshot().completed,1);
+      assert.ok(t.take().some(frame => frame.ch.join('').includes('Pattern bank')));
       const book = runApp(session, logbook);
       for (const name of ['right','enter','tab','tab','tab','enter']) t.send({name});
       t.send({name:'char',ch:'!'});
@@ -159,9 +309,51 @@ try {
   `);
   const run = (...args) => execFileSync(process.execPath, args, { cwd:dir, stdio:'inherit', timeout:20000 });
   run('check.mjs');
+  copyFileSync(join(root,'test/services/interop-input.test.js'),join(dir,'interop-input.test.js'));
+  run('--test','interop-input.test.js');
   run(join(installed,'examples','run.js'), '--check');
   run(join(installed,'examples','run.js'), '--jsx', '--check');
   console.log(`Verified ${files.size} files in ${pkg.filename} with an offline install.`);
+  // An app can declare its assets without importing the engine. Run that
+  // app before installation, with the engine installed and after removal.
+  const audioDir = join(root,'packages','audio');
+  for (const name of ['app.js','probe.js'])
+    copyFileSync(join(audioDir,'examples','soundcheck',name),join(dir,name));
+  writeFileSync(join(dir,'silent.mjs'), `
+    import assert from 'node:assert/strict';
+    import app, {sounds} from './app.js';
+    import {writeFileSync} from 'node:fs';
+    import {TerminalSession} from '@lowtolerance/taf/session';
+    import {MemoryTransport} from '@lowtolerance/taf/transport/memory';
+    import {makeCaps} from '@lowtolerance/taf/term/caps';
+    import {runApp} from '@lowtolerance/taf/runtime';
+    assert.throws(()=>import.meta.resolve('@lowtolerance/taf-audio'),{code:'ERR_MODULE_NOT_FOUND'});
+    writeFileSync('pulse.mod',sounds.probe.module);
+    const wire = new MemoryTransport({cols:40,rows:14,caps:makeCaps('ansi')});
+    const session = new TerminalSession(wire,{plain:true});
+    try {
+      const done = runApp(session,app,{plain:true});
+      wire.send(Buffer.from('ptq'));
+      await done;
+      assert.match(Buffer.concat(wire.take()).toString('latin1'),/playing .*Silent/);
+    } finally { session.close(); }
+  `);
+  run('silent.mjs');
+  const [audio] = JSON.parse(npm(audioDir,'pack','--json','--pack-destination',dir));
+  for (const path of ['LICENSE','bin/taf-audio.js','src/index.js','src/index.d.ts','src/preview.js',
+      'src/tracker/load.js','src/tracker/project.js','src/tracker/player.js','src/web/worklet.js','src/web/player.js',
+      'examples/soundcheck/app.jsx','examples/soundcheck/app.js','examples/soundcheck/probe.js'])
+    assert.ok(audio.files.some(file=>file.path===path),path);
+  npm(dir,'install','--no-save',join(dir,pkg.filename),join(dir,audio.filename));
+  const audioTest = join(dir,'audio.ts');
+  copyFileSync(join(root,'scripts/fixtures/audio.ts'),audioTest);
+  const engine = ts.createProgram([audioTest],program.getCompilerOptions()).emit();
+  assert.equal(ts.formatDiagnostics(engine.diagnostics,host),'');
+  run('audio.js');
+  run('node_modules/@lowtolerance/taf-audio/bin/taf-audio.js','info','pulse.mod');
+  rmSync(join(dir,'node_modules','@lowtolerance','taf-audio'),{recursive:true});
+  run('silent.mjs');
+  console.log('Verified optional engine, tracker playback, CLI and silent operation before install and after removal.');
 } finally {
   rmSync(dir, { recursive:true, force:true });
 }

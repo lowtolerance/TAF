@@ -43,6 +43,10 @@ function compare(a,b) {
   return a < b ? -1 : 1;
 }
 
+// Only DataGrid owns immutable page arrays. Keep one permutation and its
+// inverse for that page. Ordinary mutable Table rows still sort on each draw.
+const gridOrders = new WeakMap();
+
 // The public index always addresses the source rows. The viewport navigates
 // positions in a private permutation. Unsorted tables read only visible rows.
 function orderRows(node) {
@@ -54,17 +58,28 @@ function orderRows(node) {
     if (!Number.isSafeInteger(column) || !columns[column]?.sortable ||
         !['asc','desc'].includes(direction)) throw new RangeError('Invalid table sort');
     const key = columns[column].key;
-    const values = Array.from(rows,row => cell(row,key));
-    const sign = direction === 'asc' ? 1 : -1;
-    s.order = values.map((_,i) => i).sort((a,b) => sign * compare(values[a],values[b]));
-    s.list.sel = s.order.indexOf(s.sel);
+    const grid = node.props.gridKeys;
+    let cached = grid && gridOrders.get(rows);
+    if (!cached || cached.key!==key || cached.direction!==direction) {
+      const values = Array.from(rows,row => cell(row,key));
+      const sign = direction === 'asc' ? 1 : -1;
+      const order = values.map((_,i) => i).sort((a,b) => sign * compare(values[a],values[b]));
+      cached = {key,direction,order};
+      if (grid) {
+        cached.positions = new Uint32Array(order.length);
+        order.forEach((index,pos)=>{ cached.positions[index]=pos; });
+        gridOrders.set(rows,cached);
+      }
+    }
+    s.order = cached.order;
+    s.list.sel = cached.positions?.[s.sel] ?? s.order.indexOf(s.sel);
   }
   s.list.clamp(rows.length, node.page);
 }
 
 export function initTable(node, previous) {
   const {props:p, area, columns} = node;
-  const height = area.bottom-area.top;
+  const height = node.hiddenHeight ?? area.bottom-area.top;
   node.header = p.header !== false && height > 1;
   node.page = Math.max(1, height-Number(node.header));
   const sel = p.selected ?? previous?.sel ?? p.defaultSelected ?? 0;
@@ -82,6 +97,13 @@ export function initTable(node, previous) {
 
 export function tableKey(node, {name,ch}) {
   const {state:s, props:{rows}, columns} = node;
+  if (node.props.resizeGridColumn && name==='char' && (ch==='+' || ch==='-')) {
+    const column=columns[s.column];
+    const current=column.size ?? column.width;
+    const width=Math.max(1,Math.min(300,current+(ch==='+' ? 1 : -1)));
+    node.props.resizeGridColumn(s.column,width);
+    return true;
+  }
   if (name === 'left' || name === 'right') {
     s.column = Math.max(0, Math.min(columns.length-1, s.column + (name === 'left' ? -1 : 1)));
     return true;
@@ -94,6 +116,12 @@ export function tableKey(node, {name,ch}) {
   }
   if (name === 'enter') return {type:'activate', value:s.sel};
   if (!s.list.key({name},rows.length,Math.max(2,node.page))) return false;
+  return selectTableRow(node,s.list.sel);
+}
+
+export function selectTableRow(node, position) {
+  const {state:s,props:{rows}} = node;
+  s.list.sel = position;
   s.list.clamp(rows.length,node.page);
   const index = s.order ? s.order[s.list.sel] : s.list.sel;
   if (s.sel === index) return true;
@@ -120,6 +148,9 @@ export function paintTable(node, focused, write) {
   const {props:p, columns, state:s, area, theme, style} = node;
   const width = area.right-area.left, height = area.bottom-area.top;
   const first = fitColumns(node,width);
+  node.firstColumn = first;
+  node.itemTop = s.list.top;
+  node.paintedOrder = s.order;
   const x = area.left-area.x;
   for (let line = 0; line < height; line++) {
     const y = area.top-area.y+line;

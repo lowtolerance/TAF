@@ -17,7 +17,7 @@ export class MemoryTransport extends EventEmitter {
   }
 
   send(input) {
-    if (!this.closed) this.emit(this.cells ? 'key' : 'data', input);
+    if (!this.closed) this.emit(!this.cells ? 'data' : input?.kind === 'pointer' ? 'pointer' : 'key', input);
   }
   resize(cols,rows) {
     if (this.closed) return;

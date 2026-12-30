@@ -137,11 +137,11 @@ test('the context dialog withholds approval while its question is clipped', asyn
   const result = runApp(session, ui => runView(ui, ({confirm,exit}) =>
     h('button',{onActivate:async () => exit(await confirm('Delete all 17 selected tasks?'))},'Remove')));
   send(transport,'enter','tab','enter');
-  await tick();
+  await settled(session);
   assert.match(last(transport).ch.join(''),/Resize or Esc/);
   assert.equal(session.reading,true);
   transport.resize(22,7);
-  await tick();
+  await settled(session);
   const resized = last(transport).ch.join('');
   assert.match(resized,/tasks\?/);
   assert.match(resized,/Cancel/);
@@ -217,7 +217,7 @@ test('external invalidations coalesce without consuming input or waking a second
   }, ctx => {
     context = ctx;
     return value;
-  }, {onKey:({key}) => { events.push(key.ch); }}));
+  }, {maxKeysPerTurn:1,onKey:({key}) => { events.push(key.ch); }}));
   const {invalidate, exit} = context;
   transport.take();
   value = 'incoming';
@@ -232,10 +232,10 @@ test('external invalidations coalesce without consuming input or waking a second
   // Exercise both orders when input and a redraw arrive in the same turn.
   invalidate();
   send(transport, 'a');
-  await tick();
+  await settled(session);
   send(transport, 'b');
   invalidate();
-  await tick();
+  await settled(session);
   assert.deepEqual(events, ['a','b']);
   assert.equal(reads, 3);
   exit('finished');
@@ -257,16 +257,16 @@ test('parent invalidation waits for the child and preserves focus and draft text
       h('input', {id:'draft', onActivate:async ({value}) => {
         if (await confirm('Send message?')) exit(value);
       }}));
-  }));
+  }, {maxKeysPerTurn:1}));
   send(transport, 'H', 'i', 'enter');
-  await tick();
+  await settled(session);
   assert.match(last(transport).ch.join(''), /Send message/);
   status = 'Online';
   refresh();
   await tick();
   assert.deepEqual(transport.take(), []);
   send(transport, 'escape');
-  await tick();
+  await settled(session);
   const parent = last(transport);
   assert.match(parent.ch.join(''), /^Online +Hi/);
   assert.equal(parent.cursor.x, 2);

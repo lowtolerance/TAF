@@ -1,0 +1,70 @@
+name: M1 and M2 reference applications
+on:
+  pull_request:
+    branches: ['base/taf-1.6-w12']
+permissions:
+  contents: read
+jobs:
+  references:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        node: ['24.x', '26.x']
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          repository: lowtolerance/Soundings
+          ref: 7880585f19b65f1186fab2500a36e345702a4148
+          path: .reference-soundings
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          repository: lowtolerance/TAF-Retro
+          ref: 694e328e3d938c157be699e21c1ceaafaabe2cc1
+          path: .reference-retro
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /package.json
+            /cores/chip8.wasm
+            /src/engine.js
+            /src/pixels.js
+            /src/bitmap.js
+            /test/data/cartridges.js
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          repository: lowtolerance/TAF-DOOM
+          ref: 5cecbe5d8035ea96e9460ba51a05759a18d2651b
+          path: .reference-doom
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /src/pixels.js
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          ref: 3d09f0ffe2abd425fd40b9142cf26212cf44b504
+          path: .reference-baseline
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run audio:setup
+      - run: npm run kit:setup
+      - run: node --test test/intents/exchanges.test.js test/tilemap.test.js test/bitmap.test.js test/tick-audio.test.js packages/audio/test/tick.test.js test/kit/actions.test.js
+      - run: node scripts/check-m2-media.mjs .reference-retro .reference-doom
+      - run: npm run check:post
+      - run: npm run check:post-package
+      - run: npm run check:post-sessions
+      - run: node --test test/reference/studio-replay.test.js test/dev/studio-pointer.test.js test/action-map.test.js test/view-loop.test.js test/fixed-step.test.js test/reference/studio-interactive.test.js test/dev/playback-clock.test.js
+      - run: node scripts/check-m1-pulse.mjs
+      - run: node scripts/check-m1-soundings.mjs .reference-soundings
+      - run: node scripts/check-m1-retro.mjs .reference-retro
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: .reference-baseline
+      - run: node scripts/compare-m1-studio.mjs .reference-baseline

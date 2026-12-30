@@ -7,6 +7,12 @@ import type { Screen, ScreenSnapshot } from '../term/screen.js';
 
 export interface CellFrame extends ScreenSnapshot {
   cursor: Screen['cursor'];
+  /** Echo this token with pointer input for this frame. Absent for keyboard-only views. */
+  pointerRevision?: number;
+  /** Echo this token with physical keyboard reports for this action view. */
+  actionRevision?: number;
+  /** Accept primary move and cancel reports only while this flag is present. */
+  pointerDrag?: true;
 }
 
 interface Endpoint extends Pick<EventEmitter, 'on' | 'off'> {
@@ -32,10 +38,23 @@ export interface CellTransport extends Endpoint {
 
 export type Transport = ByteTransport | CellTransport;
 export interface SessionOptions {
+  /** Append semantic text on byte transports. Reserves Ctrl+L for rereading. */
+  plain?: boolean;
+  /** true enables cell events on virtual hosts or SGR on byte hosts. Default follows explicit caps. */
+  mouse?: boolean | 'none' | 'sgr' | 'legacy';
+  /** Opt in only on cell hosts reporting key-up and focus cancellation. */
+  keyPhases?: boolean;
+  /** Host-only grant from bitmapSurface(). Lets a full-screen Bitmap reach this
+   * caller as pixels. Omit for text. Never derive it from a terminal name. */
+  bitmap?: import('../term/bitmap.js').BitmapSurface | ((caps: import('../term/bitmap.js').BitmapCapabilities) => import('../term/bitmap.js').BitmapSurface);
   clock?: Clock;
+  /** Soft scheduled rendering budget on byte transports. */
+  linkBytesPerSecond?: number;
   maxKeys?: number;
   diagnostics?: boolean;
   beforeClose?: () => void;
+  /** Local host only. Observe active runView trees including nested application views. */
+  onSemantics?(items: readonly import('../ui/semantics.js').SemanticItem[]): void;
   createDecoder?(emit: (key: KeyInput) => void, options: DecoderOptions): KeyDecoder;
 }
 
@@ -76,6 +95,10 @@ export class TerminalSession {
   readonly queue: KeyInput[];
   post<E extends KeyInput>(event: E): void;
   control(bytes: Uint8Array): void;
+  /** Host write readiness only. Verify explicit graphics capabilities separately. */
+  readonly bitmapReady: boolean;
+  /** Submit one bounded host-encoded image. Never queues a blocked frame. */
+  tryBitmap(bytes: Uint8Array): boolean;
   key(ms?: undefined, signal?: AbortSignal): Promise<KeyInput>;
   key(ms?: number, signal?: AbortSignal): Promise<KeyInput | null>;
   flush(): void;

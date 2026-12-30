@@ -192,3 +192,58 @@ test('required updates run during a byte burst even while decorative time is pau
   assert.equal(context.animationMs,0);
   assert.equal(session.queue.length,0);
 });
+
+test('a custom host hint cannot bypass cancellation of a pending read', async t => {
+  const tr = new MemoryTransport({cells:true});
+  const session = new TerminalSession(tr);
+  t.after(()=>session.close());
+  let ctx;
+  const done = runApp(session,ui=>runView({
+    screen:ui.screen, flush:ui.flush, inputPending:true, key:ui.key,
+  },c=>{ ctx=c; return 'idle'; }));
+  assert.equal(session.reading,true);
+  ctx.exit('closed');
+  assert.equal(await done,'closed');
+  assert.equal(session.reading,false);
+});
+
+test('a render invalidation with no incoming key still repaints and releases its reader', async t => {
+  const tr = new MemoryTransport({cells:true});
+  const session = new TerminalSession(tr);
+  t.after(()=>session.close());
+  let renders=0;
+  await runApp(session,ui=>runView(ui,ctx=>{
+    if (++renders === 1) ctx.invalidate();
+    else ctx.exit();
+    return String(renders);
+  }));
+  assert.deepEqual(tr.take().map(f=>f.ch[0]),['1','2']);
+  assert.equal(session.reading,false);
+});
+
+test('only an opted-in, repeated tree can skip intermediate mounts during input bursts',async t => {
+  for (const reuseTree of [undefined,true]) {
+    const wire = new MemoryTransport({cells:true,capacity:64});
+    const session = new TerminalSession(wire);
+    t.after(()=>session.close());
+    let renders = 0, mounts = 0, keys = 0;
+    const panel = label => h(() => {
+      mounts++;
+      return h('text',{},label);
+    });
+    let tree = panel('before');
+    const done = runApp(session,ui=>runView(ui,()=>{ renders++; return tree; },{
+      coalesceFrames:true,reuseTree,now:()=>0,maxKeysPerTurn:8,
+      onKey({key},ctx) {
+        if (key.name === 'escape') return ctx.exit(keys);
+        if (++keys === 4) tree = panel('after');
+      },
+    }));
+    for (let i=0;i<16;i++) wire.send({name:'right'});
+    wire.send({name:'escape'});
+    assert.equal(await done,16);
+    assert.equal(renders,17);
+    assert.equal(mounts,reuseTree ? 4 : renders); // initial, replacement and two yields
+    assert.deepEqual(wire.take().map(f=>f.ch.join('').trim()),['before','after','after']);
+  }
+});

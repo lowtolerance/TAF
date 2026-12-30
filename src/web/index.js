@@ -1,0 +1,257 @@
+// Host one application inside the page that contains it. There is no server:
+// the app, its TerminalSession and this cell transport share one thread.
+import {EventEmitter} from 'node:events';
+import {actionKeys,bindMouse,frameScheduler,maxCols,maxRows} from '../dev/web/responsive.js';
+import {touchKeys as controls,rowKey,keyPad,touchInput,bindTouch} from '../dev/web/touch.js';
+import {encodeFrame,paintCells} from '../dev/web/painter.js';
+import {bindGamepad} from '../dev/web/gamepad.js';
+import {pageServices} from './page-services.js';
+import {runApp} from '../runtime/index.js';
+import {createSettings} from '../services/settings.js';
+import {TerminalSession} from '../session/index.js';
+import {sessionReader} from '../session/plain.js';
+import {presentation} from '../session/presentation.js';
+
+const named = {ArrowLeft:'left',ArrowRight:'right',ArrowDown:'down',ArrowUp:'up',Enter:'enter',
+  Escape:'escape',Tab:'tab',Backspace:'backspace',Delete:'delete',Insert:'insert',Home:'home',
+  End:'end',PageDown:'pagedown',PageUp:'pageup'};
+const character = ch => ({name:'char',ch});
+const pasteLimit = 8192;
+
+/** Translate a browser key. Undefined leaves the browser's own shortcut alone. */
+export function browserKey({key,ctrlKey,shiftKey,altKey,metaKey,isComposing}) {
+  if (isComposing || altKey || metaKey) return;
+  const lower = key.toLowerCase();
+  if (ctrlKey) {
+    // Copy, paste, reload, new tab, close and zoom belong to the browser.
+    if (shiftKey || !/^[a-z]$/.test(lower) || 'cvrtwn'.includes(lower)) return;
+    return {name:lower,ctrl:true};
+  }
+  const name = named[key] ?? (/^F([1-9]|1[0-2])$/.test(key) ? lower : undefined);
+  if (name === 'tab' && shiftKey) return {name:'backtab',shift:true};
+  if (name) return shiftKey && /^(up|down|left|right|home|end)$/.test(name) ? {name,shift:true} : {name};
+  if ([...key].length === 1) return character(key);
+}
+
+/** Choose a grid for a box in CSS pixels. Small screens shrink cells to keep minCols. */
+export function gridSize(width,height,{cellWidth = 10,minCols = 40,minRows = 14} = {}) {
+  const cols = Math.max(minCols,Math.min(maxCols,Math.floor(width/cellWidth)));
+  // A box that has not been laid out yet has no size.
+  const cell = Math.min(cellWidth,width/cols) || cellWidth;
+  const rows = Math.max(minRows,Math.min(maxRows,Math.floor(height/(cell*1.9))));
+  return {cols,rows};
+}
+
+/** Settings adapter over localStorage. Refuses a write when another tab got there first. */
+export function pageStorage(prefix,storage = globalThis.localStorage) {
+  return {
+    load:key => storage.getItem(prefix+key) ?? undefined,
+    save(key,previous,value) {
+      if ((storage.getItem(prefix+key) ?? undefined) !== previous) return false;
+      try { storage.setItem(prefix+key,value); return true; }
+      catch { return false; } // Full, or blocked by the browser.
+    },
+  };
+}
+function pageSettings(id) {
+  let adapter;
+  // Merely reading localStorage throws in some private or embedded pages.
+  try { adapter = pageStorage('taf:',localStorage); adapter.load('probe'); }
+  catch { adapter = undefined; }
+  return createSettings({adapter,maxBytes:262144}).open({tenant:'page',app:id,user:'visitor',kind:'data'});
+}
+
+export function mount(app,{root,id = 'app',services = {},touchKeys,multiTouch,gamepad,audio,midi=false,share=false,cellWidth,minCols,minRows,onExit,onError} = {}) {
+  const document = root.ownerDocument, window = document.defaultView;
+  const part = name => root.querySelector('[data-taf='+name+']');
+  const canvas = part('screen'), reading = part('reading'), live = part('live'), typing = part('typing');
+  const context = canvas.getContext('2d',{alpha:false});
+  const listeners = new AbortController(), {signal} = listeners;
+  const on = (target,type,listener,options) => target.addEventListener(type,listener,{signal,...options});
+
+  const touch = multiTouch===true ? touchInput() : undefined;
+  const row = part('keys'), keys = controls(touchKeys);
+  // Keep the original DOM for a later mount that has no custom row.
+  const original = row && keys ? [...row.children] : undefined;
+  if (original) {
+    const type=original.find(button=>button.dataset.tafKey==='type');
+    row.replaceChildren(...keys.map(({key,label})=>{
+      const button=document.createElement('button');
+      button.type='button';
+      button.dataset.tafKey=key;
+      button.textContent=label;
+      return button;
+    }));
+    if (type) row.append(type);
+    row.classList.add('custom');
+  }
+  let frame, painted, paintedDpr, blink = true, paintedBlink, delivered = true, closed = false;
+  const box = () => { const {width,height} = canvas.getBoundingClientRect(); return gridSize(width,height,{cellWidth,minCols,minRows}); };
+  const wire = Object.assign(new EventEmitter(),{
+    cells:true,...box(),closed:false,
+    // One frame in flight. The session keeps only the newest while we paint.
+    write(next) {
+      frame = encodeFrame(next);
+      if (touch) frame.multiTouch = true;
+      delivered = false;
+      schedule();
+      return false;
+    },
+    close() { if (!this.closed) { this.closed = true; this.emit('close'); } },
+  });
+  const drained = () => { if (!delivered) { delivered = true; queueMicrotask(() => wire.emit('drain')); } };
+  function paint() {
+    if (!frame || closed) return;
+    const dpr = window.devicePixelRatio || 1, width = Math.round(canvas.clientWidth*dpr), height = Math.round(canvas.clientHeight*dpr);
+    if (width && height) {
+      if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; painted = undefined; }
+      paintCells(context,frame,{before:paintedDpr === dpr ? painted : undefined,blink,blinkChanged:blink !== paintedBlink,dpr});
+      painted = frame; paintedDpr = dpr; paintedBlink = blink;
+    }
+    drained();
+  }
+  // Animation frames stop in a hidden tab. Keep acknowledging frames there,
+  // or the session would treat the page as a stalled client and hang up.
+  const schedule = frameScheduler(run => document.hidden ? setTimeout(run,100) : window.requestAnimationFrame(run),paint);
+
+  const read = sessionReader();
+  let spoken;
+  function onSemantics(items) {
+    const {text,announcement} = read(items);
+    const language = items.find(item => item.focused)?.language ?? items.find(item => item.language)?.language ?? 'en';
+    if (reading.textContent !== text) reading.textContent = text;
+    reading.lang = live.lang = language;
+    if (!announcement) return;
+    clearTimeout(spoken);
+    live.textContent = '';
+    spoken = setTimeout(() => { live.textContent = announcement; },120);
+  }
+  const session = new TerminalSession(wire,{mouse:true,keyPhases:true,onSemantics});
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) presentation.get(session).reduced = true;
+
+  // Sound needs a gesture, and a hidden page gives it up. Ask on every one.
+  // Safari on a phone ignores a finger landing and accepts it lifting.
+  const wake = () => { audio?.start(); };
+  function send(message) {
+    if (closed) return;
+    if (message.type === 'keys') for (const key of message.keys) wire.emit('key',key);
+    else if (message.type==='touch') touch?.receive(message.event);
+    else wire.emit('pointer',message.event);
+  }
+  const visible = () => painted?.cols === wire.cols && painted.rows === wire.rows ? painted : undefined;
+  const physical = actionKeys(visible,send), focus = () => canvas.focus({preventScroll:true});
+  on(canvas,'pointerdown',() => { wake(); focus(); },{capture:true});
+  for (const type of ['pointerup','touchend']) {
+    on(canvas,type,wake,{capture:true});
+    if (row) on(row,type,wake,{capture:true});
+  }
+  bindMouse(canvas,visible,send,{signal});
+  const cancelTouches = touch && bindTouch(canvas,visible,send,{signal});
+  const controller=bindGamepad(canvas,gamepad,physical,visible,{signal});
+  const pad=keyPad(physical,send,()=>{ wake(); focus(); },signal);
+  const cancel=()=>{ pad.reset(); physical.cancel(); cancelTouches?.(); };
+  const press = event => {
+    const key = browserKey(event);
+    if (!key) return;
+    event.preventDefault();
+    wake();
+    physical.down(event,key);
+  };
+  on(canvas,'keydown',press);
+  on(typing,'keydown',event => { if (event.key.length > 1) press(event); });
+  on(document,'keyup',physical.up);
+  on(canvas,'blur',cancel);
+  on(window,'blur',cancel);
+  on(window,'pagehide',cancel);
+  on(document,'visibilitychange',() => { if (document.hidden) cancel(); else { painted = undefined; schedule(); } });
+  on(document,'paste',event => {
+    if (event.target !== canvas && event.target !== typing) return;
+    event.preventDefault();
+    const text = event.clipboardData.getData('text/plain');
+    if (text && text.length <= pasteLimit) session.post({name:'paste',text});
+    else if (text) live.textContent = 'That is too long to paste.';
+  });
+  // Soft keyboards report text, not keys.
+  on(typing,'input',event => {
+    if (event.isComposing) return;
+    const keys = [...typing.value].filter(ch => !/[\x00-\x1f\x7f-\x9f]/.test(ch)).map(character);
+    typing.value = '';
+    if (keys.length) send({type:'keys',keys});
+  });
+  on(typing,'compositionend',() => typing.dispatchEvent(new window.Event('input')));
+  for (const button of root.querySelectorAll('[data-taf-key]')) {
+    const name = button.dataset.tafKey;
+    if (name==='type') on(button,'click',()=>{ wake(); typing.focus(); });
+    else pad.bind(button,rowKey(name));
+  }
+
+  const observer = new window.ResizeObserver(() => {
+    const next = box();
+    if (next.cols !== wire.cols || next.rows !== wire.rows) {
+      controller?.reset();
+      pad.reset();
+      physical.reset();
+      cancelTouches?.();
+      Object.assign(wire,next);
+      wire.emit('resize',next);
+    }
+    schedule();
+  });
+  observer.observe(canvas);
+  const timer = setInterval(() => {
+    if (frame?.cursor.visible || frame?.styles.some(style => style[3]&16)) { blink = !blink; schedule(); }
+  },520);
+  on(canvas,'contextrestored',() => { painted = undefined; schedule(); });
+
+  function close() {
+    if (closed) return;
+    closed = true;
+    listeners.abort();
+    pad.reset();
+    physical.reset();
+    touch?.close();
+    if (original) { row.replaceChildren(...original); row.classList.remove('custom'); }
+    observer.disconnect();
+    clearInterval(timer);
+    clearTimeout(spoken);
+    audio?.close?.();
+    session.close();
+  }
+  focus();
+  // Some browser builds report POSIX suffixes such as en-US@posix.
+  // Normalize the browser hint only. Explicit host locale settings win.
+  let locale='en';
+  try {
+    const hint=window.navigator.language.split(/[.@]/,1)[0].replaceAll('_','-');
+    locale=Intl.getCanonicalLocales(hint)[0] || locale;
+  } catch { /* Unsupported browser hint. */ }
+  const extras=pageServices({part,window,document,signal,on,id,midi:midi===true,share:share===true,wake,focus});
+  const provided = {page:true,...extras,locale,...(controller && {gamepad:controller.service}),...(touch && {touch:touch.service}),data:pageSettings(id),...(audio && {audio:audio.service}),...services};
+  const done = runApp(session,app,provided).then(result => {
+    if (closed) return;
+    paint();
+    close();
+    onExit?.(result);
+  },error => {
+    if (closed) return; // Closing the page's session is not a crash.
+    close();
+    if (onError) onError(error); else throw error;
+  });
+  return {close,done,focus};
+}
+
+/** The generated page. Shows its own ending, so a finished app is never a dead canvas. */
+export function start(app,{root,createAudio,...options}) {
+  const notice = root.querySelector('[data-taf=notice]'), message = notice.querySelector('p'), again = notice.querySelector('button');
+  function open() {
+    notice.hidden = true;
+    let audio;
+    try { audio = createAudio?.(); }
+    catch (error) { console.warn('TAF: this page is silent. '+error.message); }
+    const ended = text => { message.textContent = text; notice.hidden = false; again.focus(); };
+    mount(app,{root,audio,...options,onExit:() => ended('Session ended.'),
+      onError(error) { console.error(error); ended('The app stopped. '+error.message); }});
+  }
+  again.addEventListener('click',open);
+  open();
+}

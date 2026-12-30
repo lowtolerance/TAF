@@ -76,7 +76,10 @@ test('Telnet defaults to encrypted sockets and handles split negotiation and IAC
 
 test('SSH passes the granted principal only to the host and tracks PTY size', async t => {
   const socket = new Socket(), client = new Socket(), channel = new EventEmitter();
-  const stream = Object.assign(new Socket(), {exit(code) { this.status = code; }});
+  const stream = Object.assign(new Socket(), {
+    exit(code) { this.status = code; },
+    end() { this.writable = false; }, // peer acknowledges channel close separately
+  });
   class Server extends EventEmitter {
     injectSocket() { this.emit('connection', client, {ip:'local'}); }
   }
@@ -106,6 +109,9 @@ test('SSH passes the granted principal only to the host and tracks PTY size', as
   assert.deepEqual([session.cols, session.rows], [100, 40]);
   session.close();
   assert.equal(stream.status, 0);
+  assert.equal(stream.writable, false);
+  assert.ok(!socket.destroyed);
+  stream.emit('close');
   assert.ok(socket.destroyed);
 });
 

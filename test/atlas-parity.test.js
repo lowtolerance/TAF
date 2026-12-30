@@ -39,9 +39,9 @@ function fingerprint(frame) {
   return createHash('sha256').update(data).digest('hex');
 }
 
-async function capture(app, profile, { size: [cols, rows], steps, result }, label) {
+async function capture(app, profile, { size: [cols, rows], steps, result }, label, cellArt='native') {
   const cells = profile === 'cells';
-  const transport = new MemoryTransport({ cols, rows, cells, caps: makeCaps(cells ? 'web' : profile) });
+  const transport = new MemoryTransport({ cols, rows, cells, caps: makeCaps(cells ? 'web' : profile,{cellArt}) });
   const frames = [];
   // Complete a lone Escape explicitly. No sleeps or races with the decoder.
   const timers = new Set();
@@ -110,4 +110,11 @@ test('Signal Atlas centers the receiver labels against an odd number of columns'
   ], result: [] };
   const expected = await capture(original, 'cells', scenario, 'original');
   assert.deepEqual(await capture(pilot, 'cells', scenario, 'JSX'), expected);
+});
+
+// Keep the immutable native byte baseline above. Separately ensure that the
+// new projection stays identical for both implementations of the same app.
+for (const scenario of scenarios) test('Signal Atlas balanced wire parity '+scenario.size.join('x'),async()=>{
+  const a=await capture(original,'modern',scenario,'original','balanced');
+  assert.deepEqual(await capture(pilot,'modern',scenario,'JSX','balanced'),a);
 });

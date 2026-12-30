@@ -1,0 +1,144 @@
+{
+  "schema": 1,
+  "options": {
+    "profile": "ansi",
+    "cols": 12,
+    "rows": 4,
+    "plain": false,
+    "mouse": false,
+    "reducedMotion": false
+  },
+  "steps": [
+    {
+      "key": "enter"
+    }
+  ],
+  "checkpoints": [
+    {
+      "snapshot": {
+        "schema": 1,
+        "cols": 12,
+        "rows": 4,
+        "cursor": {
+          "x": 0,
+          "y": 0,
+          "visible": false
+        },
+        "runs": [
+          [1,"╓",14,-1,0],
+          [1," ",14,-1,0],
+          [1,"1",14,-1,0],
+          [1," ",14,-1,0],
+          [1,"/",14,-1,0],
+          [1," ",14,-1,0],
+          [1,"2",14,-1,0],
+          [5," ",-1,-1,0],
+          [6,"█",-1,-1,0],
+          [6,"░",-1,-1,0],
+          [2," ",-1,-1,32],
+          [1,"[",-1,-1,32],
+          [1," ",-1,-1,32],
+          [1,"N",-1,-1,32],
+          [1,"e",-1,-1,32],
+          [1,"x",-1,-1,32],
+          [1,"t",-1,-1,32],
+          [1," ",-1,-1,32],
+          [1,"]",-1,-1,32],
+          [2," ",-1,-1,32],
+          [12," ",-1,-1,0]
+        ],
+        "semantics": [
+          {
+            "role": "text",
+            "label": "╓ 1 / 2",
+            "focused": false,
+            "disabled": false,
+            "actions": []
+          },
+          {
+            "role": "progress",
+            "label": "Count",
+            "focused": false,
+            "disabled": false,
+            "actions": [],
+            "value": "50%"
+          },
+          {
+            "role": "button",
+            "label": "Next",
+            "focused": true,
+            "disabled": false,
+            "actions": [
+              "activate"
+            ],
+            "focusOrder": 1
+          }
+        ]
+      },
+      "exited": false
+    },
+    {
+      "snapshot": {
+        "schema": 1,
+        "cols": 12,
+        "rows": 4,
+        "cursor": {
+          "x": 0,
+          "y": 0,
+          "visible": false
+        },
+        "runs": [
+          [1,"╓",14,-1,0],
+          [1," ",14,-1,0],
+          [1,"2",14,-1,0],
+          [1," ",14,-1,0],
+          [1,"/",14,-1,0],
+          [1," ",14,-1,0],
+          [1,"2",14,-1,0],
+          [5," ",-1,-1,0],
+          [12,"█",-1,-1,0],
+          [2," ",-1,-1,32],
+          [1,"[",-1,-1,32],
+          [1," ",-1,-1,32],
+          [1,"N",-1,-1,32],
+          [1,"e",-1,-1,32],
+          [1,"x",-1,-1,32],
+          [1,"t",-1,-1,32],
+          [1," ",-1,-1,32],
+          [1,"]",-1,-1,32],
+          [2," ",-1,-1,32],
+          [12," ",-1,-1,0]
+        ],
+        "semantics": [
+          {
+            "role": "text",
+            "label": "╓ 2 / 2",
+            "focused": false,
+            "disabled": false,
+            "actions": []
+          },
+          {
+            "role": "progress",
+            "label": "Count",
+            "focused": false,
+            "disabled": false,
+            "actions": [],
+            "value": "100%"
+          },
+          {
+            "role": "button",
+            "label": "Next",
+            "focused": true,
+            "disabled": false,
+            "actions": [
+              "activate"
+            ],
+            "focusOrder": 1
+          }
+        ],
+        "wireBase64": "G1s/MjVsG1swbRtbMkobWzE7MUgbWzA7MTszNm3WG1tDMRtbQy8bW0MyG1syOzFIG1swbdvb29vb27CwsLCwsBtbMzsxSBtbMDs3bSAgWyBOZXh0IF0gIBtbMG0bWz8yNWwbWzE7M0gbWzA7MTszNm0yG1syOzdIG1swbdvb29vb2xtbMG0="
+      },
+      "exited": false
+    }
+  ]
+}

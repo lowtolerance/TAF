@@ -1,0 +1,8 @@
+{
+  "schema": 1,
+  "id": "example.pulse-lab",
+  "label": "Pulse Lab",
+  "entry": "pulse-lab",
+  "version": "0.1.0",
+  "taf": "^1.4.0"
+}

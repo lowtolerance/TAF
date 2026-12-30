@@ -1,0 +1,30 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {setImmediate as turn} from 'node:timers/promises';
+import {createHub} from './index.js';
+
+test('notices expire while queued and cannot carry commands or bypass policy',async()=>{
+  let time = 0, allowed = true;
+  const hub = createHub({now:()=>time,canSee:()=>allowed});
+  const topic = 'demo.notice.v1';
+  const sender = hub.open({user:'local',app:'notes',publish:[topic]});
+  const viewer = hub.open({user:'local',app:'desktop',subscribe:[topic]});
+  const inbox = [];
+  viewer.subscribe(topic,event=>inbox.push(event));
+  assert.throws(()=>viewer.notify(topic,'unauthorized'));
+  assert.throws(()=>sender.notify(topic,'x',{ttlMs:0}));
+  assert.throws(()=>sender.notify(topic,'x',{level:'execute'}));
+  assert.throws(()=>sender.notify(topic,'\x1b[2J'));
+  sender.notify(topic,'old',{ttlMs:1});
+  sender.notify(topic,'ready',{level:'warning',command:'launch'});
+  time = 2;
+  await turn();
+  assert.deepEqual(inbox,[{topic,app:'notes',user:'local',kind:'notice',level:'warning',text:'ready',expiresAt:5000}]);
+  assert.equal(hub.stats().dropped,1);
+  sender.notify(topic,'private');
+  allowed = false;
+  await turn();
+  assert.equal(inbox.length,1);
+  sender.close();
+  viewer.close();
+});

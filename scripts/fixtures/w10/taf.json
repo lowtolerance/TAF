@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "id": "example.watch",
+  "label": "Bird count",
+  "entry": "watch",
+  "version": "1.0.0",
+  "taf": "^1.4.0",
+  "requires": ["preferences"],
+  "optional": ["audio"],
+  "storageSchema": 1
+}
