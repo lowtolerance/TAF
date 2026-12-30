@@ -34,9 +34,22 @@ function pages(review,result,cols,rows) {
       }
       for (let i=0;i<p.rows;i++) {
         const pad=Math.floor((cols-p.cols)/2);
-        const colors=[...Array(pad).fill(0),...p.cells.slice(i*p.cols,(i+1)*p.cols)];
-        const frame={cols:colors.length,rows:1,ch:colors.map(()=>' '),fg:colors,bg:colors,at:colors.map(()=>0)};
-        lines.push(h('surface',{frame,h:1,w:colors.length,decorative:true}));
+        // Classic clients use bold for bright foregrounds and only
+        // have eight backgrounds. Keep every bright solid in the ink.
+        const ch=Array(pad).fill(' '),fg=Array(pad).fill(0),bg=Array(pad).fill(0);
+        for (let x=0;x<p.cols;x++) {
+          const at=2*i*p.cols+x;
+          const top=p.halves[at], bottom=p.halves[at+p.cols];
+          if (top===bottom) {
+            ch.push(top<8 ? ' ' : '█'); fg.push(top); bg.push(top<8 ? top : 0);
+          } else if (bottom<8) {
+            ch.push('▀'); fg.push(top); bg.push(bottom);
+          } else {
+            ch.push('▄'); fg.push(bottom); bg.push(top<8 ? top : top===8 ? 0 : top&7);
+          }
+        }
+        const frame={cols:ch.length,rows:1,ch,fg,bg,at:ch.map(()=>0)};
+        lines.push(h('surface',{frame,h:1,w:ch.length,decorative:true}));
       }
     }
     if (!described) add(review.summary,11);
@@ -152,7 +165,7 @@ function Viewer({session,items}) {
       const selected=Math.min(count-1,page);
       nav.current={page:selected,last:count-1};
       const info=confirm ? (review.preview?'Send full image + text?':'Send reviewed text?') : status;
-      return h('column',{},line(' '+info+'   '+(selected+1)+'/'+count,confirm ? 0 : 14,confirm ? 14 : 0),
+      return h('column',{},line(' '+info+'   '+(selected+1)+'/'+count,confirm ? 15 : 14,confirm ? 1 : 0),
         ...lines.slice(selected*size,(selected+1)*size));
     }),
     h('input',{h:1,value:draft,maxLength:512,readOnly:confirm || busy,

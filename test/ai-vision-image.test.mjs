@@ -105,3 +105,12 @@ test('invalid dimensions, excess inflation, broken chunks and trailing data fail
     badCRC,png().subarray(0,-2),Buffer.concat([png(),Buffer.from('junk')])
   ]) assert.throws(()=>inspectImage(image),/Invalid or unsupported image/);
 });
+
+test('half-cell samples preserve contrasting scanlines in ANSI 16',()=>{
+  const rgba=new Uint8Array(16*16*4);
+  for (let y=0;y<16;y++) for (let x=0;x<16;x++)
+    rgba.set(y%2 ? [255,255,255,255] : [0,0,0,255],(y*16+x)*4);
+  const {preview}=inspectImage({width:16,height:16,rgba});
+  assert.equal(preview.halves.length,16*16);
+  assert.ok(preview.halves.every((n,i)=>n===(Math.floor(i/16)%2 ? 15 : 0)));
+});

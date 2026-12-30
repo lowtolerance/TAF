@@ -18,7 +18,7 @@ export interface VisionReview {
   readonly summary:string;
   readonly question:string;
   readonly evidence:readonly {readonly ref:string;readonly text:string;readonly changed?:boolean}[];
-  readonly preview?:{readonly cols:number;readonly rows:number;readonly cells:readonly number[]};
+  readonly preview?:{readonly cols:number;readonly rows:number;readonly cells:readonly number[];readonly halves:readonly number[]};
 }
 export interface VisionResult {
   mode:'offline'|'generated'|'fallback';

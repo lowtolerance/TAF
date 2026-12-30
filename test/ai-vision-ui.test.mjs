@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {setImmediate as turn} from 'node:timers/promises';
 import {createElement as h,createView} from '@lowtolerance/taf/ui';
+import {makeCaps} from '@lowtolerance/taf/term/caps';
 import {Screen} from '@lowtolerance/taf/term/screen';
 import {createInvocation} from '@lowtolerance/taf/host';
 import {createVision} from '@lowtolerance/taf/ai/vision';
@@ -15,7 +16,7 @@ function panel(t,render,cols=40,rows=14) {
     screen.clear();
     view.draw(screen,render());
     const text=screen.ch.join('');
-    assert.match(text,/^[ -~]*$/);
+    assert.match(text,/^[ -~█▀▄]*$/);
     assert.ok([...screen.fg,...screen.bg].every(n=>n>=-1 && n<=15));
     return text;
   }
@@ -36,7 +37,14 @@ for (const [cols,rows] of [[40,14],[80,25]]) {
     const {draw,screen,press}=panel(t,demo.render,cols,rows);
     assert.match(draw(),/AI OFF.*Beacon at dusk.*288x128 landscape/);
     assert.doesNotMatch(draw(),/F3 Ask/);
-    assert.ok(new Set(screen.bg).size>=8);
+    const caps=makeCaps('ansi');
+    const wire=caps.encode(screen.render(caps));
+    const decoded=caps.decode(wire);
+    assert.match(decoded,/█/);
+    assert.match(decoded,/[▀▄]/);
+    assert.ok(new Set([...screen.fg,...screen.bg]).size>=10);
+    assert.ok(screen.bg.every(n=>n<8));
+    assert.doesNotMatch(decoded,/\x1b\[[0-9;]*(38|48);(2|5);/);
     assert.match(await press('pagedown'),/Main ANSI preview/);
     assert.match(await press('f2'),/Evening log.*10 lines/);
     await press({name:'paste',text:'relief ferry'});

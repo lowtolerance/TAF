@@ -118,6 +118,11 @@ function thumbnail(width,height,rgb) {
   const scale = Math.min(36/width,16/height);
   const cols = Math.max(1,Math.round(width*scale));
   const rows = Math.max(1,Math.round(height*scale/2));
+  return {cols,rows,cells:sample(width,height,rgb,cols,rows),
+    halves:sample(width,height,rgb,cols,rows*2)};
+}
+
+function sample(width,height,rgb,cols,rows) {
   const cells = new Uint8Array(cols*rows);
   for (let row=0;row<rows;row++) {
     const y0 = Math.floor(row*height/rows);
@@ -136,7 +141,7 @@ function thumbnail(width,height,rgb) {
       cells[row*cols+col]=nearest16(Math.round(r/count)<<16 | Math.round(g/count)<<8 | Math.round(b/count));
     }
   }
-  return {cols,rows,cells};
+  return cells;
 }
 
 export function inspectImage(input) {
@@ -173,7 +178,7 @@ export function inspectImage(input) {
   }
   const preview=thumbnail(width,height,rgb);
   const counts=new Uint16Array(16);
-  for (const cell of preview.cells) counts[cell]++;
+  for (const cell of preview.halves) counts[cell]++;
   const paletteNames=colors.map((name,i)=>({name,count:counts[i]}))
     .filter(c=>c.count).sort((a,b)=>b.count-a.count).slice(0,3).map(c=>c.name);
   const shape=width===height ? 'square' : width>height ? 'landscape' : 'portrait';

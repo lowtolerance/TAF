@@ -115,7 +115,9 @@ function prepare(source,question) {
   else if (kind==='image') {
     const result=inspectImage(source.image);
     image=result.png;
-    preview=Object.freeze({...result.preview,cells:Object.freeze(Array.from(result.preview.cells))});
+    const {cols,rows,cells,halves}=result.preview;
+    preview=Object.freeze({cols,rows,cells:Object.freeze(Array.from(cells)),
+      halves:Object.freeze(Array.from(halves))});
     data=source.text===undefined ? {lines:[],summary:result.summary} :
       {...document(source.text),summary:result.summary+' Attached text included.'};
   } else fail('VISION_SOURCE');

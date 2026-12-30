@@ -403,20 +403,20 @@
   "@lowtolerance/taf/ai/vision":{"declaration":"src/ai/vision.d.ts","exports":{
     "Region":{"category":"type","kind":"interface","spans":[[214,284,6]]},
     "ScreenSource":{"category":"type","kind":"typealias","spans":[[285,479,7]]},
-    "VisionResult":{"category":"type","kind":"interface","spans":[[929,1037,23]]},
-    "VisionReview":{"category":"type","kind":"interface","spans":[[603,928,16]]},
-    "VisionSession":{"category":"type","kind":"interface","spans":[[1038,1315,28]]},
+    "VisionResult":{"category":"type","kind":"interface","spans":[[963,1071,23]]},
+    "VisionReview":{"category":"type","kind":"interface","spans":[[603,962,16]]},
+    "VisionSession":{"category":"type","kind":"interface","spans":[[1072,1349,28]]},
     "VisionSource":{"category":"type","kind":"typealias","spans":[[480,602,14]]},
-    "createVision":{"category":"value","kind":"function","spans":[[1316,1484,35]]}
+    "createVision":{"category":"value","kind":"function","spans":[[1350,1518,35]]}
   }},
   "@lowtolerance/taf/ai/vision-ui":{"declaration":"src/ai/vision-ui.d.ts","exports":{
     "VisionItem":{"category":"type","kind":"interface","spans":[[113,183,3]]},
     "VisionPanel":{"category":"value","kind":"function","spans":[[184,280,7]]}
   }},
   "@lowtolerance/taf/ai/vision-image":{"declaration":"src/ai/vision-image.d.ts","exports":{
-    "ImageInspection":{"category":"type","kind":"interface","spans":[[164,464,3]]},
+    "ImageInspection":{"category":"type","kind":"interface","spans":[[164,482,3]]},
     "ImageSource":{"category":"type","kind":"typealias","spans":[[0,163,2]]},
-    "inspectImage":{"category":"value","kind":"function","spans":[[465,614,13]]}
+    "inspectImage":{"category":"value","kind":"function","spans":[[483,632,13]]}
   }},
   "@lowtolerance/taf/ai/vision-extract":{"declaration":"src/ai/vision-extract.d.ts","exports":{
     "ExtractionOptions":{"category":"type","kind":"interface","spans":[[53,200,3]]},

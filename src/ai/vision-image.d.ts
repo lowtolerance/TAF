@@ -6,8 +6,8 @@ export interface ImageInspection {
   /** Re-encoded opaque RGB pixels, composited onto black. */
   png:Uint8Array;
   summary:string;
-  /** Row-major ANSI 16 background indices for cells twice as tall as wide. */
-  preview:{cols:number;rows:number;cells:Uint8Array};
+  /** Row-major ANSI 16 indices. Halves holds two sample rows per cell row. */
+  preview:{cols:number;rows:number;cells:Uint8Array;halves:Uint8Array};
 }
 /** Node only. Rejects >5 MiB PNGs, axes over 4096 or more than 1,048,576 pixels. */
 export function inspectImage(input:ImageSource):ImageInspection;

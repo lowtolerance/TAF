@@ -743,7 +743,7 @@ screen recordings, model server and native processes.
 * **Images.** Pass `{kind:'image',image}` with PNG bytes or
   `{width,height,rgba}` packed as a Uint8Array. Optional `text` adds OCR
   or accompanying text. The local review reports dimensions, brightness,
-  color distribution and a thumbnail up to 36×8 cells. A confirmed image
+  color distribution and a thumbnail up to 36×8 cells. CP437 half blocks show two samples per cell. A confirmed image
   request includes **the full visible image**, even details too small to
   see in that thumbnail. Inspect the original before approving. PNG metadata
   is discarded and alpha is composited onto black. Inputs are limited to
