@@ -11,6 +11,15 @@ The result is `dist/web/index.html`. The page takes its title from `label` in `t
 
 The live preview (`taf dev`) runs the app in a Node worker and sends frames to the browser. An exported page runs the app itself. Both use the same painter, pointer handling and key release reporting.
 
+## Startup and mobile file previews
+
+Opening an exported page starts the app immediately. Only sound needs a gesture.
+The page keeps a startup message visible until it paints a frame and keeps
+the default key row hidden until JavaScript runs. If a file viewer leaves the
+startup message in place, open a hosted copy in a full browser. A file preview
+that disables JavaScript cannot run a game. A web view that delays animation
+callbacks gets a timer fallback for rendering.
+
 ## What the page provides
 
 | Feature | Behavior |

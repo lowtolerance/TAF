@@ -67,7 +67,16 @@ for (const [tier,caps] of [
   running.catch(()=>{});
   const text=()=>session.screen.ch.join('');
   await turn();
-  assert.match(text(),/NIGHT WATCH +GET K +T0/);
+  assert.match(text(),/NIGHT WATCH +(ANSI 16|ANSI 256|RGB) +GET K +T0/);
+  if (cells) {
+    assert.match(text(),/ANSI 16/);
+    for (const name of ['ANSI 256','RGB','PIXEL']) {
+      wire.send({name:'char',ch:'t'});
+      await turn();
+      assert.ok(text().includes(name));
+      assert.match(text(),/GET K +T0/);
+    }
+  }
   const out=wire.take();
   if (cells) {
     const image=out.at(-1).images[0];

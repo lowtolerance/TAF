@@ -254,3 +254,20 @@ test('only an explicit boolean enables a page playback session and game controls
   assert.equal(defaultSession,false);
   assert.equal(defaultPad,undefined);
 });
+
+test('a scriptless preview shows a launch explanation and hides the inert key row',async t=>{
+  const directory=project(t);
+  const {web}=await buildPage({directory});
+  const html=readFileSync(join(directory,web.file),'utf8');
+  const [shell,bundle]=html.split('<script>');
+  assert.match(shell,/<div data-taf="boot" role="status">/);
+  assert.match(shell,/preview may block JavaScript/);
+  assert.match(shell,/<nav hidden data-taf="keys"/);
+  assert.match(shell,/\[data-taf=keys\]\[hidden\]\{display:none!important\}/);
+  const boot={},keys={};
+  const document={querySelector:s=>s==='[data-taf=boot]'?{querySelector:()=>boot}:keys};
+  const throwing=bundle.split('</script>')[0].replace('try {','try { throw Error("Could not load");');
+  vm.runInNewContext(throwing,{document,console:{error(){}}});
+  assert.equal(boot.textContent,'Startup failed. Could not load');
+  assert.equal(keys.hidden,true);
+});

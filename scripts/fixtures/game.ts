@@ -45,3 +45,30 @@ const step=steerCrowd([{id,position:observer,velocity:observer,target:next}])[0]
 if (step.position.x<=0) throw Error('Did not steer');
 const mesh=createNavMesh({vertices:[{...observer,z:0},{...target,z:0},{x:0,y:1,z:0}],triangles:[[0,1,2]]});
 if (mesh.path({...observer,z:0},{...target,z:0}).status!=='found') throw Error('No path');
+
+import {createTileController,createPhysicsController,createAnimator,createRig,
+  type TileControllerState,type AnimatorState} from '@lowtolerance/taf/game';
+import type {PhysicsWorld} from '@lowtolerance/taf/physics';
+const runner=createTileController({tile:(_,y)=>y>=1 ? 1 : 0,y:2});
+mirror.set(id,'movement',runner.step({right:true,sprint:true}));
+const movement=mirror.get<TileControllerState>(id,'movement')!;
+runner.restore(movement);
+const animator=createAnimator({initial:'run',assets,clips:{
+  run:{frames:[{ticks:2,sprite:'pilot',root:{x:.1},pose:{arm:0},event:'stride'}]},
+}});
+const frame=animator.step(animator.start(),{clip:movement.motion});
+mirror.set(id,'cursor',frame.state);
+const rig=createRig({bones:[{name:'arm',length:1},{name:'hand',parent:'arm',length:1}]});
+const pose=animator.sample(mirror.get<AnimatorState>(id,'cursor')!).pose;
+const plant=rig.solveIK({pose,end:'hand',target:{x:1,y:1}});
+if (!plant.reachable || Math.abs(rig.forward(plant.pose).hand.endX-1)>1e-6 ||
+    frame.events[0]?.name!=='stride') throw Error('Lost character pose');
+
+// The core-only install type-checks the optional adapter without loading a solver.
+function drive(physics:PhysicsWorld<3>) {
+  const motor=createPhysicsController(physics,{position:[0,1,0]});
+  motor.queue({root:frame.root});
+  physics.step();
+  mirror.set(id,'resolved',motor.sync());
+  motor.free();
+}

@@ -24,11 +24,20 @@ dialog form{display:flex;gap:8px;flex-wrap:wrap}dialog p{font-size:14px;overflow
 [data-taf=controls]{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 18px;padding:8px 12px;font-size:14px}
 [data-taf=controls] kbd{font:inherit;font-weight:bold;color:#6bf1f9}
 @media(any-pointer:coarse){[data-taf=controls]{display:none}}
+[data-taf=boot]{position:absolute;inset:0;z-index:1;display:grid;align-content:center;justify-items:center;gap:1rem;background:#0e0f1a;text-align:center;padding:1.4rem;overflow:auto}
+[data-taf=boot] strong{color:#6bf1f9;font-size:1.25rem;overflow-wrap:anywhere}
+[data-taf=boot] p{margin:0;max-width:36em}
+[data-taf=boot][hidden],[data-taf=keys][hidden]{display:none!important}
 /*STYLES*/
 </style>
 </head>
 <body>
 <main>
+<div data-taf="boot" role="status">
+<strong><!--TITLE--></strong>
+<p>Starting…</p>
+<p>If this message stays on screen, this preview may block JavaScript. Open the game link in a full browser, or download the HTML and open it in a browser that runs scripts.</p>
+</div>
 <canvas data-taf="screen" tabindex="0" role="application" aria-label="<!--TITLE-->" aria-describedby="taf-reading"></canvas>
 <div data-taf="notice" hidden><p></p><button type="button">Start again</button></div>
 </main>
@@ -38,12 +47,19 @@ dialog form{display:flex;gap:8px;flex-wrap:wrap}dialog p{font-size:14px;overflow
 <p role="status" data-taf="share-status"></p>
 <form method="dialog"><button data-taf="copy" type="button">Copy</button><button data-taf="send" type="button">Share</button><button>Close</button></form>
 </dialog>
-<nav data-taf="keys" aria-label="Keys">
+<nav hidden data-taf="keys" aria-label="Keys">
 <button type="button" data-taf-key="escape">Esc</button><button type="button" data-taf-key="tab">Tab</button><button type="button" data-taf-key="left" aria-label="Left">◄</button><button type="button" data-taf-key="up" aria-label="Up">▲</button><button type="button" data-taf-key="down" aria-label="Down">▼</button><button type="button" data-taf-key="right" aria-label="Right">►</button><button type="button" data-taf-key="space">Spc</button><button type="button" data-taf-key="enter">OK</button><button type="button" data-taf-key="type">Type</button>
 </nav>
 <!--CONTROLS-->
 <input data-taf="typing" aria-label="Type into the app" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" tabindex="-1">
 <div id="taf-reading" data-taf="reading" class="sr"></div><div data-taf="live" class="sr" aria-live="polite"></div>
-<script>/*BUNDLE*/</script>
+<script>try {
+/*BUNDLE*/
+} catch (error) {
+  const boot = document.querySelector('[data-taf=boot]');
+  boot.querySelector('p').textContent = 'Startup failed. ' + (error?.message || 'Reload the page to try again.');
+  document.querySelector('[data-taf=keys]').hidden = true;
+  console.error(error);
+}</script>
 </body>
 </html>

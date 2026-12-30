@@ -68,6 +68,8 @@ export function mount(app,{root,id = 'app',services = {},touchKeys,touchPad,mult
   const part = name => root.querySelector('[data-taf='+name+']');
   const canvas = part('screen'), reading = part('reading'), live = part('live'), typing = part('typing');
   const context = canvas.getContext('2d',{alpha:false});
+  if (!context) throw Error('A 2D canvas is unavailable in this browser.');
+  const boot = part('boot');
   const listeners = new AbortController(), {signal} = listeners;
   const on = (target,type,listener,options) => target.addEventListener(type,listener,{signal,...options});
 
@@ -77,6 +79,9 @@ export function mount(app,{root,id = 'app',services = {},touchKeys,touchPad,mult
   const original = row && (layout || keys) ? [...row.childNodes] : undefined;
   const className = layout ? 'touch-pad' : 'custom';
   const addClass = original && !row.classList.contains(className);
+  // Measure with the actual controls in place. The exported file keeps inert
+  // keys hidden if its viewer never executes the bundle.
+  if (boot && row) row.hidden = false;
   const groups = row && layout && renderTouchPad(row,layout);
   if (original && !groups) {
     const type=original.find(button=>button.dataset?.tafKey==='type');
@@ -128,13 +133,32 @@ export function mount(app,{root,id = 'app',services = {},touchKeys,touchPad,mult
       if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; painted = undefined; }
       paintCells(context,frame,{before:paintedDpr === dpr ? painted : undefined,blink,blinkChanged:blink !== paintedBlink,dpr});
       if (frame.images || buffers?.length) buffers = paintImages(context,frame,buffers,(w,h) => Object.assign(document.createElement('canvas'),{width:w,height:h}));
+      if (boot && !boot.hidden) boot.hidden = true;
       painted = frame; paintedDpr = dpr; paintedBlink = blink;
     }
     drained();
   }
-  // Animation frames stop in a hidden tab. Keep acknowledging frames there,
-  // or the session would treat the page as a stalled client and hang up.
-  const schedule = frameScheduler(run => document.hidden ? setTimeout(run,100) : window.requestAnimationFrame(run),paint);
+  // An embedded page can be visible while its animation frames are suspended.
+  // Race one deadline against the pending frame, including the first paint.
+  // A late callback must never consume the next frame's acknowledgement.
+  let cancelPaint;
+  const schedule = frameScheduler(run => {
+    if (closed) return;
+    let pending=true, ticket;
+    const timer=setTimeout(fire,document.hidden ? 100 : 150);
+    function cancel() {
+      pending=false;
+      clearTimeout(timer);
+      if (ticket!==undefined) window.cancelAnimationFrame?.(ticket);
+    }
+    function fire() {
+      if (!pending) return;
+      cancel();
+      run();
+    }
+    cancelPaint=cancel;
+    if (!document.hidden) ticket=window.requestAnimationFrame?.(fire);
+  },paint);
 
   const read = sessionReader();
   let spoken;
@@ -255,6 +279,7 @@ export function mount(app,{root,id = 'app',services = {},touchKeys,touchPad,mult
     observer.disconnect();
     clearInterval(timer);
     clearTimeout(spoken);
+    cancelPaint?.();
     audio?.close?.();
     session.close();
   }
@@ -289,7 +314,13 @@ export function start(app,{root,createAudio,...options}) {
     let audio;
     try { audio = createAudio?.(); }
     catch (error) { console.warn('TAF: this page is silent. '+error.message); }
-    const ended = text => { message.textContent = text; notice.hidden = false; again.focus(); };
+    const ended = text => {
+      const boot = root.querySelector('[data-taf=boot]');
+      if (boot) boot.hidden = true;
+      message.textContent = text;
+      notice.hidden = false;
+      again.focus();
+    };
     mount(app,{root,audio,...options,onExit:() => ended('Session ended.'),
       onError(error) { console.error(error); ended('The app stopped. '+error.message); }});
   }

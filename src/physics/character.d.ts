@@ -19,6 +19,8 @@ export interface CharacterOptions<D extends Dimensions> extends Pick<CollisionOp
 export interface PhysicsCharacter<D extends Dimensions> {
   /** Upright kinematic box controlled by move(). Use world.removeBody to retire it. */
   readonly body: BoxBody<D>;
+  /** True when the last step accepted a supported jump with positive takeoff speed. */
+  readonly jumped: boolean;
   readonly grounded: boolean;
   readonly support: PhysicsBody<D> | null;
   /** Queue one tick of movement. X and Z are clamped to unit length together.

@@ -16,6 +16,55 @@ For decision systems, line of sight, hearing, pathfinding and steering, see
 [Game AI and Night Watch](game-ai.md). Run `npm run night-watch` and press I
 to inspect a guard without advancing the simulation.
 
+## Export the demos
+
+Run `npm run export:game` from the checkout to write two standalone HTML
+files in a new temporary directory. The command prints both paths. Open
+either file in a browser with JavaScript. Both start in ANSI 16. Night Watch
+shows the board immediately and waits for a move. T changes tiers without
+advancing a turn.
+
+Some mobile file viewers block scripts. The [web exporter](web.md) explains
+how to start a game there. The Night Watch download also offers a short
+branching route using only HTML labels and radio buttons. Its boards and
+outcomes are precomputed by the actual simulation. Choosing a route takes
+several turns at once. A read-only viewer may also disable those controls.
+Roofline requires a running simulation.
+
+## Run the rooftops
+
+Try `npm run roofline` or `npm run roofline:web` at 40 × 14 or larger.
+Deliver a message to the green beacon. Hold Right or D to break into a run.
+Press Z to jump and press it again in the air for a second jump. X dashes
+in the current direction. The arrow pad also maps Up to jump and Down to
+dash. Use V for a demonstration, R for a fresh attempt, and Q to leave.
+The standalone page starts in ANSI 16. T cycles the available tiers.
+
+[Roofline](../examples/roofline/app.js) updates at 40 ticks per second.
+Its [course](../examples/roofline/course.js) reads buttons from either a
+player or the demonstration. Both use the same controller, level collision,
+animation cursor and footstep counter. Save the world mid-jump or mid-fade
+and the next step resumes from those components.
+
+- Choose a [tile or physics controller](game-controller.md). The tile
+  controller needs no solver. The physics adapter accepts a shared 2D or
+  3D world and reports the displacement that collisions actually allow.
+- Map each motion to an [animation clip](game-animator.md). Keep frame
+  events on the simulation clock so skipping a paint never drops a footstep.
+  An action clip can drive a physics controller with root motion.
+- Start the [renderer](../examples/roofline/art.js) with a two-cell runner.
+  The upper cell always marks the head with @. The lower glyph changes with
+  the stride. Higher color tiers retain the same layout. With a web bitmap
+  grant the same clip rotates nine bones. Two-link inverse kinematics plant
+  both feet for idle and landing poses. See [rigs and ragdolls](game-rig.md)
+  for procedural reach and recovery after a hit.
+
+Run `npm run check:game` to replay all four presentations. The development
+checkout includes both optional physics peers for these tests. Compare
+`npm run bench:game-characters` on two hosts for separate simulation,
+cell and pixel frame digests and timings. Timings exclude hashing,
+transport and client display.
+
 ## Define and enter a scene
 
 ```js

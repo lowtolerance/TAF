@@ -25,10 +25,11 @@ export function characterSystem({R,world,api,lookup,colliders,spatial,live,read,
     controller.enableSnapToGround(Math.max(offset * 2, stepHeight / 2));
     const actor = {body,raw,controller,offset,stepHeight,speed,jumpSpeed,normalY:Math.cos(maxSlope),
       collider:raw.collider(0), width:Math.min(size[0],size[2] ?? size[0]) / 3,
-      direction:zero, jump:false, vy:0, support:null, fresh:true};
+      direction:zero, jump:false, jumped:false, vy:0, support:null, fresh:true};
     actors.set(body, actor);
     return Object.freeze({
       body,
+      get jumped() { lookup(body); return actor.jumped; },
       get grounded() { lookup(body); return actor.support !== null; },
       get support() { lookup(body); return actor.support; },
       move(direction, jump = false) {
@@ -65,6 +66,9 @@ export function characterSystem({R,world,api,lookup,colliders,spatial,live,read,
 
   function movement(actor) {
     const {controller,collider,direction,speed,stepHeight,support} = actor;
+    // Use the actual support after geometry refresh. A positive vertical
+    // velocity alone cannot distinguish a new jump from an ongoing ascent.
+    actor.jumped = actor.jump && !!support && actor.jumpSpeed>0;
     if (actor.jump && support) actor.vy = actor.jumpSpeed;
     actor.vy += world.gravity.y * dt;
     if (stepHeight && support && actor.vy <= 0)

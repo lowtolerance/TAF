@@ -5,3 +5,6 @@ export * from './perception.js';
 export * from './behavior.js';
 export * from './navigation.js';
 export * from './steering.js';
+export * from './controller.js';
+export * from './rig.js';
+export * from './animator.js';

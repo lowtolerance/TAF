@@ -160,3 +160,36 @@ test('a static exported view gets fresh pixel sizes on same-grid resize and DPR 
   assert.equal(observe,undefined);
   await page.done;
 });
+
+test('suspended animation frames still paint the first screen and resume without stale drains',async t=>{
+  const callbacks=[], ctx=canvas(0,0), boot={hidden:false};
+  const window=Object.assign(new EventTarget(),{
+    navigator:{language:'en'},devicePixelRatio:1,
+    requestAnimationFrame:fn=>callbacks.push(fn),
+    ResizeObserver:class {observe() {} disconnect() {}},
+    matchMedia:()=>new EventTarget(),
+  });
+  const document=Object.assign(new EventTarget(),{defaultView:window});
+  const screen=Object.assign(new EventTarget(),{
+    ownerDocument:document,getBoundingClientRect:()=>({width:390,height:340}),getContext:()=>ctx,focus(){},
+  });
+  ctx.canvas=screen;
+  const row=Object.assign(new EventTarget(),{hidden:true});
+  const root={ownerDocument:document,querySelectorAll:()=>[],
+    querySelector:key=>({'[data-taf=screen]':screen,'[data-taf=boot]':boot,'[data-taf=keys]':row}[key]??new EventTarget())};
+  let refresh;
+  const page=mountPage(ui=>runView(ui,view=>{ refresh=view.invalidate; return null; }),{root});
+  t.after(page.close);
+  for (let n=0;n<50 && !boot.hidden;n++) await new Promise(resolve=>setTimeout(resolve,20));
+  assert.equal(boot.hidden,true);
+  assert.equal(row.hidden,false);
+  assert.equal(screen.width,390);
+  const late=callbacks.shift();
+  refresh();
+  await turn();
+  const calls=ctx.calls.length;
+  late();
+  assert.equal(ctx.calls.length,calls);
+  page.close();
+  await page.done;
+});
