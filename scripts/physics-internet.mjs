@@ -31,7 +31,7 @@ const percentile=(a,p)=>+a.slice().sort((x,y)=>x-y)[Math.ceil(p*a.length)-1].toF
 async function serve(){
   const http=remote?createServer({...tls,requestCert:true}):null;
   const listener=new WebSocketServer({...(http?{server:http}:{host:'127.0.0.1',port:0}),
-    maxPayload:512,perMessageDeflate:{threshold:512}});
+    maxPayload:512,perMessageDeflate:{threshold:512,serverNoContextTakeover:true,clientNoContextTakeover:true}});
   if(http) http.listen(39142,'127.0.0.1');
   await once(listener,'listening');
   const peers=new Map();
@@ -120,7 +120,7 @@ async function seat(base,tier,i){
   const results=[];
   for(let attempt=0;attempt<12;attempt++){
     const socket=new WebSocket(base+'/'+tier,{...tls,servername:remote?'skyline.test':undefined,
-      handshakeTimeout:7000,perMessageDeflate:true});
+      handshakeTimeout:7000,perMessageDeflate:{threshold:512,clientNoContextTakeover:true}});
     socket.on('upgrade',res=>{if(remote) assert.ok(res.socket.authorized && res.socket.encrypted);});
     socket.on('message',wire=>{
       const {d,id,echo,done,inputs,retries,packet}=JSON.parse(wire);

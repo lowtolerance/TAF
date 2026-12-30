@@ -1,5 +1,5 @@
 // Exchange only the ephemeral public certificate and TCP endpoint. The key
-// never leaves this runner. No agent, SSH identity or production listener.
+// never leaves this runner. No agent, persistent SSH identity or production listener.
 import {execFileSync,spawn} from 'node:child_process';
 import {openSync,readFileSync,writeFileSync} from 'node:fs';
 import {setTimeout as sleep} from 'node:timers/promises';
@@ -15,9 +15,10 @@ if(process.argv.includes('--close')){
   execFileSync('openssl',['req','-x509','-newkey','ec','-pkeyopt','ec_paramgen_curve:prime256v1','-nodes',
     '-keyout',file('lab.key'),'-out',file('lab.pem'),'-days','1','-subj','/CN=skyline.test',
     '-addext','subjectAltName=DNS:skyline.test']);
+  execFileSync('ssh-keygen',['-q','-t','ed25519','-N','','-f',file('lab_ssh')]);
   const fd=openSync(file('lab.log'),'w');
   const child=spawn('ssh',['-F','none','-T','-o','BatchMode=yes','-o','IdentityAgent=none',
-    '-o','PubkeyAuthentication=no','-o','StrictHostKeyChecking=accept-new',
+    '-i',file('lab_ssh'),'-o','IdentitiesOnly=yes','-o','StrictHostKeyChecking=accept-new',
     '-o','UserKnownHostsFile=lab_hosts','-o','ExitOnForwardFailure=yes','-o','ServerAliveInterval=15',
     '-o','ConnectTimeout=15','-p','443','-R','0:127.0.0.1:39142','tcp@free.pinggy.io'],
     {stdio:['ignore',fd,fd],cwd:dir,detached:true,windowsHide:true});
