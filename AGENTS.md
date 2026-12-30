@@ -1,6 +1,6 @@
 # Working on TAF
 
-TAF is an ESM terminal application framework. This branch develops 1.5 against an isolated snapshot. See [decisions and release gates](docs/roadmap-1.5.md).
+TAF is an ESM terminal application framework. For 1.6.0, see the [release guide](docs/release.md) and [1.6 design history](docs/roadmap-1.6.md).
 
 ## First application
 

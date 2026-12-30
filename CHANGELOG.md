@@ -1,9 +1,14 @@
 # TAF changelog
 
-## 1.6.0-dev.1 (unreleased)
+## 1.6.0 · 30 December 2026
+
+[Install or upgrade](docs/release.md) · [Download Core, Kit and source](https://github.com/lowtolerance/TAF/releases/tag/v1.6.0)
+
+- Run fixed-step updates with keyboard fallback, negotiated input and optional per-session graphics. Keep the same application usable in a narrow workspace.
+- Reduce repeated width calculations, screen allocations and truecolor projection on idle frames. See the [endurance results and limits](docs/release.md#consolidated-qualification).
+- Upgrade from 1.2 with the intervening JSX, localization, accessibility, packaging and Studio features documented below. Existing manifest targets can stay in place.
 
 - Integrate Office and nested links with creative input, scheduled audio, Stepdeck and Studio supervision. Carry forward 1.5 manifest support. Pair Kit guide 0.2.3 with this core.
-
 - Draw RGB565 images in any view with [`Bitmap`](docs/bitmap.md). Every caller gets half blocks. A host can pass `bitmap: bitmapSurface(caps, 'auto')` to a session so a full-screen image reaches that caller as Kitty or Sixel pixels. Overlays and dialogs return to text. Try `npm run bitmap`.
 - Give Sixel a palette chosen for each image, up to 256 colors, and scale small images to fill the same cells as Kitty. Set `sixelColors` for a terminal with fewer registers.
 - Export an app as one self-contained web page with [`taf build --web`](docs/web.md). The page runs the app without a server and includes keys, touch, pointer, reading text, saved settings and optional sound. Use `mount` from `@lowtolerance/taf/web` to place an app in a page of your own.

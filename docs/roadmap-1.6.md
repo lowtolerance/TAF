@@ -1,5 +1,7 @@
 # TAF 1.6 — real-time applications and integrated development
 
+For 1.6.0 downloads, the revised endurance window and outstanding checks, see the [release guide](release.md). The planning record below preserves the original milestones.
+
 **Decision record: 26 December 2026. Development only.** No promotion, package publication, downstream pin changes, production access or deployment is authorized. 1.6 builds on 1.5's developer and graphics foundations, not a replacement runtime.
 
 ## R1 development snapshot, 27 December 2026
