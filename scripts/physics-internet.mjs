@@ -22,7 +22,7 @@ const peer=remote?JSON.parse(read('peer/public.json')):null;
 const tls=remote?{key:read('lab.key'),cert:read('lab.pem'),ca:peer.cert,rejectUnauthorized:true}:null;
 if(remote){
   assert.equal(peer.platform,process.platform==='win32'?'linux':'win32');
-  assert.match(peer.host,/^[a-z0-9.-]+\.pinggy\.(link|io|online|network)$/);
+  assert.ok(/^[a-z0-9-]+\.run\.pinggy-free\.link$/.test(peer.host),'Unexpected relay domain');
   assert.ok(Number.isInteger(peer.port)&&peer.port>0&&peer.port<=65535);
 }
 const hash=({snapshot,meta})=>createHash('sha256').update(JSON.stringify([snapshot,meta])).digest('hex');
