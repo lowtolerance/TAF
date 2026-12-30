@@ -19,6 +19,8 @@ try {
   const [pkg] = JSON.parse(npm(root, 'pack', '--json', '--pack-destination', dir));
   const files = new Set(pkg.files.map(entry => entry.path));
   for (const name of ['examples/lantern-run/app.js',
+      'docs/game-ai.md','docs/game-behavior.md','docs/game-navigation.md','docs/game-perception.md',
+      'examples/night-watch/app.js','examples/night-watch/simulation.js','examples/night-watch/art.js',
       'docs/game-world.md','docs/game-assets.md','examples/star-ferry/app.js',
       ...['game','2d','platformer','levels'].flatMap(folder=>['src/'+folder+'/index.js','src/'+folder+'/index.d.ts','docs/'+folder+'.md']),
       'src/physics/index.js','src/physics/index.d.ts','docs/physics.md','examples/physics-lab/app.js',
@@ -62,7 +64,7 @@ try {
       'src/dev/web/index.html','src/dev/web/client.js','src/dev/web/style.css','src/dev/web/mark.svg'])
     assert.ok(files.has(name), name);
   for (const path of files)
-    assert.match(path, /^(src\/|examples\/|docs\/(game|game-world|game-assets|2d|platformer|levels|physics|scene3d|scene3d-obj|scene3d-sequence|web|editing|touch|midi|declarative|terminal-fonts|client-negotiation|w10-ecosystem|sprites|tick-audio|exchanges|fixed-step|input-1\.6|sdk|agents|studio|graphics|bitmap|intents|security|registry|roadmap-1\.5|roadmap-1\.6|deep-links|views|responsive|animation|audio|localization|semantics|translation-tools|packages|package-cli|catalog|ssh|components|focus|workbench|widgets|data-entry|development|sqlite|release|live|foundations|panels)\.md$|LICENSE$|CHANGELOG\.md$|README\.md$|package\.json$)/);
+    assert.match(path, /^(src\/|examples\/|docs\/(game|game-ai|game-behavior|game-navigation|game-perception|game-world|game-assets|2d|platformer|levels|physics|scene3d|scene3d-obj|scene3d-sequence|web|editing|touch|midi|declarative|terminal-fonts|client-negotiation|w10-ecosystem|sprites|tick-audio|exchanges|fixed-step|input-1\.6|sdk|agents|studio|graphics|bitmap|intents|security|registry|roadmap-1\.5|roadmap-1\.6|deep-links|views|responsive|animation|audio|localization|semantics|translation-tools|packages|package-cli|catalog|ssh|components|focus|workbench|widgets|data-entry|development|sqlite|release|live|foundations|panels)\.md$|LICENSE$|CHANGELOG\.md$|README\.md$|package\.json$)/);
 
   writeFileSync(join(dir,'package.json'), '{"private":true,"type":"module"}');
   npm(dir, 'install', '--no-save', join(dir,pkg.filename));
@@ -72,6 +74,11 @@ try {
   execFileSync(process.execPath,['--input-type=module','-e',`
     import {createGame,packGameAssets,loadGameAssets} from '@lowtolerance/taf/game';
     import './node_modules/@lowtolerance/taf/examples/star-ferry/app.js';
+    import './node_modules/@lowtolerance/taf/examples/night-watch/app.js';
+    import {createWatch} from './node_modules/@lowtolerance/taf/examples/night-watch/simulation.js';
+    const watch=createWatch();
+    watch.move('wait');
+    if (watch.game.world.tick!==1) throw Error('Packed AI example failed');
     const assets=loadGameAssets(packGameAssets({version:1,sprites:{player:{glyph:'@',fg:14}}}));
     const game=createGame({scenes:{start:{entities:[{components:{sprite:'player'}}]}}});
     game.enter('start');

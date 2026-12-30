@@ -1,0 +1,118 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {setImmediate as turn} from 'node:timers/promises';
+import {runApp} from '@lowtolerance/taf/runtime';
+import {TerminalSession} from '@lowtolerance/taf/session';
+import {MemoryTransport} from '@lowtolerance/taf/transport/memory';
+import {makeCaps} from '@lowtolerance/taf/term/caps';
+import {assertAccessible,assertCleanCapture,captureApp} from '@lowtolerance/taf/testing';
+import nightWatch from '../examples/night-watch/app.js';
+import {createWatch,wall} from '../examples/night-watch/simulation.js';
+import {pixels} from '../examples/night-watch/art.js';
+
+const escape='wwddwddxdwwwwdddddssssdddsssddd';
+const actions={w:'up',a:'left',s:'down',d:'right',x:'whistle',' ':'wait'};
+const play=(watch,keys)=>{ for (const k of keys) watch.move(actions[k]); };
+
+test('a whistle pulls a guard off patrol, lost sight freezes the target and a restored run agrees',()=>{
+  const watch=createWatch(), {game,guards,player}=watch, [one]=guards;
+  const memory=()=>game.world.get(one,'memory');
+  play(watch,escape.slice(0,8));
+  assert.equal(memory().sense,'sound');
+  assert.deepEqual(watch.destination(one),{x:5,y:5,tick:7});
+  play(watch,'dw');
+  assert.equal(memory().sense,'sight');
+  const save=JSON.parse(JSON.stringify(game.snapshot()));
+  play(watch,'w');
+  assert.deepEqual(watch.destination(one),{x:6,y:4,tick:9});
+  assert.deepEqual(watch.pos(player),{x:6,y:3});
+  const restored=createWatch();
+  restored.game.restore(save);
+  play(restored,'w');
+  for (const key of escape.slice(11)) {
+    play(watch,key);
+    play(restored,key);
+    assert.deepEqual(restored.game.snapshot(),game.snapshot());
+    assert.notDeepEqual(watch.pos(guards[0]),watch.pos(guards[1]));
+    for (const id of guards) {
+      for (const p of watch.path(id)) assert.ok(!wall(p.x,p.y));
+    }
+  }
+  assert.equal(watch.result(),'escaped');
+  assert.equal(memory().target,null);
+  assert.equal(game.world.tick,31);
+});
+
+test('a guard can catch a stationary runner and the round then stops',()=>{
+  const watch=createWatch();
+  play(watch,escape.slice(0,10)+' ');
+  assert.equal(watch.result(),'caught');
+  const save=watch.game.snapshot();
+  play(watch,'wda');
+  assert.deepEqual(watch.game.snapshot(),save);
+});
+
+for (const [tier,caps] of [
+  ['ansi16',makeCaps('ansi')],
+  ['indexed256',makeCaps('modern',{color:256})],
+  ['truecolor',makeCaps('modern')],
+  ['graphics',makeCaps('web')],
+]) test('Night Watch 40x14 complete stealth run and intel through '+tier,async t=>{
+  const cells=tier==='graphics';
+  const wire=new MemoryTransport({cols:40,rows:14,caps,cells});
+  if (cells) wire.pixels={width:8,height:16};
+  const session=new TerminalSession(wire);
+  t.after(()=>session.close());
+  const running=runApp(session,nightWatch);
+  running.catch(()=>{});
+  const text=()=>session.screen.ch.join('');
+  await turn();
+  assert.match(text(),/NIGHT WATCH +GET K +T0/);
+  const out=wire.take();
+  if (cells) {
+    const image=out.at(-1).images[0];
+    assert.equal(image.pixels.length,pixels.width*pixels.height);
+    assert.ok(new Set(image.pixels).size>25);
+  } else {
+    for (const glyph of ['@','#',':','<','>','K','E']) assert.ok(text().includes(glyph));
+    const bytes=out.map(buf=>Buffer.from(buf).toString('latin1')).join('');
+    if (tier==='ansi16') assert.doesNotMatch(bytes,/\x1b\[(?:\d+;)*(?:38|48);[25];/);
+    if (tier==='indexed256') assert.match(bytes,/38;5;\d+/);
+    if (tier==='truecolor') assert.match(bytes,/38;2;93;255;220/);
+  }
+  async function send(keys) {
+    for (const ch of keys) {
+      wire.send(cells ? {name:'char',ch} : caps.encode(ch));
+      await turn();
+      wire.take();
+    }
+  }
+  await send('i');
+  assert.match(text(),/G1 PATROL +post/);
+  assert.match(text(),/GET K +T0/);
+  await send(escape.slice(0,8));
+  assert.match(text(),/G1 LISTEN +sound 5,5/);
+  await send('dw');
+  assert.match(text(),/G1 CHASE +sight 6,4/);
+  await send('w');
+  assert.match(text(),/G1 SEARCH +sight 6,4/);
+  await send(escape.slice(11));
+  assert.match(text(),/KEY HELD +T31/);
+  assert.match(text(),/ESCAPED/);
+  await send('r');
+  assert.match(text(),/GET K +T0/);
+  await send(escape.slice(0,10)+' ');
+  assert.match(text(),/CAUGHT/);
+  await send('q');
+  await running;
+});
+
+test('the plain reader reports relative danger, positions, directions and objectives',async()=>{
+  const result=await captureApp(nightWatch,{profile:'ansi',cols:40,rows:14,plain:true,steps:[{key:'up'}]});
+  assertCleanCapture(result);
+  assertAccessible(result);
+  assert.match(result.text,/You at 1,7/);
+  assert.match(result.text,/Key 8,1/);
+  assert.match(result.text,/Guard 1 patrol at 7,4 facing right/);
+  assert.match(result.text,/Outside current sight/);
+});

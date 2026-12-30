@@ -12,6 +12,10 @@ scenes and [asset packs](game-assets.md). These APIs are optional. Import
 services. One simulation can be presented to multiple callers. Give unrelated
 sessions separate games.
 
+For decision systems, line of sight, hearing, pathfinding and steering, see
+[Game AI and Night Watch](game-ai.md). Run `npm run night-watch` and press I
+to inspect a guard without advancing the simulation.
+
 ## Define and enter a scene
 
 ```js
