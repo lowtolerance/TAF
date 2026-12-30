@@ -10,7 +10,7 @@ const night=ink(0,17,0x0b1431), sky=ink(4,24,0x134975), mist=ink(6,37,0x278eab);
 const ridge=ink(4,18,0x1d355e), pine=ink(0,16,0x081127), deep=ink(8,60,0x313d57);
 const moon=ink(15,231,0xeaffff), ice=ink(14,87,0x5aecff), silver=ink(7,146,0x9dbacf,8);
 const coral=ink(9,203,0xff414b,1), amber=ink(11,220,0xffb526,3), pink=ink(13,207,0xff59b7);
-const green=ink(10,121,0x5dffaf), orange=ink(3,208,0xf5651a);
+const asphalt=ink(8,59,0x26324f), green=ink(10,121,0x5dffaf), orange=ink(3,208,0xf5651a);
 function skyLine(scene,x,detail,depth) {
   const skyX=x*.96;
   scene.box(skyX,6,18,140,55,.2,night);
@@ -18,7 +18,8 @@ function skyLine(scene,x,detail,depth) {
   scene.box(skyX,-2,16,140,14,.1,mist);
   for(let i=0;i<38;i++) {
     const px=(i*17%41)-20, y=7.3+(i*13%37)*.18;
-    scene.box(skyX+px,y,15,.065,.065,.05,i%2?silver:moon);
+    const size=detail?.065:.22;
+    scene.box(skyX+px,y,15,size,size,.05,i%2?silver:moon);
   }
   const disk=scene.group({x:x*.97+7,y:depth?5.1:6.25,z:13});
   const bands=detail?29:11;
@@ -105,6 +106,16 @@ export function paintTrack(scene,bay,player,detail,helpers) {
   const [x,,z=0]=follow?.body.position??[0,0];
   const focus=x+2.2;
   skyLine(scene,focus,detail,depth);
+  // Tall terminals can see well below the deck. Close the gaps at joins
+  // with a continuous cutaway behind the angled road sections.
+  scene.box(focus,-20.04,0,100,40,depth?11.9:1.5,deep);
+  if(!depth && aspect<1.45) {
+    scene.box(focus,-23.8,0,100,40,1.52,night);
+    for(let i=-5;i<=5;i++){
+      const x=(Math.floor(focus/3)+i)*3;
+      scene.box(x,-4.3-Math.cos(x)*.2,-.77,2.5,.16,.04,ridge);
+    }
+  }
   for(const [road,kind] of bay.pieces) {
     if(kind!=='road') continue;
     const [length,,width=1.6]=road.size;
@@ -112,7 +123,7 @@ export function paintTrack(scene,bay,player,detail,helpers) {
     const g=scene.group();
     pose(g,road);
     g.box(0,-1.45,0,length+.15,3.85,width,deep);
-    g.box(0,.42,0,length,.16,width,night);
+    g.box(0,.42,0,length,.16,width,depth?asphalt:night);
     for(const side of [-1,1]){
       g.box(0,.495,side*(width/2-.07),length,.06,.14,ice);
       for(let i=0;i<Math.floor(length);i++)

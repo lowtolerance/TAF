@@ -88,3 +88,19 @@ test('Rally peers drive independently across seat changes, bay switches and rese
   assert.equal(room.bay.dimensions,3);
   assert.ok(!room.bay.ride && !room.bay.course);
 });
+
+test('portrait ANSI keeps the rock face below the course on the descent',async t=>{
+  const room=await createLab(), p=room.join();
+  t.after(()=>{p.leave();room.free();});
+  p.input('a');
+  for(let i=0;i<200;i++) {
+    if(i>20 && i%8===0) p.input('right');
+    p.update();
+  }
+  const frame=createDisplay()(room,p,'ansi16',40,32);
+  for(let y=25;y<29;y++) for(let x=0;x<40;x++){
+    const i=y*40+x;
+    assert.notEqual(frame.bg[i],6,'sky behind road at '+x+','+y);
+    if(frame.ch[i]!==' ') assert.notEqual(frame.fg[i],6);
+  }
+});
