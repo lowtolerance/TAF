@@ -3,7 +3,7 @@
 
 enum { TAF_HOME = TAF_BYPASS+1, TAF_REMOTE = 0x80 };
 typedef enum { PEDAL, TEMPO, PRESETS, LAUNCHER, DIAGNOSTICS, PORTABLE } taf_page;
-typedef struct { int v[16]; uint8_t focus; } taf_portable;
+typedef struct { int v[16], previous[16], items[4][12]; uint8_t focus; } taf_portable;
 typedef struct {
     taf_core core;
     taf_portable portable;

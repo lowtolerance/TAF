@@ -2,6 +2,7 @@
 #pragma once
 // be49304815ccd2657686690b87ba7d54afe2bb697538d05c1aaa97d773b011e9
 // 3b1d7a1c598e124c5d09d44a120259aca920bb028346c68d3449300a2d1ec2d0
+// 3144b346654e5bf39abe0c4a4430ef3e98d91ed8dd7bf651f0e3b037d76ce9fa
 static inline int portable_bound(int n) { return n<0 ? 0 : n>9999 ? 9999 : n; }
 static bool portable_0_mount(taf_core *c) {
     *(taf_portable *)c->state = (taf_portable){.v={false,false,false,false}};
@@ -77,8 +78,74 @@ static void portable_1_view(taf_canvas *v,const void *state) {
     snprintf(line,sizeof line,"%s","Left -1    Right / Select +1");
     taf_text(v,0+(40-strlen(line))/2,13,line,11);
 }
+
+static void portable_2_commit(taf_core *c,bool mount) {
+    taf_portable *s=c->state;
+    if (mount || s->previous[3] != s->v[3]) { s->v[2] = s->v[3]; }
+    for (int j=0;j<16;j++) s->previous[j]=s->v[j];
+}
+static bool portable_2_mount(taf_core *c) {
+    *(taf_portable *)c->state = (taf_portable){.v={1,false,0,2},.items={{3,7}}};
+    portable_2_commit(c,true);
+    return true;
+}
+static bool portable_2_event(taf_core *c,taf_event e) {
+    taf_portable *s=c->state;
+    if (e.kind==TAF_TIMER_EVENT) {
+        switch (e.id) {
+        case 0: if (s->v[3]) { for (int j=1;j<s->v[3];j++) s->items[0][j-1] = s->items[0][j]; s->v[3]--; } s->v[1] = false; break;
+        default: return false;
+        }
+        portable_2_commit(c,false); return true;
+    }
+    if (e.kind!=TAF_KEY_EVENT) return false;
+    if (taf_navigate(e.id,&s->focus,4)) return true;
+    if (s->focus==0 && e.id==TAF_ENTER) { if (s->v[3] < 5) { s->items[0][s->v[3]] = s->v[0]; s->v[3]++; } portable_2_commit(c,false); return true; }
+    if (s->focus==0 && e.id==TAF_LEFT) { s->v[0] = portable_bound(s->v[0] - 1); portable_2_commit(c,false); return true; }
+    if (s->focus==0 && e.id==TAF_RIGHT) { s->v[0] = portable_bound(s->v[0] + 1); portable_2_commit(c,false); return true; }
+    if (s->focus==1 && e.id==TAF_ENTER) { s->v[1] = true; taf_schedule(c,0,1000,0); portable_2_commit(c,false); return true; }
+    if (s->focus==2 && e.id==TAF_ENTER) { if (s->v[3]) { s->v[3]--; } portable_2_commit(c,false); return true; }
+    if (s->focus==3 && e.id==TAF_ENTER) { s->v[3] = 0; portable_2_commit(c,false); return true; }
+    return false;
+}
+static void portable_2_view(taf_canvas *v,const void *state) {
+    const taf_portable *s=state;
+    char line[128];
+    (void)s; (void)line;
+    snprintf(line,sizeof line,"%s%d%s","SET LIST   ",s->v[2]," / 5");
+    taf_text(v,0+(40-strlen(line))/2,0,line,14);
+    if (s->v[3]>0) {
+    snprintf(line,sizeof line,"%s%d%s%d%s","",portable_bound(0 + 1),". Song ",s->items[0][0],"");
+    taf_text(v,0+(40-strlen(line))/2,2,line,7);
+    }
+    if (s->v[3]>1) {
+    snprintf(line,sizeof line,"%s%d%s%d%s","",portable_bound(1 + 1),". Song ",s->items[0][1],"");
+    taf_text(v,0+(40-strlen(line))/2,3,line,7);
+    }
+    if (s->v[3]>2) {
+    snprintf(line,sizeof line,"%s%d%s%d%s","",portable_bound(2 + 1),". Song ",s->items[0][2],"");
+    taf_text(v,0+(40-strlen(line))/2,4,line,7);
+    }
+    if (s->v[3]>3) {
+    snprintf(line,sizeof line,"%s%d%s%d%s","",portable_bound(3 + 1),". Song ",s->items[0][3],"");
+    taf_text(v,0+(40-strlen(line))/2,5,line,7);
+    }
+    if (s->v[3]>4) {
+    snprintf(line,sizeof line,"%s%d%s%d%s","",portable_bound(4 + 1),". Song ",s->items[0][4],"");
+    taf_text(v,0+(40-strlen(line))/2,6,line,7);
+    }
+    snprintf(line,sizeof line,"%s%d%s","Add song ",s->v[0],"");
+    taf_button(v,8,line,s->focus==0 ? 224 : 7);
+    snprintf(line,sizeof line,"%s",(s->v[1] ? "Counting in..." : "Play next in 1 second"));
+    taf_button(v,9,line,s->focus==1 ? 224 : 7);
+    snprintf(line,sizeof line,"%s","Remove last");
+    taf_button(v,10,line,s->focus==2 ? 224 : 7);
+    snprintf(line,sizeof line,"%s","Clear");
+    taf_button(v,11,line,s->focus==3 ? 224 : 7);
+}
 static const struct { const char *title; taf_app app; } portable_apps[] = {
     {"Sound check",{portable_0_mount,portable_0_event,portable_0_view,NULL}},
     {"Scorekeeper",{portable_1_mount,portable_1_event,portable_1_view,NULL}},
+    {"Set list",{portable_2_mount,portable_2_event,portable_2_view,NULL}},
 };
 enum { PORTABLE_COUNT = sizeof portable_apps/sizeof *portable_apps };

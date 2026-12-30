@@ -40,30 +40,82 @@ function parse(source,name) {
       fail(n,'Expected printable ASCII fitting '+max+' cells');
     return text;
   }
+  const val=(type,js,c=js,size=type==='int'?4:1)=>({type,js,c,size});
   const body=fn.body.statements;
+  const names=new Set(),setters=new Map(),lists=new Map(),locals=new Map();
+  const effects=[],tasks=[],watched=new Set();
+  function bind(n) {
+    if (!n||!ts.isIdentifier(n)||names.has(n.text)) fail(n,'Expected unique identifier');
+    names.add(n.text);
+    return n.text;
+  }
+  function call(n,id) {
+    return n&&ts.isCallExpression(n)&&!n.questionDotToken&&n.expression.getText()===id;
+  }
   for (const stmt of body.slice(0,-1)) {
-    if (!ts.isVariableStatement(stmt)||!(stmt.declarationList.flags & ts.NodeFlags.Let))
-      fail(stmt,'Only local let state before return is supported');
-    for (const d of stmt.declarationList.declarations) {
-      const k=d.name.getText(),v=d.initializer;
-      if (!ts.isIdentifier(d.name)||slots.has(k)||slots.size>=16||!v)
-        fail(d,'Expected a unique initialized state variable (limit 16)');
+    if (ts.isExpressionStatement(stmt)&&call(stmt.expression,'useEffect')) {
+      const args=stmt.expression.arguments;
+      if (args.length!==2||!ts.isArrayLiteralExpression(args[1])||effects.length>=8)
+        fail(stmt,'Expected useEffect(callback, [state]) (limit 8)');
+      const deps=args[1].elements.map(d=>{
+        const length=ts.isPropertyAccessExpression(d)&&!d.questionDotToken&&d.name.text==='length';
+        const dep=slot(length?d.expression:d);
+        if (length!==(dep.type==='list')) fail(d,'Depend on scalar state or list.length');
+        return dep.i;
+      });
+      for (const i of deps) watched.add(i);
+      effects.push({deps,steps:handler(args[0],true)});
+      continue;
+    }
+    if (!ts.isVariableStatement(stmt)||effects.length) fail(stmt,'Declare state before effects');
+    const decl=stmt.declarationList,hook=!!(decl.flags & ts.NodeFlags.Const);
+    if (!hook&&!(decl.flags & ts.NodeFlags.Let)) fail(stmt,'Expected let state or const hook');
+    for (const d of decl.declarations) {
+      let v=d.initializer,key=d.name,setter;
+      if (!v||slots.size>=16) fail(d,'Expected initialized state (limit 16)');
+      if (hook&&call(v,'useList')) {
+        const k=bind(key),[seed,cap]=v.arguments;
+        const limit=integer(cap,1,12);
+        if (lists.size>=4||v.arguments.length!==2||!ts.isArrayLiteralExpression(seed)||seed.elements.length>limit)
+          fail(d,'Expected useList([integers], capacity) (limit 4 lists)');
+        const values=seed.elements.map(x=>integer(x,0,9999));
+        const list={i:slots.size,type:'list',value:values.length,index:lists.size,values,limit};
+        lists.set(k,list);
+        slots.set(k,list);
+        continue;
+      }
+      if (hook) {
+        if (!call(v,'useState')||v.arguments.length!==1||!ts.isArrayBindingPattern(key)||key.elements.length!==2||
+            key.elements.some(e=>!ts.isBindingElement(e)||e.initializer||e.dotDotDotToken))
+          fail(d,'Expected const [value, setter] = useState(literal)');
+        setter=bind(key.elements[1].name);
+        key=key.elements[0].name;
+        v=v.arguments[0];
+      }
       const flag=[ts.SyntaxKind.TrueKeyword,ts.SyntaxKind.FalseKeyword].includes(v.kind);
-      slots.set(k,{i:slots.size,type:flag?'bool':'int',value:flag?v.kind===ts.SyntaxKind.TrueKeyword:integer(v,0,9999)});
+      const state={i:slots.size,hook,type:flag?'bool':'int',value:flag?v.kind===ts.SyntaxKind.TrueKeyword:integer(v,0,9999)};
+      slots.set(bind(key),state);
+      if (hook) setters.set(setter,state);
     }
   }
   function slot(n) {
-    if (!n || !ts.isIdentifier(n)||!slots.has(n.getText())) fail(n,'Unknown local state');
-    return slots.get(n.getText());
+    if (!n || !ts.isIdentifier(n)||!slots.has(n.text)) fail(n,'Unknown local state');
+    return slots.get(n.text);
   }
-  const val=(type,js,c=js,size=type==='int'?4:1)=>({type,js,c,size});
   function expr(node,depth=0) {
     const n=unwrap(node);
     if (!n||depth>12) fail(n,'Expected a bounded expression');
     const sub=x=>expr(x,depth+1);
     if (ts.isIdentifier(n)) {
+      if (locals.has(n.text)) return locals.get(n.text);
       const s=slot(n);
+      if (s.type==='list') fail(n,'Use list.length or list.map');
       return val(s.type,'s['+s.i+']','s->v['+s.i+']');
+    }
+    if (ts.isPropertyAccessExpression(n)&&!n.questionDotToken&&n.name.text==='length') {
+      const l=slot(n.expression);
+      if (l.type!=='list') fail(n,'Expected list');
+      return val('int','s['+l.i+']','s->v['+l.i+']');
     }
     if (ts.isNumericLiteral(n)) return val('int',String(integer(n,0,9999)));
     if (n.kind===ts.SyntaxKind.TrueKeyword||n.kind===ts.SyntaxKind.FalseKeyword) return val('bool',n.getText());
@@ -95,18 +147,62 @@ function parse(source,name) {
     }
     fail(n,'Unsupported expression');
   }
-  function handler(n) {
-    if (!n || !ts.isArrowFunction(n)||n.parameters.length||n.modifiers) fail(n,'Expected () => assignment');
+  function handler(n,effect=false) {
+    if (!n||!ts.isArrowFunction(n)||n.parameters.length) fail(n,'Expected arrow handler');
+    const async=n.modifiers?.[0]?.kind===ts.SyntaxKind.AsyncKeyword;
     const steps=ts.isBlock(n.body)?n.body.statements.map(x=>ts.isExpressionStatement(x)?x.expression:null):[n.body];
-    if (!steps.length||steps.length>16) fail(n,'Expected 1..16 assignments');
-    return steps.map(step=>{
+    if (!steps.length||steps.length>16) fail(n,'Expected 1..16 actions');
+    const result=[];
+    let target=result;
+    for (const step of steps) {
       const a=unwrap(step);
-      if (!a||!ts.isBinaryExpression(a)||a.operatorToken.kind!==ts.SyntaxKind.EqualsToken)
-        fail(a??n,'Only direct state assignments are supported');
-      const dest=slot(a.left),v=expr(a.right);
+      if (!a) fail(n,'Expected action');
+      if (ts.isAwaitExpression(a)) {
+        const op=a.expression;
+        if (!async||target!==result||tasks.length>=8||!call(op,'delay')||op.arguments.length!==1)
+          fail(a,'Expected one await delay(ms) per async handler (8 timers per app)');
+        const ms=integer(op.arguments[0],1,60000),id=tasks.length;
+        target=[];
+        tasks.push(target);
+        result.push({js:'schedule('+id+','+ms+');',c:'taf_schedule(c,'+id+','+ms+',0);'});
+        continue;
+      }
+      let dest,rhs;
+      if (ts.isCallExpression(a)&&!a.questionDotToken) {
+        const f=a.expression,args=a.arguments;
+        if (ts.isPropertyAccessExpression(f)&&!f.questionDotToken) {
+          const l=slot(f.expression),op=f.name.text;
+          if (l.type!=='list'||!['push','pop','clear','shift'].includes(op)||args.length!==Number(op==='push'))
+            fail(a,'Expected list.push(integer), pop(), shift() or clear()');
+          if (effect&&watched.has(l.i)) fail(a,'Effect writes a watched dependency');
+          const v=args.length?expr(args[0]):null;
+          if (v&&v.type!=='int') fail(a,'Expected integer item');
+          function mutate(size,data,value) {
+            if (op==='push') return 'if ('+size+' < '+l.limit+') { '+data+'['+size+'] = '+value+'; '+size+'++; }';
+            if (op==='clear') return size+' = 0;';
+            const move=op==='shift'?'for (int j=1;j<'+size+';j++) '+data+'[j-1] = '+data+'[j]; ':'';
+            return 'if ('+size+') { '+move+size+'--; }';
+          }
+          target.push({js:mutate('s['+l.i+']','items['+l.index+']',v?.js).replace('for (int','for (let'),
+            c:mutate('s->v['+l.i+']','s->items['+l.index+']',v?.c)});
+          continue;
+        }
+        if (!ts.isIdentifier(f)||!setters.has(f.text)||args.length!==1) fail(a,'Expected state setter');
+        dest=setters.get(f.text);
+        rhs=args[0];
+      } else {
+        if (!ts.isBinaryExpression(a)||a.operatorToken.kind!==ts.SyntaxKind.EqualsToken) fail(a,'Expected assignment');
+        dest=slot(a.left);
+        if (dest.hook||dest.type==='list') fail(a,'Use hook setter or list method');
+        rhs=a.right;
+      }
+      if (effect&&watched.has(dest.i)) fail(a,'Effect writes a watched dependency');
+      const v=expr(rhs);
       if (v.type!==dest.type) fail(a,'Assignment changes state type');
-      return {js:'s['+dest.i+'] = '+v.js+';',c:'s->v['+dest.i+'] = '+v.c+';'};
-    });
+      target.push({js:'s['+dest.i+'] = '+v.js+';',c:'s->v['+dest.i+'] = '+v.c+';'});
+    }
+    if (async&&(target===result||!target.length)) fail(n,'Expected delay and continuation');
+    return result;
   }
   function content(n,children,max) {
     if (children.length!==1) fail(n,'Expected one label or template');
@@ -152,7 +248,26 @@ function parse(source,name) {
         title=str('title',28);
         if (!title.trim()) fail(n,'Missing launcher title');
       }
-      for (const child of children) visit(child,box,depth+1);
+      for (const child of children) {
+        if (!ts.isJsxExpression(child)) { visit(child,box,depth+1); continue; }
+        const map=child.expression;
+        if (!map||!ts.isCallExpression(map)||map.questionDotToken||!ts.isPropertyAccessExpression(map.expression)||
+            map.expression.questionDotToken||map.expression.name.text!=='map'||map.arguments.length!==1)
+          fail(child,'Expected list.map');
+        const list=slot(map.expression.expression),cb=map.arguments[0];
+        if (list.type!=='list'||!ts.isArrowFunction(cb)||cb.modifiers||cb.parameters.length<1||cb.parameters.length>2||
+            cb.parameters.some(p=>p.initializer||p.dotDotDotToken)||!ts.isJsxElement(unwrap(cb.body))||
+            unwrap(cb.body).openingElement.tagName.getText()!=='text') fail(child,'Expected (item, index) => <text>');
+        const args=cb.parameters.map(p=>bind(p.name));
+        for (let j=0;j<list.limit;j++) {
+          locals.set(args[0],val('int','items['+list.index+']['+j+']','s->items['+list.index+']['+j+']'));
+          if (args[1]) locals.set(args[1],val('int',String(j)));
+          if (j>=box.h) fail(child,'List exceeds available rows');
+          visit(cb.body,{...box,y:box.y+j,h:box.h-j},depth+1);
+          widgets.at(-1).guard={js:'s['+list.i+']>'+j,c:'s->v['+list.i+']>'+j};
+        }
+        for (const k of args) { locals.delete(k); names.delete(k); }
+      }
       return;
     }
     if (widgets.length>=32) fail(n,'Too many widgets');
@@ -188,17 +303,50 @@ function parse(source,name) {
   if (!ret||!ts.isReturnStatement(ret)) fail(fn,'Expected return of a layer');
   visit(ret.expression,{x:0,y:0,w:40,h:15},0);
   if (!widgets.length) fail(fn,'Empty application');
-  return {title,widgets,buttons,initial:[...slots.values()].map(s=>s.value)};
+  return {title,widgets,buttons,tasks,effects,lists:[...lists.values()].map(l=>l.values),initial:[...slots.values()].map(s=>s.value)};
 }
 
-function desktop({widgets,buttons,initial}) {
+// Effects run in declaration order after a complete action. A later effect
+// cannot write an earlier dependency, so one pass always settles.
+function effectCode(effects,lang) {
+  const native=lang==='c',state=native?'s->v':'s',prev=native?'s->previous':'previous';
+  return effects.map(({deps,steps})=>{
+    const checks=deps.map(i=>prev+'['+i+'] !='+(native?'':'=')+' '+state+'['+i+']');
+    return '    if ('+['mount',...checks].join(' || ')+') { '+steps.map(a=>a[lang]).join(' ')+' }';
+  }).join('\n');
+}
+function runtimeJS({lists,effects,tasks}) {
+  return (lists.length?'  const items='+q(lists)+';\n':'')+
+    (effects.length?`  let previous;
+  function commit(mount=false) {
+${effectCode(effects,'js')}
+    previous=s.slice();
+  }
+`:'')+
+    (tasks.length?`  let redraw=()=>{},closed=false;
+  const timers=[];
+  function schedule(id,ms) {
+    clock.clearTimeout(timers[id]);
+    timers[id]=clock.setTimeout(()=>{
+      if (closed) return;
+      switch (id) {
+${tasks.map((steps,i)=>'        case '+i+': '+steps.map(a=>a.js).join(' ')+' break;').join('\n')}
+      }
+      ${effects.length?'commit(); ':''}redraw();
+    },ms);
+  }
+`:'')+(effects.length?'  commit(true);\n':'');
+}
+function desktop(ir) {
+  const {widgets,buttons,initial,tasks,effects}=ir;
+  const timed=tasks.length>0;
   const controls=buttons.map(b=>b.id);
   const lines=widgets.map(w=>{
     const props={x:w.x,y:w.y,w:w.w,h:1,fg:w.fg,bg:w.bg,align:w.align};
     if (w.tag==='meter')
       return "h('text',"+q(props)+",bar("+w.value.js+","+w.max+","+w.w+"))";
     const label=w.label.map(v=>'String('+v.js+')').join('+');
-    if (w.tag==='text') return "h('text',"+q(props)+","+label+")";
+    if (w.tag==='text') return (w.guard?w.guard.js+' ? ':'')+"h('text',"+q(props)+","+label+")"+(w.guard?' : null':'');
     return "h('button',{..."+q({...props,id:w.id,focusStyle:{fg:0,bg:14}})+
       ",onActivate:()=>act("+w.index+",'enter')},"+label+")";
   });
@@ -210,26 +358,32 @@ function bar(value,max,width) {
   const n=Math.floor(Math.min(value,max)*width/max);
   return '█'.repeat(n)+'░'.repeat(width-n);
 }
-export default function portable(ui) {
+export default function portable(ui) {${timed?`
+  return runWithClock(ui,globalThis);
+}
+export function runWithClock(ui,clock) {`:''}
   const s=${q(initial)},ids=${q(controls)};
-  function act(i,key) {
-${handlers.join('\n')}
+${runtimeJS(ir)}  function act(i,key) {
+${handlers.join('\n')}${effects.length?'\n    commit();':''}
   }
-  return runView(ui,({cols,rows})=>h('layer',{
+  return runView(ui,${timed?'({cols,rows,invalidate})=>{ redraw=invalidate; return ':'({cols,rows})=>'}h('layer',{
     x:Math.max(0,Math.floor((cols-40)/2)),y:Math.max(0,Math.floor((rows-15)/2)),w:40,h:15},
     ${lines.join(',\n    ')}
-  ),{pointer:true,initialFocus:ids[0],onKey({key},ctx) {
+  )${timed?'; }':''},{pointer:true,initialFocus:ids[0],onKey({key},ctx) {
     if (key.name==='escape'||key.ch==='q') return ctx.exit();
     const i=ids.indexOf(ctx.focused);
     if (i<0) return;
     if (key.name==='down'||key.name==='up')
       ctx.focus(ids[(i+ids.length+(key.name==='down'?1:-1))%ids.length]);
     else act(i,key.name);
-  }});
+  }})${timed?`.finally(()=>{
+    closed=true;
+    for (const timer of timers) clock.clearTimeout(timer);
+  })`:''};
 }
 `;
 }
-function native({widgets,buttons,initial},i) {
+function native({widgets,buttons,initial,lists,tasks,effects},i) {
   const id='portable_'+i;
   const lines=[];
   for (const w of widgets) {
@@ -238,6 +392,7 @@ function native({widgets,buttons,initial},i) {
       lines.push('taf_meter(v,'+w.x+','+w.y+','+w.w+',('+w.value.c+')*'+w.w+'/'+w.max+','+color+');');
       continue;
     }
+    if (w.guard) lines.push('if ('+w.guard.c+') {');
     const fmt=w.label.map(p=>p.type==='text'?'%s':'%d').join('');
     lines.push('snprintf(line,sizeof line,"'+fmt+'",'+w.label.map(p=>p.c).join(',')+');');
     if (w.tag==='button') lines.push('taf_button(v,'+w.y+',line,s->focus=='+w.index+' ? 224 : '+color+');');
@@ -245,16 +400,32 @@ function native({widgets,buttons,initial},i) {
       const offset=w.align==='start'?'0':'('+w.w+'-strlen(line))'+(w.align==='center'?'/2':'');
       lines.push('taf_text(v,'+w.x+'+'+offset+','+w.y+',line,'+color+');');
     }
+    if (w.guard) lines.push('}');
   }
+  const commit=effects.length?id+'_commit(c,false); ':'';
+  const update=effects.length?`static void ${id}_commit(taf_core *c,bool mount) {
+    taf_portable *s=c->state;
+${effectCode(effects,'c')}
+    for (int j=0;j<16;j++) s->previous[j]=s->v[j];
+}
+`:'';
+  const timers=tasks.length?`    if (e.kind==TAF_TIMER_EVENT) {
+        switch (e.id) {
+${tasks.map((steps,j)=>'        case '+j+': '+steps.map(a=>a.c).join(' ')+' break;').join('\n')}
+        default: return false;
+        }
+        ${commit}return true;
+    }
+`:'';
   const cases=buttons.flatMap(b=>Object.entries(b.handlers).map(([key,steps])=>
-    '    if (s->focus=='+b.index+' && e.id==TAF_'+key.toUpperCase()+') { '+steps.map(a=>a.c).join(' ')+' return true; }'));
-  return `static bool ${id}_mount(taf_core *c) {
-    *(taf_portable *)c->state = (taf_portable){.v={${initial.join(',')||0}}};
+    '    if (s->focus=='+b.index+' && e.id==TAF_'+key.toUpperCase()+') { '+steps.map(a=>a.c).join(' ')+' '+commit+'return true; }'));
+  return `${update}static bool ${id}_mount(taf_core *c) {
+    *(taf_portable *)c->state = (taf_portable){.v={${initial.join(',')||0}}${lists.length?',.items={'+lists.map(l=>'{'+(l.join(',')||0)+'}').join(',')+'}':''}};${effects.length?'\n    '+id+'_commit(c,true);':''}
     return true;
 }
 static bool ${id}_event(taf_core *c,taf_event e) {
     taf_portable *s=c->state;
-    if (e.kind!=TAF_KEY_EVENT) return false;
+${timers}    if (e.kind!=TAF_KEY_EVENT) return false;
     if (taf_navigate(e.id,&s->focus,${buttons.length})) return true;
 ${cases.join('\n')}
     return false;

@@ -262,10 +262,45 @@ on desktop. Remote radio input remains limited to the pedal and tempo app.
 | Actions | One assignment or a block with up to 16 sequential assignments. |
 
 The compiler rejects unsupported syntax with the source location. Imports,
-hooks, arbitrary calls, asynchronous work and dynamic lists require porting.
+arbitrary calls and unrestricted promises require porting. See E12 for hooks, lists and timers.
 New app names use lowercase letters, digits and hyphens. The firmware registry
 contains 1 to 16 apps sorted by filename. Commit the generated .js siblings
 and embedded/esp32s3/main/portable_apps.h. When removing a source, also remove
 its generated .js file and rebuild. The source registry controls installation.
 Run `npm run check:jsx` to check for drift and `node embedded/check-portable.mjs`
 to compare desktop and native cells and exercise invalid inputs.
+
+## E12 · Dynamic lists, hooks and async handlers
+
+Run `npm run portable -- setlist` or select **Set list** in the A2 launcher.
+Use Left and Right to select a song number, then Enter to append it.
+Move down and press Enter to start a one-second countdown. You can keep
+editing the queue while it runs. The countdown advances the queue without
+playing audio. See [the shared component](../examples/portable/setlist.jsx).
+
+Declare hooks before the return, without imports. Both targets use one
+instance per mount. Reads observe the latest value, including after a delay.
+
+- `const [n, setN] = useState(0)` reserves a boolean or integer slot.
+  Call the setter with a value of the same type. Writes take effect in order.
+- `const queue = useList([3, 7], 5)` reserves five integer entries.
+  Use `push(n)`, `shift()`, `pop()` or `clear()`. A full push and empty
+  removals do nothing. Up to four lists of 1–12 entries fit per app.
+  Each length uses one of the 16 state slots.
+- `{queue.map((item, i) => <text>{item}</text>)}` draws consecutive rows.
+  The optional index starts at zero. Layout reserves the full capacity,
+  counting each row toward the widget limit. Unused rows disappear.
+- `useEffect(() => setN(queue.length), [queue.length])` runs on mount
+  and when a listed scalar or length changes after an action or continuation.
+  An empty array runs once. Declare up to eight effects after all state.
+  Effects run in source order and cannot write their own or earlier
+  dependencies. This prevents feedback loops.
+- An async effect or button can include one `await delay(250)` with a
+  literal 1–60000 ms duration and at least one action afterward. Each
+  async site owns one of eight timers. Repeating it replaces its pending
+  continuation. Exit cancels all timers. No blocking sleep or native heap
+  allocation is required. Network requests, arbitrary promises and user
+  cleanup callbacks are outside this subset.
+
+Use `node embedded/check-portable.mjs` to compare complete frames with
+controlled clocks, including rapid restarts, empty lists and leaving mid-delay.

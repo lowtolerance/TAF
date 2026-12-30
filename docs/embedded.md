@@ -7,6 +7,7 @@ TAF Embedded includes a standalone C runtime for the ESP32-S3, a USB client and 
 ## Portable JSX apps
 
 Start with `npm run portable -- checklist` or `npm run portable -- scorekeeper`.
+Try `npm run portable -- setlist` for [lists, state hooks and asynchronous countdowns](../embedded/STUDIO.md#e12--dynamic-lists-hooks-and-async-handlers).
 The [portable compiler guide](../embedded/STUDIO.md#e11--portable-jsx-apps) covers shared state, controls, layout and installing another app in the firmware launcher.
 
 ## One pedalboard for desktop and A2

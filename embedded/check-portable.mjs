@@ -3,7 +3,7 @@ import {execFileSync} from 'node:child_process';
 import {readFileSync,mkdtempSync,rmSync,copyFileSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {captureApp,assertCleanCapture,assertAccessible} from '@lowtolerance/taf/testing';
+import {createTestClock,captureApp,assertCleanCapture,assertAccessible} from '@lowtolerance/taf/testing';
 import {appDir,buildApps,compileApps} from './portable.mjs';
 import {root,native,sources} from './targets.mjs';
 import {pack} from './protocol.mjs';
@@ -19,7 +19,16 @@ const fixture={name:'practice.jsx',source:`export default function Practice() {
   </layer>;
 }`};
 const compile=source=>compileApps([{...fixture,source}]);
-const generated=compileApps([...input,fixture]);
+const delayed={name:'delayed.jsx',source:`export default function Delayed() {
+  const [value, setValue] = useState(0);
+  const [settled, setSettled] = useState(9);
+  useEffect(async () => { await delay(100); setSettled(value); }, [value]);
+  return <layer title="Delayed">
+    <text>{settled}</text>
+    <button id="bump" y={2} onActivate={()=>setValue(value+1)}>Increment</button>
+  </layer>;
+}`};
+const generated=compileApps([...input,fixture,delayed]);
 assert.deepEqual(compile(fixture.source),compile(fixture.source.replaceAll('\n','\r\n')));
 for (const [from,to] of [
   ['9998','10000'],['9998','process.exit(1)'],['minutes + 1','false'],['minutes + 1','other + 1'],
@@ -32,6 +41,13 @@ for (const [from,to] of [
 assert.throws(()=>compileApps([fixture,fixture]),/Duplicate/);
 assert.throws(()=>compileApps(Array(17).fill(fixture)),/1\.\.16/);
 
+const demo=input.find(f=>f.name==='setlist.jsx').source;
+for (const [from,to] of [
+  ['3, 7','true'],['7], 5','7], 1'],['7], 5','7], 6'],['queue.push(song)','queue.push(false)'],
+  ['setSong(song - 1)','song = 5'],['setSong(song + 1)','setSong(false)'],
+  ['[queue.length]','[count]'],['[queue.length]','[queue]'],['(item, index)','(song, index)'],
+  ['delay(1000)','fetch(url)'],['delay(1000)','delay(0)'],['delay(1000)','delay(1); await delay(1)'],
+]) assert.throws(()=>compile(demo.replace(from,to)),/practice\.jsx:\d+:\d+/);
 const dir=mkdtempSync(join(tmpdir(),'taf-e11-'));
 const keys=['up','down','left','right','enter','escape','tab','backtab','b','home'];
 try {
@@ -42,26 +58,33 @@ try {
   execFileSync(process.env.CC||(win?'gcc':'cc'),['-std=c11','-Wall','-Wextra','-Werror','-O2',
     '-DCONFIG_TAF_A2=1','-DCONFIG_TAF_I2S=1','-I',native,
     ...sources.map(f=>join(f==='taf_shell.c'?dir:native,f)),join(root,'esp32s3/native/studio.c'),'-o',exe],{stdio:'inherit'});
-  function run(keysIn) {
-    const lines=execFileSync(exe,[],{encoding:'utf8',input:keysIn.map((key,i)=>(i+1)+' '+keys.indexOf(key)+'\n').join('')}).trim().split(/\r?\n/);
-    assert.equal(lines.length,keysIn.length+1);
+  function run(keysIn,silent=0) {
+    let time=0;
+    const lines=execFileSync(exe,[],{encoding:'utf8',input:keysIn.map(key=>(time+=typeof key==='number'?key:1)+' '+keys.indexOf(key)+'\n').join('')}).trim().split(/\r?\n/);
+    assert.equal(lines.length,keysIn.length+1-silent);
     return lines.map(line=>Buffer.from(line.split(' ').at(-1),'hex'));
   }
   const text=grid=>grid.filter((_,i)=>!(i%2)).toString('latin1');
   for (const [id,trace] of [
     ['checklist',['enter','down','enter','tab','enter','down','enter','down','enter','backtab','up','enter']],
     ['scorekeeper',['left','right','enter','down','enter','right','right','left','down','enter','tab','backtab']],
+    ['setlist',['right','enter','enter','enter','enter','down','enter','enter',1000,'down','enter','down','enter','up','enter','up','enter']],
+    ['delayed',['enter','enter',100,'enter',100]],
     ['practice',['enter','enter','tab','up']],
   ]) {
-    const index=[...apps,'practice'].indexOf(id);
+    const index=[...apps,'practice','delayed'].indexOf(id);
     assert.ok(index>=0);
     const js=generated.apps[index].desktop.replace("'@lowtolerance/taf'",JSON.stringify(import.meta.resolve('@lowtolerance/taf')));
-    const view=(await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'))).default;
+    const module=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'));
     const open=['right','home',...Array(index+3).fill('down'),'enter'];
     const all=run([...open,...trace,'escape','enter','b','b']);
     const frames=all.slice(open.length,open.length+trace.length+1);
     for (const [i,grid] of frames.entries()) {
-      const report=await captureApp(view,{cols:40,rows:15,mouse:false,steps:trace.slice(0,i).map(key=>({key}))});
+      const clock=createTestClock();
+      const view=module.runWithClock ? ui=>module.runWithClock(ui,clock) : module.default;
+      const report=await captureApp(view,{clock,cols:40,rows:15,mouse:false,
+        steps:trace.slice(0,i).map(key=>typeof key==='number'?{advance:key}:{key})});
+      assert.equal(clock.pending,0);
       assertCleanCapture(report);
       assertAccessible(report);
       const screen=pack(report.frame);
@@ -74,6 +97,27 @@ try {
     assert.match(text(all.at(-1)),/Boost +\/ +60%/);
     if (id==='checklist') assert.match(text(frames[7]),/Ready to play/);
     if (id==='scorekeeper') assert.match(text(frames[7]),/Away leads/);
+    if (id==='delayed') {
+      assert.match(text(frames[2]),/9/);
+      assert.match(text(frames[3]),/2/);
+      assert.match(text(frames[5]),/3/);
+      const clock=createTestClock();
+      const report=await captureApp(ui=>module.runWithClock(ui,clock),{clock,cols:40,rows:15,
+        steps:[{advance:80},{key:'enter'},{advance:99}]});
+      assert.match(text(pack(report.frame)),/9/);
+      assert.equal(clock.pending,0);
+    }
+    if (id==='setlist') {
+      // Neither the original deadline nor a previous mount may draw a frame.
+      const reset=run([...open,'down','enter',800,'enter',300,'escape','enter',1200,'left'],3);
+      assert.match(text(reset.at(-1)),/2 \/ 5.*1. Song 3/);
+      assert.match(text(frames[0]),/2 \/ 5.*1. Song 3.*2. Song 7/);
+      assert.match(text(frames[5]),/5 \/ 5.*5. Song 2/);
+      assert.match(text(frames[8]),/Counting in/);
+      assert.match(text(frames[9]),/4 \/ 5.*1. Song 7.*Play next/);
+      assert.match(text(frames[15]),/0 \/ 5/);
+      assert.doesNotMatch(text(frames[15]),/Song /);
+    }
     if (id==='practice') assert.match(text(frames[2]),/9999.*At limit/);
     console.log(id,frames.length,'matching TAF and native frames, reset and A2 bypass passed');
   }
