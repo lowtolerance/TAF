@@ -11,7 +11,7 @@ import {Worker,isMainThread,parentPort} from 'node:worker_threads';
 import WebSocket,{WebSocketServer} from 'ws';
 import {createPhysicsReplica} from '@lowtolerance/taf/physics';
 import {createLab} from '../examples/physics-lab/lab.js';
-import {createLabTransport} from '../examples/physics-lab/transport.js';
+import {createLabTransport,createLabPlayout} from '../examples/physics-lab/transport.js';
 import {labView} from '../examples/physics-lab/replay.js';
 import {createDisplay} from '../examples/physics-lab/app.js';
 
@@ -116,7 +116,27 @@ async function serve(){
 }
 
 async function seat(base,tier,i){
-  let s,timer;
+  let s,timer,display;
+  function schedule(){
+    if(display || s.clock.due===undefined) return;
+    display=setTimeout(()=>{
+      display=null;
+      const current=s.clock.take(performance.now());
+      if(current){
+        const view=labView(current,s);
+        const frame=s.draw(view.room,view.player,tier,80,25);
+        if(i===3) assert.ok(frame.pixels instanceof Uint16Array && new Set(frame.pixels).size>=8);
+        else {
+          assert.ok(frame.ch.join('').includes('SKYLINE'));
+          if(!i) assert.ok(frame.fg.every(n=>n<16) && frame.bg.every(n=>n<8));
+        }
+        s.times.push(performance.now());
+        while(s.shown<view.player.ack) s.visible.push(performance.now()-s.sent.get(++s.shown));
+        s.last=current.snapshot.tick;
+      }
+      schedule();
+    },Math.max(1,s.clock.due-performance.now()-1));
+  }
   const results=[];
   for(let attempt=0;attempt<12;attempt++){
     const socket=new WebSocket(base+'/'+tier,{...tls,servername:remote?'skyline.test':undefined,
@@ -125,7 +145,7 @@ async function seat(base,tier,i){
     socket.on('message',wire=>{
       const {d,id,echo,done,inputs,retries,packet}=JSON.parse(wire);
       if(id){
-        s={id,d,replica:createPhysicsReplica(),draw:createDisplay(),times:[],latency:[],sent:new Map(),seq:0,first:performance.now()};
+        s={id,d,clock:createLabPlayout(),arrivals:[],visible:[],shown:0,replica:createPhysicsReplica(),draw:createDisplay(),times:[],latency:[],sent:new Map(),seq:0,first:performance.now()};
         function input(){
           const seq=++s.seq;
           s.sent.set(seq,performance.now());
@@ -144,26 +164,26 @@ async function seat(base,tier,i){
         assert.equal(hash(s.replica.current),done);
         assert.equal(s.replica.current.snapshot.tick,ticks);
         assert.equal(inputs,s.latency.length);
+        assert.equal(s.last,ticks);
+        assert.equal(s.shown,inputs);
         assert.ok(inputs>0 && s.times.length>1);
         const gaps=s.times.slice(1).map((t,j)=>t-s.times[j]);
         const gap95=percentile(gaps,.95),maxGap=percentile(gaps,1),rtt95=percentile(s.latency,.95);
         const elapsed=s.times.at(-1)-s.first;
+        const arrival95=percentile(s.arrivals.slice(1).map((t,j)=>t-s.arrivals[j]),.95);
+        const visible95=percentile(s.visible,.95);
         const smooth=s.times.length>=216 && gap95<=85 && maxGap<=250 && rtt95<=180 && elapsed<=12500;
         const result={tier,d,remote,from:process.platform,to:peer?.platform,frames:s.times.length,
-          inputs,retries,gap95,maxGap,rtt95,elapsed:Math.round(elapsed),smooth};
+          inputs,retries,arrival95,gap95,maxGap,rtt95,visible95,elapsed:Math.round(elapsed),smooth};
         console.log(JSON.stringify(result));
         results.push(result);
         return;
       }
       if(packet.sequence>s.replica.sequence && s.replica.receive(packet)){
-        const view=labView(s.replica.current,s);
-        const frame=s.draw(view.room,view.player,tier,80,25);
-        if(i===3) assert.ok(frame.pixels instanceof Uint16Array && new Set(frame.pixels).size>=8);
-        else {
-          assert.ok(frame.ch.join('').includes('SKYLINE'));
-          if(!i) assert.ok(frame.fg.every(n=>n<16) && frame.bg.every(n=>n<8));
-        }
-        s.times.push(performance.now());
+        const now=performance.now();
+        s.arrivals.push(now);
+        s.clock.push(s.replica.current,now);
+        schedule();
         if(s.replica.current.snapshot.tick===ticks){
           clearInterval(timer);
           if(i===0) return; // Drop the first final ACK for ANSI 16 only.

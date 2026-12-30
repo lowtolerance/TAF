@@ -259,3 +259,24 @@ test('Lab bounds in-flight deltas and repairs lost bases and final ACKs',async t
   assert.ok(link.acknowledge(5,328));
   assert.equal(link.acknowledge(4,329),false);
 });
+
+test('live display clock spaces bursts, discards stale work and resets after stalls',async()=>{
+  const {createLabPlayout}=await import('../examples/physics-lab/transport.js');
+  const clock=createLabPlayout({delayMs:50});
+  const frame=tick=>({snapshot:{tick,worldId:'test'}});
+  clock.push(frame(3),0);
+  clock.push(frame(6),1);
+  assert.equal(clock.take(49),undefined);
+  assert.equal(clock.take(50).snapshot.tick,3);
+  assert.equal(clock.take(99),undefined);
+  assert.equal(clock.take(100).snapshot.tick,6);
+  for(let i=3;i<=15;i++) clock.push(frame(3*i),110);
+  assert.equal(clock.skipped,5);
+  assert.equal(clock.take(800).snapshot.tick,45);
+  assert.equal(clock.skipped,12);
+  clock.push(frame(48),2000);
+  assert.equal(clock.due,2050);
+  clock.push(frame(0),2010);
+  assert.equal(clock.take(2060).snapshot.tick,0);
+  assert.equal(clock.due,undefined);
+});

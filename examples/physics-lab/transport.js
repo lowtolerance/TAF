@@ -30,3 +30,33 @@ export function createLabTransport(room,{limit=8,retryMs=2500}={}) {
   }
   return {acknowledge,next,get ack(){return ack;},get retries(){return retries;}};
 }
+
+// One clock per live Lab viewer. Keep ACK and input handling off the display
+// clock. A short playout delay absorbs bursts without replaying stale frames.
+export function createLabPlayout({delayMs=55,hz=60}={}) {
+  if(!Number.isFinite(delayMs)||delayMs<0||delayMs>250||!Number.isFinite(hz)||hz<=0)
+    throw RangeError('Invalid Lab display clock');
+  const queue=[];
+  let origin,last=-1,world,skipped=0;
+  function push(frame,now) {
+    const {tick,worldId}=frame.snapshot;
+    if(world!==worldId || tick<last || origin===undefined || now-origin-tick*1000/hz>250){
+      skipped+=queue.length;
+      queue.length=0;
+      world=worldId;
+      origin=now+delayMs-tick*1000/hz;
+    }
+    last=tick;
+    if(queue.length===8) {queue.shift();skipped++;}
+    queue.push({frame,due:origin+tick*1000/hz});
+  }
+  function take(now) {
+    let latest;
+    while(queue.length && queue[0].due<=now){
+      if(latest) skipped++;
+      latest=queue.shift().frame;
+    }
+    return latest;
+  }
+  return {push,take,get due(){return queue[0]?.due;},get skipped(){return skipped;}};
+}
