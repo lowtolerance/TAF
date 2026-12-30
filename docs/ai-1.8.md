@@ -684,8 +684,8 @@ caller's path, arbitrary upload or a model-supplied filename to the demo.
 | --- | --- |
 | `npm run demo:vision -- --png image.png` | Static 8-bit PNG |
 | `npm run demo:vision -- --doc notes.md` | UTF-8 text or Markdown |
-| `npm run demo:vision -- --pdf report.pdf` | Text layer from a PDF with an installed pdftotext |
-| `npm run demo:vision -- --ocr sign.png` | Image and English text read by installed Tesseract |
+| `npm run demo:vision -- --pdf report.pdf` | PDF text layer read by Poppler's `pdftotext` |
+| `npm run demo:vision -- --ocr sign.png` | Image and English text read by Tesseract |
 | `npm run demo:vision -- --scripted` | Fixed test replies for the built-in sample, with no model server |
 | `npm run demo:vision -- --ollama MODEL` | An installed vision model on loopback port 11434 |
 | `npm run demo:vision -- --llama MODEL` | A configured llama.cpp vision server on loopback port 8080 |
@@ -693,6 +693,14 @@ caller's path, arbitrary upload or a model-supplied filename to the demo.
 An attachment and a provider can be selected together. The separate send
 step still applies. The scripted lighthouse description is a fixture. The
 offline image analysis measures pixels and never guesses what an object is.
+
+For PDF and OCR, put the respective tool on the host process's `PATH`.
+The PDF helper streams bytes through standard input. On Windows, check
+`pdftotext -v` if extraction fails. The Xpdf 4.00 executable bundled with
+some Git for Windows installations requires a filename. Put Poppler's
+binary directory first for the demo process. For OCR, check that
+`tesseract --list-langs` includes `eng`. Neither tool is required for the
+built-in samples, PNG previews, plain documents or screen inspection.
 
 ### Inspect one caller's data
 
@@ -743,7 +751,8 @@ screen recordings, model server and native processes.
 * **Images.** Pass `{kind:'image',image}` with PNG bytes or
   `{width,height,rgba}` packed as a Uint8Array. Optional `text` adds OCR
   or accompanying text. The local review reports dimensions, brightness,
-  color distribution and a thumbnail up to 36×8 cells. CP437 half blocks show two samples per cell. A confirmed image
+  color distribution and a thumbnail up to 36×8 cells. CP437 half blocks
+  show two samples per cell. A confirmed image
   request includes **the full visible image**, even details too small to
   see in that thumbnail. Inspect the original before approving. PNG metadata
   is discarded and alpha is composited onto black. Inputs are limited to
