@@ -100,7 +100,7 @@ function glider(scene,p,local,detail,tick,small=false) {
   const g=scene.group({x,y,z,scale:small?1.32:1,roll:Math.atan2(p.body.velocity[1],p.speed)*.62});
   const paint=local?red:teal, trim=local?snow:aqua;
   const flare=p.boost?yellow:orange;
-  const length=(p.boost?2:.84)+.2*Math.cos(tick*1.6);
+  const length=(p.boost?2.8:p.speed===22?1.85:p.speed===9?.45:.84)+.2*Math.cos(tick*1.6);
   g.triangle([-1,.23,.05],[-1,-.23,.05],[-1-length,0,.05],flare);
   g.box(-.9,.32,0,.29,.88,.44,paint);
   g.box(0,0,0,2.34,.63,.75,paint);

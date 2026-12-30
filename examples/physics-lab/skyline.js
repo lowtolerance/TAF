@@ -1,3 +1,4 @@
+import {steer,climbSpeed,liftForce} from './prediction.js';
 import {createPhysicsRegions} from '@lowtolerance/taf/physics';
 
 // Metres. Each block contains one roof and one scoring volume. The player
@@ -97,13 +98,11 @@ export function createSkyline(world,members) {
       return '';
     }
     if(pilot.done) return 'Finish. R restarts';
-    if(key==='left'||key==='right') pilot.speed=key==='right'?22:9;
-    if(depth && (key==='up'||key==='down')) pilot.lane=clamp(pilot.lane+(key==='up'?1:-1)*1.75,10.25,13.75);
-    if([' ','s','enter'].includes(key)) {
+    if(steer(pilot,key,depth)) {
       const {body}=pilot;
       const [,vy]=body.velocity;
       // A street-level launch clears even the tallest roof in one tap.
-      const climb=Math.max(7.5,Math.sqrt(Math.max(0,24*(7.5-body.position[1]))));
+      const climb=climbSpeed(body.position[1]);
       body.applyImpulse(v(0,Math.max(0,climb-vy)*body.mass));
       pilot.boost=12;
     }
@@ -114,7 +113,7 @@ export function createSkyline(world,members) {
       const {body}=p,[,y,z=0]=body.position,[vx,vy,vz=0]=body.velocity;
       // Thrust servos change velocity via forces. Vertical motion, roof
       // collisions and trigger entry remain entirely in the solver.
-      const lift=p.done?12+(7-y)*12-vy*7:y>10?-(y-10)*24-Math.max(0,vy)*5:0;
+      const lift=p.done?12+(7-y)*12-vy*7:liftForce(y,vy);
       body.applyForce(v(((p.done?0:p.speed)-vx)*9,lift,(p.lane-z)*28-vz*9));
       if(p.flash) p.flash--;
       if(p.boost) p.boost--;

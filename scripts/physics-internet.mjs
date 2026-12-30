@@ -12,11 +12,13 @@ import WebSocket,{WebSocketServer} from 'ws';
 import {createPhysicsReplica} from '@lowtolerance/taf/physics';
 import {createLab} from '../examples/physics-lab/lab.js';
 import {createLabTransport,createLabPlayout} from '../examples/physics-lab/transport.js';
+import {createSkylinePrediction} from '../examples/physics-lab/prediction.js';
 import {labView} from '../examples/physics-lab/replay.js';
 import {createDisplay} from '../examples/physics-lab/app.js';
 
-const tiers=['ansi16','indexed256','truecolor','graphics'],ticks=720;
+const tiers=['ansi16','indexed256','truecolor','graphics'];
 const remote=process.argv.includes('--remote') || !isMainThread && process.env.LAB_REMOTE==='1';
+const ticks=remote?3600:720;
 const read=name=>readFileSync(join(process.env.RUNNER_TEMP,name),'utf8');
 const peer=remote?JSON.parse(read('peer/public.json')):null;
 const tls=remote?{key:read('lab.key'),cert:read('lab.pem'),ca:peer.cert,rejectUnauthorized:true}:null;
@@ -115,6 +117,18 @@ async function serve(){
   }
 }
 
+// Compare the visible playfield, excluding all text or bitmap HUD rows.
+function changed(a,b){
+  if(a.pixels){
+    const start=24*a.width;
+    for(let j=start;j<a.pixels.length-start;j++) if(a.pixels[j]!==b.pixels[j]) return true;
+  } else {
+    for(let j=a.cols;j<a.ch.length-3*a.cols;j++)
+      if(a.ch[j]!==b.ch[j] || a.fg[j]!==b.fg[j] || a.bg[j]!==b.bg[j]) return true;
+  }
+  return false;
+}
+
 async function seat(base,tier,i){
   let s,timer,display;
   function schedule(){
@@ -124,14 +138,22 @@ async function seat(base,tier,i){
       const current=s.clock.take(performance.now());
       if(current){
         const view=labView(current,s);
+        const now=performance.now();
+        const compare=s.seq>view.player.ack && !s.responses.has(s.seq);
+        const baseline=compare?labView(current,s):null;
+        if(compare) s.pred.apply(baseline,now,true);
+        s.pred.apply(view,now);
         const frame=s.draw(view.room,view.player,tier,80,25);
         if(i===3) assert.ok(frame.pixels instanceof Uint16Array && new Set(frame.pixels).size>=8);
         else {
           assert.ok(frame.ch.join('').includes('SKYLINE'));
           if(!i) assert.ok(frame.fg.every(n=>n<16) && frame.bg.every(n=>n<8));
         }
-        s.times.push(performance.now());
-        while(s.shown<view.player.ack) s.visible.push(performance.now()-s.sent.get(++s.shown));
+        const rendered=performance.now();
+        s.times.push(rendered);
+        if(compare && changed(frame,s.control(baseline.room,baseline.player,tier,80,25)))
+          s.responses.set(s.seq,rendered-s.sent.get(s.seq));
+        while(s.shown<view.player.ack) s.visible.push(rendered-s.sent.get(++s.shown));
         s.last=current.snapshot.tick;
       }
       schedule();
@@ -145,14 +167,17 @@ async function seat(base,tier,i){
     socket.on('message',wire=>{
       const {d,id,echo,done,inputs,retries,packet}=JSON.parse(wire);
       if(id){
-        s={id,d,clock:createLabPlayout(),arrivals:[],visible:[],shown:0,replica:createPhysicsReplica(),draw:createDisplay(),times:[],latency:[],sent:new Map(),seq:0,first:performance.now()};
+        s={id,d,pred:createSkylinePrediction(),responses:new Map(),control:createDisplay(),clock:createLabPlayout(),arrivals:[],visible:[],shown:0,replica:createPhysicsReplica(),draw:createDisplay(),times:[],latency:[],sent:new Map(),seq:0,first:performance.now()};
         function input(){
-          const seq=++s.seq;
-          s.sent.set(seq,performance.now());
-          socket.send(JSON.stringify([d,0,seq,seq%4===0?' ':i%2?'right':'left']));
+          if(!s.last || s.last>=ticks-60) return;
+          const seq=++s.seq,now=performance.now();
+          const keys=d===3?['right',' ','left','up','right',' ','left','down']:['right',' ','left',' '];
+          const key=keys[(seq-1)%keys.length];
+          s.sent.set(seq,now);
+          assert.ok(s.pred.submit(seq,key,now));
+          socket.send(JSON.stringify([d,0,seq,key]));
         }
-        input();
-        timer=setInterval(input,125);
+        timer=setInterval(input,250);
         return;
       }
       assert.equal(d,s.d);
@@ -172,9 +197,15 @@ async function seat(base,tier,i){
         const elapsed=s.times.at(-1)-s.first;
         const arrival95=percentile(s.arrivals.slice(1).map((t,j)=>t-s.arrivals[j]),.95);
         const visible95=percentile(s.visible,.95);
-        const smooth=s.times.length>=216 && gap95<=85 && maxGap<=250 && rtt95<=180 && elapsed<=12500;
+        assert.ok(s.pred.settled);
+        assert.equal(s.seq,inputs);
+        const early=s.responses.size;
+        // Count any unobserved prediction at full confirmation latency.
+        const response95=percentile(s.visible.map((ms,j)=>s.responses.get(j+1)??ms),.95);
+        const smooth=s.times.length>=ticks*.3 && gap95<=85 && maxGap<=250 && rtt95<=180 &&
+          elapsed<=ticks*1000/60+500 && response95<=85 && early>=inputs*.95;
         const result={tier,d,remote,from:process.platform,to:peer?.platform,frames:s.times.length,
-          inputs,retries,arrival95,gap95,maxGap,rtt95,visible95,elapsed:Math.round(elapsed),smooth};
+          inputs,early,response95,retries,arrival95,gap95,maxGap,rtt95,visible95,elapsed:Math.round(elapsed),smooth};
         console.log(JSON.stringify(result));
         results.push(result);
         return;

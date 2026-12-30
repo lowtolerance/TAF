@@ -141,3 +141,45 @@ for(const d of [2,3]) {
     assert.equal(watcher.submit(1,'left'),false);
   });
 }
+
+for(const d of [2,3]) test(d+'D live prediction reconciles without changing authority, replay or peers',async t=>{
+  const {createSkylinePrediction}=await import('../examples/physics-lab/prediction.js');
+  const {room,host,peer}=await open(t,d);
+  const pred=createSkylinePrediction(),replica=createPhysicsReplica();
+  assert.ok(replica.receive(room.packet()));
+  const original=JSON.stringify(replica.current);
+  const view=()=>labView(replica.current,host);
+  const pilot=v=>v.room.bay.pilots.get(v.player);
+  const before=view(),after=view();
+  assert.ok(pred.submit(1,' ',0));
+  assert.ok(!pred.submit(1,' ',1));
+  assert.ok(pred.submit(2,'right',5));
+  if(d===3) assert.ok(pred.submit(3,'up',10));
+  pred.apply(after,80);
+  assert.ok(pilot(after).body.position[1]>pilot(before).body.position[1]);
+  assert.equal(pilot(after).speed,22);
+  if(d===3) assert.equal(pilot(after).lane,13.75);
+  const other=v=>[...v.room.bay.pilots].find(([p])=>p.id===peer.id)[1];
+  assert.deepEqual(other(after),other(before));
+  assert.equal(pilot(after).score,pilot(before).score);
+  assert.equal(JSON.stringify(replica.current),original);
+  assert.ok(host.submit(1,' '));
+  host.update();
+  assert.ok(replica.receive(room.packet(replica.sequence)));
+  pred.apply(view(),110);
+  assert.equal(pred.pending,d-1);
+  assert.ok(host.submit(2,'right'));
+  if(d===3) assert.ok(host.submit(3,'up'));
+  host.update();
+  assert.ok(replica.receive(room.packet(replica.sequence)));
+  const reconciled=view();
+  pred.apply(reconciled,600);
+  assert.ok(pred.settled);
+  assert.deepEqual(pilot(reconciled),pilot(view()));
+  assert.ok(pred.submit(d+1,'left',610));
+  const replay=view();
+  replay.room.replayLabel='REPLAY';
+  pred.apply(replay,620);
+  assert.ok(pred.settled);
+  assert.deepEqual(pilot(replay),pilot(view()));
+});
