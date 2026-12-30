@@ -143,17 +143,22 @@ async function seat(base,tier,i){
   // samples count toward network cadence and confirmed input delay.
   function paint(current,networkFrame){
     const view=labView(current,s);
-    applyConfirmedFlight(view,s.flight);
+    const confirmed=applyConfirmedFlight(view,s.flight);
     const now=performance.now();
     const compare=s.seq>view.player.ack && !s.responses.has(s.seq);
     const baseline=compare?labView(current,s):null;
     if(compare){
       applyConfirmedFlight(baseline,s.flight);
-      s.pred.apply(baseline,now,true);
+      s.pred.apply(baseline,now,true,confirmed);
     }
-    s.pred.apply(view,now);
+    s.pred.apply(view,now,false,confirmed);
     const frame=s.draw(view.room,view.player,tier,80,25);
-    if(i===3) assert.ok(frame.pixels instanceof Uint16Array && new Set(frame.pixels).size>=8);
+    if(i===3){
+      assert.ok(frame.pixels instanceof Uint16Array);
+      const colors=new Set();
+      for(const color of frame.pixels) if(colors.add(color).size>=8) break;
+      assert.ok(colors.size>=8);
+    }
     else {
       assert.ok(frame.ch.join('').includes('SKYLINE'));
       if(!i) assert.ok(frame.fg.every(n=>n<16) && frame.bg.every(n=>n<8));

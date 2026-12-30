@@ -227,3 +227,28 @@ for(const d of [2,3]) test(d+'D post-step confirmation bypasses only the local l
   assert.ok(replica.receive(room.packet(replica.sequence)));
   assert.ok(!applyConfirmedFlight(labView(replica.current,host),flight));
 });
+
+test('fast confirmation retires predicted movement exactly once and preserves newer controls',async t=>{
+  const {createSkylinePrediction,confirmedFlight,applyConfirmedFlight}=await import('../examples/physics-lab/prediction.js');
+  const {room,host,bay}=await open(t,3);
+  const replica=createPhysicsReplica();
+  assert.ok(replica.receive(room.packet()));
+  const view=()=>labView(replica.current,host);
+  const pred=createSkylinePrediction();
+  pred.submit(1,' ',0);
+  pred.apply(view(),100);
+  host.submit(1,' ');
+  host.update();
+  const flight=confirmedFlight(bay,host,replica.current.snapshot.worldId);
+  const live=view();
+  assert.ok(applyConfirmedFlight(live,flight));
+  pred.apply(live,101,false,true);
+  assert.ok(pred.settled);
+  assert.deepEqual(live.room.bay.pilots.get(live.player).body.position,flight.position);
+  pred.submit(2,'right',110);
+  const next=view();
+  assert.ok(applyConfirmedFlight(next,flight));
+  pred.apply(next,126,false,true);
+  assert.equal(pred.pending,1);
+  assert.equal(next.room.bay.pilots.get(next.player).speed,22);
+});

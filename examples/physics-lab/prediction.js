@@ -41,7 +41,7 @@ export function createSkylinePrediction(){
   }
   // Apply only to a fresh labView. Preview mode leaves the predictor intact
   // so tests can compare the same rendered frame with one command omitted.
-  function apply({room,player},now,omitLast=false){
+  function apply({room,player},now,omitLast=false,confirmed=false){
     const {bay}=room,p=bay.pilots?.get(player);
     const id=p && [bay.world.worldId,player.id,p.body.id].join('/');
     if(!p || p.done || room.paused || room.replayLabel || (identity && identity!==id)){
@@ -53,6 +53,12 @@ export function createSkylinePrediction(){
     if(omitLast) commands.pop();
     else {identity=id;pending=commands;latest=Math.max(latest,player.ack);}
     const steps=commands.length?Math.max(1,Math.min(15,Math.ceil((now-commands[0].time)*hz/1000))):0;
+    if(!steps && confirmed){
+      // The new authoritative pose already includes the impulse. Applying
+      // the old offset here would count some of that displacement twice.
+      if(!omitLast) offset=[];
+      return;
+    }
     if(!steps && !offset.length) return;
     const next=simulate(p,commands,steps,now,hz),base=simulate(p,[],steps,now,hz);
     const pose=next.body.position;
