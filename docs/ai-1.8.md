@@ -2,6 +2,7 @@
 
 A1 provides a per-session service, A2 adds two local HTTP adapters and A3
 provides JSX components. A4 adds opt-in memory. A5 adds a separate agent service.
+A6 adds search with optional semantic ranking.
 Nothing is installed or started by importing TAF.
 Use one Assistant per caller. Unmount it on logout or when changing grants
 or providers. Keep the application usable when the service is unavailable.
@@ -250,3 +251,151 @@ audit and transaction handling inside the host.
 
 Run `npm run check:ai` for the full AI suite, including headless ANSI review,
 consent withdrawal and both synthetic HTTP provider protocols.
+
+## A6 — semantic search
+
+Run `npm run demo:search` from a checkout. Try **lost credentials** to find
+**Password reset**, or **music** to find **Nightline Radio**. Compare the
+same requests with `npm run demo:search -- --keyword`. Press F10 to exit.
+The [demo](../examples/ai-search/app.js) uses synthetic records and six
+short reference passages. It runs entirely offline.
+
+### Indexing content
+
+Keep the index and writer in the trusted host. Feed the index text from
+the application's message, document, file or app-data store. The framework
+does not crawl directories, read caller files or index AI memory automatically.
+Use a stable record ID within each tenant, application and audience. Reuse
+the ID on edit. Remove records when their source is deleted or unpublished.
+
+```js
+import {createSearchIndex} from '@lowtolerance/taf/ai/search';
+
+// Create once in the host. Keyword search needs neither AI nor a model.
+const index = createSearchIndex();
+
+// Use the authenticated identity returned by createInvocation().
+async function searchForCaller(identity) {
+  const writer = index.writer(identity);
+  await writer.put({
+    id:'faq:login', kind:'document', title:'Password reset',
+    text:'Open Account and select Recovery.'
+  });
+  const search = index.open(identity);
+  return search.query('password', {kind:'document', limit:5});
+}
+```
+
+| Operation | Scope and behavior |
+| --- | --- |
+| `index.writer(identity)` | Private to this user, app and tenant |
+| `index.writer(identity,{scope:'app'})` | Shared with the app's users in this tenant |
+| `writer.put(record)` | Insert or replace the entire record, including vectors |
+| `writer.remove(id)` | Remove the content and invalidate pending updates |
+| `writer.clear()` | Clear just this writer's scope |
+| `index.open(identity)` | Read private and app records in the current app |
+| `search.resolve(hit)` | Revalidate the original hit immediately before use |
+
+Pass `database` with a host-owned SQLite DatabaseSync handle for persistence.
+Otherwise records stay in the index instance. The dedicated taf_ai_search
+table holds plaintext, vectors, and revision markers. Limit file and backup
+access. Removed content leaves a revision marker to reject stale writes,
+including a delayed first insert. A competing update can raise
+`SEARCH_CONFLICT`. Re-read the source before retrying. Clear records on
+account deletion and avoid reusing caller identifiers.
+
+### Optional embeddings
+
+```js
+import {createSearchIndex} from '@lowtolerance/taf/ai/search';
+import {corpusEmbeddings} from '@lowtolerance/taf/ai/embeddings';
+
+const provider = corpusEmbeddings({
+  id:'help-v1',
+  passages:[
+    'Recover forgotten credentials and reset a login password.',
+    'Radio shows feature songs and tracker music.',
+    'Multiplayer games let friends join a match.'
+  ]
+});
+const index = createSearchIndex({enabled:true,provider,timeoutMs:5000});
+```
+
+The local corpus provider represents each term by the reference passages in
+which it occurs. Rare terms have more weight. This works for a limited
+domain with curated examples. It has no general language model or outside
+knowledge. Use 2–512 trusted passages of at most 2048 units each. Keep them
+suitable for the entire intended audience. Change the ID whenever the corpus
+changes and reindex. Unknown vocabulary falls back to keyword matching.
+
+For a running local model, substitute `ollamaEmbeddings({model})` or
+`llamaCppEmbeddings({model})` from the same module. They call IPv4 loopback
+on ports 11434 and 8080 respectively. Set `port` to override it. These are
+embedding endpoints, separate from chat. The host must supply a compatible
+model. TAF refuses redirects and limits response bodies to 256 KiB.
+No download or automatic server discovery occurs.
+
+An enabled provider receives the title and passages during indexing and the
+query during retrieval. Use trusted providers and get appropriate consent.
+Use `writer.put(record,{semantic:false})` for a keyword-only record or
+`index.open(identity,{semantic:false})` for a keyword-only session.
+When no compatible visible record exists, no query is sent to the provider.
+
+Custom providers implement `{id, async embed(text,{signal})}` and return a
+nonzero array of 1–4096 finite numbers. Keep dimensions consistent. Use a
+stable, versioned ID up to 256 printable ASCII units. Reindex affected
+records after an outage, a model change or a change in embedding dimensions.
+
+### Ranking, scope and costs
+
+* Search ranks the visible collection with BM25 and triple title weight.
+  In hybrid mode, 55% of the score comes from normalized keyword relevance
+  and 45% from the best passage cosine. The default minimum cosine is 0.35.
+  Tune `minSimilarity` for your model. Scores are ranking signals.
+* `keyword` means embeddings are disabled. `hybrid` means a compatible vector
+  contributed to the ranking process. Other records can still match by
+  keyword. `fallback` means an enabled embedding path was unavailable,
+  incompatible or timed out. A failed embedding update replaces stale
+  vectors with the current text. Aborting a write or disposing a caller
+  prevents its pending commit.
+* IDs use 1–128 ASCII letters, digits, underscores, periods, colons or hyphens.
+  Supported kinds are `message`, `document`, `file` and `app`. Titles allow
+  160 UTF-16 units and source text 32768. For larger files, the host can
+  split text into separately identified sections. Passage length is 2048
+  with 256 units of overlap. A query accepts 256 units and returns up to
+  10 hits by default, configurable from 1 to 50.
+* This implementation scans visible candidates for each query. It suits
+  bounded collections. Measure the cost of SQLite reads, scoring and vector
+  storage against the intended board size. The embedding deadline covers
+  provider work only. It does not bound synchronous local scanning.
+* For cross-app search, explicitly provide `apps` (up to 16 app IDs) and
+  a synchronous `authorize(source,identity)` returning exactly true per
+  allowed record. The list replaces the default app. Supplying a policy
+  also gates same-app results. It cannot expand the tenant or caller scope.
+  Keep access checks current and side-effect free. A result is a short
+  excerpt. Recheck the underlying source's permissions before opening it.
+
+### Terminal and agent integration
+
+```jsx
+import {SearchBox} from '@lowtolerance/taf/ai/search-ui';
+import {searchTool} from '@lowtolerance/taf/ai/search';
+
+const search = index.open(session.identity);
+const panel = <SearchBox search={search} onSelect={openAuthorizedRecord}/>;
+const tool = searchTool(search);
+```
+
+Mount the panel with a stable search session. Enter searches, Up and Down
+move, Enter on a result invokes the optional selection callback, and Esc
+cancels or returns to editing. The ANSI view uses printable ASCII and
+rechecks every visible hit on redraw. Invalidate the view when policy
+changes. Dispose the invocation on logout.
+
+To opt an A5 agent into search, bind `tool` to the **same invocation** and
+authorize the `search` read. Only the query is model-controlled. The tool
+returns up to three titles and excerpts with source identifiers. Allow it
+only when those results may be sent to the chat provider. This is separate
+from permission to use an embedding provider. Treat source text as untrusted.
+
+Run `npm run check:ai` for search, storage, permission, HTTP and ANSI tests.

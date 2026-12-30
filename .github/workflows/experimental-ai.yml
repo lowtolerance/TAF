@@ -6,6 +6,7 @@ on:
       - 'src/ai/**'
       - 'test/ai*.mjs'
       - 'examples/ai-agent/**'
+      - 'examples/ai-search/**'
       - '.github/workflows/experimental-ai.yml'
 permissions:
   contents: read

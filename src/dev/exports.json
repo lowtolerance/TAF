@@ -333,6 +333,29 @@
     "MemoryStore":{"category":"type","kind":"interface","spans":[[613,846,19]]},
     "createMemoryStore":{"category":"value","kind":"function","spans":[[847,944,24]]}
   }},
+  "@lowtolerance/taf/ai/search":{"declaration":"src/ai/search.d.ts","exports":{
+    "EmbeddingProvider":{"category":"type","kind":"interface","spans":[[142,281,5]]},
+    "SearchHit":{"category":"type","kind":"interface","spans":[[672,800,24]]},
+    "SearchIndex":{"category":"type","kind":"interface","spans":[[1293,1570,43]]},
+    "SearchKind":{"category":"type","kind":"typealias","spans":[[282,341,9]]},
+    "SearchMode":{"category":"type","kind":"typealias","spans":[[382,437,11]]},
+    "SearchRecord":{"category":"type","kind":"interface","spans":[[438,534,12]]},
+    "SearchResult":{"category":"type","kind":"interface","spans":[[801,873,29]]},
+    "SearchScope":{"category":"type","kind":"typealias","spans":[[342,381,10]]},
+    "SearchSession":{"category":"type","kind":"interface","spans":[[874,1091,33]]},
+    "SearchSource":{"category":"type","kind":"interface","spans":[[535,671,18]]},
+    "SearchWriter":{"category":"type","kind":"interface","spans":[[1092,1292,38]]},
+    "createSearchIndex":{"category":"value","kind":"function","spans":[[1571,1754,51]]},
+    "searchTool":{"category":"value","kind":"function","spans":[[1755,1815,58]]}
+  }},
+  "@lowtolerance/taf/ai/search-ui":{"declaration":"src/ai/search-ui.d.ts","exports":{
+    "SearchBox":{"category":"value","kind":"function","spans":[[112,217,4]]}
+  }},
+  "@lowtolerance/taf/ai/embeddings":{"declaration":"src/ai/embeddings.d.ts","exports":{
+    "corpusEmbeddings":{"category":"value","kind":"function","spans":[[232,331,4]]},
+    "llamaCppEmbeddings":{"category":"value","kind":"function","spans":[[141,231,3]]},
+    "ollamaEmbeddings":{"category":"value","kind":"function","spans":[[52,140,2]]}
+  }},
   "@lowtolerance/taf/ai/ui":{"declaration":"src/ai/ui.d.ts","exports":{
     "Assistant":{"category":"value","kind":"function","spans":[[96,147,3]]},
     "Conversation":{"category":"value","kind":"function","spans":[[148,214,4]]},
