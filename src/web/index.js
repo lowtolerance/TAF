@@ -3,7 +3,7 @@
 import {EventEmitter} from 'node:events';
 import {actionKeys,bindMouse,frameScheduler,maxCols,maxRows} from '../dev/web/responsive.js';
 import {touchKeys as controls,rowKey,keyPad,touchInput,bindTouch} from '../dev/web/touch.js';
-import {encodeFrame,paintCells} from '../dev/web/painter.js';
+import {encodeFrame,paintCells,paintImages} from '../dev/web/painter.js';
 import {bindGamepad} from '../dev/web/gamepad.js';
 import {pageServices} from './page-services.js';
 import {runApp} from '../runtime/index.js';
@@ -61,7 +61,7 @@ function pageSettings(id) {
   return createSettings({adapter,maxBytes:262144}).open({tenant:'page',app:id,user:'visitor',kind:'data'});
 }
 
-export function mount(app,{root,id = 'app',services = {},touchKeys,multiTouch,gamepad,audio,midi=false,share=false,cellWidth,minCols,minRows,onExit,onError} = {}) {
+export function mount(app,{root,id = 'app',services = {},touchKeys,multiTouch,gamepad,audio,pixels = true,midi=false,share=false,cellWidth,minCols,minRows,onExit,onError} = {}) {
   const document = root.ownerDocument, window = document.defaultView;
   const part = name => root.querySelector('[data-taf='+name+']');
   const canvas = part('screen'), reading = part('reading'), live = part('live'), typing = part('typing');
@@ -99,6 +99,13 @@ export function mount(app,{root,id = 'app',services = {},touchKeys,multiTouch,ga
     },
     close() { if (!this.closed) { this.closed = true; this.emit('close'); } },
   });
+  // Bitmaps keep their pixels here. Report the real size of a cell, so an app
+  // can render at the detail this screen has.
+  if (pixels) Object.defineProperty(wire,'pixels',{get() {
+    const dpr = window.devicePixelRatio || 1;
+    return {width:canvas.clientWidth*dpr/wire.cols,height:canvas.clientHeight*dpr/wire.rows};
+  }});
+  let buffers;
   const drained = () => { if (!delivered) { delivered = true; queueMicrotask(() => wire.emit('drain')); } };
   function paint() {
     if (!frame || closed) return;
@@ -106,6 +113,7 @@ export function mount(app,{root,id = 'app',services = {},touchKeys,multiTouch,ga
     if (width && height) {
       if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; painted = undefined; }
       paintCells(context,frame,{before:paintedDpr === dpr ? painted : undefined,blink,blinkChanged:blink !== paintedBlink,dpr});
+      if (frame.images || buffers?.length) buffers = paintImages(context,frame,buffers,(w,h) => Object.assign(document.createElement('canvas'),{width:w,height:h}));
       painted = frame; paintedDpr = dpr; paintedBlink = blink;
     }
     drained();

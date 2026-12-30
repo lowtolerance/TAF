@@ -53,6 +53,8 @@ export interface MountOptions<S extends object> extends GridOptions {
   multiTouch?: boolean;
   gamepad?: boolean | GamepadMap;
   audio?: PageAudio;
+  /** Show Bitmap components as pixels over their cells. Defaults to true. */
+  pixels?: boolean;
   /** Offer the page's explicit MIDI permission control. Defaults to false. */
   midi?: boolean;
   /** Expose the public fragment dialog and validated import. Defaults to false. */

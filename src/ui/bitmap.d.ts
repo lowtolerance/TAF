@@ -21,5 +21,6 @@ export interface BitmapProps extends Omit<SurfaceProps,
 }
 
 /** Paint an image as half blocks. A granted caller sees the original pixels
- * through Kitty or Sixel while the image fills the screen with nothing over it. */
+ * through Kitty or Sixel while the image fills the screen with nothing over it.
+ * An exported page shows the pixels at any size, under any later cells. */
 export function Bitmap(props: BitmapProps): Tree;

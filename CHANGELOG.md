@@ -1,5 +1,9 @@
 # TAF changelog
 
+## 1.7 experimental (unreleased)
+
+- Show [`Bitmap`](docs/bitmap.md#in-an-exported-page) images as real pixels in exported web pages, at any size and under later text. Apps need no change. Read the cell size from `ui.capabilities.cellPixels`.
+
 ## 1.6.0-dev.1 (unreleased)
 
 - Integrate Office and nested links with creative input, scheduled audio, Stepdeck and Studio supervision. Carry forward 1.5 manifest support. Pair Kit guide 0.2.3 with this core.

@@ -4,6 +4,7 @@ import { controlStrings } from '../term/apc.js';
 import { keyPhases } from './key-phases.js';
 import { character } from './character.js';
 import { bitmapOutput } from './bitmap.js';
+import { pixelRegions } from '../ui/bitmap.js';
 import { diagnosticSources, presentation, inputHandoffs, effectClients, effectMessages } from './presentation.js';
 import { plainOutput } from './plain.js';
 import { isPointerMove, mouseInput } from './mouse.js';
@@ -79,6 +80,7 @@ export class TerminalSession {
 
   #bitmap;
   #image;
+  #images;
 
   constructor(transport, {clock = globalThis, maxKeys = 1024, linkBytesPerSecond, adaptiveTransport = true, diagnostics = false, beforeClose,
     onSemantics, plain = false, bitmap, keyPhases:phases = false, createDecoder = createKeyDecoder,
@@ -173,6 +175,12 @@ export class TerminalSession {
     if (bitmap && bitmap.mode !== 'text' && !plain && !transport.cells) {
       this.#bitmap = bitmapOutput(this,bitmap,output);
       output.showsBitmap = true;
+    }
+    // A cell host in the same page can draw an image itself. It crosses no
+    // wire, so there is no encoder, budget or terminal grant to consult.
+    if (transport.cells && transport.pixels) {
+      output.showsPixels = true;
+      output.cellPixels = () => transport.pixels;
     }
     this.#output = output;
     presentation.set(this,output);
@@ -542,6 +550,8 @@ export class TerminalSession {
     // frame on the session, such as a dialog, replaces it with text.
     this.#image = this.#output.image;
     this.#output.image = undefined;
+    this.#images = this.#output.images;
+    this.#output.images = undefined;
     this.#present();
   }
 
@@ -608,6 +618,7 @@ export class TerminalSession {
       if (token) output.actionRevision=token;
       if (revision) output.pointerRevision = revision;
       if (revision && this.#mouse.drag) output.pointerDrag = true;
+      if (this.#images?.length) output.images = pixelRegions(this.#images,s);
     } else {
       const text = s.render(t.caps);
       if (!text) return;
@@ -666,6 +677,7 @@ export class TerminalSession {
     this.#closed = true;
     if (this.#output.bitmap) this.#output.bitmap = undefined;
     this.#image = this.#output.image = undefined;
+    this.#images = this.#output.images = undefined;
     this.#output.debug?.shutdown();
     for (const [name,fn] of this.#listeners) this.#transport.off(name,fn);
     this.#listeners.length = 0;

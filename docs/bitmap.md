@@ -17,6 +17,22 @@ Run `npm run bitmap` for the half-block version of a moving plasma. In a termina
 - Layout, focus, keyboard, pointer, opacity and semantics work as they do on a [Surface](graphics.md). Pointer events report cells of the allocation, not source pixels. Give the image a `describe` function or mark it `decorative`, and keep controls on the keyboard.
 - Reuse and mutate one pixel buffer if you like, then redraw. The session compares image content, so an unchanged image sends no bytes.
 
+## In an exported page
+
+A page written by [`taf build --web`](web.md) shows the original pixels of every `Bitmap`, at any size and beside other content. There is nothing to grant and the application does not change. The live preview and Studio still show half blocks.
+
+- The image replaces only the cells that still show it. A label, menu or dialog painted later keeps its own cells, in full.
+- Opacity, blends, palettes and masks apply to cells. An image under one of them stays half blocks. So does an image during a transition.
+- `ui.capabilities.graphicsMode` is `'web'` and `ui.capabilities.cellPixels` holds the size of one cell in device pixels. Multiply it by the cells you fill to choose an image size, and stay under 524,288 pixels. Read it on each render, since a phone can rotate. `presentationTier(caps, caps.graphicsMode)` returns `graphics`.
+- Enlarged pixels keep hard edges. Reduced images are smoothed. Up to 16 images are drawn per frame, keeping the latest painted.
+- Pass `pixels:false` to `mount` for the half-block version.
+
+```js
+const {cellPixels,graphicsMode} = ui.capabilities
+const scale = graphicsMode === 'web' ? Math.min(2,cellPixels.width/2) : 1
+const width = Math.round(cols*2*scale), height = Math.round(rows*4*scale)
+```
+
 ## When a caller sees pixels
 
 The host passes a grant when it creates the session. The application receives no session, encoder, escape sequence or capability flag.

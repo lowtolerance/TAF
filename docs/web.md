@@ -16,6 +16,7 @@ The live preview (`taf dev`) runs the app in a Node worker and sends frames to t
 | Feature | Behavior |
 | --- | --- |
 | Screen | Fills the window at up to 240×80 cells. Small screens shrink the cells to keep 40 columns, or the number given to `--min-cols` |
+| Images | [`Bitmap`](bitmap.md#in-an-exported-page) shows its original pixels, with later text and dialogs above it |
 | Keyboard | All TAF keys, with key release for fixed-step apps. Ctrl+C, V, R, T, W and N, Alt and Command stay with the browser |
 | Pointer | Clicks, drags and wheel steps for apps that set `pointer:true` |
 | Touch | [Custom thumb keys and two simultaneous contacts](touch.md), with Type for text |
