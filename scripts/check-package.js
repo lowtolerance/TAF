@@ -23,6 +23,7 @@ try {
       'src/ai/local.js','src/ai/local.d.ts','src/ai/ui.js','src/ai/ui.d.ts',
       'src/ai/agent.js','src/ai/agent.d.ts','src/ai/approval.js','src/ai/approval.d.ts','examples/ai-agent/app.js',
       'src/ai/search-store.js','examples/ai-search/app.js',
+      'src/ai/world.js','src/ai/world.d.ts','src/ai/world-state.js','examples/ai-world/app.js',
       ...['search','embeddings','search-ui'].flatMap(name=>['src/ai/'+name+'.js','src/ai/'+name+'.d.ts']),
       'docs/game-ai.md','docs/game-behavior.md','docs/game-navigation.md','docs/game-perception.md',
       'examples/night-watch/app.js','examples/night-watch/simulation.js','examples/night-watch/art.js',

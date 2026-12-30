@@ -333,6 +333,21 @@
     "MemoryStore":{"category":"type","kind":"interface","spans":[[613,846,19]]},
     "createMemoryStore":{"category":"value","kind":"function","spans":[[847,944,24]]}
   }},
+  "@lowtolerance/taf/ai/world":{"declaration":"src/ai/world.d.ts","exports":{
+    "CharacterProfile":{"category":"type","kind":"interface","spans":[[214,335,6]]},
+    "EventTemplate":{"category":"type","kind":"interface","spans":[[476,593,21]]},
+    "QuestTemplate":{"category":"type","kind":"interface","spans":[[336,475,13]]},
+    "StoryCharacter":{"category":"type","kind":"interface","spans":[[680,873,32]]},
+    "StoryDirector":{"category":"type","kind":"interface","spans":[[1737,1949,72]]},
+    "StoryEvent":{"category":"type","kind":"interface","spans":[[594,679,28]]},
+    "StoryMode":{"category":"type","kind":"typealias","spans":[[156,213,5]]},
+    "StoryOptions":{"category":"type","kind":"interface","spans":[[2113,2377,81]]},
+    "StoryQuest":{"category":"type","kind":"interface","spans":[[874,1096,39]]},
+    "StorySession":{"category":"type","kind":"interface","spans":[[1320,1736,62]]},
+    "StorySnapshot":{"category":"type","kind":"interface","spans":[[1097,1319,51]]},
+    "StoryWorld":{"category":"type","kind":"interface","spans":[[1950,2112,77]]},
+    "createStoryWorld":{"category":"value","kind":"function","spans":[[2378,2444,92]]}
+  }},
   "@lowtolerance/taf/ai/search":{"declaration":"src/ai/search.d.ts","exports":{
     "EmbeddingProvider":{"category":"type","kind":"interface","spans":[[142,281,5]]},
     "SearchHit":{"category":"type","kind":"interface","spans":[[672,800,24]]},

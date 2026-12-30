@@ -2,7 +2,7 @@
 
 A1 provides a per-session service, A2 adds two local HTTP adapters and A3
 provides JSX components. A4 adds opt-in memory. A5 adds a separate agent service.
-A6 adds search with optional semantic ranking.
+A6 adds search with optional semantic ranking. A7 adds persistent story worlds.
 Nothing is installed or started by importing TAF.
 Use one Assistant per caller. Unmount it on logout or when changing grants
 or providers. Keep the application usable when the service is unavailable.
@@ -399,3 +399,135 @@ only when those results may be sent to the chat provider. This is separate
 from permission to use an embedding provider. Treat source text as untrusted.
 
 Run `npm run check:ai` for search, storage, permission, HTTP and ANSI tests.
+
+## A7 — generative worlds
+
+Try [Last Light](../examples/ai-world/app.js) with `npm run demo:world`.
+You operate a harbor radio during a storm. Take a job from a contact,
+select the right station, tune to each target, and report back for payment.
+The demo uses temporary state. It neither downloads a model nor writes
+a save file. Use `npm run demo:world -- --scripted` to exercise the model
+protocol with a fixed local test provider.
+
+| Keys | Action |
+| --- | --- |
+| N / T | Switch contacts or talk to the selected character |
+| J / A | Request a job or accept the offer |
+| X | Pass on an offer. Press twice to abandon an accepted job |
+| 1–3 | Select Wharf, Reef or Tower |
+| Left / Right / Space | Tune down, tune up or transmit |
+| R / D | Report to the issuer or start a new day |
+| F10 | Exit |
+
+The first offline shift starts on channel 3 at the Wharf. Try T, J, A,
+Left, Space, Right, Right, Space, R. The first two signals should earn
+11 credits. Talk again, then advance the day to see how the relationship
+and the harbor respond. The controls fit 40×14. At 80×25 the harbor
+illustration changes with the weather.
+
+### Bind the service to a TAF invocation
+
+```js
+import {createStoryWorld} from '@lowtolerance/taf/ai/world';
+import {sqliteSettings} from '@lowtolerance/taf/settings';
+
+// db is a host-owned SQLite DatabaseSync connection. Construct once.
+// Omit adapter for a self-contained in-memory store.
+const world = createStoryWorld({
+  id:'port-v1', seed:27, adapter:sqliteSettings(db),
+  characters:[{
+    id:'finch', name:'Finch', personality:'An impatient navigator.',
+    goal:'Get the mail boat home.', greeting:'Is that your light?'
+  }],
+  quests:[{
+    id:'buoy', title:'Mark the channel', objective:'Light the outer buoy',
+    required:1, reward:6
+  }],
+  events:[
+    {id:'fog', title:'Dense fog', description:'Visibility is poor.', quest:'buoy', bonus:4},
+    {id:'calm', title:'Calm water', description:'The sea is still.', quest:'buoy', bonus:0}
+  ]
+});
+
+// Obtain identity from createInvocation(). Keep the director on the host.
+const player = world.open(identity);
+const director = world.director(identity);
+const {quest} = await player.offer('finch');
+player.accept(quest.id);
+
+// Only after the game has independently verified this specific action.
+director.progress(quest.id,quest.template,'buoy-lit-81');
+const {credits} = player.turnIn(quest.id);
+```
+
+Keep the world factory, adapter, and director with the trusted game host.
+The player session can inspect state, talk, request jobs, accept, decline,
+abandon and turn in a ready quest. Use `player.read()` for the current
+snapshot. It includes the player's revision and the public day. Mutating
+the returned objects has no effect on the next read. Dispose the invocation
+when the caller leaves.
+
+### Rules and persistence
+
+* A world is scoped to a tenant, app and world ID. Its initial seed and
+  ordered catalogs are persisted. Reopen with the same definition. Give
+  incompatible rule changes a new world ID or migrate in the host.
+* Days and the eight most recent events are shared. Day one uses a seeded
+  event. The host decides when to call `await director.advance({expectedDay})`.
+  The director avoids immediate repetition when there is an alternative.
+  A day changes which job earns a bonus. Existing contracts keep their
+  agreed payout. There is no background simulation or timer.
+* Each caller has independent bonds, one current quest, credits and completion
+  counts. Trust ranges from −10 to 10. Talking adds one once per character
+  per day, declining costs one, abandoning costs two and turning in adds two.
+  Optional `minTrust` locks a job until the issuer trusts this player enough.
+  Include at least one accessible job for new players.
+* All progress comes from host-confirmed actions. Each distinct proof ID
+  counts once for the current quest. Duplicate delivery is harmless. Use
+  stable proof IDs from the game, never IDs supplied by the model. The last
+  proof marks the job ready. One compare-and-swap commits the credit award,
+  completion count, relationship change and removal of the quest.
+* A late response or competing change can raise `WORLD_CONFLICT`. Refresh
+  the snapshot and check the outcome before retrying. A stale quest ID is
+  rejected. The reward is in this world's ledger. An external inventory
+  or currency system needs its own idempotent integration.
+* `director.forget()` clears the bound player's private state, including
+  credits and quest history. A revision marker remains to reject stale
+  writes. It leaves public events and other players intact. Restrict this
+  operation to authorized account management. Storage is plaintext.
+
+### Optional generation
+
+Pass `enabled:true` and an A1 text `provider` to the factory. For example,
+supply `ollama({model})` from `@lowtolerance/taf/ai/local`. Use a separate
+`{ai:false}` option on either `world.open` or `world.director` to keep its
+generation local even in an enabled world. Shared events remain visible.
+Obtain consent before sending caller input or character context to a provider.
+
+| Action | Strict response shape | Host decision |
+| --- | --- | --- |
+| `await player.talk(npcId,text)` | `{"line":"Watch the channel."}` | Validate the line and update the bond |
+| `await player.offer(npcId)` | `{"quest":"buoy","title":"The last light"}` | Restrict the choice to eligible jobs and fix the objective and payout |
+| `await director.advance()` | `{"event":"fog","description":"The pier disappears."}` | Restrict the choice to eligible events and apply the configured bonus |
+
+The provider receives a JSON prompt with the action, relevant state and
+eligible choices. Talk uses the selected character's profile, last reply,
+relationship, current job when relevant, and the supplied message.
+Caller IDs and other players' histories are omitted. The raw question is
+transient. A reply can repeat user input, and the latest reply persists.
+The public event prompt uses public state only.
+
+Generated strings are untrusted flavor text. Present the host objective,
+progress and credit amount separately. No provider output executes tools.
+Malformed output, unexpected fields, unavailable choices, terminal controls,
+provider errors and timeouts use the deterministic local rules. The default
+deadline is 5000 ms. An explicit abort or logout cancels the operation.
+Use `talk(id,text,{signal})`, `offer(id,{signal})` and `advance({signal})`.
+Check `mode` for offline, generated or fallback operation. A snapshot from
+`read()` reports the last private generation mode. The current public event
+has its own `event.mode`.
+
+Use 1–16 entries per catalog, short ASCII identifiers up to 48 characters,
+up to 64 verified steps per quest, and up to 512 UTF-16 units per caller
+message. Run `npm run check:ai` for deterministic replay, SQLite restart,
+concurrent claims, caller isolation, ANSI interaction and both HTTP adapters.
