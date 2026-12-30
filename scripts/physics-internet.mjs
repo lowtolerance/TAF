@@ -1,11 +1,9 @@
 // Synthetic Skyline seats. No real accounts, game data, external listeners
 // or public tunnel unless explicitly requested with --relay.
 import assert from 'node:assert/strict';
-import {createHash,randomBytes} from 'node:crypto';
-import {mkdtemp,writeFile,rm} from 'node:fs/promises';
-import {isIPv4} from 'node:net';
+import {randomBytes} from 'node:crypto';
+import {mkdtemp,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
-import {join} from 'node:path';
 import {spawn} from 'node:child_process';
 import {once} from 'node:events';
 import {setTimeout as sleep} from 'node:timers/promises';
@@ -20,34 +18,28 @@ const tiers=['ansi16','indexed256','truecolor','graphics'];
 const relay=isMainThread?process.argv.includes('--relay'):workerData.relay;
 const ticks=360;
 async function tunnel(port,dir) {
-  const win=process.platform==='win32';
-  const name=win?'cloudflared-windows-amd64.exe':'cloudflared-linux-amd64';
-  const digest=win?'6957105acaf646bd45a85f651057bde93738a7124dc41d6324f8abfe530a7264':
-    '758796d8fdea3c095a6899865e50a7a80b99d12d63a6e0e881ac14dcb1da51c2';
-  const response=await fetch('https://github.com/cloudflare/cloudflared/releases/download/2026.12.2/'+name,
-    {signal:AbortSignal.timeout(60000)});
-  assert.ok(response.ok,'relay download failed '+response.status);
-  const binary=Buffer.from(await response.arrayBuffer());
-  assert.equal(createHash('sha256').update(binary).digest('hex'),digest);
-  const file=join(dir,name);
-  await writeFile(file,binary,{mode:0o700});
-  const child=spawn(file,['tunnel','--no-autoupdate','--protocol','http2','--url','http://127.0.0.1:'+port],
-    {stdio:['ignore','ignore','pipe'],cwd:dir});
+  // No agent, keys, local SSH configuration or persistent trust store.
+  const child=spawn('ssh',['-F','none','-T','-o','BatchMode=yes','-o','IdentityAgent=none',
+    '-o','PubkeyAuthentication=no','-o','StrictHostKeyChecking=accept-new',
+    '-o','UserKnownHostsFile=known_hosts','-o','ExitOnForwardFailure=yes',
+    '-o','ConnectTimeout=15','-R','80:127.0.0.1:'+port,'nokey@localhost.run'],
+    {stdio:['ignore','pipe','pipe'],cwd:dir});
   let diagnostic='';
-  child.stderr.on('data',b=>{diagnostic=(diagnostic+b).slice(-16384);});
+  for(const stream of [child.stdout,child.stderr])
+    stream.on('data',b=>{diagnostic=(diagnostic+b).slice(-16384);});
   for(let i=0;i<180 && child.exitCode===null;i++) {
-    const url=diagnostic.match(/https:\/\/[a-z0-9]+(?:-[a-z0-9]+)+\.trycloudflare\.com/);
-    if(url && /Registered tunnel connection/i.test(diagnostic)) return {child,url:url[0].replace('https:','wss:')};
+    const url=diagnostic.match(/https:\/\/[a-z0-9-]+\.(?:lhr\.life|localhost\.run|localhost\.life)\b/);
+    if(url) return {child,url:url[0].replace('https:','wss:')};
     await sleep(250);
   }
   child.kill();
-  throw Error('Temporary relay unavailable '+diagnostic.split('\n').filter(l=>l.includes('ERR')).slice(-2).map(l=>l.replace(/[a-z0-9-]+\.trycloudflare\.com/gi,'[relay]').slice(0,180)).join(' '));
+  throw Error('Relay setup failed '+child.exitCode+' '+diagnostic.split('\n').filter(l=>/refused|denied|timed out|closed|failed/i.test(l)).slice(-1).join('').slice(0,140));
 }
 
 async function server() {
-  const key=randomBytes(32).toString('hex'), dir=await mkdtemp(join(tmpdir(),'skyline-'));
+  const key=randomBytes(32).toString('hex'), dir=await mkdtemp(tmpdir()+'/skyline-');
   const listener=new WebSocketServer({host:'127.0.0.1',port:0,maxPayload:512,perMessageDeflate:false,
-    verifyClient:({req})=>req.headers.authorization==='Bearer '+key && (!relay||!!req.headers['cf-ray'])});
+    verifyClient:({req})=>req.headers.authorization==='Bearer '+key && (!relay||!!req.headers['x-forwarded-for'])});
   await once(listener,'listening');
   let edge;
   try {
@@ -70,9 +62,9 @@ async function server() {
             peer.inputs++;
           }
         });
-        // The edge forwards a Ray ID to the origin. A WebSocket 101
+        // The relay forwards the remote address. A WebSocket 101
         // response need not mirror it back to the client.
-        socket.send(JSON.stringify({id:peer.player.id,edge:!!req.headers['cf-ray']}));
+        socket.send(JSON.stringify({id:peer.player.id,edge:!!req.headers['x-forwarded-for']}));
       }
       listener.on('connection',accept);
       try {
@@ -131,38 +123,17 @@ async function server() {
   }
 }
 
-// Quick tunnels get a new record on every run. Check publication before
-// opening seats to avoid caching a negative response during registration.
-async function resolveEdge(url) {
-  const host=new URL(url).hostname;
-  assert.match(host,/^[a-z0-9-]+\.trycloudflare\.com$/);
-  for(let i=0;i<10;i++) {
-    const response=await fetch('https://cloudflare-dns.com/dns-query?type=A&name='+host,
-      {headers:{accept:'application/dns-json'},signal:AbortSignal.timeout(8000)});
-    assert.ok(response.ok,'DNS response '+response.status);
-    const answer=await response.json();
-    if(i===0 || i===9) console.log('DNS status',answer.Status,answer.Answer?.map(a=>a.type),host.split('-').length);
-    const record=answer.Answer?.find(a=>a.type===1 && isIPv4(a.data));
-    if(record) return (name,options,done)=>{
-      assert.equal(name,host);
-      done(null,options.all?[{address:record.data,family:4}]:record.data,4);
-    };
-    await sleep(1500);
-  }
-  throw Error('Relay DNS record missing');
-}
-
-async function client({url,key,d},index,lookup) {
+async function client({url,key,d},index) {
   const deadline=Date.now()+60000;
   while(Date.now()<deadline) {
     const socket=new WebSocket(url+'/'+d,{headers:{authorization:'Bearer '+key,'x-seat':String(index)},
-      lookup,handshakeTimeout:8000,perMessageDeflate:false});
+      handshakeTimeout:8000,perMessageDeflate:false});
     const state={socket,replica:createPhysicsReplica(),frames:0,updates:0,edge:false};
     const draw=createDisplay(),tier=tiers[index];
     socket.on('upgrade',res=>{
       if(relay) {
         assert.ok(res.socket.encrypted && res.socket.authorized);
-        assert.ok(new URL(url).hostname.endsWith('.trycloudflare.com'));
+        assert.match(new URL(url).hostname,/^[a-z0-9-]+\.(?:lhr\.life|localhost\.run|localhost\.life)$/);
         state.tls=true;
       }
     });
@@ -204,8 +175,7 @@ else {
     assert.equal(config.d,dimension);
     assert.equal(config.url.startsWith('wss://'),relay);
     const result=once(worker,'message');
-    const lookup=relay?await resolveEdge(config.url):undefined;
-    const seats=await Promise.all(tiers.map((_,i)=>client(config,i,lookup)));
+    const seats=await Promise.all(tiers.map((_,i)=>client(config,i)));
     const [{final,max,over}]=await result;
     for(const [i,s] of seats.entries()) {
       assert.equal(s.edge,relay);
