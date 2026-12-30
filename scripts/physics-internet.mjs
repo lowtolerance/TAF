@@ -17,7 +17,7 @@ import {createDisplay} from '../examples/physics-lab/app.js';
 const tiers=['ansi16','indexed256','truecolor','graphics'];
 const relay=isMainThread?process.argv.includes('--relay'):workerData.relay;
 const ticks=360;
-const publicName=/^(?!admin\.|www\.|docs\.)[a-z0-9-]+\.(?:lhr\.life|localhost\.run|localhost\.life)$/;
+const publicName=/^(?!admin\.|www\.|docs\.)[a-z0-9-]+\.app\.lhr\.life$/;
 async function tunnel(port,dir) {
   // No agent, keys, local SSH configuration or persistent trust store.
   const child=spawn('ssh',['-F','none','-T','-o','BatchMode=yes','-o','IdentityAgent=none',
