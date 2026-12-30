@@ -19,7 +19,7 @@ const relay=isMainThread?process.argv.includes('--relay'):workerData.relay;
 const ticks=360;
 async function tunnel(port,dir) {
   // No agent, keys, local SSH configuration or persistent trust store.
-  const child=spawn('ssh',['-F','none','-T','-o','BatchMode=yes','-o','IdentityAgent=none',
+  const child=spawn('ssh',['-F','none','-tt','-o','BatchMode=yes','-o','IdentityAgent=none',
     '-o','PubkeyAuthentication=no','-o','StrictHostKeyChecking=accept-new',
     '-o','UserKnownHostsFile=known_hosts','-o','ExitOnForwardFailure=yes',
     '-o','ConnectTimeout=15','-R','80:127.0.0.1:'+port,'nokey@localhost.run'],
@@ -27,13 +27,14 @@ async function tunnel(port,dir) {
   let diagnostic='';
   for(const stream of [child.stdout,child.stderr])
     stream.on('data',b=>{diagnostic=(diagnostic+b).slice(-16384);});
-  for(let i=0;i<180 && child.exitCode===null;i++) {
+  for(let i=0;i<88 && child.exitCode===null;i++) {
     const url=diagnostic.match(/https:\/\/(?!admin\.|www\.|docs\.)[a-z0-9-]+\.(?:lhr\.life|localhost\.run|localhost\.life)\b/);
     if(url) return {child,url:url[0].replace('https:','wss:')};
     await sleep(250);
   }
   child.kill();
-  throw Error('Relay setup failed '+child.exitCode+' '+diagnostic.split('\n').filter(l=>/refused|denied|timed out|closed|failed/i.test(l)).slice(-1).join('').slice(0,140));
+  console.warn('Relay diagnostics',diagnostic.replace(/[a-z0-9-]+\.([a-z0-9-]+\.[a-z]+)/gi,'[host].$1').replace(/[a-z0-9]{8,}/gi,'[redacted]').replace(/[^ -~]/g,' ').slice(-700));
+  throw Error('Relay setup failed '+child.exitCode);
 }
 
 async function server() {
@@ -124,7 +125,7 @@ async function server() {
 }
 
 async function client({url,key,d},index) {
-  const deadline=Date.now()+60000;
+  const deadline=Date.now()+25000;
   while(Date.now()<deadline) {
     const socket=new WebSocket(url+'/'+d,{headers:{authorization:'Bearer '+key,'x-seat':String(index),'User-Agent':'TAF-Physics-Integration/1.7'},
       handshakeTimeout:8000,perMessageDeflate:false});
