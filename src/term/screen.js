@@ -30,6 +30,27 @@ export const lerpColor = (a, b, t) => {
 const complements = new Map(Object.entries({
   '▀':'▄','▌':'▐','▛':'▗','▜':'▖','▙':'▝','▟':'▘','▞':'▚',
 }));
+// After an idle diff, scan the actual planes again rather than assuming
+// callers used set(). Restrict this shortcut to balanced truecolor. For
+// ambiguous projections and wide pairs the regular diff is authoritative.
+function unchangedBalanced({ch,fg,bg,at}, pch,pfg,pbg,pat,n) {
+  for (let i=0;i<n;i++) {
+    const g=ch[i], f=fg[i], b=bg[i], a=at[i];
+    if (a!==pat[i] || g.length!==1) return false;
+    if (g===pch[i]) {
+      if (f!==pfg[i] || b!==pbg[i]) return false;
+      if (!a && f>=0 && (g.charCodeAt(0) & 0xffe0)===0x2580) {
+        if (g==='█' || (b>=0 && (f===b || complements.has(g)))) return false;
+      }
+    } else if (g==='▀' && !a && f>=0 && b>=0 && f!==b) {
+      if (pch[i]!=='▄' || pfg[i]!==b || pbg[i]!==f) return false;
+    } else if (g==='█' && !a && f>=0) {
+      if (pch[i]!==' ' || pbg[i]!==f) return false;
+    } else return false;
+  }
+  return true;
+}
+
 const quadrants = ' ▘▝▀▖▌▞▛▗▚▐▜▄▙▟█';
 function coverage(code, glyph) {
   const mask=quadrants.indexOf(glyph);
@@ -231,6 +252,16 @@ export class Screen {
       this.needsClear = false;
       this.sentCursor = null;
     }
+    const front = this[frontPlanes];
+    const idle = front.idle;
+    front.idle = false;
+    if (idle && !this.needsClear && this.sentCursor!=null && art==='balanced' &&
+        caps.color==='truecolor' && !caps.avoidLastCell &&
+        this.sentCursor===(this.cursor.visible ? `${this.cursor.x},${this.cursor.y}` : '-') &&
+        unchangedBalanced(this,pch,pfg,pbg,pat,cols*rows)) {
+      front.idle = true;
+      return '';
+    }
     let cx = -1, cy = -1; // known cursor position (-1 = unknown)
     let sFg = null, sBg = null, sAt = null; // last emitted style (null = unknown)
     // Truecolor cells that moved by only a few levels since they were last sent stay as sent:
@@ -318,7 +349,7 @@ export class Screen {
     }
     // nothing changed and the cursor is where it was: send nothing at all (an idle animation tick)
     const cursorKey = this.cursor.visible ? `${this.cursor.x},${this.cursor.y}` : '-';
-    if (out === '\x1b[?25l' && cursorKey === this.sentCursor) return '';
+    if (out === '\x1b[?25l' && cursorKey === this.sentCursor) { front.idle = true; return ''; }
     this.sentCursor = cursorKey;
     out += '\x1b[0m';
     if (this.cursor.visible) out += `\x1b[${this.cursor.y + 1};${this.cursor.x + 1}H\x1b[?25h`;

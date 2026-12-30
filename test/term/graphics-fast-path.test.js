@@ -30,3 +30,26 @@ test('unchanged text still flushes cursor, style, glyph and projection changes',
     assert.match(screen.render(makeCaps(profile==='ansi'?'modern':'ansi')),/B/);
   }
 });
+
+test('idle balanced frames observe direct writes, projected blocks and invalidation',()=>{
+  const caps=makeCaps('modern'), s=new Screen(8,2);
+  s.set(0,0,'▀',1,2);
+  s.set(1,0,'█',3,4);
+  const idle=()=>{
+    assert.equal(s.render(caps),'');
+    assert.equal(s.render(caps),'');
+  };
+  assert.ok(s.render(caps));
+  idle();
+  for (const change of [
+    ()=>{s.bg[0]=3;}, ()=>{s.fg[1]=6;}, ()=>{s.at[1]=8;},
+    ()=>{s.ch[3]='X';}, ()=>{s.pch[3]='Z';},
+    ()=>{s.cursor={visible:true,x:3,y:1};}, ()=>s.invalidate(),
+    ()=>s.set(4,0,'界',1,2), ()=>s.set(5,0,'B',3,4),
+  ]) {
+    change();
+    assert.ok(s.render(caps));
+    idle();
+  }
+  assert.ok(s.render({...caps,cellArt:'solid'}));
+});
