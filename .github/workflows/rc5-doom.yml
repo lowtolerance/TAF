@@ -1,0 +1,33 @@
+name: RC5 DOOM with game fixture
+on:
+  push:
+    branches: ['validation/rc5-doom-fixture']
+permissions:
+  contents: read
+jobs:
+  apps:
+    name: ${{ matrix.app.name }} (${{ matrix.os }}, ${{ matrix.node }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, ubuntu-24.04]
+        node: ['24.24.0', '26.15.1']
+        app:
+          - {name: TAF-DOOM, sha: 'ec1530795e26e21b3ea8df22a26ed5821de7d4ee'}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          repository: lowtolerance/${{ matrix.app.name }}
+          ref: ${{ matrix.app.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: ${{ matrix.node }}
+          package-manager-cache: false
+      - run: git config --global url."https://github.com/".insteadOf ssh://git@github.com/
+      - run: node -e "require('assert')(require('./package-lock.json').packages['node_modules/@lowtolerance/taf'].resolved.endsWith('#4e05b9f42c83044f3ef5fbafbf358a47cb418270'))"
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run get-game
+      - run: npm test
