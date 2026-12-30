@@ -89,7 +89,8 @@ export default async function lanternRun(ui) {
   return runView(ui,({cols,rows})=>{
     const s=hero.state, title=cols<50?status:'LANTERN RUN   '+status;
     return h(Layer,{w:cols,h:rows},
-      h(Bitmap,{w:cols,h:rows,frame:scene(screen,s,dust),describe:()=>status+'. Position '+Math.round(s.x)+' of 277. '+(s.grounded?'Standing.':'Airborne.')}),
+      h(Bitmap,{w:cols,h:rows,frame:scene(screen,s,dust),describe:()=>status+'. '+(
+        course.goal(s)?'At the lantern.':('Position '+Math.round(s.x)+', goal 277. '+(s.grounded?'Standing.':'Airborne.')))}),
       h(Text,{h:1,w:cols,align:'center',fg:11,bg:0},title),
       h(Text,{y:rows-1,h:1,w:cols,align:'center',fg:15,bg:0},
         cols<54?'Arrows  Z jump  X dash  V solve  R reset':'Arrows move   Z jump   X dash   V solve   R reset   Q quit'));

@@ -19,6 +19,7 @@ for (const profile of ['ansi','web']) test('replay, restart and quit in '+profil
   assertCleanCapture(result);
   assertAccessible(result);
   assert.match(result.text,/Route verified/);
+  assert.ok(result.semantics.some(item=>item.label.includes('At the lantern.')));
   assert.match((await run([...sequence,{key:'r'}])).text,/Reach the lantern/);
   assertCleanCapture(await run([{key:'q'}]));
 });
