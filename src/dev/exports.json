@@ -402,8 +402,8 @@
   }},
   "@lowtolerance/taf/ai/ui":{"declaration":"src/ai/ui.d.ts","exports":{
     "Assistant":{"category":"value","kind":"function","spans":[[96,147,3]]},
-    "Conversation":{"category":"value","kind":"function","spans":[[148,230,4]]},
-    "Prompt":{"category":"value","kind":"function","spans":[[231,333,5]]}
+    "Conversation":{"category":"value","kind":"function","spans":[[148,214,4]]},
+    "Prompt":{"category":"value","kind":"function","spans":[[215,317,5]]}
   }},
   "@lowtolerance/taf/ui":{"declaration":"src/ui/index.d.ts","exports":{
     "Activate":{"category":"type","kind":"typealias","spans":[[1237,1299,51,"src/ui/view.d.ts"]]},

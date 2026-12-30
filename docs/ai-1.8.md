@@ -559,6 +559,7 @@ required. An ordinary SSH client still uses keyboard and captions.
 | Home, End, arrows or Backspace | Inspect or change the draft |
 | Enter | Send the edited text |
 | F3 | Read the last completed reply aloud once |
+| Page Up, Page Down | Read earlier or later captions without changing the draft |
 | Esc | Cancel the current operation, or clear an idle draft |
 | F10 | Leave the demo |
 

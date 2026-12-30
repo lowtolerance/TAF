@@ -167,3 +167,16 @@ test('a cancelled or failed reply leaves the draft, omits failed turns and never
   assert.match(await key('enter'),/Desk> Ready/);
   assert.deepEqual(history.map(h=>h.length),[1,1,1]);
 });
+
+test('narrow captions wrap words and expose earlier pages without altering the draft',async t=>{
+  const long='The ferry has just passed the outer harbor lamp.\n'+'quiet tide\n'.repeat(12)+'end of report';
+  const {key,type}=render(t,()=>h(VoiceAssistant,{reply:()=>long}));
+  await type('position');
+  const recent=await key('enter');
+  assert.match(recent,/PgUp\/PgDn.*2\/2.*end of report/);
+  await type('draft');
+  const first=await key('pageup');
+  assert.match(first,/1\/2.*You> position.*outer +harbor lamp\..*draft/);
+  assert.equal(await key('pageup'),first);
+  assert.match(await key('pagedown'),/2\/2.*end of report.*draft/);
+});

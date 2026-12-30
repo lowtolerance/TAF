@@ -3,12 +3,12 @@ import {createElement as h, useEffect, useMemo, useRef, useState} from '@lowtole
 // Keep model output in printable cells, even on a legacy terminal.
 const printable = value => value.replace(/[^ -~\n]/gu, '?');
 
-export function Conversation({messages,speaker='AI'}) {
+export function Conversation({messages}) {
   return h('container', {grow:1}, ({cols,rows}) => {
     const lines = [];
     for (const {role,content} of messages) {
       const user = role === 'user';
-      const text = (user ? 'You> ' : printable(speaker)+'> ') + printable(content);
+      const text = (user ? 'You> ' : 'AI> ') + printable(content);
       for (const line of text.split('\n')) {
         for (let i=0; i<=Math.max(0,line.length-1); i+=Math.max(1,cols))
           lines.push(h('text',{fg:user ? 11 : 7,h:1},line.slice(i,i+cols)));
