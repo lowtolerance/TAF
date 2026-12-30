@@ -19,9 +19,10 @@ try {
   const [pkg] = JSON.parse(npm(root, 'pack', '--json', '--pack-destination', dir));
   const files = new Set(pkg.files.map(entry => entry.path));
   for (const name of ['examples/lantern-run/app.js',
-      ...['controller','animator','rig','multiplayer','replication','spatial','generation'].flatMap(name=>[
+      ...['controller','animator','rig','multiplayer','replication','spatial','generation','persistent','sqlite-store','async-play','competition'].flatMap(name=>[
         'docs/game-'+name+'.md','src/game/'+name+'.js','src/game/'+name+'.d.ts']),
       'src/game/server.js','src/game/server.d.ts','src/game/game-data.js',
+      'examples/tidepost/app.js','examples/tidepost/art.js','examples/tidepost/harbor.js',
       'examples/echo-vault/app.js','examples/echo-vault/art.js','examples/echo-vault/vault.js',
       'examples/roofline/app.js','examples/roofline/course.js','examples/roofline/art.js',
       'docs/game-ai.md','docs/game-behavior.md','docs/game-navigation.md','docs/game-perception.md',
@@ -69,7 +70,7 @@ try {
       'src/dev/web/index.html','src/dev/web/client.js','src/dev/web/style.css','src/dev/web/mark.svg'])
     assert.ok(files.has(name), name);
   for (const path of files)
-    assert.match(path, /^(src\/|examples\/|docs\/(game|game-generation|game-spatial|game-multiplayer|game-replication|game-controller|game-animator|game-rig|game-ai|game-behavior|game-navigation|game-perception|game-world|game-assets|2d|platformer|levels|physics|scene3d|scene3d-obj|scene3d-sequence|web|editing|touch|midi|declarative|terminal-fonts|client-negotiation|w10-ecosystem|sprites|tick-audio|exchanges|fixed-step|input-1\.6|sdk|agents|studio|graphics|bitmap|intents|security|registry|roadmap-1\.5|roadmap-1\.6|deep-links|views|responsive|animation|audio|localization|semantics|translation-tools|packages|package-cli|catalog|ssh|components|focus|workbench|widgets|data-entry|development|sqlite|release|live|foundations|panels)\.md$|LICENSE$|CHANGELOG\.md$|README\.md$|package\.json$)/);
+    assert.match(path, /^(src\/|examples\/|docs\/(game|game-persistent|game-sqlite-store|game-async-play|game-competition|game-generation|game-spatial|game-multiplayer|game-replication|game-controller|game-animator|game-rig|game-ai|game-behavior|game-navigation|game-perception|game-world|game-assets|2d|platformer|levels|physics|scene3d|scene3d-obj|scene3d-sequence|web|editing|touch|midi|declarative|terminal-fonts|client-negotiation|w10-ecosystem|sprites|tick-audio|exchanges|fixed-step|input-1\.6|sdk|agents|studio|graphics|bitmap|intents|security|registry|roadmap-1\.5|roadmap-1\.6|deep-links|views|responsive|animation|audio|localization|semantics|translation-tools|packages|package-cli|catalog|ssh|components|focus|workbench|widgets|data-entry|development|sqlite|release|live|foundations|panels)\.md$|LICENSE$|CHANGELOG\.md$|README\.md$|package\.json$)/);
 
   writeFileSync(join(dir,'package.json'), '{"private":true,"type":"module"}');
   npm(dir, 'install', '--no-save', join(dir,pkg.filename));
@@ -82,6 +83,18 @@ try {
     import './node_modules/@lowtolerance/taf/examples/night-watch/app.js';
     import {replayGame} from '@lowtolerance/taf/game/multiplayer';
     import {expedition} from './node_modules/@lowtolerance/taf/examples/echo-vault/vault.js';
+    import {openGameStore} from '@lowtolerance/taf/game/sqlite-store';
+    import {tidepost} from './node_modules/@lowtolerance/taf/examples/tidepost/harbor.js';
+    import './node_modules/@lowtolerance/taf/examples/tidepost/app.js';
+    const db=openGameStore(':memory:');
+    let port=tidepost(db);
+    for(let i=0;i<40 && port.read().next;i++){
+      if(!port.act(port.read().next)) throw Error('Packed handoff failed');
+      if(port.read().next==='next'){port.close();port=tidepost(db);}
+    }
+    if(port.read().notice!=='Sol lit your beacon') throw Error('Packed mail failed');
+    port.close();
+    db.close();
     const trip=expedition(17);
     for (let i=0;i<100 && trip.state.meta.safe<4;i++) trip.turn();
     const replay=replayGame(trip.recording(),trip.level.rules);

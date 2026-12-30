@@ -168,6 +168,7 @@ In [Signal Atlas](docs/gallery.md#signal-atlas), the station list hands control 
 
 - [Follow the two keypresses in code](docs/session-guide.md#run-signal-atlas-in-memory) before connecting a real client.
 - [Connect over SSH, Telnet or WebSocket](docs/session-guide.md#connect-a-caller) and decide which services the caller can use.
+- Run `npm run tidepost` for [Tidepost](docs/game.md#run-tidepost). Build a lighthouse and offer another player a job across logins. **V** demonstrates both shifts. Run `npm run check:game-persistence` to check real process restarts.
 - Run `npm run echo-vault` for [Echo Vault](docs/game.md#explore-echo-vault). Guide four divers through a seeded vault. **X** shows the sonar route, **V** steers automatically and **T** changes tier. Run `npm run check:game-network` for the four-player loopback match and replay.
 - Run `npm run roofline` or `npm run roofline:web` for [TAF Game characters](docs/game.md#run-the-rooftops). Jump and dash between rooftops, or press **V** to see an entire run. **T** switches display tiers without restarting.
 - Run `npm run night-watch` for [TAF Game AI](docs/game-ai.md). Steal a key, whistle to draw a guard away, and press **I** to inspect the evidence and path behind a guard's decisions.

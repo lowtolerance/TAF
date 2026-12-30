@@ -93,3 +93,24 @@ const mixer=createSpatialMixer({listener:{position:level.spawn}});
 const {cue}=mixer.play({position:level.exit,label:'Exit'});
 if (!cue.caption || replayed.tick!==client.state?.tick) throw Error('Missing client frame');
 server.close();
+
+import {openPersistentWorld} from '@lowtolerance/taf/game/persistent';
+import {openGameStore} from '@lowtolerance/taf/game/sqlite-store';
+import {createTurns,playTurn,createMissionBoard,postMission} from '@lowtolerance/taf/game/async-play';
+import {createGhost,createCompetition,sampleGhost} from '@lowtolerance/taf/game/competition';
+const disk=openGameStore(':memory:');
+const harbor=openPersistentWorld({game:'quay/1',key:'harbor',store:disk,initial:{count:0},
+  update:(state,op)=>op.player?{count:state.count+1}:state,project:state=>state.count});
+const visitor=harbor.connect('Sailor')!;
+visitor.act(visitor.read()!.next,'dock');
+const tally:number=visitor.read()!.view;
+const turn=createTurns({players:['Sailor','Guide'],turnMs:1000});
+playTurn(turn,{player:'Sailor',turn:1,now:1});
+postMission(createMissionBoard({balances:{Sailor:2}}),
+  {player:'Sailor',now:1,expires:100,reward:1,objective:{kind:'guide'}});
+const chart=createCompetition({game:'quay/1',board:'Jetty',season:'summer'});
+const trail=createGhost({game:'quay/1',seed:0,points:[{tick:0,x:0,y:0}]});
+chart.submit('Sailor',tally,trail);
+sampleGhost(chart.standings()[0].ghost!,0);
+harbor.close();
+disk.close();

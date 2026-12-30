@@ -16,6 +16,19 @@ For decision systems, line of sight, hearing, pathfinding and steering, see
 [Game AI and Night Watch](game-ai.md). Run `npm run night-watch` and press I
 to inspect a guard without advancing the simulation.
 
+## Run Tidepost
+
+Run `npm run tidepost` or `npm run tidepost:web` at 40 × 14 or larger.
+Build a lighthouse, leave a paid job and come back after another player's
+shift. Use **V** to see the full handoff, **C** for the next login when
+the crew is offline and **T** to change the display tier. The local demo
+compresses an eight-hour gap into one button.
+
+G9 adds [persistent worlds](game-persistent.md), [turns and player
+missions](game-async-play.md), [ghosts and cross-board competition](game-competition.md),
+and an optional [SQLite store](game-sqlite-store.md) for hosts. Use
+`npm run check:game-persistence` to exercise restarts in separate processes.
+
 ## Explore Echo Vault
 
 Run `npm run echo-vault` or `npm run echo-vault:web` at 40 × 14 or larger.
@@ -42,9 +55,9 @@ does not load them.
 
 ## Export the demos
 
-Run `npm run export:game` from the checkout to write three standalone
+Run `npm run export:game` from the checkout to write four standalone
 HTML files in a new temporary directory. The command prints their paths.
-Open a file in a browser with JavaScript. All three start in ANSI 16. Night Watch
+Open a file in a browser with JavaScript. All four start in ANSI 16. Night Watch
 shows the board immediately and waits for a move. T changes tiers without
 advancing a turn.
 
@@ -53,7 +66,8 @@ how to start a game there. The Night Watch download also offers a short
 branching route using only HTML labels and radio buttons. Its boards and
 outcomes are precomputed by the actual simulation. Choosing a route takes
 several turns at once. Echo Vault provides a guided dive through seed 17,
-one turn per tap, with a restart control. A read-only viewer may also
+one turn per tap, with a restart control. Tidepost includes the entire
+handoff as a guided route without live saves. A read-only viewer may also
 disable those controls. Roofline requires a running simulation.
 
 ## Run the rooftops

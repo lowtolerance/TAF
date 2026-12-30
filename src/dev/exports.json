@@ -1343,6 +1343,56 @@
     "restoreTerrain":{"category":"value","kind":"function","spans":[[3359,3416,85]]},
     "validateConnectivity":{"category":"value","kind":"function","spans":[[1688,1889,42]]}
   }},
+  "@lowtolerance/taf/game/persistent":{"declaration":"src/game/persistent.d.ts","exports":{
+    "GameStore":{"category":"type","kind":"interface","spans":[[0,251,2]]},
+    "PersistentPlayer":{"category":"type","kind":"interface","spans":[[1922,2202,61]]},
+    "PersistentSnapshot":{"category":"type","kind":"interface","spans":[[1024,1335,36]]},
+    "PersistentWorld":{"category":"type","kind":"interface","spans":[[2203,2578,69]]},
+    "ScheduledWorldEvent":{"category":"type","kind":"interface","spans":[[639,847,22]]},
+    "WorldNotice":{"category":"type","kind":"interface","spans":[[475,638,15]]},
+    "WorldOperation":{"category":"type","kind":"interface","spans":[[1336,1921,46]]},
+    "WorldResident":{"category":"type","kind":"interface","spans":[[848,1023,29]]},
+    "WorldStructure":{"category":"type","kind":"interface","spans":[[303,474,7]]},
+    "createMemoryGameStore":{"category":"value","kind":"function","spans":[[252,302,6]]},
+    "openPersistentWorld":{"category":"value","kind":"function","spans":[[2579,3144,77]]}
+  }},
+  "@lowtolerance/taf/game/sqlite-store":{"declaration":"src/game/sqlite-store.d.ts","exports":{
+    "SQLiteGameStore":{"category":"type","kind":"interface","spans":[[0,416,1]]},
+    "openGameStore":{"category":"value","kind":"function","spans":[[417,719,10]]}
+  }},
+  "@lowtolerance/taf/game/async-play":{"declaration":"src/game/async-play.d.ts","exports":{
+    "GameMission":{"category":"type","kind":"interface","spans":[[1113,1448,30]]},
+    "MissionBoard":{"category":"type","kind":"interface","spans":[[1449,1763,41]]},
+    "MissionObjective":{"category":"type","kind":"interface","spans":[[1018,1112,26]]},
+    "MissionRequest":{"category":"type","kind":"interface","spans":[[1764,1843,51]]},
+    "TurnRequest":{"category":"type","kind":"interface","spans":[[498,576,15]]},
+    "TurnState":{"category":"type","kind":"interface","spans":[[0,497,2]]},
+    "advanceMissions":{"category":"value","kind":"function","spans":[[1962,2038,59]]},
+    "advanceTurns":{"category":"value","kind":"function","spans":[[679,746,21]]},
+    "cancelMission":{"category":"value","kind":"function","spans":[[2378,2469,67]]},
+    "claimMission":{"category":"value","kind":"function","spans":[[2287,2377,66]]},
+    "completeMission":{"category":"value","kind":"function","spans":[[2470,2701,69]]},
+    "createMissionBoard":{"category":"value","kind":"function","spans":[[1844,1961,56]]},
+    "createTurns":{"category":"value","kind":"function","spans":[[577,678,20]]},
+    "playTurn":{"category":"value","kind":"function","spans":[[747,936,23]]},
+    "postMission":{"category":"value","kind":"function","spans":[[2039,2286,60]]},
+    "resignTurn":{"category":"value","kind":"function","spans":[[937,1016,24]]}
+  }},
+  "@lowtolerance/taf/game/competition":{"declaration":"src/game/competition.d.ts","exports":{
+    "BoardScore":{"category":"type","kind":"interface","spans":[[750,831,23]]},
+    "Competition":{"category":"type","kind":"interface","spans":[[1351,1910,44]]},
+    "CompetitionPacket":{"category":"type","kind":"interface","spans":[[961,1204,30]]},
+    "CompetitionScore":{"category":"type","kind":"interface","spans":[[632,749,18]]},
+    "CompetitionSnapshot":{"category":"type","kind":"interface","spans":[[1205,1350,39]]},
+    "CompetitionStanding":{"category":"type","kind":"interface","spans":[[832,960,26]]},
+    "GameGhost":{"category":"type","kind":"interface","spans":[[202,328,8]]},
+    "GhostPoint":{"category":"type","kind":"interface","spans":[[0,201,2]]},
+    "VerifyScore":{"category":"type","kind":"typealias","spans":[[1911,1964,55]]},
+    "createCompetition":{"category":"value","kind":"function","spans":[[1965,2268,56]]},
+    "createGhost":{"category":"value","kind":"function","spans":[[329,477,14]]},
+    "restoreCompetition":{"category":"value","kind":"function","spans":[[2269,2458,66]]},
+    "sampleGhost":{"category":"value","kind":"function","spans":[[478,630,16]]}
+  }},
   "@lowtolerance/taf/2d":{"declaration":"src/2d/index.d.ts","exports":{
     "Particles2D":{"category":"type","kind":"interface","spans":[[2041,2406,58]]},
     "Renderer2D":{"category":"type","kind":"interface","spans":[[902,1907,33]]},

@@ -11,6 +11,10 @@ import {cells} from '../examples/night-watch/art.js';
 import {expedition} from '../examples/echo-vault/vault.js';
 import {cells as diveCells} from '../examples/echo-vault/art.js';
 
+import {tidepost} from '../examples/tidepost/harbor.js';
+import {cells as harborCells} from '../examples/tidepost/art.js';
+import {prompt} from '../examples/tidepost/app.js';
+
 const choices=[
   [['Go to the corner','wwdd'],['Wait two turns first','..wwdd']],
   [['Whistle and move up','xwdd'],['Approach quietly','wdd']],
@@ -28,7 +32,7 @@ function board({ch,cols}) {
   for (let i=0;i<ch.length;i++) {
     if (i && i%cols===0) html+='\n';
     const glyph=ch[i];
-    const color='@KE+'.includes(glyph)?'mark':':<>v^'.includes(glyph)?'danger':
+    const color='@KE+A'.includes(glyph)?'mark':':<>v^'.includes(glyph)?'danger':
       glyph==='*'?'beacon':'234'.includes(glyph)?'crew':'';
     html+=color ? '<b class="'+color+'">'+escape(glyph)+'</b>' : escape(glyph);
   }
@@ -89,6 +93,24 @@ function echoVault(html) {
   return pocket(html,pages,'Take a guided dive below.','You are @. Follow + to the beacon * and then the exit E.');
 }
 
+function harbor(html) {
+  const pages=[],port=tidepost();
+  try {
+    for (;;) {
+      const view=port.read(),{state,who,next,scene}=view;
+      const n=pages.length,done=state.phase==='done';
+      assert.ok(n<80 && (done || next));
+      const heading=done?'HARBOR LIT':(who??'OFFLINE')+' · '+(scene.dawn?'Low tide':'High tide');
+      const action=next==='next'?'Next login (+8h)':next==='use'?'Use':('Walk '+next);
+      const buttons=(done?'':link(action,n+1))+(n?link('Restart',0):'');
+      pages.push(step(n,heading,harborCells(scene),prompt(view).replace(/^X /,'').replace(' X Claim',' Claim'),buttons));
+      if (done) break;
+      assert.ok(port.act(next));
+    }
+  } finally { port.close(); }
+  return pocket(html,pages,'Guide both sailors, one shift at a time.','You are @. Build at +, then follow the sand to A.');
+}
+
 function pocket(html,pages,intro,legend) {
   // The regular page hides the launch panel after the first successful paint.
   // Keep its startup-error message and make these controls independent of JS.
@@ -117,6 +139,7 @@ for (const [name,title,file,guide] of [
   ['night-watch','Night Watch','Night-Watch-Mobile.html',nightWatch],
   ['roofline','Roofline','Roofline.html'],
   ['echo-vault','Echo Vault','Echo-Vault.html',echoVault],
+  ['tidepost','Tidepost','Tidepost.html',harbor],
 ]) {
   // Isolate dependency discovery. Node caches package lookups by path.
   const directory=join(out,name);
