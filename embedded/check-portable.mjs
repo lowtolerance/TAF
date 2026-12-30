@@ -1,4 +1,4 @@
-import {checkHTTP} from './check-http.mjs';
+import {buildHTTP,checkHTTP} from './check-http.mjs';
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {readFileSync,mkdtempSync,rmSync,copyFileSync,writeFileSync} from 'node:fs';
@@ -83,6 +83,7 @@ try {
   execFileSync(process.env.CC||(win?'gcc':'cc'),['-std=c11','-Wall','-Wextra','-Werror','-O2',
     '-DCONFIG_TAF_A2=1','-DCONFIG_TAF_I2S=1','-I',native,
     ...sources.map(f=>join(f==='taf_shell.c'?dir:native,f)),join(root,'esp32s3/native/studio.c'),'-o',exe],{stdio:'inherit'});
+  const httpExe=buildHTTP(dir);
   function run(keysIn,silent=0) {
     let time=0;
     const lines=execFileSync(exe,[],{encoding:'utf8',input:keysIn.map(key=>(time+=typeof key==='number'?key:1)+' '+keys.indexOf(key)+'\n').join('')}).trim().split(/\r?\n/);
@@ -133,10 +134,29 @@ try {
       assertCleanCapture(report);
       assert.deepEqual(pack(report.frame),grid);
       assert.match(text(grid),/Unavailable/);
+      for (const [mode,value] of [[6,73],[7,-403],[8,0]]) {
+        const endpoint='https://api.github.com/repos/lowtolerance/TAF|stargazers_count';
+        const timer=createTestClock();
+        const get=(spec,signal)=>{
+          assert.equal(spec,endpoint);
+          if (mode===8) return new Promise((_,reject)=>signal.addEventListener('abort',()=>reject(0)));
+          return value>0?Promise.resolve(value):Promise.reject(-value);
+        };
+        const steps=[{key:'enter'}];
+        if (mode===8) steps.push({advance:12000});
+        const result=await captureApp(ui=>module.runWithClock(ui,timer,get),
+          {clock:timer,cols:40,rows:15,mouse:false,steps});
+        assertCleanCapture(result);
+        const nativeGrid=Buffer.from(execFileSync(httpExe,
+          ['0',String(index+3),String(mode)],{encoding:'utf8'}),'hex');
+        assert.deepEqual(pack(result.frame),nativeGrid);
+        assert.match(text(nativeGrid),mode===6?/stars +73/:mode===7?/code +403/:/Unavailable/);
+      }
+      console.log('HTTPS success, HTTP 403 and deadline matched on desktop and native');
     }
     if (id==='tempo') {
       assert.match(text(frames[2]),/120 BPM/);
-      await checkHTTP(dir,index,module.runWithClock);
+      await checkHTTP(dir,httpExe,index,module.runWithClock);
     }
     if (id==='reject') {
       assert.match(text(frames[1]),/42.*Settled/);

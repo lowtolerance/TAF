@@ -353,7 +353,7 @@ the Studio simulator report error 0 for requests. Local promises still run.
 Run `npm run portable -- watch` and select **Refresh from GitHub**.
 [Repository watch](../examples/portable/watch.jsx) reads one public field
 on demand. It sends no API tokens. Run `node embedded/check-internet.mjs`
-to try the same endpoint without a terminal. The hosted smoke test is
+to try GitHub and a JSONPlaceholder test record without a terminal. The hosted smoke test is
 optional because rate limits and outages are outside the build's control.
 
 ```jsx

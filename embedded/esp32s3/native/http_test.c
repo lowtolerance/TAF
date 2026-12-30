@@ -7,6 +7,8 @@
 #endif
 #include "esp_services.h"
 #include <assert.h>
+#include <limits.h>
+#include <string.h>
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -23,9 +25,24 @@ static void draw(unsigned x,unsigned y,const uint8_t *p,unsigned n) {
 }
 void taf_i2s_update(const pedalboard *p) { (void)p; }
 
+extern int taf_json(const char *,const char *);
+static int scenario;
+static bool live;
+static int secure(unsigned slot,const char *spec) {
+    assert(slot==0);
+    if (spec && !*spec) { live=false; return -1; }
+    if (spec) {
+        assert(!strcmp(spec,"https://api.github.com/repos/lowtolerance/TAF|stargazers_count"));
+        live=true;
+        return INT_MIN;
+    }
+    assert(live);
+    if (scenario==8) return INT_MIN;
+    live=false;
+    return scenario==6 ? taf_json("{\"stargazers_count\":73}","stargazers_count") : -404;
+}
 int main(int argc,char **argv) {
     if (argc==5) {
-        extern int taf_json(const char *,const char *);
         char text[16385];
         size_t n=fread(text,1,sizeof text-1,stdin);
         text[n]=0;
@@ -43,7 +60,8 @@ int main(int argc,char **argv) {
     assert(taf_shell_start(&shell,&h,NULL));
     shell.selection=atoi(argv[2]);
     shell.next=PORTABLE;
-    if (mode!=1) shell.http=taf_http;
+    if (mode>=6) { scenario=mode; shell.https=secure; }
+    else if (mode!=1) shell.http=taf_http;
     taf_shell_step(&shell,0);
     assert(shell.page==PORTABLE);
     taf_dispatch(&shell.core.screen,TAF_ENTER);
@@ -53,6 +71,12 @@ int main(int argc,char **argv) {
         taf_shell_step(&shell,0);
         assert(!shell.requests[0].live && taf_http(0,NULL)==-1);
         return 0;
+    }
+    if (mode>=6) {
+        assert(live && shell.requests[0].deadline==12000);
+        now=mode==8?12000:20;
+        taf_shell_step(&shell,0);
+        assert(!live);
     }
     if (mode==3) now=3000;
     if (mode==4) taf_dispatch(&shell.core.screen,TAF_ENTER);
