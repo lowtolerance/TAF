@@ -7,6 +7,7 @@ import {setTimeout as delay} from 'node:timers/promises';
 import assert from 'node:assert/strict';
 import {createPhysicsReplica} from '@lowtolerance/taf/physics';
 import {createLab} from '../examples/physics-lab/lab.js';
+import {createLabTransport} from '../examples/physics-lab/transport.js';
 
 const address='127.0.0.1', count=64, ticks=360, interval=1000/60;
 function read(socket,consume) {
@@ -34,18 +35,19 @@ async function host(d) {
   let inputs=0, bytes=0, skipped=0, complete=0;
   const server=createServer(socket=>{
     if(peers.length>=count) return socket.destroy();
-    const player=room.join(), peer={socket,player,ack:0,sent:0};
+    const player=room.join(), peer={socket,player,link:createLabTransport(room,{retryMs:750}),times:new Map()};
     peers.push(peer);
     socket.write(JSON.stringify({seat:player.id})+'\n');
     read(socket,([sequence,key])=>{
-      assert.ok(sequence===peer.sent && sequence>peer.ack);
-      roundTrips.push(performance.now()-peer.when);
-      peer.ack=sequence;
+      const now=performance.now();
+      if(!peer.link.acknowledge(sequence,now)) return;
+      roundTrips.push(now-peer.times.get(sequence));
+      for(const seq of peer.times.keys()) if(seq<=sequence) peer.times.delete(seq);
       if(key && room.bay.world.tick<ticks) {
         assert.ok(player.submit(player.ack+1,key));
         inputs++;
       }
-      if(peer.tick===ticks) complete++;
+      if(sequence===peer.final) complete++;
     });
   });
   try {
@@ -60,6 +62,21 @@ async function host(d) {
     const first=peers[0].player;
     if(d===3) first.input('d');
     first.input('x');
+    function flush(tick) {
+      const cache=new Map();
+      for(const p of peers) {
+        if(p.final && p.link.ack===p.final) continue;
+        const now=performance.now();
+        const packet=p.link.next(now,p.socket.writableLength);
+        if(!packet) {if(tick<ticks) skipped++;continue;}
+        if(!cache.has(packet)) cache.set(packet,Buffer.from(JSON.stringify(packet)+'\n'));
+        if(p.times.size>=8) p.times.delete(p.times.keys().next().value);
+        p.times.set(packet.sequence,now);
+        if(tick===ticks) p.final=packet.sequence;
+        bytes+=cache.get(packet).length;
+        p.socket.write(cache.get(packet));
+      }
+    }
     const start=performance.now();
     for(let i=1;i<=ticks;i++) {
       const due=start+i*interval;
@@ -73,42 +90,21 @@ async function host(d) {
       cpu.push((spent.user+spent.system)/1000);
       if(i%3) continue;
       const send=performance.now();
-      const cache=new Map();
-      for(const p of peers) {
-        // One outstanding packet per viewer. Coalesce intermediate samples.
-        if(p.sent!==p.ack) {skipped++;continue;}
-        const packet=room.packet(p.ack);
-        if(!cache.has(packet)) cache.set(packet,Buffer.from(JSON.stringify(packet)+'\n'));
-        p.sent=packet.sequence;
-        p.tick=i;
-        p.when=performance.now();
-        bytes+=cache.get(packet).length;
-        p.socket.write(cache.get(packet));
-      }
+      flush(i);
       sockets.push(performance.now()-send);
     }
     const end=performance.now();
     const final=room.packet();
-    for(const p of peers) {
-      while(p.sent!==p.ack && p.tick!==ticks) {
-        assert.ok(performance.now()<deadline);
-        await delay(2);
-      }
-      if(p.tick===ticks) continue;
-      const wire=JSON.stringify(room.packet(p.ack))+'\n';
-      p.tick=ticks;
-      p.sent=final.sequence;
-      p.when=performance.now();
-      bytes+=Buffer.byteLength(wire);
-      p.socket.write(wire);
-    }
     while(complete<count) {
       assert.ok(performance.now()<deadline);
-      await delay(2);
+      flush(ticks);
+      await delay(10);
     }
+    assert.ok(peers.every(p=>p.link.ack===final.sequence));
+    assert.ok(peers[0].link.retries>0);
     assert.equal(room.bay.world.tick,ticks);
     assert.ok(inputs>0);
-    parentPort.postMessage({dimensions:d,complete,inputs,bytes,skipped,elapsedMs:Math.round(end-start),
+    parentPort.postMessage({dimensions:d,complete,retries:peers.reduce((n,p)=>n+p.link.retries,0),inputs,bytes,skipped,elapsedMs:Math.round(end-start),
       loadMs,firstTickMs:+times[0].toFixed(3),worstTick:times.indexOf(Math.max(...times))+1,
       worstTickCpuMs:cpu[times.indexOf(Math.max(...times))],cpuMs:stats(cpu),tickMs:stats(times),latenessMs:stats(late),sendMs:stats(sockets),ackMs:stats(roundTrips),final});
   } finally {
@@ -126,13 +122,19 @@ async function test(d) {
     for(let i=0;i<count;i++) {
       const socket=connect(port,address), replica=createPhysicsReplica();
       clients.push({socket,replica});
-      let seat;
+      let seat,dropped=false,delayed=false;
       read(socket,packet=>{
         if(packet.seat) {seat=packet.seat;return;}
-        assert.ok(replica.receive(packet));
+        const fresh=replica.receive(packet);
+        if(!fresh) assert.ok(packet.sequence<=replica.sequence);
         const tick=replica.current.snapshot.tick;
-        const key=seat<=16 && tick<ticks && tick%12===0 ? (tick%48?'right':' ') : null;
-        socket.write(JSON.stringify([replica.sequence,key])+'\n');
+        if(seat===1 && tick===ticks && !dropped) {dropped=true;return;}
+        const key=fresh && seat<=16 && tick<ticks && tick%12===0 ? (tick%48?'right':' ') : null;
+        const wire=JSON.stringify([replica.sequence,key])+'\n';
+        if(seat===2 && !delayed && tick<ticks) {
+          delayed=true;
+          setTimeout(()=>{if(!socket.destroyed) socket.write(wire);},200);
+        } else socket.write(wire);
       });
     }
     const [{final,...summary}]=await result;
