@@ -38,7 +38,7 @@ export interface PixelFrame {
   width:number; height:number; pixels:Uint16Array;
 }
 export interface Viewport<F> {
-  render(world:World,player:Player):F;
+  render(world:World,player:Player,sky?:Daylight):F;
   project(world:World,player:Player,point:Point):{x:number;y:number;depth:number}|null;
 }
 export interface ViewportOptions {
@@ -48,3 +48,20 @@ export interface ViewportOptions {
 export declare function createVoxelViewport(options:ViewportOptions & {tier:'graphics'}):Viewport<PixelFrame>;
 export declare function createVoxelViewport(options?:ViewportOptions & {tier?:'ansi16'|'indexed256'|'truecolor'}):Viewport<CellFrame>;
 export declare function createVoxelViewport(options:ViewportOptions):Viewport<CellFrame|PixelFrame>;
+export interface Daylight {
+  seconds:number; phase:'Dawn'|'Day'|'Dusk'|'Night'; light:number;
+}
+export declare function daylight(seconds:number):Daylight;
+export interface Animal extends Point {
+  kind:'Mote'|'Briar'; hp:number;
+}
+export interface Strike {
+  kind:Animal['kind']; killed:boolean;
+}
+export interface Wildlife {
+  readonly animals:ReadonlyArray<Animal>;
+  step(players:Player[],sky:Daylight,dt:number):Player[];
+  focus(player:Player):Animal|null;
+  strike(player:Player,beforeHit?:(result:Strike)=>void):Strike|null;
+}
+export declare function createWildlife(world:World,seed?:number):Wildlife;

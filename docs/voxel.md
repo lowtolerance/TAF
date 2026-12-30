@@ -70,5 +70,44 @@ and returns RGB565 for a host-granted fullscreen Bitmap. Choose a new viewport
 on resize or tier change. Do not change the player or regenerate the world.
 
 The renderer uses first-hit grid traversal with a depth limit of 48, so it
-does not need a mesh rebuild on edits. The sun, contact shading and fog are
+does not need a mesh rebuild on edits. Without a sky state, the lighting stays
 static.
+
+## V7 · Light and wildlife
+
+Use the same room clock and animal population for every viewport. Advance
+the population once per simulation step. The engine creates no timers.
+For a five-tick-per-second host the following code goes inside the room.
+
+```js
+import {createWildlife,daylight} from '@lowtolerance/taf/voxel';
+
+const herd=createWildlife(world,1701);
+let tick=600;
+function advance(players) {
+  tick=(tick+1)%3000;
+  const sky=daylight(tick/5);
+  const victims=herd.step(players,sky,0.2);
+  return {sky,victims};
+}
+```
+
+Pass the returned sky to `view.render(world, player, sky)`. The cycle wraps at
+600 seconds. Dawn starts at 0, Day at 60, Dusk at 300 and Night at 360.
+The light value ranges from zero to one. ANSI 16 uses hand-picked moonlit
+pens and dark backgrounds. Indexed, RGB and pixel tiers add color detail.
+Crystal highlights, selection outlines and the underlying camera stay stable.
+
+Motes wander and flee. Briars hunt at night and disperse at dawn. The
+population stays within 24 blocks of an active player and caps at 16. Project
+each animal at its feet plus 0.8 on the Y axis. Skip null projections and
+include live animals in the list of occupants for block placement.
+
+`herd.focus(player)` checks aim, visibility and four-block reach.
+`herd.strike(player, beforeHit)` returns null on a miss or during recovery.
+It calls the optional synchronous callback with the hit result before changing
+HP, which lets a failed inventory transaction abort a kill. A strike takes
+0.4 seconds to recover. `step` returns the actual player objects that took
+a hit. Apply damage once per victim. The five-block radius around spawn is
+safe from bites. Solid blocks interrupt the line of sight in either direction.
+The host owns health, food, rewards and the saved clock.
