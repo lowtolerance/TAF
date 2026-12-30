@@ -28,7 +28,7 @@ async function tunnel(port,dir) {
   for(const stream of [child.stdout,child.stderr])
     stream.on('data',b=>{diagnostic=(diagnostic+b).slice(-16384);});
   for(let i=0;i<180 && child.exitCode===null;i++) {
-    const url=diagnostic.match(/https:\/\/[a-z0-9-]+\.(?:lhr\.life|localhost\.run|localhost\.life)\b/);
+    const url=diagnostic.match(/https:\/\/(?!admin\.|www\.|docs\.)[a-z0-9-]+\.(?:lhr\.life|localhost\.run|localhost\.life)\b/);
     if(url) return {child,url:url[0].replace('https:','wss:')};
     await sleep(250);
   }
@@ -126,14 +126,14 @@ async function server() {
 async function client({url,key,d},index) {
   const deadline=Date.now()+60000;
   while(Date.now()<deadline) {
-    const socket=new WebSocket(url+'/'+d,{headers:{authorization:'Bearer '+key,'x-seat':String(index)},
+    const socket=new WebSocket(url+'/'+d,{headers:{authorization:'Bearer '+key,'x-seat':String(index),'User-Agent':'TAF-Physics-Integration/1.7'},
       handshakeTimeout:8000,perMessageDeflate:false});
     const state={socket,replica:createPhysicsReplica(),frames:0,updates:0,edge:false};
     const draw=createDisplay(),tier=tiers[index];
     socket.on('upgrade',res=>{
       if(relay) {
         assert.ok(res.socket.encrypted && res.socket.authorized);
-        assert.match(new URL(url).hostname,/^[a-z0-9-]+\.(?:lhr\.life|localhost\.run|localhost\.life)$/);
+        assert.match(new URL(url).hostname,/^(?!admin\.|www\.|docs\.)[a-z0-9-]+\.(?:lhr\.life|localhost\.run|localhost\.life)$/);
         state.tls=true;
       }
     });
