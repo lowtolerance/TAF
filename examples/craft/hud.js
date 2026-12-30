@@ -47,7 +47,7 @@ function painter(frame,tier) {
   const dark=ink(0,233,0x0d1924), paper=ink(15,231,0xfff9e5);
   const sun=ink(11,222,0xffce6d), ice=ink(14,122,0x69f6d2);
   const slate=ink(7,110,0x9cbbca), navy=ink(4,24,0x17436a), jade=ink(6,79,0x48d4b8);
-  const ember=ink(12,203,0xff7156), rust=ink(1,88,0x92203f);
+  const ember=ink(9,203,0xff7156), rust=ink(1,88,0x92203f);
   function write(x,y,str,fg=paper,bg=dark) {
     if (y<0 || y>=rows) return;
     const line=str.toUpperCase().replace(/[^A-Z0-9+ .!?_@/█░-]/g,' ');
@@ -317,7 +317,11 @@ export function paintHUD(frame,tier,state) {
   }
   const sight=focus?.kind==='Briar' ? ember : focus || hit ? sun : paper;
   if (tier!=='graphics') {
-    write(Math.floor(cols/2),Math.floor(rows/2),'+',sight);
+    // A thin text sprite can be a single cell. Keep its identifying
+    // character under the crosshair when a strike would hit.
+    const x=Math.floor(cols/2), y=Math.floor(rows/2);
+    const mark=frame.ch[y*cols+x];
+    if(!focus || (mark!=='W' && mark!=='*')) write(x,y,'+',sight);
     return;
   }
   const middle=Math.floor(height/2)*pitch+Math.floor(width/2);

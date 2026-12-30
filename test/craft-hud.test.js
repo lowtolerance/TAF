@@ -124,3 +124,14 @@ test('pixel wildlife scales by depth and clips to the viewport including on padd
   for (let y=0;y<height;y++)
     assert.ok(pixels.subarray(y*pitch+width,(y+1)*pitch).every(n=>n===0));
 });
+
+test('a centered creature keeps its silhouette and red attack cue on ANSI 16',()=>{
+  for(const kind of ['Briar','Mote']) {
+    const frame=createSurface(40,14);
+    const focus={x:20,y:7,depth:3,kind,hp:1};
+    paintCreatures(frame,'ansi16',[focus]);
+    paintHUD(frame,'ansi16',{...night,focus});
+    assert.equal(frame.ch[7*40+20],kind==='Briar' ? 'W' : '*');
+    assert.equal(frame.fg[7*40+19],kind==='Briar' ? 9 : 14);
+  }
+});
