@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="424" height="294" viewBox="0 0 424 294">
+<title>Choice row · TAF 40 × 15</title>
+<rect width="424" height="294" rx="10" fill="#101922"/>
+<g font-family="DejaVu Sans Mono,monospace" font-size="16" xml:space="preserve">
+<text x="22" y="44" fill="#79e3ff" textLength="380" lengthAdjust="spacingAndGlyphs">╭─  Break timer  ────────────────────╮</text>
+<text x="22" y="62" fill="#79e3ff" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="392" y="62" fill="#79e3ff" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="22" y="80" fill="#79e3ff" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="42" y="80" fill="#79e3ff" textLength="120" lengthAdjust="spacingAndGlyphs">Remind me in</text>
+<text x="392" y="80" fill="#79e3ff" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="22" y="98" fill="#79e3ff" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="392" y="98" fill="#79e3ff" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="22" y="116" fill="#79e3ff" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<rect x="42" y="102" width="80" height="18" fill="#57d4c1"/>
+<text x="42" y="116" fill="#101922" textLength="80" lengthAdjust="spacingAndGlyphs">[ * 5m ]</text>
+<text x="132" y="116" fill="#c7d2da" textLength="90" lengthAdjust="spacingAndGlyphs">[   15m ]</text>
+<text x="232" y="116" fill="#c7d2da" textLength="90" lengthAdjust="spacingAndGlyphs">[   30m ]</text>
+<text x="392" y="116" fill="#79e3ff" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="22" y="134" fill="#79e3ff" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="392" y="134" fill="#79e3ff" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="22" y="152" fill="#79e3ff" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="42" y="152" fill="#89e8a1" textLength="340" lengthAdjust="spacingAndGlyphs">██████░░░░░░░░░░░░░░░░░░░░░░░░░░░░</text>
+<text x="392" y="152" fill="#79e3ff" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="22" y="170" fill="#79e3ff" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="392" y="170" fill="#79e3ff" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="22" y="188" fill="#79e3ff" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="42" y="188" fill="#ffffff" textLength="260" lengthAdjust="spacingAndGlyphs">Selected delay   5 minutes</text>
+<text x="392" y="188" fill="#79e3ff" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="22" y="206" fill="#79e3ff" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="392" y="206" fill="#79e3ff" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="22" y="224" fill="#79e3ff" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="42" y="224" fill="#c7d2da" textLength="340" lengthAdjust="spacingAndGlyphs"> Tab move   Enter set   Esc exit  </text>
+<text x="392" y="224" fill="#79e3ff" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="22" y="242" fill="#79e3ff" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="392" y="242" fill="#79e3ff" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="22" y="260" fill="#79e3ff" textLength="380" lengthAdjust="spacingAndGlyphs">╰────────────────────────────────────╯</text>
+</g>
+</svg>

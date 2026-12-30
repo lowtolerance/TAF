@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="424" height="294" viewBox="0 0 424 294">
+<title>Action menu · TAF 40 × 15</title>
+<rect width="424" height="294" rx="10" fill="#101922"/>
+<g font-family="DejaVu Sans Mono,monospace" font-size="16" xml:space="preserve">
+<text x="22" y="26" fill="#ffda82" textLength="380" lengthAdjust="spacingAndGlyphs">╭─  Note actions  ───────────────────╮</text>
+<text x="22" y="44" fill="#ffda82" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="392" y="44" fill="#ffda82" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="22" y="62" fill="#ffda82" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<rect x="42" y="48" width="340" height="18" fill="#c38132"/>
+<text x="42" y="62" fill="#101922" textLength="340" lengthAdjust="spacingAndGlyphs">&gt; New note                        </text>
+<text x="392" y="62" fill="#ffda82" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="22" y="80" fill="#ffda82" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="42" y="80" fill="#ffffff" textLength="340" lengthAdjust="spacingAndGlyphs">  Publish                         </text>
+<text x="392" y="80" fill="#ffda82" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="22" y="98" fill="#ffda82" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="42" y="98" fill="#ffffff" textLength="340" lengthAdjust="spacingAndGlyphs">  Archive                         </text>
+<text x="392" y="98" fill="#ffda82" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="22" y="116" fill="#ffda82" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="42" y="116" fill="#ffffff" textLength="340" lengthAdjust="spacingAndGlyphs">  Pin note                        </text>
+<text x="392" y="116" fill="#ffda82" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="22" y="134" fill="#ffda82" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="392" y="134" fill="#ffda82" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="22" y="152" fill="#ffda82" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="42" y="152" fill="#ffda82" textLength="180" lengthAdjust="spacingAndGlyphs">Start a blank page</text>
+<text x="392" y="152" fill="#ffda82" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="22" y="170" fill="#ffda82" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="392" y="170" fill="#ffda82" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="22" y="188" fill="#ffda82" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<rect x="42" y="174" width="340" height="18" fill="#a52f46"/>
+<text x="42" y="188" fill="#ffffff" textLength="340" lengthAdjust="spacingAndGlyphs">Last command   none               </text>
+<text x="392" y="188" fill="#ffda82" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="22" y="206" fill="#ffda82" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="392" y="206" fill="#ffda82" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="22" y="224" fill="#ffda82" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="42" y="224" fill="#c7d2da" textLength="320" lengthAdjust="spacingAndGlyphs">Up / Down   Enter run   Esc exit</text>
+<text x="392" y="224" fill="#ffda82" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="22" y="242" fill="#ffda82" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="392" y="242" fill="#ffda82" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="22" y="260" fill="#ffda82" textLength="380" lengthAdjust="spacingAndGlyphs">╰────────────────────────────────────╯</text>
+</g>
+</svg>

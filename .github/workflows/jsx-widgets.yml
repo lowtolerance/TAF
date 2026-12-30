@@ -1,0 +1,33 @@
+name: JSX widget library
+on:
+  push:
+    branches: [experimental/jsx-widgets]
+    paths:
+      - 'examples/widgets/**'
+      - '.github/workflows/jsx-widgets.yml'
+permissions:
+  contents: read
+jobs:
+  check:
+    if: github.event.repository.private == false
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24.x'
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run check:jsx
+      - run: node examples/widgets/build.mjs
+      - run: node examples/widgets/check.mjs
+      - run: node examples/widgets/check-native.mjs
+      - run: npm install --prefix examples/widgets/out/driver --ignore-scripts --no-audit --no-fund --no-save playwright-core@1.62.1
+      - run: node examples/widgets/check-browser.mjs

@@ -6,7 +6,7 @@ TAF is a JavaScript and TypeScript library for building apps that run in a termi
 
 *[Night Harbor](examples/harbor/app.jsx) draws the whole scene with terminal characters. Look at the light on the water. A half block (`▀`) lets the top and bottom of one character cell show different colors.*
 
-[Run Night Harbor](#run-night-harbor) · [Build your first app](#build-your-first-app) · [Explore the examples](#explore-the-examples) · [Host apps on a BBS](#host-apps-on-a-bbs)
+[Run Night Harbor](#run-night-harbor) · [Build your first app](#build-your-first-app) · [JSX widget library](examples/widgets) · [Explore the examples](#explore-the-examples) · [Host apps on a BBS](#host-apps-on-a-bbs)
 
 ## Run Night Harbor
 

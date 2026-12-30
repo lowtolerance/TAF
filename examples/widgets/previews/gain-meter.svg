@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="424" height="294" viewBox="0 0 424 294">
+<title>Gain meter · TAF 40 × 15</title>
+<rect width="424" height="294" rx="10" fill="#101922"/>
+<g font-family="DejaVu Sans Mono,monospace" font-size="16" xml:space="preserve">
+<text x="112" y="44" fill="#ffda82" textLength="200" lengthAdjust="spacingAndGlyphs">AUDIO  /  INPUT GAIN</text>
+<text x="192" y="80" fill="#ffffff" textLength="40" lengthAdjust="spacingAndGlyphs">LIVE</text>
+<text x="52" y="116" fill="#89e8a1" textLength="320" lengthAdjust="spacingAndGlyphs">████████████████████░░░░░░░░░░░░</text>
+<text x="52" y="134" fill="#c7d2da" textLength="10" lengthAdjust="spacingAndGlyphs">0</text>
+<text x="192" y="134" fill="#ffffff" textLength="30" lengthAdjust="spacingAndGlyphs">65%</text>
+<text x="342" y="134" fill="#c7d2da" textLength="30" lengthAdjust="spacingAndGlyphs">100</text>
+<rect x="12" y="174" width="400" height="18" fill="#79e3ff"/>
+<text x="12" y="188" fill="#101922" textLength="400" lengthAdjust="spacingAndGlyphs">             [ Mute input ]             </text>
+<text x="32" y="242" fill="#ffda82" textLength="350" lengthAdjust="spacingAndGlyphs">Left / Right adjust   Enter toggles</text>
+</g>
+</svg>

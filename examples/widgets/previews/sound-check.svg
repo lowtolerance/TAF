@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="424" height="294" viewBox="0 0 424 294">
+<title>Session checklist · TAF 40 × 15</title>
+<rect width="424" height="294" rx="10" fill="#101922"/>
+<g font-family="DejaVu Sans Mono,monospace" font-size="16" xml:space="preserve">
+<text x="102" y="44" fill="#ffda82" textLength="220" lengthAdjust="spacingAndGlyphs">STUDIO  /  SOUND CHECK</text>
+<text x="62" y="80" fill="#89e8a1" textLength="300" lengthAdjust="spacingAndGlyphs">██████████░░░░░░░░░░░░░░░░░░░░</text>
+<text x="132" y="98" fill="#ffffff" textLength="150" lengthAdjust="spacingAndGlyphs">1 of 3 complete</text>
+<rect x="12" y="120" width="400" height="18" fill="#79e3ff"/>
+<text x="12" y="134" fill="#101922" textLength="400" lengthAdjust="spacingAndGlyphs">        [ Done  /  Input level ]        </text>
+<text x="12" y="152" fill="#c7d2da" textLength="400" lengthAdjust="spacingAndGlyphs">        [ Open  /  Monitor mix ]        </text>
+<text x="12" y="170" fill="#c7d2da" textLength="400" lengthAdjust="spacingAndGlyphs">        [ Open  /  Record take ]        </text>
+<text x="122" y="206" fill="#79e3ff" textLength="170" lengthAdjust="spacingAndGlyphs">Setup in progress</text>
+<text x="32" y="260" fill="#ffda82" textLength="360" lengthAdjust="spacingAndGlyphs">Up / Down move   Enter checks a task</text>
+</g>
+</svg>

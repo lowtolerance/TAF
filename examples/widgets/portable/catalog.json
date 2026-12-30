@@ -1,0 +1,50 @@
+[
+  {
+    "id": "gain-meter",
+    "name": "Gain meter",
+    "category": "Feedback",
+    "summary": "Adjust an input level in five-point steps and mute it without losing the setting.",
+    "keys": ["right", "right", "enter", "enter"],
+    "tip": "When changing the step size, update both boundary checks to keep the level between 0 and 100."
+  },
+  {
+    "id": "mode-selector",
+    "name": "Mode selector",
+    "category": "Navigation",
+    "summary": "Browse three lighting scenes with wraparound arrows and apply a selection with Enter.",
+    "keys": ["left", "enter", "right"],
+    "tip": "Use choice for the preview and active for the setting your application reads."
+  },
+  {
+    "id": "sound-check",
+    "name": "Session checklist",
+    "category": "Lists",
+    "summary": "Toggle studio tasks and watch their completion total drive a progress bar.",
+    "keys": ["down", "enter", "down", "enter"],
+    "tip": "When adding a task, include its flag in both totals and the readiness check, then raise the meter maximum."
+  },
+  {
+    "id": "thermostat",
+    "name": "Thermostat",
+    "category": "Controls",
+    "summary": "Use two state hooks to adjust a comfort target and temporarily hold a preset temperature.",
+    "keys": ["right", "enter", "right", "enter"],
+    "tip": "Change the room value to test how heating responds above or below the target."
+  },
+  {
+    "id": "ticket-queue",
+    "name": "Ticket queue",
+    "category": "Lists",
+    "summary": "Issue numbered tickets and serve them in order using a four-item list.",
+    "keys": ["enter", "enter", "down", "enter"],
+    "tip": "Match the list capacity to the row count in the nested layer and the full-queue checks."
+  },
+  {
+    "id": "confirm-reset",
+    "name": "Confirm reset",
+    "category": "Controls",
+    "summary": "Require a second activation to clear a lap count and offer a way to cancel.",
+    "keys": ["enter", "down", "enter", "up", "enter", "enter"],
+    "tip": "Keep the original value until confirmation so cancellation needs no backup copy."
+  }
+]

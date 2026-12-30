@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="424" height="294" viewBox="0 0 424 294">
+<title>Mode selector · TAF 40 × 15</title>
+<rect width="424" height="294" rx="10" fill="#101922"/>
+<g font-family="DejaVu Sans Mono,monospace" font-size="16" xml:space="preserve">
+<text x="132" y="44" fill="#ffda82" textLength="160" lengthAdjust="spacingAndGlyphs">LIGHTS  /  SCENE</text>
+<text x="52" y="98" fill="#ffffff" textLength="80" lengthAdjust="spacingAndGlyphs">[ Read ]</text>
+<text x="182" y="98" fill="#ffffff" textLength="50" lengthAdjust="spacingAndGlyphs">Movie</text>
+<text x="302" y="98" fill="#ffffff" textLength="50" lengthAdjust="spacingAndGlyphs">Night</text>
+<text x="162" y="134" fill="#79e3ff" textLength="100" lengthAdjust="spacingAndGlyphs">Warm white</text>
+<rect x="12" y="156" width="400" height="18" fill="#79e3ff"/>
+<text x="12" y="170" fill="#101922" textLength="400" lengthAdjust="spacingAndGlyphs">            [ Scene active ]            </text>
+<text x="162" y="206" fill="#89e8a1" textLength="100" lengthAdjust="spacingAndGlyphs">Using Read</text>
+<text x="32" y="260" fill="#ffda82" textLength="350" lengthAdjust="spacingAndGlyphs">Left / Right browse   Enter applies</text>
+</g>
+</svg>

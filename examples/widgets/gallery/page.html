@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>TAF · JSX widget library</title>
+<style>/* CSS */</style>
+</head>
+<body>
+<header>
+  <a class="logo" href="#gain-meter" aria-label="TAF widget library home"><svg viewBox="0 0 36 36" width="32" height="32" aria-hidden="true"><rect width="36" height="36" rx="8" fill="#122d2c"/><path stroke="#83efcb" stroke-width="3.5" fill="none" d="m8 10 8 8-8 8m11-1h10"/></svg>TAF</a>
+  <div class="separator"></div><strong>Widget library</strong>
+  <a id="repo" href="https://github.com/lowtolerance/TAF/tree/experimental/jsx-widgets/examples/widgets" target="_blank" rel="noopener">GitHub ↗</a>
+</header>
+<div id="fallback">
+  <h1>TAF JSX widgets</h1>
+  <p>Open this file in a browser to try the controls. These links also work without JavaScript.</p>
+  <!-- LINKS -->
+</div>
+<div class="page" hidden id="app">
+  <aside>
+    <label class="search"><svg width="17" height="17" viewBox="0 0 20 20" stroke="currentColor" stroke-width="2" fill="none" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M12 12l6 6"/></svg><input id="query" placeholder="Find a widget" type="search" aria-label="Find a widget" autocomplete="off"></label>
+    <div id="targets" aria-label="Target"><button data-target="all" aria-pressed="true">All</button><button data-target="desktop">Desktop</button><button data-target="portable">Portable</button></div>
+    <nav id="list" aria-label="Widgets"></nav>
+  </aside>
+  <main>
+    <button id="browse" aria-expanded="false">Browse widgets <span>⌄</span></button>
+    <div class="title"><div><div id="path"></div><h1 id="title"></h1></div>
+      <button id="share" title="Copy a shareable GitHub link to this example"><svg width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2" aria-hidden="true"><path d="M14 5l2-2a4.3 4.3 0 0 1 6 6l-5 5a4.3 4.3 0 0 1-6 0M10 19l-2 2a4.3 4.3 0 0 1-6-6l5-5a4.3 4.3 0 0 1 6 0M8 16l8-8"/></svg>Copy link</button>
+    </div>
+    <p id="summary"></p>
+    <div class="work">
+      <div class="demo">
+        <section class="preview" aria-label="Interactive demo">
+          <div class="bar"><b><i></i>Live preview</b><small>40 × 15</small><button id="reset">↺ Reset</button></div>
+          <div id="terminal" tabindex="0" aria-label="Widget preview. Use the arrow keys, Enter and Tab. Escape leaves the preview."></div>
+          <div id="keys" aria-label="Terminal keys"></div>
+        </section>
+        <div id="typing" hidden><input id="type" aria-label="Text for the filter" placeholder="Type to filter the stations" autocomplete="off" autocapitalize="off"><button id="send">Type</button></div>
+        <div class="how"><button id="play">&#9654;&#xfe0e; Try example</button><span id="sequence"></span></div>
+        <h2 id="platform"></h2><p id="info"></p>
+        <div id="install"><code></code><button aria-label="Copy integration code">Copy</button></div>
+        <p id="tip"></p>
+      </div>
+      <section class="file" aria-label="Example code">
+        <div class="bar"><span id="filename"></span><a id="source" target="_blank" rel="noopener">GitHub ↗</a></div>
+        <div id="views" class="bar"></div>
+        <pre tabindex="0"><code id="code"></code></pre>
+        <div class="bar foot"><button id="copy">Copy JSX</button><a id="download">↓ Download</a></div>
+      </section>
+    </div>
+    <footer><span>TAF Embedded · E17</span><span>MIT license</span></footer>
+  </main>
+</div>
+<div id="notice" role="status"></div>
+<dialog><p>Copy the selected text</p><textarea readonly aria-label="Selected text"></textarea><button>Done</button></dialog>
+<script>/* APP */</script>
+</body>
+</html>

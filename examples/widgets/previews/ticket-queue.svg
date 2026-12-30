@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="424" height="294" viewBox="0 0 424 294">
+<title>Ticket queue · TAF 40 × 15</title>
+<rect width="424" height="294" rx="10" fill="#101922"/>
+<g font-family="DejaVu Sans Mono,monospace" font-size="16" xml:space="preserve">
+<text x="92" y="44" fill="#ffda82" textLength="240" lengthAdjust="spacingAndGlyphs">SERVICE  /  WAITING ROOM</text>
+<text x="112" y="80" fill="#79e3ff" textLength="190" lengthAdjust="spacingAndGlyphs">2 of 4 seats filled</text>
+<text x="132" y="98" fill="#ffffff" textLength="150" lengthAdjust="spacingAndGlyphs">1.   Ticket #17</text>
+<text x="132" y="116" fill="#ffffff" textLength="150" lengthAdjust="spacingAndGlyphs">2.   Ticket #18</text>
+<rect x="12" y="174" width="400" height="18" fill="#79e3ff"/>
+<text x="12" y="188" fill="#101922" textLength="400" lengthAdjust="spacingAndGlyphs">            [ Issue ticket ]            </text>
+<text x="12" y="206" fill="#c7d2da" textLength="400" lengthAdjust="spacingAndGlyphs">         [ Serve first ticket ]         </text>
+<text x="62" y="260" fill="#ffda82" textLength="300" lengthAdjust="spacingAndGlyphs">Up / Down move   Enter selects</text>
+</g>
+</svg>

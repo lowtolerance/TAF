@@ -1,5 +1,7 @@
 # Interactive views
 
+[Browse reusable JSX widgets](../examples/widgets/README.md) for source files, live demos and import instructions.
+
 TAF 0.3 adds [forms, tables, the multiline editor and themes](data-entry.md) to these 0.2 controls. Existing apps can keep their original view loops.
 
 Run `npm run checklist` in a 52×16 or larger terminal. [Checklist](../examples/checklist/app.jsx) builds the whole screen from one tree. Try selecting a task, pressing Tab to reach Actions and choosing Delete. Tab now cycles between Cancel and OK. Escape closes the dialog and returns focus to Actions.

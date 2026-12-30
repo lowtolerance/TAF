@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="424" height="294" viewBox="0 0 424 294">
+<title>Settings switches · TAF 40 × 15</title>
+<rect width="424" height="294" rx="10" fill="#101922"/>
+<g font-family="DejaVu Sans Mono,monospace" font-size="16" xml:space="preserve">
+<text x="22" y="44" fill="#89e8a1" textLength="380" lengthAdjust="spacingAndGlyphs">╭─  Notifications  ──────────────────╮</text>
+<text x="22" y="62" fill="#89e8a1" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="392" y="62" fill="#89e8a1" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="22" y="80" fill="#89e8a1" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="42" y="80" fill="#ffda82" textLength="210" lengthAdjust="spacingAndGlyphs">2 of 3 alerts enabled</text>
+<text x="392" y="80" fill="#89e8a1" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="22" y="98" fill="#89e8a1" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="392" y="98" fill="#89e8a1" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="22" y="116" fill="#89e8a1" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<rect x="42" y="102" width="300" height="18" fill="#57d4c1"/>
+<text x="42" y="116" fill="#101922" textLength="300" lengthAdjust="spacingAndGlyphs">[x] Direct mentions           </text>
+<text x="352" y="116" fill="#89e8a1" textLength="30" lengthAdjust="spacingAndGlyphs"> ON</text>
+<text x="392" y="116" fill="#89e8a1" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="22" y="134" fill="#89e8a1" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="392" y="134" fill="#89e8a1" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="22" y="152" fill="#89e8a1" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="42" y="152" fill="#ffffff" textLength="300" lengthAdjust="spacingAndGlyphs">[ ] Thread replies            </text>
+<text x="352" y="152" fill="#c7d2da" textLength="30" lengthAdjust="spacingAndGlyphs">OFF</text>
+<text x="392" y="152" fill="#89e8a1" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="22" y="170" fill="#89e8a1" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="392" y="170" fill="#89e8a1" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="22" y="188" fill="#89e8a1" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="42" y="188" fill="#ffffff" textLength="300" lengthAdjust="spacingAndGlyphs">[x] Weekly digest             </text>
+<text x="352" y="188" fill="#89e8a1" textLength="30" lengthAdjust="spacingAndGlyphs"> ON</text>
+<text x="392" y="188" fill="#89e8a1" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="22" y="206" fill="#89e8a1" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="392" y="206" fill="#89e8a1" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="22" y="224" fill="#89e8a1" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<rect x="42" y="210" width="340" height="18" fill="#a52f46"/>
+<text x="42" y="224" fill="#ffffff" textLength="340" lengthAdjust="spacingAndGlyphs">Tab move   Space toggle   Esc exit</text>
+<text x="392" y="224" fill="#89e8a1" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="22" y="242" fill="#89e8a1" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="392" y="242" fill="#89e8a1" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="22" y="260" fill="#89e8a1" textLength="380" lengthAdjust="spacingAndGlyphs">╰────────────────────────────────────╯</text>
+</g>
+</svg>

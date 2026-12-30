@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="424" height="294" viewBox="0 0 424 294">
+<title>Filtered list · TAF 40 × 15</title>
+<rect width="424" height="294" rx="10" fill="#101922"/>
+<g font-family="DejaVu Sans Mono,monospace" font-size="16" xml:space="preserve">
+<text x="22" y="26" fill="#ffda82" textLength="380" lengthAdjust="spacingAndGlyphs">╭─  Station finder  ─────────────────╮</text>
+<text x="22" y="44" fill="#ffda82" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="392" y="44" fill="#ffda82" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="22" y="62" fill="#ffda82" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="42" y="62" fill="#ffda82" textLength="40" lengthAdjust="spacingAndGlyphs">Find</text>
+<rect x="92" y="48" width="250" height="18" fill="#57d4c1"/>
+<text x="92" y="62" fill="#101922" textLength="250" lengthAdjust="spacingAndGlyphs">Type to filter           </text>
+<text x="352" y="62" fill="#79e3ff" textLength="30" lengthAdjust="spacingAndGlyphs">6/6</text>
+<text x="392" y="62" fill="#ffda82" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="22" y="80" fill="#ffda82" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="392" y="80" fill="#ffda82" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="22" y="98" fill="#ffda82" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="42" y="98" fill="#ffda82" textLength="340" lengthAdjust="spacingAndGlyphs">&gt; Bay FM                          </text>
+<text x="392" y="98" fill="#ffda82" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="22" y="116" fill="#ffda82" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="42" y="116" fill="#ffffff" textLength="340" lengthAdjust="spacingAndGlyphs">  East Channel                    </text>
+<text x="392" y="116" fill="#ffda82" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="22" y="134" fill="#ffda82" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="42" y="134" fill="#ffffff" textLength="340" lengthAdjust="spacingAndGlyphs">  Harbor Radio                    </text>
+<text x="392" y="134" fill="#ffda82" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="22" y="152" fill="#ffda82" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="42" y="152" fill="#ffffff" textLength="340" lengthAdjust="spacingAndGlyphs">  North FM                        </text>
+<text x="392" y="152" fill="#ffda82" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="22" y="170" fill="#ffda82" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="392" y="170" fill="#ffda82" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="22" y="188" fill="#ffda82" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<rect x="42" y="174" width="340" height="18" fill="#a52f46"/>
+<text x="42" y="188" fill="#ffffff" textLength="340" lengthAdjust="spacingAndGlyphs">Tuned to Bay FM                   </text>
+<text x="392" y="188" fill="#ffda82" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="22" y="206" fill="#ffda82" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="392" y="206" fill="#ffda82" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="22" y="224" fill="#ffda82" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="42" y="224" fill="#c7d2da" textLength="320" lengthAdjust="spacingAndGlyphs">Tab list   Enter tune   Esc exit</text>
+<text x="392" y="224" fill="#ffda82" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="22" y="242" fill="#ffda82" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="392" y="242" fill="#ffda82" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="22" y="260" fill="#ffda82" textLength="380" lengthAdjust="spacingAndGlyphs">╰────────────────────────────────────╯</text>
+</g>
+</svg>

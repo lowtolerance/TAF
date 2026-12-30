@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="424" height="294" viewBox="0 0 424 294">
+<title>Thermostat · TAF 40 × 15</title>
+<rect width="424" height="294" rx="10" fill="#101922"/>
+<g font-family="DejaVu Sans Mono,monospace" font-size="16" xml:space="preserve">
+<text x="92" y="44" fill="#ffda82" textLength="230" lengthAdjust="spacingAndGlyphs">CLIMATE  /  LIVING ROOM</text>
+<text x="112" y="80" fill="#c7d2da" textLength="40" lengthAdjust="spacingAndGlyphs">Room</text>
+<text x="262" y="80" fill="#c7d2da" textLength="60" lengthAdjust="spacingAndGlyphs">Target</text>
+<text x="112" y="98" fill="#ffffff" textLength="40" lengthAdjust="spacingAndGlyphs">20 C</text>
+<text x="272" y="98" fill="#79e3ff" textLength="40" lengthAdjust="spacingAndGlyphs">22 C</text>
+<text x="172" y="134" fill="#89e8a1" textLength="70" lengthAdjust="spacingAndGlyphs">Heating</text>
+<rect x="12" y="156" width="400" height="18" fill="#79e3ff"/>
+<text x="12" y="170" fill="#101922" textLength="400" lengthAdjust="spacingAndGlyphs">           [ Comfort   22 C ]           </text>
+<text x="152" y="206" fill="#ffffff" textLength="120" lengthAdjust="spacingAndGlyphs">Comfort mode</text>
+<text x="32" y="260" fill="#ffda82" textLength="350" lengthAdjust="spacingAndGlyphs">Left / Right adjust   Enter for Eco</text>
+</g>
+</svg>

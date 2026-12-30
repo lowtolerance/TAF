@@ -1,0 +1,50 @@
+[
+  {
+    "id": "filter-list", "name": "Filtered list", "symbol": "FilterList", "category": "Lists",
+    "summary": "Narrow a list while typing and pick a matching item.",
+    "keys": ["f", "m", "tab", "down", "enter"],
+    "tip": "Reset the selected index to zero whenever the filter changes."
+  },
+  {
+    "id": "detail-tabs", "name": "Detail tabs", "symbol": "DetailTabs", "category": "Navigation",
+    "summary": "Switch between labeled panels without leaving the current view.",
+    "keys": ["right", "right"],
+    "tip": "Pass a JSX tree as each page’s content and keep shared state in the parent."
+  },
+  {
+    "id": "choice-row", "name": "Choice row", "symbol": "ChoiceRow", "category": "Controls",
+    "summary": "Pick one preset while keeping the current choice visible as focus moves.",
+    "keys": ["tab", "enter"],
+    "tip": "Use short labels and unique values so you can rename or reorder choices."
+  },
+  {
+    "id": "confirm-row", "name": "Confirmation row", "symbol": "ConfirmRow", "category": "Feedback",
+    "summary": "Ask a question inline with Cancel focused first.",
+    "keys": ["tab", "enter"],
+    "tip": "Name the action after its effect and handle Escape in the containing view."
+  },
+  {
+    "id": "switch-list", "name": "Settings switches", "symbol": "SwitchList", "category": "Controls",
+    "summary": "Toggle independent preferences with a visible on or off label.",
+    "keys": ["tab", "space"],
+    "tip": "Use a unique ID prefix for each group and store values by option key."
+  },
+  {
+    "id": "page-nav", "name": "Page controls", "symbol": "PageNav", "category": "Navigation",
+    "summary": "Move between numbered pages with arrow keys or buttons.",
+    "keys": ["right", "right"],
+    "tip": "Pass a zero-based page index and reset it when the data set changes."
+  },
+  {
+    "id": "progress-card", "name": "Progress card", "symbol": "ProgressCard", "category": "Feedback",
+    "summary": "Pair a progress bar with a count and percentage.",
+    "keys": ["enter", "enter", "enter", "enter", "enter"],
+    "tip": "Pass zero as the total while the number of tasks is still unknown."
+  },
+  {
+    "id": "action-menu", "name": "Action menu", "symbol": "ActionMenu", "category": "Lists",
+    "summary": "Preview a command before running it and skip unavailable actions.",
+    "keys": ["down", "enter"],
+    "tip": "Set disabled per entry and use the command string to route actions."
+  }
+]

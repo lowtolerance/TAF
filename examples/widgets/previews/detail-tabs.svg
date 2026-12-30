@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="424" height="294" viewBox="0 0 424 294">
+<title>Detail tabs · TAF 40 × 15</title>
+<rect width="424" height="294" rx="10" fill="#101922"/>
+<g font-family="DejaVu Sans Mono,monospace" font-size="16" xml:space="preserve">
+<text x="22" y="44" fill="#ffda82" textLength="380" lengthAdjust="spacingAndGlyphs">╭─  Ferry guide  ────────────────────╮</text>
+<text x="22" y="62" fill="#ffda82" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="392" y="62" fill="#ffda82" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="22" y="80" fill="#ffda82" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<rect x="42" y="66" width="60" height="18" fill="#c38132"/>
+<text x="42" y="80" fill="#101922" textLength="60" lengthAdjust="spacingAndGlyphs">[Gate]</text>
+<text x="102" y="80" fill="#c7d2da" textLength="280" lengthAdjust="spacingAndGlyphs">  Route   Fares             </text>
+<text x="392" y="80" fill="#ffda82" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="22" y="98" fill="#ffda82" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="392" y="98" fill="#ffda82" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="22" y="116" fill="#ffda82" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="42" y="116" fill="#ffda82" textLength="80" lengthAdjust="spacingAndGlyphs">PIER  04</text>
+<text x="392" y="116" fill="#ffda82" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="22" y="134" fill="#ffda82" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="392" y="134" fill="#ffda82" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="22" y="152" fill="#ffda82" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="42" y="152" fill="#ffffff" textLength="230" lengthAdjust="spacingAndGlyphs">Board at the east ramp.</text>
+<text x="392" y="152" fill="#ffda82" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="22" y="170" fill="#ffda82" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="392" y="170" fill="#ffda82" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="22" y="188" fill="#ffda82" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="42" y="188" fill="#89e8a1" textLength="240" lengthAdjust="spacingAndGlyphs">Accessible entrance open</text>
+<text x="392" y="188" fill="#ffda82" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="22" y="206" fill="#ffda82" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="392" y="206" fill="#ffda82" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="22" y="224" fill="#ffda82" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<rect x="42" y="210" width="340" height="18" fill="#a52f46"/>
+<text x="42" y="224" fill="#ffffff" textLength="340" lengthAdjust="spacingAndGlyphs">Left / Right change tab   Esc exit</text>
+<text x="392" y="224" fill="#ffda82" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="22" y="242" fill="#ffda82" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="392" y="242" fill="#ffda82" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<text x="22" y="260" fill="#ffda82" textLength="380" lengthAdjust="spacingAndGlyphs">╰────────────────────────────────────╯</text>
+</g>
+</svg>
