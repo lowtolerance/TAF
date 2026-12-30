@@ -14,26 +14,76 @@ const materials = [
   [[1,3,11,11,15], [95,173,215,222,230], [0x7a4455,0xc07658,0xf9a95e,0xffd584,0xffefc1], '·'],
   [[4,5,13,14,15], [54,99,141,87,231], [0x452e9c,0x713ce5,0xbf72ff,0x4df5ee,0xe5ffff], '/'],
 ];
-// One distant horizon, with a sun fixed in world space and thin cloud banks.
+// Moonlit surfaces have their own classic pens. Keep each material's shape
+// readable beside a dark sky, and let crystals keep their daylight glint.
+const moonlit = [
+  null,
+  [[0,4,8,8,7],   [16,17,236,239,245], [0x0b0d20,0x151631,0x202642,0x2c3752,0x53617c]],
+  [[0,4,8,7,15],  [17,60,61,103,147], [0x161932,0x263058,0x424b78,0x757db0,0xb8c7ea]],
+  [[0,1,5,3,7],   [52,53,54,95,138],  [0x221628,0x3f2541,0x623453,0x8a5264,0xc89294]],
+  [[0,2,6,2,14],  [17,23,24,29,80],   [0x0d1a31,0x163448,0x185262,0x26826c,0x83d6bd]],
+  [[0,1,3,5,11],  [52,53,95,96,180],  [0x24142e,0x411f41,0x653552,0x854961,0xffc78a]],
+  [[0,4,2,6,10],  [17,18,23,30,43],   [0x0b132e,0x102844,0x114751,0x136265,0x4eb887]],
+  [[0,5,8,7,11],  [53,60,96,139,182], [0x3b2048,0x5f3b69,0x885e88,0xb98da6,0xf5cfbe]],
+  materials[BLOCK.CRYSTAL],
+];
+// With no clock supplied, retain the original fixed Sunspire sky.
 const sky16 = [4,12,5,13,9,11,15];
 const sky256 = [17,61,98,169,209,222,231];
 const skyRGB = [0x172352,0x38448c,0x7553a2,0xd66b99,0xff9868,0xffd983,0xfffbd6];
+const horizon = [
+  [[0,0,4,4,12,6,14], [16,17,18,19,25,31,117], [0x040714,0x0a1031,0x101941,0x16295b,0x214979,0x4091ad,0xacf6ff]],
+  [[4,12,5,13,14,11,15], [17,61,98,169,117,222,231], [0x192356,0x4858ae,0x8864ae,0xe687bc,0xffb29a,0xffeaaf,0xfffbd6]],
+  [[4,4,12,12,6,14,15], [18,25,32,39,81,117,231], [0x183979,0x225ca1,0x287fc4,0x39a7db,0x7ad9e6,0xc3effa,0xfffccc]],
+  [sky16,sky256,skyRGB],
+];
+const sunlight = [15,231,0xfffbd6], moonlight = [14,159,0xd2fcff], starlight = [15,231,0xffffff];
+const dayMist = [60,61,97,140,182], nightMist = [17,54,60,61,103];
 const clamp = (v,max) => Math.max(0, Math.min(max,v));
 function blend(a,b,t) {
   const k=1-t;
   return ((a>>16)*k+(b>>16)*t)<<16 |
     ((a>>8&255)*k+(b>>8&255)*t)<<8 | ((a&255)*k+(b&255)*t)|0;
 }
-function sky(dx,dy,dz,level) {
+// Build small lookup tables once per view, never per ray. RGB fades through
+// twilight continuously. Low tiers switch between deliberately chosen inks.
+function illumination(state,ink) {
+  const {seconds,light}=state;
+  const night=light<.5;
+  const a=(seconds-(night ? 480 : 180))*Math.PI/300;
+  const x=Math.sin(a)*.75, y=.24*Math.cos(a);
+  const z=Math.sqrt(1-x*x-y*y);
+  const twilight=seconds<60 ? 1 : 3;
+  const band=light<.2 ? 0 : light>.8 ? 2 : twilight;
+  const ramp=horizon[band][ink];
+  const skyRamp=ink!==2 ? ramp : horizon[twilight][2].map((rgb,i)=>
+    blend(horizon[night ? 0 : 2][2][i],rgb,2*(night ? light : 1-light)));
+  let pens=night ? moonlit : materials;
+  if(ink===2 && light>0 && light<1) {
+    pens=materials.map((m,id)=>!id || id===BLOCK.CRYSTAL ? m :
+      [null,null,m[2].map((rgb,i)=>blend(moonlit[id][2][i],rgb,light))]);
+  }
+  return {x,y,z,night,pens,skyRamp,
+    fog:blend(0x343961,0x89c6e4,light),
+    disc:(night ? moonlight : sunlight)[ink]};
+}
+
+function sky(dx,dy,dz,level,cycle) {
   const r=1/Math.sqrt(dx*dx+dy*dy+dz*dz);
   const y=dy*r, x=dx*r, z=dz*r;
-  const disc=x*x+(y-.20)**2+(z-.98)**2;
-  if(disc<.007) return [15,231,0xfffbd6][level];
+  const disc=cycle ? (x-cycle.x)**2+(y-cycle.y)**2+(z-cycle.z)**2 : x*x+(y-.20)**2+(z-.98)**2;
+  if(disc<.007) return cycle ? cycle.disc : sunlight[level];
+  if(cycle?.night && y>.08) {
+    // World directions hold stars still over the same ridges as the eye moves.
+    const n=Math.floor(x*61)*137+Math.floor(y*61)*103+Math.floor(z*61)*47;
+    if(((n^(n>>>7))&63)===0) return starlight[level];
+  }
   const cloud=y>.02 && y<.43 && Math.sin(68*y+2*x)*.5+Math.cos(19*x-12*z)*.3+
     Math.sin(112*y+9*z)*.2>.69;
   const v=clamp(4.55-y*7.6+Math.max(0,1-disc*6)*1.2+(cloud ? .82 : 0),5.9);
-  if(level<2) return (level ? sky256 : sky16)[Math.round(v)];
-  return blend(skyRGB[v|0],skyRGB[(v|0)+1],v%1);
+  const ramp=cycle ? cycle.skyRamp : level===0 ? sky16 : level===1 ? sky256 : skyRGB;
+  if(level<2) return ramp[Math.round(v)];
+  return blend(ramp[v|0],ramp[(v|0)+1],v%1);
 }
 
 function shade(hit,u,v,light) {
@@ -76,7 +126,11 @@ export function createVoxelViewport({tier='ansi16',cols=80,rows=25,width=320,hei
   const colors=new Uint32Array(w*2), ids=new Uint8Array(w*2);
   const depths=new Float32Array(w*2);
 
-  function render(world,p) {
+  function render(world,p,state) {
+    const cycle=state && illumination(state,ink);
+    const pens=cycle ? cycle.pens : materials;
+    const far=cycle?.night ? [4,60] : [5,139];
+    const mist=cycle?.night ? nightMist : dayMist;
     const c=Math.cos(p.yaw),s=Math.sin(p.yaw),a=Math.cos(p.pitch),b=Math.sin(p.pitch);
     const eye=p.y+EYE, focus=target(world,p);
     for(let row=0;row<h;row++) {
@@ -87,7 +141,7 @@ export function createVoxelViewport({tier='ansi16',cols=80,rows=25,width=320,hei
         const dx=s*dz0+c*right, dz=c*dz0-s*right;
         const hit=raycast(world,p.x,eye,p.z,dx,dy,dz,48);
         let color;
-        if(!hit) color=sky(dx,dy,dz,ink);
+        if(!hit) color=sky(dx,dy,dz,ink,cycle);
         else {
           const {x,y,z,nx,ny,nz,id,distance:d}=hit;
           const u=nx ? p.z+dz*d-z : p.x+dx*d-x;
@@ -101,14 +155,14 @@ export function createVoxelViewport({tier='ansi16',cols=80,rows=25,width=320,hei
             if(world.get(x+nx,y+ny+1,z+nz)) light=Math.max(0,light-1);
           }
           const tone=shade(hit,u,v,light);
-          color=materials[id][ink][tone];
+          color=pens[id][ink][tone];
           if(rim) color=ink===0 ? 11 : ink===1 ? 229 : 0xfff090;
           else if(ink===2) {
             if(pixels && d<12 && Math.min(u,v,1-u,1-v)<.025)
-              color=blend(color,materials[id][2][0],.25);
-            if(d>9) color=blend(color,0xeb93a5,Math.min(.83,(d-9)/44));
-          } else if(d>30) color=ink===0 ? 5 : 139;
-          else if(d>18 && ink===1 && id!==BLOCK.CRYSTAL) color=[60,61,97,140,182][tone];
+              color=blend(color,pens[id][2][0],.25);
+            if(d>9) color=blend(color,cycle?.fog??0xeb93a5,Math.min(.83,(d-9)/44));
+          } else if(d>30) color=far[ink];
+          else if(d>18 && ink===1 && id!==BLOCK.CRYSTAL) color=mist[tone];
         }
         if(pixels) {
           frame.pixels[row*w+col]=((color>>8)&0xf800)|((color>>5)&0x7e0)|((color>>3)&31);
@@ -126,7 +180,7 @@ export function createVoxelViewport({tier='ansi16',cols=80,rows=25,width=320,hei
         if(t===bottom) {
           ch='█'; bg=0;
           if(!ink && id && id===ids[x+w] && depths[x]<10 && (x+row*3)%9===0 && t!==11) {
-            ch=materials[id][3]; fg=materials[id][0][4]; bg=t&7;
+            ch=materials[id][3]; fg=pens[id][0][4]; bg=t&7;
           }
         } else if(!ink && bottom>7) {
           ch='▄'; fg=bottom; bg=t&7;

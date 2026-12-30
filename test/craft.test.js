@@ -176,3 +176,40 @@ test('a disconnected caller releases the profile and another caller can remove i
   back.leave();
   other.leave();
 });
+
+for(const [tier,caps] of [
+  ['ansi16',makeCaps('ansi')], ['indexed256',makeCaps('modern',{color:256})],
+  ['truecolor',makeCaps('modern')], ['graphics',makeCaps('modern',{kittyGraphics:true})],
+]) test(tier+' plays V7 through dusk, combat, eating and respawn after a cave hunt',async t=>{
+  const room=createRoom({automatic:false,startSeconds:359});
+  const actor=room.join('scout');
+  actor.player.yaw=Math.atan2(-2,3);
+  actor.leave();
+  const game=start(t,caps,{room,id:'scout',capacity:100});
+  await game.until(s=>s.includes('Mote 1 HP') && s.includes('Dusk'));
+  game.send('x');
+  await game.until(s=>s.includes('Rations 3'));
+  for(let i=0;i<5;i++) room.advance();
+  await game.until(s=>s.includes('Night'));
+  game.send('i5');
+  await game.until(s=>s.includes('Need 2 Leaf'));
+  game.send('i');
+  await game.quit();
+
+  const cave=room.join('scout');
+  Object.assign(cave.player,{y:5,z:-21.5});
+  cave.leave();
+  const next=start(t,caps,{room,id:'scout',capacity:100});
+  await next.until(s=>s.includes('Night'));
+  // The first night sighting was on the shelf. Allow a new survey in the cave.
+  for(let i=0;i<20;i++) room.advance();
+  await next.until(s=>s.includes('Briar bite') && !s.includes('Health 0'));
+  next.send('r');
+  await next.until(s=>s.includes('Ate ration') && s.includes('Rations 2'));
+  for(let i=0;i<100;i++) room.advance();
+  await next.until(s=>s.includes('Enter to respawn'));
+  next.send('\r');
+  await next.until(s=>s.includes('Back at Sunspire') && s.includes('Health 10') && s.includes('Rations 2'));
+  await next.quit();
+  assert.equal(room.online,0);
+});

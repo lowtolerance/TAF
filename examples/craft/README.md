@@ -1,7 +1,6 @@
 # TAF-Craft · Sunspire
 
-Explore a seeded world, mine materials, craft blocks and build with other
-callers. Use Node 24 at the root of the experimental Craft checkout.
+Explore a seeded world, build with other callers and survive the night. Use Node 24 at the root of the experimental Craft checkout.
 
 ## First expedition
 
@@ -23,7 +22,9 @@ reach the Dunes. Follow −X for the Crags and the Grove.
 | Space | Jump |
 | F / E | Mine / place on the face under the reticle |
 | 1–7 | Stone, earth, moss, wood, leaf, sand, crystal |
-| I | Open / close inventory, with recipe keys 1–4 |
+| I | Open / close inventory, with recipe keys 1–5 |
+| X / R | Strike the creature in focus / eat one ration |
+| Enter | Respawn after falling in battle or running out of health |
 | T | Cycle tiers up to the active host grant |
 | H | Pause your controls for help or resume |
 | Q / Escape | Leave the world |
@@ -38,6 +39,32 @@ mark beside a recipe means you lack ingredients or room in the output stack.
 | 2 | 2 leaf + 1 earth | 2 moss |
 | 3 | 2 sand + 1 earth | 2 stone |
 | 4 | 2 moss + 1 leaf | 2 wood |
+| 5 | 2 leaf | 1 ration |
+
+## Surviving the night
+
+A new world starts in daylight. Try a night expedition without creating a
+save with `npm run craft -- --phase night`. The other starting phases are
+`dawn`, `day` and `dusk`. A saved clock takes precedence. Each cycle lasts ten
+minutes of occupied room time. Dawn lasts one minute, day four, dusk one and
+night four. The clock and creatures keep moving while you read help or craft.
+An incoming hit closes the panel.
+
+- **Motes** are the winged creatures near the opening crystal. They flee
+  when approached and drop one ration if you take one down.
+- **Briars** have thorny silhouettes and hunt at night. Stay within five
+  blocks of spawn or put a wall between you and a Briar to avoid its bite.
+  Bites cost two HP, at most once every two seconds per player. Briars
+  take two strikes to defeat, yield two rations and disperse at dawn.
+- **Combat** works within four blocks. Aim for the body until the top bar
+  shows the creature and its HP. Press X to strike. Wait 0.4 seconds between
+  hits. Other callers cannot be attacked.
+- **Supplies** start at ten health, ten food and two rations. Every 45 seconds
+  you spend one food. At zero food you lose one HP every ten seconds. R
+  restores up to four food and three HP. Carry up to 99 rations.
+- **Falls** can cost health. Use the stairs and build short drops. At zero
+  HP press Enter to return to Sunspire with your stock and rations intact.
+  Logging out and back in preserves the need to respawn.
 
 ## Local multiplayer
 
@@ -58,8 +85,11 @@ Omit `--save` for a temporary world. Reopen a save with the same seed
 (default 1701) and generator version. One running host owns a save. A stale
 writer fails if another process changed it. SQLite stores each successful
 edit or recipe together with that player's inventory and position in one
-transaction. Disconnect also saves position. After a crash, movement since
-the last commit can be lost. An obstructed return point sends you back to
+transaction. Vitals and world time are saved on these commits, on changes to health or
+food and on disconnect. After a crash, movement and time since the last commit
+can be lost. Wildlife is repopulated when a host reopens a world.
+Opening a V6 save upgrades it to V7 in one transaction, retaining edits,
+inventory and positions. Keep a copy first if you plan to return to V6. An obstructed return point sends you back to
 the shelf or open air above it. A mined hole is saved as air. Rebuilding
 the original terrain removes that override.
 
@@ -101,7 +131,9 @@ function play(session,account) {
 
 Pass a stable authenticated ID (1–64 ASCII letters, digits, dots, underscores
 or hyphens) and a display name. A second active session for an ID is rejected.
-Share one room in a single process. Each caller owns a viewport and a 30 Hz
+Share one room in a single process. It owns a 5 Hz clock while occupied.
+For deterministic fixtures pass `automatic:false` to `createRoom` and call
+`room.advance()` once per 200 ms of simulation. Each caller owns a viewport and a 30 Hz
 simulation with up to 15 scheduled frames per second. Peers wake idle views
 through each caller's own simulation clock. Pausing a menu affects only that
 caller. Without a room, each invocation creates an isolated game.

@@ -1,4 +1,4 @@
-import { BLOCK, canOccupy, createPlayer, createWorld, mine, place, target } from '@lowtolerance/taf/voxel';
+import { BLOCK, canOccupy, createPlayer, createWorld, createWildlife, daylight, mine, place, step, target } from '@lowtolerance/taf/voxel';
 
 const { STONE, EARTH, MOSS, WOOD, LEAF, SAND, CRYSTAL }=BLOCK;
 export const CAP=999;
@@ -9,9 +9,16 @@ export const RECIPES=Object.freeze([
   {output:WOOD,amount:2,cost:{[MOSS]:2,[LEAF]:1}},
 ].map(r=>Object.freeze({...r,cost:Object.freeze(r.cost)})));
 
+const starter=()=>({health:10,food:10,rations:2,elapsed:0});
+const validCount=(n,max)=>Number.isInteger(n) && n>=0 && n<=max;
+function validSurvival(s) {
+  return s===undefined || (s && validCount(s.health,10) && validCount(s.food,10) &&
+    validCount(s.rations,99) && validCount(s.elapsed,s.food ? 224 : 49));
+}
+
 const validId=id=>typeof id==='string' && /^[a-zA-Z0-9_.-]{1,64}$/.test(id);
-function validProfile({id,inventory,player:p}) {
-  return validId(id) && Array.isArray(inventory) && inventory.length===9 &&
+function validProfile({id,inventory,player:p,survival}) {
+  return validId(id) && validSurvival(survival) && Array.isArray(inventory) && inventory.length===9 &&
     inventory[0]===0 && inventory[1]===0 &&
     inventory.every(n=>Number.isInteger(n) && n>=0 && n<=CAP) && p &&
     [p.x,p.y,p.z,p.yaw,p.pitch,p.vy].every(Number.isFinite) &&
@@ -21,11 +28,16 @@ function validProfile({id,inventory,player:p}) {
 
 // One authoritative room per world. A turn never awaits between checking
 // the face, changing the terrain and committing inventory to the same save.
-export function createRoom({store,seed=store?.seed??1701}={}) {
+export function createRoom({store,seed=store?.seed??1701,startSeconds=120,automatic=true}={}) {
   if(store?.seed!==undefined && seed!==store.seed) throw Error('World seed differs from save');
   const world=createWorld(seed), profiles=new Map(), online=new Map();
+  let dayTick=Math.floor(daylight(startSeconds).seconds*5);
   if(store) {
     const saved=store.load();
+    if(saved.dayTick!==undefined) {
+      if(!validCount(saved.dayTick,2999)) throw Error('Invalid saved time');
+      dayTick=saved.dayTick;
+    }
     for(const edit of saved.edits) {
       if(!Array.isArray(edit) || edit.length!==4 || !world.set(...edit))
         throw Error('Invalid saved block');
@@ -36,34 +48,150 @@ export function createRoom({store,seed=store?.seed??1701}={}) {
     }
   }
 
+  const wildlife=createWildlife(world,seed);
+  let sky=daylight(dayTick/5), timer, failure;
+  // One 5 Hz clock for the entire room. An empty room consumes no time.
+  // Neither a fast graphics client nor a slow writer can add extra ticks.
+  function advance() {
+    if(failure) throw failure;
+    if(!online.size) return;
+    dayTick=(dayTick+1)%3000;
+    sky=daylight(dayTick/5);
+    const members=Array.from(online.values()).filter(m=>m.alive);
+    const victims=wildlife.step(members.map(m=>m.player),sky,.2);
+    for(const m of members) m.pulse(victims.includes(m.player));
+  }
+  function stop() {
+    if(timer!==undefined) clearInterval(timer);
+    timer=undefined;
+  }
+  function start() {
+    if(!automatic || timer!==undefined) return;
+    let due=performance.now()+200;
+    timer=setInterval(()=>{
+      try {
+        const now=performance.now();
+        // Keep suspended machines from applying minutes of damage at once.
+        if(now-due>800) due=now;
+        while(now+1>=due) { due+=200; advance(); }
+      } catch(error) {
+        failure=error;
+        stop();
+        for(const m of online.values()) m.notify('failure');
+      }
+    },200);
+    timer.unref?.();
+  }
+  function spawn() {
+    const p=createPlayer(world);
+    while(!canOccupy(world,p)) p.y++;
+    p.grounded=!canOccupy(world,{...p,y:p.y-1e-5});
+    return p;
+  }
+
   function join(id,notify=()=>{},name=id) {
+    if(failure) throw failure;
     if(!validId(id)) throw Error('Invalid player ID');
     if(online.has(id)) throw Error('Player already online');
     const previous=profiles.get(id);
     let inventory=previous?.inventory.slice() ?? [0,0,4,4,4,4,0,0,0];
-    const player=previous && canOccupy(world,previous.player) ? {...previous.player} : createPlayer(world);
-    // Find open air above the shelf even when somebody built over spawn.
-    while(!canOccupy(world,player)) player.y++;
+    let survival={...(previous?.survival??starter())};
+    const player=previous && canOccupy(world,previous.player) ? {...previous.player} : spawn();
     player.grounded=!canOccupy(world,{...player,y:player.y-1e-5});
-    const member={player,notify,name:String(name).replace(/[^a-zA-Z0-9_.-]/g,'').slice(0,12)||'Guest'};
+    const member={player,notify,pulse,get alive(){return survival.health>0;},
+      name:String(name).replace(/[^a-zA-Z0-9_.-]/g,'').slice(0,12)||'Guest'};
     online.set(id,member);
+    start();
     function* peers() {
-      for(const other of online.values()) if(other!==member) yield other;
+      for(const other of online.values()) if(other!==member && other.alive) yield other;
     }
     function broadcast(event) {
-      for(const other of peers()) other.notify(event);
+      for(const other of online.values()) if(other!==member) other.notify(event);
     }
     function active() {
+      if(failure) throw failure;
       if(online.get(id)!==member) throw Error('Session has ended');
     }
-    function save(next,edit) {
-      const profile={id,inventory:next.slice(),player:{...player}};
-      store?.commit({...profile,edit});
+    function save(next,edit,stats=survival,position=player) {
+      const profile={id,inventory:next.slice(),player:{...position},survival:{...stats}};
+      store?.commit({...profile,edit,dayTick});
       profiles.set(id,profile);
       inventory=next;
+      survival=stats;
+      if(position!==player) Object.assign(player,position);
+    }
+    function pulse(bitten) {
+      const next={...survival,elapsed:survival.elapsed+1};
+      let cause='';
+      if(next.food && next.elapsed>=225) {
+        next.food--;
+        next.elapsed=0;
+      } else if(!next.food && next.elapsed>=50) {
+        next.health--;
+        next.elapsed=0;
+        cause='Starving';
+      }
+      if(bitten) {
+        next.health=Math.max(0,next.health-2);
+        cause='Briar bite';
+      }
+      // Persist at material changes, not on every simulation frame.
+      if(cause || next.food!==survival.food) save(inventory,undefined,next);
+      else survival=next;
+      notify(cause ? 'hurt' : 'pulse',cause);
+    }
+    function move(input,dt) {
+      active();
+      if(!member.alive) return;
+      const {x,y,z,vy}=player;
+      step(world,player,input,dt);
+      if(player.grounded && vy < -14) {
+        const damage=Math.ceil((-vy-14)/2);
+        save(inventory,undefined,{...survival,health:Math.max(0,survival.health-damage)});
+        notify('hurt','Hard landing');
+      }
+      if(player.x!==x || player.y!==y || player.z!==z) broadcast('move');
+    }
+    function eat() {
+      active();
+      if(!member.alive) return {error:'Respawn first'};
+      if(!survival.rations) return {error:'No rations'};
+      if(survival.food===10 && survival.health===10) return {error:'Already full'};
+      save(inventory,undefined,{food:Math.min(10,survival.food+4),health:Math.min(10,survival.health+3),
+        rations:survival.rations-1,elapsed:0});
+      return {message:'Ate ration'};
+    }
+    function strike() {
+      active();
+      if(!member.alive) return {error:'Respawn first'};
+      let loot=0;
+      const hit=wildlife.strike(player,({kind,killed})=>{
+        if(!killed) return;
+        loot=Math.min(99-survival.rations,kind==='Briar' ? 2 : 1);
+        save(inventory,undefined,{...survival,rations:survival.rations+loot});
+      });
+      if(!hit) return {error:'No hit'};
+      broadcast('strike');
+      return {...hit,loot};
+    }
+    function respawn() {
+      active();
+      if(member.alive) return false;
+      save(inventory,undefined,{...starter(),rations:survival.rations},spawn());
+      broadcast('presence');
+      return true;
     }
     function craft(index) {
       active();
+      if(!member.alive) return {error:'Respawn first'};
+      if(index===4) {
+        if(survival.rations>=99) return {error:'Stack full'};
+        if(inventory[LEAF]<2) return {error:'Need 2 Leaf'};
+        const next=inventory.slice();
+        next[LEAF]-=2;
+        save(next,undefined,{...survival,rations:survival.rations+1});
+        return {amount:1,output:'Ration'};
+      }
       const recipe=RECIPES[index];
       if(!Number.isInteger(index) || !recipe) return {error:'Unknown recipe'};
       const {output,amount,cost}=recipe;
@@ -79,6 +207,7 @@ export function createRoom({store,seed=store?.seed??1701}={}) {
     }
     function edit(action,selected) {
       active();
+      if(!member.alive) return {error:'Respawn first'};
       const face=target(world,player);
       if(!face) return {error:'Out of reach'};
       const next=inventory.slice();
@@ -89,7 +218,7 @@ export function createRoom({store,seed=store?.seed??1701}={}) {
         next[face.id]++;
       } else if(action==='place') {
         if(!Number.isInteger(selected) || !next[selected]) return {error:'Empty stack'};
-        if(!place(world,player,selected,Array.from(peers(),other=>other.player))) return {error:'No room'};
+        if(!place(world,player,selected,[...wildlife.animals,...Array.from(peers(),other=>other.player)])) return {error:'No room'};
         x+=face.nx; y+=face.ny; z+=face.nz;
         next[selected]--;
       } else throw Error('Unknown edit');
@@ -105,13 +234,15 @@ export function createRoom({store,seed=store?.seed??1701}={}) {
     function leave() {
       if(online.get(id)!==member) return;
       online.delete(id);
-      try { save(inventory); }
+      if(!online.size) stop();
+      try { if(!failure) save(inventory); }
       finally { broadcast('presence'); }
     }
     broadcast('presence');
-    return {player,peers,get inventory(){return inventory;},edit,craft,leave,
+    return {player,peers,get inventory(){return inventory;},get survival(){return survival;},
+      move,edit,craft,eat,strike,respawn,leave,
       moved(){active();broadcast('move');}};
   }
 
-  return {world,join,get online(){return online.size;}};
+  return {world,join,advance,wildlife,get sky(){return sky;},get failure(){return failure;},get online(){return online.size;}};
 }

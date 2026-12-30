@@ -117,3 +117,38 @@ check('real room reopens after an interrupted session and preserves edits, recip
   first.leave();
   second.leave();
 });
+
+check('V6 save upgrades atomically and restores the V7 clock, hunger and terrain', (open,path)=>{
+  const db=new sqlite.DatabaseSync(path);
+  try {
+    db.exec(`PRAGMA application_id=0x54414643;
+      PRAGMA user_version=1;
+      CREATE TABLE world(slot INTEGER PRIMARY KEY,seed INTEGER,revision INTEGER);
+      INSERT INTO world VALUES(1,42,3);
+      CREATE TABLE profiles(id TEXT PRIMARY KEY,inventory TEXT,player TEXT);
+      CREATE TABLE edits(x INTEGER,y INTEGER,z INTEGER,block INTEGER,PRIMARY KEY(x,y,z));
+      INSERT INTO edits VALUES(0,12,4,0);`);
+    db.prepare('INSERT INTO profiles VALUES (?,?,?)').run('alice',JSON.stringify(alice.inventory),JSON.stringify(alice.player));
+    assert.throws(()=>open(41),/different seed/);
+    assert.equal(db.prepare('PRAGMA user_version').get().user_version,1);
+  } finally { db.close(); }
+  const store=open(42);
+  const first=createRoom({store,automatic:false,startSeconds:330});
+  const a=first.join('alice');
+  assert.deepEqual(a.inventory,alice.inventory);
+  assert.equal(a.survival.health,10);
+  assert.equal(first.world.get(0,12,4),0);
+  for(let i=0;i<237;i++) first.advance();
+  a.leave();
+  store.close();
+  const next=createRoom({store:open(42),automatic:false});
+  const b=next.join('alice');
+  assert.equal(next.sky.seconds,377.4);
+  assert.equal(next.sky.phase,'Night');
+  assert.deepEqual(b.survival,{health:10,food:9,rations:2,elapsed:12});
+  assert.equal(b.player.x,-.5);
+  assert.equal(next.world.get(0,12,4),0);
+  b.eat();
+  const recovered=createRoom({store:open(42),automatic:false});
+  assert.deepEqual(recovered.join('alice').survival,{health:10,food:10,rations:1,elapsed:0});
+});

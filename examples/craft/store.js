@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 const APP_ID = 0x54414643; // TAFC
 // Bump this when generated terrain changes, even if the SQL schema stays put.
 // A sparse edit only has meaning relative to the original generated block.
-const VERSION = 1;
+const VERSION = 2;
 
 function transaction(db, begin, body) {
   db.exec(begin);
@@ -29,10 +29,11 @@ function initialize(db, seed) {
       CREATE TABLE world (
         slot INTEGER PRIMARY KEY CHECK (slot=1),
         seed INTEGER NOT NULL,
-        revision INTEGER NOT NULL CHECK (revision>=0)
+        revision INTEGER NOT NULL CHECK (revision>=0),
+        day_tick INTEGER CHECK (day_tick BETWEEN 0 AND 2999)
       ) STRICT;
       CREATE TABLE profiles (
-        id TEXT PRIMARY KEY, inventory TEXT NOT NULL, player TEXT NOT NULL
+        id TEXT PRIMARY KEY, inventory TEXT NOT NULL, player TEXT NOT NULL, survival TEXT
       ) STRICT;
       CREATE TABLE edits (
         x INTEGER CHECK (x BETWEEN -33554432 AND 33554431),
@@ -42,7 +43,14 @@ function initialize(db, seed) {
         PRIMARY KEY (x,y,z)
       ) STRICT, WITHOUT ROWID;
     `);
-    db.prepare('INSERT INTO world VALUES (1,?,0)').run(seed);
+    db.prepare('INSERT INTO world VALUES (1,?,0,NULL)').run(seed);
+  } else if (app === APP_ID && version === 1) {
+    // V6 and V7 share a generator. Upgrade only a matching world, inside
+    // the initialization transaction. Old profiles receive a starter kit.
+    readRevision(db,seed);
+    db.exec(`ALTER TABLE world ADD COLUMN day_tick INTEGER CHECK (day_tick BETWEEN 0 AND 2999);
+      ALTER TABLE profiles ADD COLUMN survival TEXT;
+      PRAGMA user_version = ${VERSION};`);
   } else if (app !== APP_ID || version !== VERSION) {
     throw Error('Unrecognized or unsupported TAF-Craft save version');
   }
@@ -64,10 +72,12 @@ export function openStore(path, seed = 1701) {
     db.exec('PRAGMA trusted_schema=OFF; PRAGMA synchronous=FULL');
     let revision = transaction(db, 'BEGIN IMMEDIATE', () => initialize(db, seed));
     const blocks = db.prepare('SELECT x,y,z,block FROM edits ORDER BY x,y,z');
-    const users = db.prepare('SELECT id,inventory,player FROM profiles ORDER BY id');
-    const advance = db.prepare('UPDATE world SET revision=revision+1 WHERE slot=1 AND seed=? AND revision=?');
-    const profile = db.prepare(`INSERT INTO profiles VALUES (?,?,?)
-      ON CONFLICT(id) DO UPDATE SET inventory=excluded.inventory, player=excluded.player`);
+    const users = db.prepare('SELECT id,inventory,player,survival FROM profiles ORDER BY id');
+    const time = db.prepare('SELECT day_tick FROM world WHERE slot=1');
+    const advance = db.prepare('UPDATE world SET revision=revision+1, day_tick=COALESCE(?,day_tick) WHERE slot=1 AND seed=? AND revision=?');
+    const profile = db.prepare(`INSERT INTO profiles VALUES (?,?,?,?)
+      ON CONFLICT(id) DO UPDATE SET inventory=excluded.inventory, player=excluded.player,
+        survival=COALESCE(excluded.survival,profiles.survival)`);
     const put = db.prepare(`INSERT INTO edits VALUES (?,?,?,?)
       ON CONFLICT(x,y,z) DO UPDATE SET block=excluded.block`);
     const remove = db.prepare('DELETE FROM edits WHERE x=? AND y=? AND z=?');
@@ -76,19 +86,23 @@ export function openStore(path, seed = 1701) {
       // Profiles, edits and the write token must describe one snapshot.
       const snapshot = transaction(db, 'BEGIN', () => ({
         revision:readRevision(db, seed),
+        dayTick:time.get().day_tick,
         edits:blocks.all().map(({x,y,z,block}) => [x,y,z,block]),
-        profiles:users.all().map(({id,inventory,player}) =>
-          ({id,inventory:JSON.parse(inventory),player:JSON.parse(player)})),
+        profiles:users.all().map(({id,inventory,player,survival}) =>
+          ({id,inventory:JSON.parse(inventory),player:JSON.parse(player),
+            ...(survival===null ? {} : {survival:JSON.parse(survival)})})),
       }));
       revision = snapshot.revision;
-      return {edits:snapshot.edits,profiles:snapshot.profiles};
+      return {edits:snapshot.edits,profiles:snapshot.profiles,
+        ...(snapshot.dayTick===null ? {} : {dayTick:snapshot.dayTick})};
     }
 
-    function commit({id, inventory, player, edit}) {
+    function commit({id, inventory, player, edit, survival, dayTick}) {
       transaction(db, 'BEGIN IMMEDIATE', () => {
-        if (advance.run(seed, revision).changes !== 1)
+        if (advance.run(dayTick??null,seed,revision).changes !== 1)
           throw Error('TAF-Craft save changed in another process. Reopen the world.');
-        profile.run(id, JSON.stringify(inventory), JSON.stringify(player));
+        profile.run(id, JSON.stringify(inventory), JSON.stringify(player),
+          survival===undefined ? null : JSON.stringify(survival));
         if (edit) {
           const [x,y,z,block] = edit;
           // AIR (0) is a mined hole. Only null removes a generated override.

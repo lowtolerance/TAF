@@ -23,13 +23,14 @@ const glyphs = {
   9:[14,17,17,15,1,1,14], '-':[0,0,0,14], '.':[0,0,0,0,0,6,6],
   '/':[1,1,2,4,8,16,16], '!':[4,4,4,4,4,0,4], '?':[14,17,1,2,4,0,4],
   '+':[0,4,4,31,4,4,0], '_':[0,0,0,0,0,0,31],
+  '█':[0,31,31,31,31,31,0], '░':[0,21,10,21,10,21,0],
 };
 const directions = ['N','NE','E','SE','S','SW','W','NW'];
 const tiers = {ansi16:'16',indexed256:'256',truecolor:'RGB',graphics:'PIXEL'};
 const keys = [
   ['WASD','Walk and strafe'],['Arrows','Look around'],['Space','Jump'],
   ['F / E','Mine / place'],['1-7','Choose block'],['I','Inventory / craft'],
-  ['T','Change tier'],['Q','Quit'],
+  ['X / R','Strike / eat ration'],['T / Q','Change tier / quit'],
 ];
 
 function painter(frame,tier) {
@@ -46,9 +47,10 @@ function painter(frame,tier) {
   const dark=ink(0,233,0x0d1924), paper=ink(15,231,0xfff9e5);
   const sun=ink(11,222,0xffce6d), ice=ink(14,122,0x69f6d2);
   const slate=ink(7,110,0x9cbbca), navy=ink(4,24,0x17436a), jade=ink(6,79,0x48d4b8);
+  const ember=ink(12,203,0xff7156), rust=ink(1,88,0x92203f);
   function write(x,y,str,fg=paper,bg=dark) {
     if (y<0 || y>=rows) return;
-    const line=str.toUpperCase().replace(/[^A-Z0-9+ .!?_@/-]/g,' ');
+    const line=str.toUpperCase().replace(/[^A-Z0-9+ .!?_@/█░-]/g,' ');
     for (let i=0; i<line.length && x+i<cols; i++) {
       if (x+i<0) continue;
       if (!bitmap) {
@@ -65,7 +67,7 @@ function painter(frame,tier) {
       }
     }
   }
-  return {cols,rows,write,dark,paper,sun,ice,slate,navy,jade};
+  return {cols,rows,write,dark,paper,sun,ice,slate,navy,jade,ember,rust};
 }
 
 // Only the host knows which players are visible. Marker coordinates refer
@@ -106,14 +108,86 @@ export function paintPeers(frame,tier,markers) {
   }
 }
 
+// Light edges keep both silhouettes readable in the caves. In ANSI the
+// wing and thorn shapes identify each species independently of the inks.
+const mote=[
+  '  1     1  ',
+  '   1   1   ',
+  '111 111 111',
+  '12213031221',
+  ' 122111221 ',
+  '  1213121  ',
+  '  1213121  ',
+  ' 122111221 ',
+  ' 11  3  11 ',
+  '     1     ',
+  '           ',
+];
+const briar=[
+  '1    1    1',
+  '11  121  11',
+  '12111211121',
+  ' 122222221 ',
+  '11000000011',
+  '12033033021',
+  ' 120000021 ',
+  ' 112222211 ',
+  '12 11011 21',
+  '1  10 01  1',
+  '  11   11  ',
+];
+
+export function paintCreatures(frame,tier,markers) {
+  if (!markers.length) return;
+  const {cols,rows,dark,paper,sun,ice,ember,rust}=painter(frame,tier);
+  const bitmap=tier==='graphics';
+  const {width,height,pixels,pitch=width}=frame;
+  const focalLength=bitmap ? Math.min(width,height*1.85)/2.16 : Math.min(cols,rows*3.7)/2.16;
+  for (const {x,y,depth,kind} of markers) {
+    if (!(depth>0 && x>=0 && x<(bitmap ? width : cols) && y>=0 && y<(bitmap ? height : rows))) continue;
+    const hostile=kind==='Briar';
+    const span=focalLength*(hostile ? 1.2 : 0.85)/depth;
+    if (!bitmap) {
+      const glyph=hostile ? 'W' : '*';
+      const outline=hostile ? ember : ice;
+      const shape=span<2.5 ? glyph : hostile ? '\\W/' : '<*>';
+      const put=(i,j,ch,fg)=>{
+        if (i>=0 && i<cols && j>=0 && j<rows) frame.set(i,j,ch,fg,dark);
+      };
+      for (let i=0;i<shape.length;i++) {
+        const col=x+i-(shape.length>>1);
+        put(col,y,shape[i],shape[i]===glyph ? sun : outline);
+        if (span>=6) put(col,y-1,(hostile ? '^^^' : '\\ /')[i],outline);
+      }
+      continue;
+    }
+    const art=hostile ? briar : mote;
+    const colors=hostile ? [dark,ember,rust,sun] : [dark,paper,ice,sun];
+    // Sample through the center of each destination pixel. An odd side
+    // keeps the marker anchored to the same ray as its target.
+    const radius=Math.max(2,Math.min(32,Math.floor(span/2)));
+    const scale=art.length/(2*radius+1);
+    for (let j=Math.max(-radius,-y);j<=radius && y+j<height;j++) {
+      const row=art[Math.floor((j+radius+0.5)*scale)];
+      for (let i=Math.max(-radius,-x);i<=radius && x+i<width;i++) {
+        const pen=row[Math.floor((i+radius+0.5)*scale)];
+        if (pen!==' ') pixels[(y+j)*pitch+x+i]=colors[pen];
+      }
+    }
+  }
+}
+
 function paintBag({cols,rows,write,dark,paper,sun,ice,slate,navy,jade},
-                  {inventory,selected,recipes=RECIPES,message}) {
-  // At 32x10 the recipe heading uses the eighth (unused) inventory slot.
+                  {inventory,selected,recipes=RECIPES,message,survival}) {
+  // A compact panel uses the eighth inventory slot for feedback.
   const half=Math.min(23,Math.floor(cols/2)), width=half*2;
-  const tight=rows===10, height=6+recipes.length+(tight ? 0 : 1);
+  const total=recipes.length+Number(!!survival);
+  const tight=rows<7+total, height=Math.min(rows,6+total+(tight ? 0 : 1));
   const x=Math.floor((cols-width)/2), y=Math.floor((rows-height)/2);
   const count=id=>inventory[id]??0;
-  write(x,y,' INVENTORY'.padEnd(width-9)+' I CLOSE ',sun,navy);
+  const title=' CRAFT 1-'+total;
+  const heading=tight && survival ? ' INVENTORY  '+title : ' INVENTORY';
+  write(x,y,heading.padEnd(width-9)+' I CLOSE ',sun,navy);
   for (let id=2;id<=8;id++) {
     const col=x+(id<6 ? 0 : half), row=y+1+(id-2)%4;
     const text=' '+(id-1)+' '+blockNames[id].padEnd(half-7)+String(count(id)).padStart(3)+' ';
@@ -122,10 +196,10 @@ function paintBag({cols,rows,write,dark,paper,sun,ice,slate,navy,jade},
   }
   const start=y+(tight ? 5 : 6);
   const costCol=half-3;
-  const title=' CRAFT 1-'+recipes.length;
-  if (tight) write(x+half,y+4,title.padEnd(half),sun,navy);
-  else {
-    write(x+half,y+4,' '.repeat(half));
+  const noFooter=height===total+5;
+  const summary=noFooter && message ? ' '+message : survival ? '   RATIONS '+survival.rations : tight ? title : '';
+  write(x+half,y+4,summary.slice(0,half).padEnd(half),sun,navy);
+  if (!tight) {
     write(x,y+5,title.padEnd(costCol)+'COST'.padEnd(width-costCol),sun,navy);
   }
   let blocked=false;
@@ -140,16 +214,59 @@ function paintBag({cols,rows,write,dark,paper,sun,ice,slate,navy,jade},
     write(x+3,row,(' '+amount+' '+blockNames[output]).padEnd(costCol-3),ready ? paper : slate);
     write(x+costCol,row,ingredients.padEnd(width-costCol),ready ? ice : slate);
   });
+  if (survival) {
+    const ready=count(6)>=2 && survival.rations<99;
+    if (!ready) blocked=true;
+    const row=start+recipes.length;
+    write(x,row,ready ? ' 5 ' : ' 5!',ready ? ice : sun);
+    write(x+3,row,' 1 RATION'.padEnd(costCol-3),ready ? paper : slate);
+    write(x+costCol,row,'2 LEAF'.padEnd(width-costCol),ready ? ice : slate);
+  }
+  if (noFooter) return;
   const note=message || (blocked ? '! NEED MATERIALS OR SPACE' : 'ALL RECIPES READY');
   write(x,y+height-1,(' '+note).slice(0,width).padEnd(width),message ? sun : paper,navy);
 }
 
+function vitals(canvas,{health,food,rations},phase) {
+  const {cols,write,dark,paper,ice,sun,slate,navy,rust}=canvas;
+  let x=0;
+  const part=(text,fg,bg=dark)=>{
+    write(x,1,text,fg,bg);
+    x+=text.length;
+  };
+  function stat(name,n,color) {
+    const amount=String(n).padStart(2)+(cols>=38 ? '/10' : '');
+    part(' '+name+' '+amount,n<=2 ? paper : color,n<=2 ? rust : dark);
+    if (cols>=70) {
+      part(' ',dark);
+      part('█'.repeat(n),color);
+      part('░'.repeat(10-n),slate);
+    }
+  }
+  part(' '+phase.padEnd(5)+' ',phase==='Night' ? ice : sun,navy);
+  stat('HP',health,ice);
+  stat('FOOD',food,sun);
+  part(' R EAT '+String(rations).padStart(2)+' ',rations ? paper : slate);
+  if (x+10<=cols) {
+    part(' X STRIKE ',paper,navy);
+    return true;
+  }
+  return false;
+}
+
 export function paintHUD(frame,tier,state) {
-  const {player,selected,hit,message,help,bag,biome='Sunspire',online=1,inventory={}}=state;
+  const {player,selected,hit,message,help,bag,biome='Sunspire',online=1,inventory={},survival,sky,focus}=state;
   const {width,height,pixels,pitch=width}=frame;
   const canvas=painter(frame,tier);
-  const {cols,rows,write,dark,paper,sun,ice,slate,navy,jade}=canvas;
+  const {cols,rows,write,dark,paper,sun,ice,slate,navy,jade,ember,rust}=canvas;
   const center=n=>Math.floor((cols-n)/2);
+  if (survival?.health===0) {
+    const x=center(28), y=Math.floor((rows-3)/2);
+    write(x,y,' SUNSPIRE          HP 0/10  ',paper,rust);
+    write(x,y+1,(' '+(message || 'You fell in '+biome)).slice(0,27).padEnd(28),sun);
+    write(x,y+2,' ENTER RESPAWN       Q QUIT ',paper,navy);
+    return;
+  }
   if (help) {
     const x=center(28), y=Math.floor((rows-keys.length-2)/2);
     write(x,y,' SUNSPIRE          CONTROLS ',sun,navy);
@@ -161,9 +278,11 @@ export function paintHUD(frame,tier,state) {
     return;
   }
   if (bag) return paintBag(canvas,state);
+  const strikeHint=survival && vitals(canvas,survival,sky?.phase??'Day');
 
   const direction=directions[Math.round(player.yaw*4/Math.PI)&7];
-  const aim=hit ? blockNames[hit.id]+' '+hit.distance.toFixed(1) : 'Out of reach';
+  const aim=focus ? focus.kind+' '+focus.hp+' HP'+(strikeHint ? '' : '  X STRIKE') :
+    hit ? blockNames[hit.id]+' '+hit.distance.toFixed(1) : 'Out of reach';
   const badge=' '+tiers[tier]+' ';
   const xyz=[player.x,player.y,player.z].map(Math.floor).join(' ');
   const ribbon=cols>=40 ? ' TAF-CRAFT ' : '';
@@ -179,7 +298,7 @@ export function paintHUD(frame,tier,state) {
   write(left+region.length+2,0,position,ice);
   write(right,0,users,ice);
   write(cols-badge.length,0,badge,paper,navy);
-  if (available>=aim.length+2) write(right-aim.length-1,0,aim,hit ? paper : slate);
+  if (available>=aim.length+2) write(right-aim.length-1,0,aim,focus ? sun : hit ? paper : slate);
 
   const bottom=rows-1;
   const slot=' '+(selected-1)+' '+blockNames[selected]+' X'+(inventory[selected]??0)+' ';
@@ -191,19 +310,20 @@ export function paintHUD(frame,tier,state) {
   const hint=hints.find(s=>slot.length+s.length+2<=cols)??'I BAG  H HELP';
   write(cols-hint.length-1,bottom,hint,slate);
 
-  const notice=message || (hit && available<aim.length+2 ? aim : '');
+  const notice=message || ((hit || focus) && available<aim.length+2 ? aim : '');
   if (notice) {
     const note=' '+notice.slice(0,cols-2)+' ';
     write(center(note.length),bottom-1,note,sun);
   }
+  const sight=focus?.kind==='Briar' ? ember : focus || hit ? sun : paper;
   if (tier!=='graphics') {
-    write(Math.floor(cols/2),Math.floor(rows/2),'+',hit ? sun : paper);
+    write(Math.floor(cols/2),Math.floor(rows/2),'+',sight);
     return;
   }
   const middle=Math.floor(height/2)*pitch+Math.floor(width/2);
   // Hollow sight keeps the exact point of contact visible on a close face.
   for (const delta of [-4,-3,-2,2,3,4]) {
     pixels[middle+delta+pitch]=pixels[middle+delta*pitch+1]=dark;
-    pixels[middle+delta]=pixels[middle+delta*pitch]=hit ? sun : paper;
+    pixels[middle+delta]=pixels[middle+delta*pitch]=sight;
   }
 }
