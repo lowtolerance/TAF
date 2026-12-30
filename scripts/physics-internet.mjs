@@ -131,29 +131,37 @@ function changed(a,b){
 
 async function seat(base,tier,i){
   let s,timer,display;
+  // A control redraw is independent of packet arrival. Only real replica
+  // samples count toward network cadence and confirmed input delay.
+  function paint(current,networkFrame){
+    const view=labView(current,s);
+    const now=performance.now();
+    const compare=s.seq>view.player.ack && !s.responses.has(s.seq);
+    const baseline=compare?labView(current,s):null;
+    if(compare) s.pred.apply(baseline,now,true);
+    s.pred.apply(view,now);
+    const frame=s.draw(view.room,view.player,tier,80,25);
+    if(i===3) assert.ok(frame.pixels instanceof Uint16Array && new Set(frame.pixels).size>=8);
+    else {
+      assert.ok(frame.ch.join('').includes('SKYLINE'));
+      if(!i) assert.ok(frame.fg.every(n=>n<16) && frame.bg.every(n=>n<8));
+    }
+    const rendered=performance.now();
+    if(networkFrame) s.times.push(rendered);
+    if(compare && changed(frame,s.control(baseline.room,baseline.player,tier,80,25)))
+      s.responses.set(s.seq,rendered-s.sent.get(s.seq));
+    return view.player.ack;
+  }
   function schedule(){
     if(display || s.clock.due===undefined) return;
     display=setTimeout(()=>{
       display=null;
       const current=s.clock.take(performance.now());
       if(current){
-        const view=labView(current,s);
-        const now=performance.now();
-        const compare=s.seq>view.player.ack && !s.responses.has(s.seq);
-        const baseline=compare?labView(current,s):null;
-        if(compare) s.pred.apply(baseline,now,true);
-        s.pred.apply(view,now);
-        const frame=s.draw(view.room,view.player,tier,80,25);
-        if(i===3) assert.ok(frame.pixels instanceof Uint16Array && new Set(frame.pixels).size>=8);
-        else {
-          assert.ok(frame.ch.join('').includes('SKYLINE'));
-          if(!i) assert.ok(frame.fg.every(n=>n<16) && frame.bg.every(n=>n<8));
-        }
-        const rendered=performance.now();
-        s.times.push(rendered);
-        if(compare && changed(frame,s.control(baseline.room,baseline.player,tier,80,25)))
-          s.responses.set(s.seq,rendered-s.sent.get(s.seq));
-        while(s.shown<view.player.ack) s.visible.push(rendered-s.sent.get(++s.shown));
+        s.current=current;
+        const acknowledged=paint(current,true);
+        const rendered=s.times.at(-1);
+        while(s.shown<acknowledged) s.visible.push(rendered-s.sent.get(++s.shown));
         s.last=current.snapshot.tick;
       }
       schedule();
@@ -176,6 +184,7 @@ async function seat(base,tier,i){
           s.sent.set(seq,now);
           assert.ok(s.pred.submit(seq,key,now));
           socket.send(JSON.stringify([d,0,seq,key]));
+          paint(s.current,false);
         }
         timer=setInterval(input,250);
         return;
