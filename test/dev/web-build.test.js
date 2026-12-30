@@ -50,6 +50,8 @@ test('one page holds the app, with no other file or address to load',async t=>{
   assert.equal(Buffer.byteLength(html),web.bytes);
   assert.match(html,/<title>Tom &#38; &#60;Jerry&#62;<\/title>/);
   assert.doesNotMatch(html,/<(?:link|img|iframe)\b|<script[^>]+src=|\/\*BUNDLE\*\//);
+  assert.match(html,/<body data-taf-pending>/);
+  assert.match(html,/data-taf="startup"[^]*browser with JavaScript enabled/);
   // App text cannot end the script or open a comment inside it.
   assert.equal(html.match(/<\/script/gi).length,1);
   assert.equal(html.match(/<!--/g),null);
@@ -237,16 +239,23 @@ test('only an explicit boolean enables a page playback session and game controls
     }
     writeFileSync(join(folder,'package.json'),JSON.stringify({type:'module',exports:entries}));
   }
-  async function read() {
+  async function read(restricted=false) {
     const html=readFileSync(join(directory,(await buildPage({directory})).web.file),'utf8');
     const context={document:{body:{}},Blob,TextEncoder,TextDecoder,
       MessageChannel:class {port1={}; port2={}},URL:{createObjectURL:()=>'blob:worklet'}};
+    if (restricted) {
+      context.URL.createObjectURL=()=>{ throw Error('No blob URLs in this viewer'); };
+      context.MessageChannel=undefined;
+    }
     vm.runInNewContext(html.split('<script>')[1].split('</script>')[0],context,{timeout:1000});
     return context.result;
   }
   const [enabled,pad]=await read();
   assert.equal(enabled,true);
   assert.equal(pad.buttons[0].key,'z');
+  const [audioWithoutBlob,padWithoutBlob]=await read(true);
+  assert.equal(audioWithoutBlob,true);
+  assert.equal(padWithoutBlob.buttons[0].key,'z');
   writeFileSync(join(directory,'src/app.jsx'),source.replace('=true','=1'));
   assert.equal((await read())[0],false);
   writeFileSync(join(directory,'src/app.jsx'),'export default function app() {}');

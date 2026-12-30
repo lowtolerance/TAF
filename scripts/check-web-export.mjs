@@ -25,6 +25,13 @@ try {
   const address = pathToFileURL(join(directory,web.file)).href;
   browser = await chromium.launch(process.env.TAF_CHROMIUM ? {executablePath:process.env.TAF_CHROMIUM,headless:true} : {channel:'chrome',headless:true});
 
+  // A static attachment viewer must explain how to launch the page and
+  // must never offer inert keyboard controls.
+  const preview=await browser.newPage({javaScriptEnabled:false,isMobile:true,hasTouch:true,viewport:{width:390,height:760}});
+  await preview.goto(address);
+  assert.ok(await preview.locator('[data-taf=startup]').isVisible());
+  assert.equal(await preview.locator('[data-taf=keys]').isVisible(),false);
+  await preview.close();
   for (const touch of [false,true]) {
     const context = await browser.newContext(touch ? {viewport:{width:390,height:760},hasTouch:true,isMobile:true} : {viewport:{width:1000,height:640}});
     const page = await context.newPage(), problems = [], requests = [];
@@ -39,10 +46,12 @@ try {
         return add.call(this,type,listener,options);
       };
     });
+    if (touch) await page.addInitScript(()=>{ globalThis.MessageChannel=undefined; });
     await page.goto(address);
     const shows = text=>page.waitForFunction(value=>document.querySelector('[data-taf=reading]').textContent.includes(value),text,{timeout:5000});
     const press = key=>touch ? page.locator('[data-taf-key='+key+']').tap() : page.keyboard.press({enter:'Enter',tab:'Tab'}[key]);
     await shows('1 / 4');
+    await page.locator('[data-taf=startup]').waitFor({state:'hidden'});
     const listeners = await page.evaluate(()=>globalThis.live);
     await press('enter');
     await shows('2 / 4');

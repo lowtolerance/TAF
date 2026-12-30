@@ -128,6 +128,9 @@ export function mount(app,{root,id = 'app',services = {},touchKeys,touchPad,mult
       if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; painted = undefined; }
       paintCells(context,frame,{before:paintedDpr === dpr ? painted : undefined,blink,blinkChanged:blink !== paintedBlink,dpr});
       if (frame.images || buffers?.length) buffers = paintImages(context,frame,buffers,(w,h) => Object.assign(document.createElement('canvas'),{width:w,height:h}));
+      // Keep the startup instructions until the first real frame. Hiding the
+      // controls with visibility preserves their space during measurement.
+      if (!painted && root.hasAttribute?.('data-taf-pending')) root.removeAttribute('data-taf-pending');
       painted = frame; paintedDpr = dpr; paintedBlink = blink;
     }
     drained();
@@ -289,7 +292,12 @@ export function start(app,{root,createAudio,...options}) {
     let audio;
     try { audio = createAudio?.(); }
     catch (error) { console.warn('TAF: this page is silent. '+error.message); }
-    const ended = text => { message.textContent = text; notice.hidden = false; again.focus(); };
+    const ended = text => {
+      root.removeAttribute?.('data-taf-pending');
+      message.textContent = text;
+      notice.hidden = false;
+      again.focus();
+    };
     mount(app,{root,audio,...options,onExit:() => ended('Session ended.'),
       onError(error) { console.error(error); ended('The app stopped. '+error.message); }});
   }

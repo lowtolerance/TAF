@@ -1,6 +1,8 @@
 # Export an app as one web page
 
-`taf build --web` writes an app, TAF and a page host into a single HTML file. Open it from disk, attach it to a message or put it on any static host. It needs no server and makes no requests of its own.
+`taf build --web` writes an app, TAF and a page host into a single HTML file. Open it in a browser with JavaScript enabled. To share it on phones, send an HTTPS link to the hosted HTML. An attachment preview may show the page but prevent the app from running.
+
+The exported page displays startup instructions until the first frame. On devices that block audio object URLs, the app can still start and use the in-page mixer. Without MessageChannel, the scheduler uses timers.
 
 ```sh
 npm install -D esbuild
