@@ -36,7 +36,7 @@ async function tunnel(port,dir) {
   let diagnostic='';
   child.stderr.on('data',b=>{diagnostic=(diagnostic+b).slice(-16384);});
   for(let i=0;i<180 && child.exitCode===null;i++) {
-    const url=diagnostic.match(/https:\/\/(?!api\.)[a-z0-9-]+\.trycloudflare\.com/);
+    const url=diagnostic.match(/https:\/\/[a-z0-9]+(?:-[a-z0-9]+)+\.trycloudflare\.com/);
     if(url && /Registered tunnel connection/i.test(diagnostic)) return {child,url:url[0].replace('https:','wss:')};
     await sleep(250);
   }
@@ -140,7 +140,9 @@ async function resolveEdge(url) {
     const response=await fetch('https://cloudflare-dns.com/dns-query?type=A&name='+host,
       {headers:{accept:'application/dns-json'},signal:AbortSignal.timeout(8000)});
     assert.ok(response.ok,'DNS response '+response.status);
-    const record=(await response.json()).Answer?.find(a=>a.type===1 && isIPv4(a.data));
+    const answer=await response.json();
+    if(i===0 || i===9) console.log('DNS status',answer.Status,answer.Answer?.map(a=>a.type),host.split('-').length);
+    const record=answer.Answer?.find(a=>a.type===1 && isIPv4(a.data));
     if(record) return (name,options,done)=>{
       assert.equal(name,host);
       done(null,options.all?[{address:record.data,family:4}]:record.data,4);
