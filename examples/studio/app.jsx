@@ -39,6 +39,8 @@ const keys=hosted=>[
   'E  Open the selected file. V validates. B builds. T runs tests.',
   ...hosted ? [] : [
     'G  Next bundled sample. P runs Bitmap Plasma fullscreen. K qualifies and packages a local archive.',
+    'X  Open Physics Lab paused in the inspector. In its Preview, X toggles the inspector. L starts Live.',
+    'Lab: I sends app keys. Use [ and ] to select a body, J to push, N to step and P to run. F8 returns.',
     'Open a local project with taf studio DIR. Add --write to save sources. Add --trust-project only for trusted code.',
   ],
   'Q  Quit Studio. Esc returns from an open view.',
@@ -111,7 +113,14 @@ function Deck({ctx,state,w,h,act,pointer}) {
   const {project,report,frame,steps}=state;
   const {cols,rows,profile}=settings(state);
   const wide=!compact(ctx), side=wide ? Math.min(31,Math.floor(w/3)) : 0;
-  const controls=[['i','Send keys'],['l','Live app'],['.','+'+state.interval+' ms'],[',','Next frame'],['[','Smaller step'],[']','Larger step'],
+  // Buttons without a shortcut send one app key, like I followed by that
+  // key. Studio's global shortcuts stay available until the app has focus.
+  const controls=project.physics ? [
+    ['i','Send lab keys'],['l','Live app'],['x','Inspector'],
+    ['p','Pause / resume',true],['n','One tick',true],['[','Previous body',true],[']','Next body',true],
+    ['j','Apply impulse',true],['d','2D / 3D',true],['a','Vehicle track',true],['m','Breach',true],['v','Replay',true],
+    ['u','Undo'],['c','Profile'],['r','Reset'],
+  ] : [['i','Send keys'],['l','Live app'],['.','+'+state.interval+' ms'],[',','Next frame'],['[','Smaller step'],[']','Larger step'],
     ['enter','Enter'],['j','Tab'],['c','Profile'],['z','Size'],['m','Motion'],['r','Reset']];
   const last=steps.at(-1);
   const heading=profileLabel[profile]+'  '+cols+'x'+rows;
@@ -120,9 +129,9 @@ function Deck({ctx,state,w,h,act,pointer}) {
       <Text x={1} fg={sea}>{heading}</Text>
       <Text x={1} y={1} fg={soft}>{state.reduced?'Reduced motion':'Full motion'}</Text>
       <Text x={1} y={2} fg={gold}>{'Step '+steps.length+(last?'  /  '+describeStep(last):'')}</Text>
-      {controls.slice(0,h-6).map(([key,name],i)=>
+      {controls.slice(0,h-(project.samples && h>=20?8:6)).map(([key,name,send],i)=>
         <Button key={key} id={'cmd-'+key} x={1} y={4+i} w={side-4} h={1}
-          onActivate={()=>act(key)}>{(key==='enter'?'':key.toUpperCase()+'  ')+name}</Button>)}
+          onActivate={()=>send?act('send',{key}):act(key)}>{(send||key==='enter'?'':key.toUpperCase()+'  ')+name}</Button>)}
       {project.samples && h>=20 && <Button id="sample" x={1} y={h-4} w={side-4} onActivate={()=>act('g')}>G  Sample</Button>}
     </Panel>}
     <Layer x={side} w={w-side} h={h}>
@@ -191,7 +200,7 @@ function edit(ui,project,name,source,location,changed) {
 async function play(ui,project,still,interval,openAudio) {
   let report, frame, current, closed=false, failure, warning='';
   let controls=false, quote=false, paused=false, speed=1, offset=0;
-  let section='stats', pinned;
+  let section=project.physics?'physics':'stats', pinned;
   const dock=()=>ui.cols>=64 && (pinned ?? ui.cols>=112) ? Math.min(38,ui.cols-(ui.cols>=112?80:40)) : 0;
   const size=()=>({cols:Math.max(20,Math.min(240,ui.cols-dock())),rows:Math.max(8,Math.min(80,ui.rows-1))});
   const caps=ui.capabilities;
@@ -204,6 +213,7 @@ async function play(ui,project,still,interval,openAudio) {
       current?.invalidate();
     }});
   session.finished.then(({error})=>{failure=error;closed=true;current?.exit();});
+  if (project.physics) session.key({name:'char',ch:'i'});
   function accepted(ok) {
     warning=ok?'':'Input rejected or stale';
     return ok;
@@ -232,10 +242,10 @@ async function play(ui,project,still,interval,openAudio) {
     if (k==='q') return current.exit();
     if (k==='escape') return toggle();
     if (k==='k') { quote=true;return; }
-    if (['3','4','5','0'].includes(k)) {
+    if (['3','4','5','0'].includes(k) || (k==='x' && project.physics)) {
       const before=dock();
       pinned=k!=='0';
-      if (pinned) section=({3:'tree',4:'trace',5:'stats'})[k];
+      if (pinned) section=({3:'tree',4:'trace',5:'stats',x:'physics'})[k];
       offset=0;
       if (before!==dock()) resize();
       if (pinned && !dock()) warning='Dock needs 64 columns';
@@ -261,7 +271,7 @@ async function play(ui,project,still,interval,openAudio) {
       const rate=paused?'Paused':speed+'x';
       const stats=debug?'  #'+debug.frames+'  '+debug.frame.durationMs+'ms  '+debug.frame.changedCells+' cells  '+debug.frame.misses+' over':'';
       const hint=ctx.cols<72?'Q Stop P , .'+interval+' [] S':
-        'Q Stop P '+(paused?'Resume':'Pause')+' , Frame . +'+interval+'ms [] S Speed 3-5 Dock 0 Hide';
+        'Q Stop P '+(paused?'Resume':'Pause')+' , Frame . +'+interval+'ms [] S Speed 3-5 Dock '+(project.physics?'X Lab ':'')+'0 Hide';
       const label=controls?'F8 App':'F8 Tools';
       const info=quote?' Next key goes to app':warning ||
         (controls?' '+rate+'  '+hint:' LIVE  '+rate+stats+'  '+project.name+'  Ctrl+G tools');
@@ -354,6 +364,10 @@ function read(state,index) {
 
 function workspace(project) {
   const state={...blank,project,tab:project.samples?1:0,offset:0,profile:0,size:0,reduced:false,tool:0,interval:100};
+  if (project.physics) {
+    state.profile=profiles.indexOf('ansi');
+    state.steps=[{key:'p'},{key:'i'}];
+  }
   read(state,0);
   return state;
 }
@@ -439,8 +453,12 @@ async function studio(ui,project) {
         await ui.push(plasma);
         return;
       }
-      if (key==='g' && project.samples) {
-        const next=workspace(referenceProject((project.index+1)%project.samples.length));
+      if (key==='x' && project.physics && tab===1) return act('send',{key:'i'});
+      if ((key==='g' || key==='x') && project.samples) {
+        const index=key==='x' ? samples.findIndex(([,folder])=>folder==='physics-lab') : (project.index+1)%project.samples.length;
+        if (index<0) return sheet('Physics Lab',['Install both optional solvers alongside this SDK, then reopen Studio.',
+          'npm install --save-exact @dimforge/rapier2d-compat@0.21.0 @dimforge/rapier3d-compat@0.21.0']);
+        const next=workspace(referenceProject(index));
         await simulate(next,{reduced:state.reduced},ui.signal);
         Object.assign(state,next,{lastLive:undefined});
         return;
@@ -577,7 +595,8 @@ async function studio(ui,project) {
       <Picture {...state} w={w} h={rows-1} {...pointer} input={input}/>
       <Row y={rows-1} h={1}>
         <Button id="release" w={14} onActivate={()=>{state.sending=false;}}>F8 Release</Button>
-        <Status grow={1} overflow="clip">{' APP KEYS  /  Step '+state.steps.length+'  /  Ctrl+G returns to Studio'}</Status>
+        <Status grow={1} overflow="clip">{project.physics?' P run/hold  N step  [] body  J push  V replay  A track  H help':
+          ' APP KEYS  /  Step '+state.steps.length+'  /  Ctrl+G returns to Studio'}</Status>
       </Row>
     </Layer>;
     if (state.expanded && frame) return <Picture {...state} w={w} h={rows} {...pointer}/>;
@@ -593,8 +612,8 @@ async function studio(ui,project) {
       const split=(!page && !mini && report && w>=80) ? 42 : 0;
       const width=w-split-2;
       const lines=page ? page.lines.slice(0,512).flatMap(line=>[...wrap(String(line).slice(0,1024),width,ctx.encoding)]) :
-        inspectionLines(report,['tree','trace','stats'][tab-2],width,false,ctx.encoding);
-      const heading=page?.title ?? titles[tab]+(state.lastLive?' / live':'');
+        inspectionLines(report,['tree','trace',project.physics?'physics':'stats'][tab-2],width,false,ctx.encoding);
+      const heading=page?.title ?? (project.physics && tab===4?'Physics':titles[tab])+(state.lastLive?' / live':'');
       range=Math.max(0,lines.length-h+1);
       height=h-1;
       body=<Layer w={w} h={h} id="details" focusable autoFocus focusStyle={{fg:paper,bg:ink}} accessibleLabel={heading}>
@@ -609,7 +628,9 @@ async function studio(ui,project) {
     } else if (tab===1) {
       body=<Deck {...{state,ctx,act,w,h,pointer}}/>;
       status ||= profileLabel[profile]+'  '+cols+'x'+sy+'  /  '+(state.report?.exited?'App exited. R resets':'Step '+state.steps.length)
-        +(state.reduced?'  /  Still':'')+(!mini && project.samples?'  /  G sample  P plasma':'');
+        +(state.reduced?'  /  Still':'')+(!mini && project.samples?'  /  G sample  X physics  P plasma':'');
+      if (project.physics) hint=mini?'I keys  L live  5 data':'I lab keys  L live  X inspect  5 body data  C profile  . time  U undo';
+      else if (mini && project.samples) hint='X physics  I keys  L live';
     } else {
       body=<Layer w={w} h={h}>
         <Text x={1} fg={gold}>Project tools</Text>

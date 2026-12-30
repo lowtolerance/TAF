@@ -76,10 +76,19 @@ export function referenceProject(index=0) {
     const {default:app} = await import(url);
     return captureApp(app,options);
   };
-  const source = ['bitmap','scene3d'].includes(folder) ? 'app.js' : 'app.jsx';
+  const physics = folder==='physics-lab';
+  const sources = physics ?
+    ['app.js','lab.js','inspector.js','replay.js','breach.js','ride.js','track.js','stage.js','panel.js'] :
+    [['bitmap','scene3d'].includes(folder) ? 'app.js' : 'app.jsx'];
+  const files = sources.map(source=>folder+'/'+source);
   return {
-    name,mode:'Samples',samples:samples.map(([label])=>label),index,
-    files:[folder+'/'+source], read:()=>({text:readFileSync(new URL(source,url),'utf8').replaceAll('\r\n','\n')}),
+    name,mode:'Samples',samples:samples.map(([label])=>label),index,physics,
+    files:files.slice(),
+    read(name=files[0]) {
+      const source=sources[files.indexOf(name)];
+      if (!source) throw Error('Unknown sample source');
+      return {text:readFileSync(new URL(source,url),'utf8').replaceAll('\r\n','\n')};
+    },
     capture,
     // Workbench uses wall time. Only these deterministic samples opt in.
     ...(['light-table','harbor'].includes(folder) && {
@@ -89,11 +98,14 @@ export function referenceProject(index=0) {
     async test() {
       const lines = [];
       for (const profile of ['ansi','web']) {
+        const keys=physics ? ['p','i','n'] : ['tab'];
         const result = await capture({profile,cols:80,rows:25,reducedMotion:true,inspect:true,seed:42,
-          steps:[{key:'tab'},{resize:[72,23]}]});
+          steps:[...keys.map(key=>({key})),{resize:[72,23]}]});
         assertCleanCapture(result);
         assertAccessible(result);
-        lines.push(profile+'  Tab, resize and cleanup passed');
+        if (physics && !result.semantics.some(s=>!s.masked && /Inspector\. Tick 1\./i.test(s.label)))
+          throw Error('Expected one inspected physics tick.');
+        lines.push(profile+(physics?'  Physics step':'  Tab')+', resize and cleanup passed');
       }
       return lines;
     },

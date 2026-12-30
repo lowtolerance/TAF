@@ -11,3 +11,13 @@ export const samples = [
   ['Game and cutscene','game',['game','viewport','actions','cutscene']],
   ['Scene workshop','scene3d',['3d','camera','lighting']],
 ];
+
+// The Lab switches dimensions in place. A core-only or single-solver SDK
+// still has a working gallery. Resolve the peers without loading WASM.
+try {
+  import.meta.resolve('@dimforge/rapier2d-compat');
+  import.meta.resolve('@dimforge/rapier3d-compat');
+  samples.push(['Physics Lab','physics-lab',['physics','simulation','debugger','replay']]);
+} catch (error) {
+  if (error.code!=='ERR_MODULE_NOT_FOUND') throw error;
+}

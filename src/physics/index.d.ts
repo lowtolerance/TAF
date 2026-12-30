@@ -1,5 +1,10 @@
+export * from './stream.js';
+import type {VehicleOptions,PhysicsVehicle} from './vehicle.js';
+export * from './vehicle.js';
 import type {CharacterOptions, PhysicsCharacter} from './character.js';
 import type {ProjectileOptions, ExplosionOptions, PhysicsImpact} from './projectiles.js';
+import type {PhysicsSnapshot} from './snapshot.js';
+export * from './snapshot.js';
 export * from './character.js';
 export * from './projectiles.js';
 export * from './terrain.js';
@@ -34,6 +39,8 @@ export interface BodyOptions<D extends Dimensions> {
 }
 
 interface BodyState<D extends Dimensions> {
+  /** Positive identity unique to this world, never recycled after removal. */
+  readonly id: number;
   readonly type: 'fixed' | 'dynamic' | 'kinematic';
   readonly position: PhysicsVector<D>;
   readonly rotation: PhysicsRotation<D>;
@@ -97,6 +104,8 @@ export interface PhysicsContact<D extends Dimensions = Dimensions> {
 }
 
 export interface PhysicsWorld<D extends Dimensions = Dimensions> {
+  /** A detached, immutable display snapshot. Capturing never advances the simulation. */
+  snapshot(): PhysicsSnapshot<D>;
   readonly dimensions: D;
   readonly tickRate: number;
   readonly tick: number;
@@ -106,6 +115,7 @@ export interface PhysicsWorld<D extends Dimensions = Dimensions> {
   /** Collision transitions during the last step, excluding removed bodies. */
   readonly contacts: readonly PhysicsContact<D>[];
   character(options: CharacterOptions<D>): PhysicsCharacter<D>;
+  vehicle(options?: VehicleOptions<D>): PhysicsVehicle<D>;
   projectile(options: ProjectileOptions<D>): BallBody<D>;
   explode(options: ExplosionOptions<D>): readonly PhysicsBody<D>[];
   readonly impacts: readonly PhysicsImpact<D>[];

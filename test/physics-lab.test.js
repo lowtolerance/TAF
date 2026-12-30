@@ -144,6 +144,17 @@ for(const mode of ['kitty','sixel']) test('Lab '+mode+' packets, grant limits, h
     await b.send('f');
     assert.ok((await a.send('n')).includes(marker));
     assert.equal(room.bay.shots.size,1);
+    // Exercise the inspector and a private replay over each granted protocol.
+    assert.ok((await a.send('a')).includes(marker));
+    assert.ok(room.bay.ride);
+    await a.send('\x1b[C');
+    await a.send('n');
+    assert.ok((await a.send('i')).includes(marker));
+    assert.ok((await a.send('v')).includes(marker));
+    const prior=room.bay.world.tick;
+    await a.send('n');
+    assert.equal(room.bay.world.tick,prior);
+    assert.ok((await a.send('v')).includes(marker));
     const help=await a.send('h');
     assert.match(help,/CONTROLS/);
     assert.ok(!help.includes(marker));

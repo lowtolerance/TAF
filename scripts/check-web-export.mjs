@@ -8,6 +8,7 @@ import {join,resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {buildPage,scaffold} from '../src/dev/index.js';
 import {samples} from '../src/dev/samples.js';
+import {referenceProject} from '../examples/studio/project.js';
 import {root} from '../src/dev/project.js';
 
 const load = createRequire(resolve(process.argv[2] || '.','package.json'));
@@ -83,13 +84,17 @@ try {
   }
   // Exercise the same approved samples as Studio, through a fresh standalone
   // build. Keep the scaffold and all emitted pages in the disposable root.
-  for (const [name,folder] of samples) {
+  for (const [index,[name,folder]] of samples.entries()) {
     const src=join(directory,'src');
     rmSync(src,{recursive:true,force:true});
     rmSync(join(directory,'dist'),{recursive:true,force:true});
     mkdirSync(src);
     const from=join(root,'examples',folder);
     cpSync(join(from,'app.js'),join(src,'app.js'));
+    if (folder==='physics-lab') {
+      for (const file of referenceProject(index).files.slice(1))
+        cpSync(join(root,'examples',file),join(src,file.slice(folder.length+1)));
+    }
     for (const asset of ['coast.js','locales']) if (existsSync(join(from,asset)))
       cpSync(join(from,asset),join(src,asset),{recursive:true});
     writeFileSync(join(directory,'tsconfig.json'),JSON.stringify({compilerOptions:{
@@ -115,6 +120,21 @@ try {
       await page.keyboard.press('Enter');
       for (let i=0;i<8;i++) await page.keyboard.press('d');
       await page.waitForFunction(()=>document.querySelector('[data-taf=reading]').textContent.includes('Docked!'),null,{timeout:5000});
+    }
+    if (folder==='physics-lab') {
+      const shows=text=>page.waitForFunction(value=>document.querySelector('[data-taf=reading]').textContent.includes(value),text,{timeout:5000});
+      await page.keyboard.press('p');
+      await shows('2D paused');
+      await page.keyboard.press('i');
+      await page.keyboard.press('a');
+      await shows('Rally 2D paused');
+      await page.keyboard.press('d');
+      await shows('Rally 3D paused');
+      await page.keyboard.press('ArrowRight');
+      await page.keyboard.press('n');
+      await shows('Inspector. Tick 1.');
+      await page.keyboard.press('v');
+      await shows('REPLAY');
     }
     assert.deepEqual(errors,[]);
     await page.close();

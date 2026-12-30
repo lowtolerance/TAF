@@ -1,5 +1,9 @@
+export {createPhysicsStream,createPhysicsReplica} from './stream.js';
+import {vehicleSystem} from './vehicle.js';
 import {characterSystem} from './character.js';
 import {projectileSystem} from './projectiles.js';
+import {createSnapshotReader} from './snapshot.js';
+export {readPhysicsSnapshot, diffPhysicsSnapshots, applyPhysicsDelta} from './snapshot.js';
 export {createVoxelTerrain} from './terrain.js';
 
 // The fixed-step host owns time. Only the requested dimension loads a WASM
@@ -64,7 +68,8 @@ export async function createPhysicsWorld({dimensions = 2, tickRate = 60,
   const forced = new Set();
   const origin = Array(dimensions).fill(0);
   const identity = dimensions === 2 ? 0 : {x:0, y:0, z:0, w:1};
-  let tick = 0, disposed = false, contacts = [];
+  let tick = 0, nextBodyId = 1, disposed = false, contacts = [];
+  const capture = createSnapshotReader();
 
   const tuple = v => dimensions === 2 ? [v.x,v.y] : [v.x,v.y,v.z];
   const read = (value, name) => components(value, dimensions, name);
@@ -112,7 +117,7 @@ export async function createPhysicsWorld({dimensions = 2, tickRate = 60,
     // Public handles are scoped by object identity. Never expose a recycled
     // solver handle or call a method on a removed WASM object.
     const body = Object.freeze({
-      type, shape, ...geometry, friction, restitution, ccd,
+      id:nextBodyId++, type, shape, ...geometry, friction, restitution, ccd,
       mass: type === 'dynamic' ? mass : Infinity,
       get position() { return tuple(lookup(body).translation()); },
       get velocity() { return tuple(lookup(body).linvel()); },
@@ -147,6 +152,7 @@ export async function createPhysicsWorld({dimensions = 2, tickRate = 60,
     const attached = world.createCollider(collider, raw);
     bodies.set(body, raw);
     colliders.set(attached.handle, body);
+    vehicles.onCreate(body);
     return body;
   }
 
@@ -187,6 +193,8 @@ export async function createPhysicsWorld({dimensions = 2, tickRate = 60,
 
   const api = Object.freeze({
     dimensions, tickRate,
+    snapshot() { live(); return capture(api); },
+    vehicle(options) { return vehicles.vehicle(options); },
     character(options) { return characters.character(options); },
     projectile(options) { return projectiles.projectile(options); },
     explode(options) { return projectiles.explode(options); },
@@ -261,6 +269,7 @@ export async function createPhysicsWorld({dimensions = 2, tickRate = 60,
     vector, tuple, positive, nonnegative, finite};
   const characters = characterSystem(context);
   const projectiles = projectileSystem(context);
-  const systems = [characters, projectiles];
+  const vehicles = vehicleSystem(context);
+  const systems = [characters, vehicles, projectiles];
   return api;
 }

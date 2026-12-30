@@ -24,6 +24,8 @@ try {
   npm(dir, 'install', '--no-save', join(dir, pkg.filename));
   node('--input-type=module', '-e', `
     import assert from 'node:assert/strict';
+    import {apiIndex} from '@lowtolerance/taf/dev';
+    assert.ok(!apiIndex().discovery.examples.includes('Physics Lab'));
     import {createSurface} from '@lowtolerance/taf';
     import {createPhysicsWorld} from '@lowtolerance/taf/physics';
     assert.equal(typeof createSurface, 'function');
@@ -36,7 +38,7 @@ try {
   for (const n of [2, 3]) {
     const vector = n === 2 ? '[1, 0]' : '[1, 0, 0]';
     writeFileSync(join(dir, n+'.ts'), `
-      import {createPhysicsWorld,createVoxelTerrain} from '@lowtolerance/taf/physics';
+      import {createPhysicsWorld,createVoxelTerrain,createPhysicsStream,createPhysicsReplica} from '@lowtolerance/taf/physics';
       import {createWorld} from '@lowtolerance/taf/voxel/world';
       const world = await createPhysicsWorld({dimensions:${n}});
       try {
@@ -55,7 +57,16 @@ try {
         world.explode({position:point,radius:2,impulse:1});
         if (terrain.destroy(point,3).length!==2) throw Error('Voxel removal failed');
         terrain.free();
+        const car=world.vehicle({position:point});
+        car.drive({throttle:1});
+        const stream=createPhysicsStream<${n},{driver:number}>();
+        const viewer=createPhysicsReplica<${n},{driver:number}>();
+        stream.push(world.snapshot(),{driver:car.body.id});
+        if(!viewer.receive(stream.packet())) throw Error('Missing initial keyframe');
         world.step();
+        stream.push(world.snapshot(),{driver:car.body.id});
+        if(!viewer.receive(stream.packet(viewer.sequence)) || viewer.current?.meta?.driver!==car.body.id
+          || viewer.current.snapshot.tick!==world.tick || !car.wheels.length) throw Error('Vehicle sync failed');
       } finally { world.free(); }
     `);
   }

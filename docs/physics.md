@@ -4,7 +4,7 @@ This experimental 1.7 module pairs TAF's [fixed-step loop](fixed-step.md) with R
 
 ## Try the Lab
 
-From a checkout of `experimental/1.7-taf-physics` with Node 24 or 26, run `npm ci --ignore-scripts` and `npm run physics`. For a local web cell preview use `npm run physics:web`. Every session starts in ANSI 16. Press **M** for the [Breach course](#breach-course). Try dropping a crate on the right end of the beam, then pausing just before impact and stepping through it. Kick the hanging weight into the tower or aim underneath the stack and blast it apart.
+From a checkout of `experimental/1.7-taf-physics` with Node 24 or 26, run `npm ci --ignore-scripts` and `npm run physics`. For a local web cell preview use `npm run physics:web`. Every session starts in ANSI 16. Press **M** for the [Breach course](#breach-course) or **A** to drive Rally. Try dropping a crate on the right end of the beam, then pausing just before impact and stepping through it. Kick the hanging weight into the tower or aim underneath the stack and blast it apart.
 
 | Key | Action |
 | --- | --- |
@@ -15,6 +15,9 @@ From a checkout of `experimental/1.7-taf-physics` with Node 24 or 26, run `npm c
 | K | Kick the weight on the rope |
 | G | Cycle gravity through −12, −2, 0 and +5 m/s² |
 | M | Switch between the sandbox and Breach |
+| A | Switch between the sandbox and Rally |
+| V | Replay this bay or return live |
+| I, [ and ], J | Inspect, select and push a body |
 | D | Switch bays. The inactive world keeps its state and stops ticking |
 | P, N | Pause or resume, or advance one tick while paused |
 | R | Rebuild the active bay |
@@ -157,12 +160,70 @@ try {
 
 Each integer grid coordinate denotes the minimum corner of a one-metre cell. The 2D adapter reads the XY slice at Z zero. Air is 0 and bedrock is 1. Edits respect source refusals and cannot remove bedrock. A window can cover up to 16,384 cells. Adjacent solids along X share a collider, so use the individual `terrain.cells` positions and IDs for artwork. A blast removes editable cells with centres in the radius and returns their former positions and IDs. Updates through `set` and `destroy` refresh colliders. Call `terrain.sync()` after other source edits. Read a fresh cells snapshot after each change. Freeing the adapter removes only the window's colliders.
 
+### P7 · Multiplayer state and replay
+
+One host owns the simulation. Call `world.snapshot()` to get an immutable, JSON-safe view with a world ID, revision, tick and tick rate, gravity, bodies, joints, contact transitions and impacts. The ID of a body is unique within its world, even after removal. The effective mass of fixed and kinematic bodies is encoded as `null`. A new capture gets a new revision even when paused.
+
+```js
+import {createPhysicsStream, createPhysicsReplica} from '@lowtolerance/taf/physics';
+
+const stream = createPhysicsStream({capacity:240});
+const client = createPhysicsReplica();
+function publish(world, score) {
+  stream.push(world.snapshot(), {score});
+  const packet = stream.packet(client.sequence);
+  if (packet) {
+    // Stand-in for the game's transport. Each viewer acknowledges independently.
+    const received = JSON.parse(JSON.stringify(packet));
+    if (!client.receive(received)) return false;
+  }
+  return client.current;
+}
+```
+
+A stream retains 240 captures by default, configurable from 1 to 4096. `frames()` returns the retained frames oldest first. Send `packet()` to a new viewer. Next time pass its last **accepted** sequence. The stream sends changed bodies and removals relative to that frame. It sends a full frame if the baseline has expired or the world changes. An up-to-date sequence yields `null`. Metadata is application-defined JSON sent in full. Use small records. A viewer rejects a stale sequence, a mismatched stream or an invalid delta and preserves its last good view. Request a full frame to recover. Create a new replica when changing authorities.
+
+Use `readPhysicsSnapshot`, `diffPhysicsSnapshots` and `applyPhysicsDelta` directly for custom transports. The host provides the authenticated channel, limits packet sizes and validates its own metadata. Snapshots support rendering and inspection. Restoring solver internals, resimulating a prediction and rolling back gameplay are outside this API.
+
+In the Lab each `room.join()` returns an independent seat. Bind its `submit(sequence,key)` method to that connection, starting at 1. A gap, duplicate, disconnected seat or room-control command returns false. Resend the first missing action. `room.packet(lastAccepted)` publishes a shared frame, including each seat's accepted input number in `meta.players`. Use the [Lab viewer](../examples/physics-lab/replay.js) to call `labView(replica.current,{id:seat.id})` and pass the resulting room and player to `createDisplay()`. Trusted local controls use `player.input()`. Every seat calls `update()` and the first connected seat supplies the clock.
+
+Press **V** to review your current bay at any tier. The Lab normally samples 20 times a second, giving about 12 seconds of history. Single steps, viewer requests and changes of bay can shorten that span. Left and Right seek by five samples. **P** plays or holds, **N** advances a sample, and **V** rejoins the live view. A frozen replay includes the other drivers, shots, remaining wall, wheel positions and contact data. Live play continues unless the room was paused. Inspection is read-only during playback.
+
+### P8 · Physics inspector
+
+In the Lab, **I** highlights a body. Select with **[** and **]**, push a dynamic body with **J**, pause with **P**, then use **N** for individual solver ticks. In [TAF Studio](studio.md#inspect-physics-lab), press **X** to open the bundled playground, **I** to send keys to the Lab and **F8** to return to Studio. **5** shows the physics readings. **L** opens a separate live simulation.
+
+Cyan brackets mark the selection. The yellow arrow shows one quarter second of travel at current velocity. Purple circles mark joint ends. Plus and minus signs identify contacts starting and ending this tick. Wheel centres show a green equals sign on the road and an amber cross in the air. The inspector also describes the readings in plain text.
+
+### P9 · Rally and suspension
+
+Press **A** for the 82-metre course. Hold Right or tap repeatedly to accelerate. Left reverses, **S** brakes and Up or Down steers in 3D. **D** changes dimension. **R** resets the shared grid. **A** returns to the sandbox. Watch the compression reading in millimetres drop to zero in the air and rise on landing. Each driver has a separate car. There are six starting rows and three lanes in 3D. A caller waits if all pads are occupied.
+
+```js
+import {createPhysicsWorld} from '@lowtolerance/taf/physics';
+const world = await createPhysicsWorld({dimensions:3});
+try {
+  world.box({type:'fixed',position:[0,-0.5,0],size:[100,1,12]});
+  const car = world.vehicle({position:[0,1.4,0],mass:900});
+  for (let tick=0; tick<180; tick++) {
+    car.drive({throttle:tick<120 ? 1 : 0, brake:tick>=120 ? 1 : 0});
+    world.step();
+  }
+  console.log(car.speed, car.wheels.map(w => w.compression));
+  world.removeBody(car.body);
+} finally { world.free(); }
+```
+
+A box chassis drives along local +X. Two wheel rays in 2D or four in 3D follow chassis pitch and roll. Each spring responds to compression and relative velocity at its contact point. Tyre forces are limited by normal load and grip, with an equal and opposite impulse on a dynamic support. The wheels are ground probes, so the chassis handles solid obstacles. A vehicle can overturn or leave the road.
+
+Call `drive` every tick. Throttle and 3D steering range from −1 to 1 and brake from 0 to 1. Speed is signed in m/s. The defaults are a 900 kg chassis, 0.46 m tyre radius, 0.65 m travel, grip 1.25, acceleration 9 m/s² and drive taper at 23 m/s. The Lab uses 8 m/s² and 16 m/s. Per-wheel stiffness defaults to 60 times the supported mass in N/m. Damping defaults to 1.35 times the square root of stiffness times that mass in N·s/m. Tune these at the intended fixed tick rate. The Lab uses 60 Hz.
+
 ## Share one Lab in a host
 
 The standalone app owns a private room. For a local multiplayer room, use the [Lab model](../examples/physics-lab/lab.js) and [view](../examples/physics-lab/app.js) from this checkout. Create one room with `await createLab()` and call `runApp(session, ui => playLab(ui, room, {graphics:mode}))` for each participant. Use that session's actual granted mode or omit it for cells. Each participant owns a separate display, chute and help state. All can change gravity, switch bays, pause and reset. The first attached view supplies the clock. When it leaves the next attached view takes over. With no participants the room stops. Free the room after all callers leave.
 
-The original sandbox supports up to 48 displayed parts per bay and rejects overlapping spawns. It shares live state inside one process. Network synchronization and rollback remain outside P1–P6. As with any fixed-step simulation, choose a tick rate and speeds suitable for the smallest collider.
+The original sandbox supports up to 48 displayed parts per bay and rejects overlapping spawns. It shares live state inside one process. Use the P7 state stream to serve remote viewers. As with any fixed-step simulation, choose a tick rate and speeds suitable for the smallest collider.
 
 ## Reproduce the checks
 
-Run `npm run check:physics` for solver behavior, full Breach crossings, thin-wall impacts, edits across four voxel chunks, two callers, all four tiers, 2D and 3D trajectory comparisons, headless Kitty and Sixel output and a packed TypeScript consumer. The protocol checks inspect in-memory terminal output. They cannot verify a particular physical display.
+Run `npm run check:physics` for solver behavior, full Breach and Rally crossings, two loopback viewers, dropped packets, replay, Studio integration, tyre load and braking, thin-wall impacts, edits across four voxel chunks, two callers, all four tiers, 2D and 3D trajectory comparisons, headless Kitty and Sixel output and a packed TypeScript consumer. The protocol checks inspect in-memory terminal output. They cannot verify a particular physical display.

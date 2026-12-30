@@ -4,13 +4,23 @@ Studio is a keyboard-first TAF application for exploring examples and working on
 
 ## Try a sample
 
-After `npm ci --ignore-scripts` in the checkout, run `npm run studio` in a terminal or `npm run studio:web` for a loopback browser preview. Studio includes [ten bundled samples](../src/dev/samples.js). The development gallery also includes standalone apps such as Office and Stepdeck. For a local project, explicitly select its directory at startup as described below. Start at 80×25 or larger. A compact layout works down to 40×12. Use `npm run studio -- --plain` for plain output.
+After `npm ci --ignore-scripts` in the checkout, run `npm run studio` in a terminal or `npm run studio:web` for a loopback browser preview. Studio includes [ten core samples and Physics Lab](../src/dev/samples.js). The development gallery also includes standalone apps such as Office and Stepdeck. For a local project, explicitly select its directory at startup as described below. Start at 80×25 or larger. A compact layout works down to 40×12. Use `npm run studio -- --plain` for plain output.
 
 1. Press **Enter** in Preview to turn Light Table from dawn to night. Press **C** to repeat the interaction on the ANSI16/CP437 profile.
 2. Press **3** to check the focused button, JSX tree and layer geometry. **4** follows the Enter event through activation. **5** shows the frame budget, transport and cleanup counters. Scroll with arrows, Page Up, Page Down, Home or End.
 3. Press **L** to launch a fresh live session. The app now owns the keys. Try **N** or **Enter**. Press **F8** then **Q** to stop the child and open its last frame in the inspector. **2** returns to the separate simulated run.
 4. Use **1** then **Enter** to read the JSX. Press **Esc** to return. **G** advances one sample at a time, starting with Workbench and Night Harbor after Light Table. **T** runs checks on the selected sample.
 5. **A** opens the installed component reference. Select a component with the arrows and Enter. **?** shows the keyboard guide. **Q** quits from the main view.
+
+### Inspect Physics Lab
+
+Press **X** in the sample gallery or open `/studio/project/physics-lab/preview` on the local Studio server. The [Lab](physics.md) appears when both optional Rapier packages are installed. It opens paused at tick zero in ANSI 16 with a dynamic body selected. The source browser lists the Lab modules read-only.
+
+1. Use the simulator buttons or press **I** to send keys. Press **J** to push the highlighted body, **N** for one tick and **[** or **]** to select another body. **A** opens the vehicle track and **M** opens Breach. Press **F8** to release the keyboard.
+2. Open **5 Stats** for the selected body's position and velocity, the contact transitions and joint count. These figures describe the captured solver tick. Studio's frame timing and framework counters follow. **2** returns to Preview. **U** undoes one recorded input and **X** toggles the inspector.
+3. **L** starts a fresh live simulation. **P** pauses the Lab, **N** steps once and **V** opens replay. With the app in focus, **I** toggles inspection. The physics dock appears at 112 columns. At 64 columns or more, **F8**, **X** selects it and **F8** returns to the app. **F8**, **Q** stops Live and retains its final frame for inspection.
+
+Studio displays terminal cells. For negotiated Kitty or Sixel graphics, run the [standalone Lab](physics.md#try-the-lab).
 
 ## Edit and qualify your own app
 

@@ -1,3 +1,7 @@
+import {createRally} from './ride.js';
+import {inspectInput} from './inspector.js';
+import {labState,replayView,startReplay,advanceReplay,scrub} from './replay.js';
+import {createPhysicsStream} from '@lowtolerance/taf/physics';
 import {createCourse} from './breach.js';
 import {createPhysicsWorld} from '@lowtolerance/taf/physics';
 
@@ -89,51 +93,103 @@ function makeBay(world, dimensions) {
 // Share one room explicitly between runApp calls, or let the standalone app
 // own it. Exactly one attached TAF clock ticks the active bay at a time.
 export async function createLab() {
-  const worlds=[];
+  const worlds=[], members=new Set(), stream=createPhysicsStream();
   let bays;
   try {
-    for(const dimensions of [2,3,2,3]) worlds.push(await createPhysicsWorld({dimensions,tickRate:60}));
+    for(const dimensions of [2,3,2,3,2,3]) worlds.push(await createPhysicsWorld({dimensions,tickRate:60}));
     bays=worlds.slice(0,2).map((world,i)=>makeBay(world,2+i));
   } catch(error) {
     for(const world of worlds) world.free();
     throw error;
   }
-  let current=0,paused=false,closed=false;
-  const members=new Set();
+  let current=0,paused=false,closed=false,dirty=true,seat=0;
+  function capture() {
+    if(closed) throw Error('Physics Lab is closed');
+    if(!dirty) return;
+    const bay=bays[current];
+    stream.push(bay.world.snapshot(),labState(bay,members,paused));
+    dirty=false;
+  }
+  function step() {
+    const bay=bays[current];
+    bay.step();
+    dirty=true;
+    // Sample at 20 Hz, plus requests between samples and paused steps.
+    if(paused || bay.world.tick%3===0) capture();
+  }
   function switchBay(index) {
     current=index;
-    bays[current]??=createCourse(worlds[current],members);
-    for(const member of members) member.notice='';
+    const create=current>=4?createRally:createCourse;
+    bays[current]??=create(worlds[current],members);
+    const bay=bays[current];
+    for(const member of members) {
+      member.notice='';
+      if(bay.course || bay.ride) bay.act(null,member);
+    }
   }
   function join() {
     if(closed) throw Error('Physics Lab is closed');
+    let ack=0;
     const player={
-      x:2,z:0,notice:'',
+      id:++seat,x:2,z:0,notice:'',replay:null,get ack(){return ack;},
       update(){
-        if(!paused && members.values().next().value===player) bays[current].step();
+        if(!members.has(player)) return;
+        if(player.replay) advanceReplay(player.replay);
+        if(!paused && members.values().next().value===player) step();
+      },
+      // Bind this endpoint to one caller. Never look up a player from a
+      // packet-supplied id. Reject gaps so a retransmission cannot double fire.
+      submit(sequence,key) {
+        if(!members.has(player) || !Number.isSafeInteger(sequence) || sequence!==ack+1 ||
+          !['left','right','up','down','w','s','f','enter',' ','k','b','c'].includes(key)) return false;
+        if(player.replay) return false;
+        player.input(key);
+        ack=sequence;
+        return true;
       },
       input(key){
         if(!members.has(player)) return;
         player.notice='';
+        if(key==='v') {
+          if(player.replay) player.replay=null;
+          else {capture();startReplay(player,stream.frames());}
+          return;
+        }
+        if(player.replay){
+          if(!inspectInput(key,replayView(player).room.bay,player)) scrub(player.replay,key);
+          return;
+        }
+        if(inspectInput(key,bays[current],player)) {
+          if(key==='j') dirty=true;
+          return;
+        }
+        dirty=true;
         if(key==='d') switchBay(current^1);
-        else if(key==='m') switchBay(current^2);
+        else if(key==='m') switchBay((current&1)+(bays[current].course?0:2));
+        else if(key==='a') switchBay((current&1)+(bays[current].ride?0:4));
         else if(key==='p') paused=!paused;
-        else if(key==='n' && paused) bays[current].step();
-        else if(bays[current].course) player.notice=bays[current].act(key,player);
+        else if(key==='n' && paused) step();
+        else if(bays[current].course || bays[current].ride) player.notice=bays[current].act(key,player);
         else if(key==='left'||key==='right') player.x=limit(player.x+(key==='left'?-1:1),-11,11);
         else if(key==='w'||key==='s') player.z=limit(player.z+(key==='s'?-1:1),-2,2);
         else player.notice=bays[current].act(key,player);
+        if(['a','m','d','r'].includes(key)) capture();
       },
       leave(){
-        members.delete(player);
+        if(!members.delete(player)) return;
+        player.replay=null;
         for(const bay of bays) bay?.leave?.(player);
+        dirty=true;
       },
     };
     members.add(player);
-    if(bays[current].course) bays[current].act(null,player);
+    if(bays[current].course || bays[current].ride) bays[current].act(null,player);
+    dirty=true;
+    capture();
     return player;
   }
   return {join,get players(){return members.size;},get bay(){return bays[current];},get paused(){return paused;},
+    packet(sequence){capture();return stream.packet(sequence);},
     free(){
       if(members.size) throw Error('Physics Lab is in use');
       if(closed) return;

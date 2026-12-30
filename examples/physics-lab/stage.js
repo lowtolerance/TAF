@@ -1,4 +1,6 @@
 import {createScene,createViewport3D} from '@lowtolerance/taf/3d';
+import {selectedBody} from './inspector.js';
+import {paintTrack} from './track.js';
 
 // Author the cell art first. Each material has separate VGA, xterm and RGB inks.
 function finish(classic,indexed,rgb,{edge=false,glyph,lit=false}={}) {
@@ -249,13 +251,144 @@ function rig(g,joint,detail) {
   }
 }
 
+// Instrument marks go on the image plane so the operator can locate an
+// occluded body. Joint marks sit at the two ends of each Lab rig. Contact
+// marks identify participating bodies, not guessed points of penetration.
+const marks={
+  '┌':[14,0x5afff0,[31,16,16,16,16]], '┐':[14,0x5afff0,[31,1,1,1,1]],
+  '└':[14,0x5afff0,[16,16,16,16,31]], '┘':[14,0x5afff0,[1,1,1,1,31]],
+  o:[13,0xff7dff,[14,17,17,17,14]], '+':[9,0xff535d,[4,4,31,4,4]],
+  '=':[10,0x52ff94,[0,31,0,31,0]], x:[11,0xffce58,[17,10,4,10,17]],
+  '-':[12,0x80a9ff,[0,0,31,0,0]], '·':[11,0xffd35c,[0,0,4,0,0]],
+  '<':[11,0xffd35c,[4,8,31,8,4]], '>':[11,0xffd35c,[4,2,31,2,4]],
+  '^':[11,0xffd35c,[4,14,21,4,4]], v:[11,0xffd35c,[4,4,21,14,4]],
+};
+
+// Bound the projected collider, including a rotating beam or tilted chassis.
+// Use the body's rotation in world space, before applying the camera.
+function corners(body,position,project) {
+  const rotation=body.rotation;
+  let axes;
+  if(typeof rotation==='number') {
+    const c=Math.cos(rotation), s=Math.sin(rotation);
+    axes=[[c,s],[-s,c]];
+  } else {
+    const [x,y,z,w]=rotation;
+    axes=[
+      [1-2*(y*y+z*z),2*(x*y+z*w),2*(x*z-y*w)],
+      [2*(x*y-z*w),1-2*(x*x+z*z),2*(y*z+x*w)],
+      [2*(x*z+y*w),2*(y*z-x*w),1-2*(x*x+y*y)],
+    ];
+  }
+  let points=[position];
+  axes.forEach((axis,i)=>{
+    const h=body.size[i]/2;
+    points=points.flatMap(point=>[-h,h].map(d=>point.map((n,k)=>n+axis[k]*d)));
+  });
+  return points.map(project).filter(Boolean);
+}
+
+function probe(bay,player,camera,cols,rows,detail) {
+  const {x,y,z,yaw,pitch,fov,aspect}=camera;
+  const c=Math.cos(yaw),s=Math.sin(yaw),p=Math.cos(pitch),h=Math.sin(pitch);
+  const scale=.5/Math.tan(fov/2);
+  const items=[];
+  function project([a,b,d=0]){
+    const u=a-x,v=b-y,w=d-z, side=u*c-w*s,forward=u*s+w*c;
+    const depth=forward*p+v*h;
+    if(depth<=.05) return;
+    const k=scale/depth;
+    return [Math.floor(cols*(.5+k*side)),Math.floor(rows*(.5-k*(v*p-forward*h)*aspect)),k];
+  }
+  function mark(ch,point) {
+    if(!point) return;
+    const [u,v]=point;
+    if(u>=0 && v>=0 && u<cols && v<rows) items.push({u,v,ch});
+  }
+  for(const {a,b} of bay.world.joints) {
+    mark('o',project(a.position));
+    mark('o',project(b.position));
+  }
+  for(const {a,b,type} of bay.world.contacts) {
+    const ch=type==='start'?'+':'-';
+    mark(ch,project(a.position));
+    mark(ch,project(b.position));
+  }
+  const body=selectedBody(bay,player);
+  if(!body) return items;
+  if(bay.ride) for(const car of bay.cars.values()) {
+    if(car.body===body) for(const wheel of car.wheels)
+      mark(wheel.grounded?'=':'x',project(wheel.position));
+  }
+  const position=body.position,velocity=body.velocity,center=project(position);
+  if(!center) return items;
+  const [u,v,k]=center;
+  // A dotted arrow projects a quarter second at the instantaneous velocity.
+  const tip=project(position.map((n,i)=>n+.25*velocity[i]));
+  if(tip) {
+    const dx=tip[0]-u,dy=tip[1]-v;
+    const count=Math.min(cols,Math.ceil(Math.max(Math.abs(dx),Math.abs(dy))/(detail?5:1)));
+    for(let i=1;i<count;i++) mark('·',[u+Math.round(i*dx/count),v+Math.round(i*dy/count)]);
+    if(count) mark(Math.abs(dx)>Math.abs(dy)?dx<0?'<':'>':dy<0?'^':'v',tip);
+  }
+  const pad=detail?6:1;
+  const rx=Math.ceil(k*cols*(body.radius??0));
+  const ry=Math.floor(k*rows*aspect*(body.radius??0));
+  let left=u-rx,right=u+rx,top=v-ry,bottom=v+ry;
+  if(body.shape==='box') for(const [x,y] of corners(body,position,project)) {
+    left=Math.min(left,x); right=Math.max(right,x);
+    top=Math.min(top,y); bottom=Math.max(bottom,y);
+  }
+  left=Math.max(0,left-pad); right=Math.min(cols-1,right+pad);
+  top=Math.max(0,top-pad); bottom=Math.min(rows-1,bottom+pad);
+  if(left<right && top<bottom) {
+    mark('┌',[left,top]); mark('┐',[right,top]);
+    mark('└',[left,bottom]); mark('┘',[right,bottom]);
+  }
+  return items;
+}
+
+function instrument(view,scene,camera,bay,player,cols,rows,detail) {
+  if(!player.inspect) return view.render(scene,camera);
+  const items=probe(bay,player,camera,cols,rows,detail);
+  if(!detail) {
+    const sprites=items.map(({u,v,ch})=>({
+      screen:[u/cols,v/rows],rows:['X'],palette:{X:[ch,marks[ch][0],0]},
+    }));
+    return view.render(scene,camera,[],sprites);
+  }
+  const frame=view.render(scene,camera);
+  for(const {u,v,ch} of items) {
+    const [,ink,bits]=marks[ch];
+    for(let j=0;j<10;j++) for(let i=0;i<10;i++) {
+      const x=u+i-5,y=v+j-5;
+      if(x<0||y<0||x>=cols||y>=rows) continue;
+      const pixel=(x+y*cols)*4;
+      const lit=bits[j>>1] & (16>>(i>>1));
+      if(!lit && ch==='·') continue;
+      const rgb=lit?ink:0x071120;
+      frame.rgba[pixel]=rgb>>16;
+      frame.rgba[pixel+1]=rgb>>8&255;
+      frame.rgba[pixel+2]=rgb&255;
+    }
+  }
+  return frame;
+}
+
 export function createStage(tier,cols,rows) {
   const detail=tier==='graphics';
+  const aspect=cols/(detail?rows:2*rows);
   const view=createViewport3D(detail?{tier,width:cols,height:rows}:{tier,cols,rows});
   const scene=createScene({ambient:.76,background:0x080f22,far:140,fogStart:110});
   let fixed,course,paintCourse;
   const models=new WeakMap();
   return function render(bay,player) {
+    if(bay.ride){
+      scene.children.length=0;
+      fixed=undefined;
+      const camera=paintTrack(scene,bay,player,detail,{link,pose,orb,aspect});
+      return instrument(view,scene,camera,bay,player,cols,rows,detail);
+    }
     if(fixed===undefined || course!==bay.course){
       scene.children.length=0;
       course=bay.course;
@@ -283,12 +416,11 @@ export function createStage(tier,cols,rows) {
       chute.box(0,.17,-.48,1.45,.33,.06,amber);
       chute.triangle([-.46,-.18,0],[.46,-.18,0],[0,-.78,0],amber);
     }
-    const aspect=cols/(detail?rows:2*rows);
     const distance=depth?32:80, yaw=depth?-.24:0, pitch=depth ? -.24 : 0;
     const reach=distance*Math.cos(pitch);
     const span=depth?Math.max(29,aspect*16.2):Math.max(26,aspect*13.8);
     const camera={x:-reach*Math.sin(yaw),y:6-distance*Math.sin(pitch),z:-reach*Math.cos(yaw),
       yaw,pitch,fov:2*Math.atan(span/(2*distance)),aspect};
-    return view.render(scene,camera);
+    return instrument(view,scene,camera,bay,player,cols,rows,detail);
   };
 }

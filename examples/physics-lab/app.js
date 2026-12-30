@@ -1,11 +1,26 @@
+import {describeInspector,drawInspector} from './inspector.js';
+import {replayView} from './replay.js';
 import {Bitmap,createElement as h,createSurface,presentationTier,runView} from '@lowtolerance/taf';
 import {createLab} from './lab.js';
 import {createStage} from './stage.js';
 import {createPanel} from './panel.js';
 
+// The standalone web export retains the Type button for less common keys.
+export const touchKeys=[
+  {key:'left',label:'Left'},{key:'right',label:'Right'},{key:'s',label:'Brake'},
+  {key:'a',label:'Rally'},{key:'d',label:'2D / 3D'},{key:'i',label:'Inspect'},
+  {key:'v',label:'Replay'},{key:'t',label:'Tier'},
+];
+
 const tiers=['ansi16','indexed256','truecolor','graphics'];
 const names=['ANSI 16','256 COLOR','TRUECOLOR','PIXELS'];
 const breaks={rgb:{client:{color:'truecolor'}},indexed:{client:{color:256}},plain:{client:{plain:true}}};
+const common=[
+  'A Rally   M Breach   D 2D/3D   R reset',
+  'P pause/run   N single step   T tier',
+  'I inspect   [ ] select   J push',
+  'V replay/live   H close help   Q quit',
+];
 const controls=[
   'Left / Right   Move the drop chute',
   'W / S          Change depth in 3D',
@@ -13,12 +28,7 @@ const controls=[
   'Space          Blast below chute',
   'K              Kick the rope weight',
   'G              Cycle gravity',
-  'D              Switch 2D / 3D bays',
-  'P / N          Pause / step once',
-  'R              Reset current bay',
-  'T              Cycle display tier',
-  'M              Switch to Breach',
-  'H / Q          Close help / quit',
+  ...common,
 ];
 const courseKeys=[
   'Blast the wall. Reach the green exit.',
@@ -27,13 +37,35 @@ const courseKeys=[
   'W / S          Move in depth in 3D',
   'Space          Jump',
   'F / Enter      Fire a charge',
-  'D              Switch 2D / 3D',
-  'P / N          Pause / step once',
-  'R              Rebuild course',
+  ...common,
+];
+const rallyKeys=[
+  'Drive over the dunes to the 82 m flag.',
+  'Right / Left   Throttle / reverse',
+  'Up / Down      Steer in 3D',
+  'S              Brake',
+  'MM is mean spring compression.',
+  'A returns to the sandbox.',
+  ...common,
+];
+const replayKeys=[
+  'Only your view changes during replay.',
+  'Left / Right   Scrub 5 frames',
+  'P              Play / hold / restart',
+  'N              Advance one sample',
+  'I              Inspect recorded bodies',
+  '[ / ]          Select a body',
   'T              Cycle display tier',
-  'M              Return to sandbox',
+  'V              Return to live room',
   'H / Q          Close help / quit',
 ];
+function rallyStatus(car) {
+  if(!car) return 'Waiting for grid';
+  const speed=Math.round(car.speed*3.6), distance=Math.round(car.body.position[0]);
+  const springs=Math.round(car.compression*1000);
+  const state=car.done?'FINISH':car.wheels.some(w=>w.grounded)?'ROAD':'AIR';
+  return state+'  '+speed+' KM/H  '+springs+' MM  '+distance+'/82 M';
+}
 function courseStatus(bay,player) {
   const runner=bay.runners.get(player);
   if(!runner) return 'Waiting for spawn';
@@ -43,6 +75,8 @@ function courseStatus(bay,player) {
 }
 function summary(room,player) {
   const {bay,paused}=room;
+  if(bay.ride) return 'Rally '+bay.dimensions+'D '+(paused?'paused':'live')+'. '+rallyStatus(bay.cars.get(player))+
+    '. Left and right drive. S brakes. A returns to the sandbox.';
   if(bay.course) {
     const runner=bay.runners.get(player);
     const where=runner?' Position '+runner.hero.body.position.map(n=>n.toFixed(1)).join(', ')+
@@ -56,6 +90,7 @@ function summary(room,player) {
 export function createDisplay() {
   let render,cache,panel;
   return (room,player,tier,cols,rows)=>{
+    if(player.replay && !room.replayLabel) ({room,player}=replayView(player));
     const {bay}=room;
     const pixels=tier==='graphics';
     const w=pixels?480:Math.min(240,cols), hgt=pixels?240:Math.min(100,rows)-4;
@@ -70,28 +105,33 @@ export function createDisplay() {
     const frame=createSurface(w,hgt+4);
     image.paint(frame,0,1);
     const title=names[tiers.indexOf(tier)];
-    const state=room.paused?'HOLD':'LIVE';
+    const state=room.paused?'HOLD':room.replayLabel?'PLAY':'LIVE';
     const dims=bay.dimensions+'D';
     const depth=bay.dimensions===3?' Z'+player.z:'';
     const wide=w>=72;
     const label=wide?'  /  '+dims+'   '+state+'    '+room.players+' ONLINE':' '+dims+' '+state;
     frame.fill(0,0,w,1,' ',{bg:4});
-    frame.put(0,0,bay.course?'   BREACH    ':' PHYSICS LAB ',{fg:0,bg:6});
-    frame.put(13,0,label,{fg:15,bg:4});
+    const name=room.replayLabel||(bay.ride?'    RALLY':bay.course?'   BREACH':' PHYSICS LAB');
+    frame.put(0,0,name.padEnd(14),{fg:0,bg:6});
+    frame.put(room.replayLabel?14:13,0,label,{fg:15,bg:4});
     frame.put(w-title.length-2,0,' '+title+' ',{fg:11,bg:4});
     const stats=wide?' GRAVITY '+bay.gravity+'   PARTS '+bay.pieces.size+'   HITS '+bay.hits+'   CHUTE X'+player.x+depth
       :' G'+bay.gravity+'  N'+bay.pieces.size+'  HIT '+bay.hits+'  X'+player.x+depth;
     frame.fill(0,hgt+1,w,1,' ',{bg:4});
-    const info=bay.course?' '+courseStatus(bay,player)+(wide?'     REACH THE GREEN EXIT':''):stats;
+    const info=bay.ride?' '+rallyStatus(bay.cars.get(player))+(wide?'     SUSPENSION / DISTANCE':''):bay.course?' '+courseStatus(bay,player)+(wide?'     REACH THE GREEN EXIT':''):stats;
     frame.put(0,hgt+1,player.notice?' '+player.notice:info,{fg:player.notice?11:15,bg:4});
     frame.fill(0,hgt+2,w,2,' ',{bg:0});
-    const hints=bay.course?
+    const hints=room.replayLabel?
+      [' Arrows scrub  P play/pause  N next',' V live   I inspect   T tier   H help']:bay.ride?
+      [wide?' Left/Right drive   Up/Down steer in 3D   S brake   R restart':' Arrows drive/steer   S brake   R reset',
+       wide?' A sandbox   D 2D/3D   I inspect   V replay   P pause   T tier   H help':' A lab  D 2/3D  I inspect  V replay  H ?']:bay.course?
       [wide?' Left/Right walk   Up/Down aim   W/S depth   Space jump   F fire':' Arrows move/aim  Space jump  F fire',
-       wide?' M sandbox   D 2D/3D   P pause   R reset   T tier   H help   Q quit':' M lab  D 2/3D  R reset  T tier  H help']:
+       wide?' M sandbox  A rally  D 2/3D  I inspect  V replay  T tier  H help  Q quit':' M lab  D 2/3D  R reset  T tier  H help']:
       [wide?' Arrows aim   B ball   C crate   Space blast   K kick   G gravity':' Arrows aim  B ball  C crate  SPC blast',
-       wide?' M Breach   D 2D/3D   P pause   R reset   T tier   H help   Q quit':' M Breach  D 2/3D  T tier  H help  Q'];
+       wide?' M Breach   A rally  D 2/3D  I inspect  V replay  T tier  H help  Q quit':' M Breach  A Rally  I inspect V replay H'];
     frame.put(0,hgt+2,hints[0],{fg:11,bg:0});
     frame.put(0,hgt+3,hints[1],{fg:14,bg:0});
+    drawInspector(frame,room,player);
     return frame;
   };
 }
@@ -109,12 +149,15 @@ export async function playLab(ui,room,{graphics='text'}={}) {
     allowed=Array.from({length:max+1},(_,i)=>i);
     if(presentationTier(caps,graphics)==='graphics') allowed.push(3);
     const index=allowed.includes(choice)?choice:0;
-    const detail=summary(room,player);
-    if(help) return h('text',{fg:14},[room.bay.course?' BREACH   /   CONTROLS':' PHYSICS LAB   /   CONTROLS',
-      '',...(room.bay.course?courseKeys:controls)].join('\n'));
+    const view=player.replay?replayView(player):{room,player};
+    const {bay,replayLabel}=view.room;
+    const detail=[replayLabel,summary(view.room,view.player),describeInspector(bay,view.player)].filter(Boolean).join(' ');
+    if(help) return h('text',{fg:14},[(replayLabel?' REPLAY':bay.ride?' RALLY':bay.course?' BREACH':' PHYSICS LAB')+'   /   CONTROLS',
+      '',...(replayLabel?replayKeys:bay.ride?rallyKeys:bay.course?courseKeys:controls)].join('\n'));
     if(plain) return h('text',{},'Physics Lab\n'+detail+'\n'+
-      (room.bay.course?'Arrows walk and aim. Space jump. F fire.':'B ball, C crate, Space blast. M Breach.')+' H help. Q quit.');
-    const frame=display(room,player,tiers[index],cols,rows);
+      (replayLabel?'Arrows scrub. V returns live.':bay.ride?'S brake.':bay.course?'Arrows walk and aim. Space jump. F fire.':
+        'B ball, C crate, Space blast. M Breach. A Rally.')+' I inspect. V replay. H help. Q quit.');
+    const frame=display(view.room,view.player,tiers[index],cols,rows);
     const props={id:'bay',frame,describe:()=>detail+' Press H for controls.'};
     if(index===3) return h(Bitmap,{...props,w:cols,h:rows});
     return h('surface',{...props,w:frame.cols,h:frame.rows});

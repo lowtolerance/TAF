@@ -81,6 +81,27 @@ function* stats({debug,inspector,diagnostics,profile,lifecycle}) {
   yield `Timers ${lifecycle.timersBefore} before  /  ${lifecycle.timersAfter} after`;
 }
 
+// The Lab publishes its selected body as accessible text. Read the same
+// frame the user sees, including when the user is scrubbing an old tick.
+function* physics(capture) {
+  const target=capture.semantics?.find(item=>item.role==='surface' && !item.masked);
+  if (target) yield* target.label.split(/(?<=\.)\s+(?=[A-Z])/);
+  else yield 'Return to the Lab to inspect a body.';
+  yield 'LAB  /  APP KEYS';
+  if (target?.label.startsWith('REPLAY')) {
+    yield 'I inspect   [ ] select';
+    yield 'P play or hold   N next frame';
+    yield 'Left/Right scrub   V return live';
+  } else {
+    yield 'I inspect   [ ] select   J push';
+    yield 'P pause or resume   N one tick';
+    yield 'D dimensions   A track   M Breach';
+    yield 'V replay';
+  }
+  yield 'FRAME  /  STUDIO';
+  yield* stats(capture);
+}
+
 // Use TAF's display substitutions for controls and keep graphemes together.
 // Prefer a word boundary, but always make progress on long identifiers.
 export function* wrap(text,width,encoding='utf8') {
@@ -109,7 +130,8 @@ export function* wrap(text,width,encoding='utf8') {
 
 export function inspectionLines(capture,section,width=80,latest=false,encoding='utf8') {
   const rows = !capture ? ['Run a preview to inspect it.'] : section==='tree' ? tree(capture) :
-    !capture.debug ? ['Run with debugging enabled.'] : section==='trace' ? trace(capture,width,latest) : stats(capture);
+    !capture.debug ? ['Run with debugging enabled.'] : section==='trace' ? trace(capture,width,latest) :
+    section==='physics' ? physics(capture) : stats(capture);
   const lines = [];
   for (const row of rows) {
     for (const line of wrap(row,width,encoding)) {
