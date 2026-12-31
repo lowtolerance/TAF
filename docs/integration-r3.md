@@ -37,7 +37,13 @@ Call `paint` after the application's FPS limit. Keep the latest state available 
 
 The session gate reads the local writer backlog and charges accepted frame bytes between `ready()` and `sent()`. It excludes control traffic and honors a configured byte limit. A queue estimate describes the local writer. It cannot establish when a remote monitor refreshed. The SSH adapter disables Nagle before passing the socket to ssh2.
 
-Use `FramePace.forSession(session,{statusProbes:true})` only when this host owns status reports. One gate per eligible SSH or Telnet connection can request them. A second owner is rejected. The existing decoder filters replies outside bracketed paste. Probes are at least 400 ms apart. There is at most one outstanding request because DSR carries no request ID. At 1.5 seconds an unanswered request stops delaying presentation. A late reply clears that outstanding slot without contributing a latency estimate. Ordinary gates, plain readers, custom decoders, web and virtual terminals stay passive.
+A session gate automatically probes while a granted IDX1 surface is active on SSH or Telnet with the standard decoder. Pass `statusProbes:false` to opt out or `true` to own status reports explicitly outside IDX1 as well. Automatic gates yield to an existing status owner. Plain readers, custom decoders, web and virtual terminals stay passive.
+
+The initial 256,000 bytes/s budget doubles on prompt replies until congestion, then grows by 10% on prompt replies. The ceiling is 3.2 MB/s. Automatic startup samples at most once per 120 ms, then once per 400 ms. Explicit probes retain the 400 ms interval. Only one unnumbered DSR may be outstanding. After 1.5 seconds without a reply the gate returns to passive pacing while reserving the slot until a late reply clears it. Configured limits still apply. Status timing measures terminal response, not monitor presentation.
+
+A strained writer permits a bounded IDX1 recovery frame up to 96 KiB within the existing quarter-second byte budget. Other bitmaps retain the 32 KiB limit. Severe pressure still disables optional images. Recovery after fallback starts with a fresh key.
+
+Run `node --test test/r3-slow-link.test.js` to exercise real encoded frames against a virtual downstream FIFO. Reported age includes simulated serialization only.
 
 ### Native indexed images
 

@@ -152,6 +152,12 @@ export class TerminalSession {
         return !this.closed;
       } : undefined,
       bitmapBudget:()=>link.bitmapBytes,
+      retryIndexed:()=>{
+        if (transport.caps?.indexedGraphics && !transport.caps.graphicsDisabled &&
+            this.#blocked === undefined && !backlog(transport)) link.retryIndexed();
+      },
+      indexedBudget:()=>link.indexedBytes,
+      tryIndexed:bytes=>this.#tryBitmap(bytes,link.indexedBytes),
       graphics:() => {
         const {kittyGraphics,sixel,cellWidth,cellHeight,encoding,color,graphicsDisabled} = transport.caps ?? {};
         return {graphicsDisabled,indexedGraphics:link.bitmapBytes > 0 && transport.caps?.indexedGraphics===true,
@@ -659,9 +665,13 @@ export class TerminalSession {
   }
 
   tryBitmap(bytes) {
+    return this.#tryBitmap(bytes,this.#link.bitmapBytes);
+  }
+
+  #tryBitmap(bytes,limit) {
     // Keep the 1 MiB payload allowance plus the original cursor/control envelope.
     if (!(bytes instanceof Uint8Array) || !bytes.length || bytes.length > 1024*1024 + 128 ||
-        bytes.length > this.#link.bitmapBytes || !this.bitmapReady) return false;
+        bytes.length > limit || !this.bitmapReady) return false;
     this.#send(bytes,'bitmap');
     return !this.closed;
   }

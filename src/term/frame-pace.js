@@ -4,10 +4,11 @@ import {diagnosticSources, presentation} from '../session/presentation.js';
 
 // DSR has no request id. Hold the single outstanding slot even after a
 // timeout so a late reply can never be attributed to a newer picture.
-function terminalStatus(session, pace, clock) {
-  let sent, next = -Infinity, best = Infinity, budget = 48000;
+function terminalStatus(session, pace, clock, automatic = false) {
+  let deferred = false;
+  let sent, next = -Infinity, best = Infinity, budget = 256000, startup = true;
   function expire() {
-    budget = Math.min(budget,48000);
+    budget = Infinity; // No feedback: use passive pacing and explicit limits only.
     pace.latency = 0;
     sent = -Infinity;
   }
@@ -22,27 +23,38 @@ function terminalStatus(session, pace, clock) {
       else {
         best = Math.min(best,ms);
         pace.latency = pace.latency ? (3*pace.latency+ms)/4 : ms;
-        if (ms > Math.max(175,best*2+45)) budget = Math.max(12000,Math.floor(budget*0.55));
-        else if (ms < Math.min(175,Math.max(95,best+45))) budget = Math.min(1200000,Math.ceil(budget*1.22));
+        if (ms > Math.max(120,best*1.5+45)) {
+          startup = false;
+          budget = Math.max(48000,Math.floor(budget*0.65));
+        }
+        else if (ms < Math.min(175,Math.max(95,best+45))) budget = Math.min(3200000,Math.ceil(budget*(startup ? 2 : 1.1)));
       }
       sent = undefined;
+      // A late reply clears the unnumbered slot but is never an RTT sample.
+      if (budget === Infinity) { budget = 256000; startup = true; best = Infinity; }
       return true;
     },
   });
+  if (!port && automatic) return;
   if (!port) throw Error('Terminal status probe already in use');
   session.signal.addEventListener('abort',port.detach,{once:true});
   return {
     get budget() { return budget; },
     ready(now) {
+      // Large frames can fill the writer on every send. Probe after drain
+      // before the next frame instead of losing feedback indefinitely.
+      if (deferred && !port.blocked) this.sample(now);
       if (sent === undefined || sent === -Infinity) return true;
       if (now-sent >= 1500) expire();
       return !pace.latency || now-sent <= Math.max(180,best*2+60);
     },
     sample(now) {
-      if (sent !== undefined || now < next || port.blocked || session.closed) return;
+      if (sent !== undefined || now < next || session.closed) return;
+      deferred = automatic && port.blocked;
+      if (port.blocked) return;
       // A loopback reply can arrive synchronously during write().
       sent = now;
-      next = now + 400;
+      next = now + (automatic && startup && budget < 3200000 ? 120 : 400);
       if (!port.write(Buffer.from('\x1b[5n'))) sent = undefined;
     },
   };
@@ -61,11 +73,12 @@ export class FramePace {
   #before;
   #cost = 0;
   #status;
+  #auto;
 
-  static forSession(session, {statusProbes = false, clock = () => performance.now()} = {}) {
+  static forSession(session, {statusProbes, clock = () => performance.now()} = {}) {
     if (!diagnosticSources.has(session) || session.closed || session.transferring)
       throw TypeError('Expected an open terminal session');
-    if (typeof statusProbes !== 'boolean' || typeof clock !== 'function')
+    if (statusProbes !== undefined && typeof statusProbes !== 'boolean' || typeof clock !== 'function')
       throw TypeError('Invalid frame pacing options');
     const output = presentation.get(session);
     const pace = new FramePace({
@@ -74,11 +87,19 @@ export class FramePace {
       get queuedBytes() { return output.queuedBytes; },
       get bytesPerSecond() {
         const cap = output.linkBytesPerSecond;
-        return pace.#status ? Math.min(cap ?? Infinity,pace.#status.budget) : cap;
+        const budget = pace.#feedback()?.budget;
+        return Number.isFinite(budget) ? Math.min(cap ?? Infinity,budget) : cap;
       },
     }, clock);
     if (statusProbes && output.statusCapable) pace.#status = terminalStatus(session,pace,clock);
+    if (statusProbes === undefined && output.statusCapable) {
+      pace.#auto = {session, active:()=>output.bitmap?.mode === 'indexed'};
+    }
     return pace;
+  }
+
+  #feedback() {
+    return this.#auto && !this.#auto.active() ? undefined : this.#status;
   }
 
   get estimatedBytesPerSecond() { return this.#delivery.estimate; }
@@ -148,7 +169,7 @@ export class FramePace {
       this.#pending.length = 0;
       this.latency = 0;
     }
-    const statusReady = this.#status?.ready(now) ?? true;
+    const statusReady = this.#feedback()?.ready(now) ?? true;
     this.#drain(now);
     // A few milliseconds of overlapping serialization absorb frame-size
     // jitter. Four receipts already bound a healthy link. At longer delays,
@@ -182,11 +203,14 @@ export class FramePace {
     this.#delivery.record(now, this.#before, link?.queuedBytes);
     const delta = Math.max(0, bytes - this.#bytes);
     if (delta && Number.isFinite(delta)) this.#cost = this.#cost ? (3*this.#cost + delta)/4 : delta;
+    if (delta > 0 && !this.#status && this.#auto?.active()) {
+      this.#status = terminalStatus(this.#auto.session,this,this.#clock,true);
+    }
     if (this.#drain(now) && Number.isFinite(delta)) {
       // Frame counters exclude controls. Legacy byte counters include probes.
       this.#debt += delta;
     }
     this.#bytes = bytes;
-    if (delta > 0) this.#status?.sample(now);
+    if (delta > 0) this.#feedback()?.sample(now);
   }
 }

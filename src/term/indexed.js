@@ -47,8 +47,10 @@ export function indexedDisplay(session,{request='text',id=732,maxBitmapBytes=104
     if (session.closed || session.transferring) return 'skipped';
     const source = frame && typeof frame==='object' && ('indices' in frame || 'palette' in frame);
     if (source ? !indexed(frame) : !validFrame(frame)) { release(); return 'skipped'; }
-    const native = source && frame.width===320 && frame.height===200 &&
-      (frame.pitch ?? 320)===320 && frame.indices.length===64000 && eligible();
+    const packed = source && frame.width===320 && frame.height===200 &&
+      (frame.pitch ?? 320)===320 && frame.indices.length===64000;
+    if (packed && request==='auto' && output.quality()==='slow') output.retryIndexed();
+    const native = packed && eligible();
     if (native) {
       if (output.blocked()) return 'skipped';
       if (output.bitmap!==owner) {
@@ -61,12 +63,12 @@ export function indexedDisplay(session,{request='text',id=732,maxBitmapBytes=104
         const proposal = next.prepare(frame.palette,frame.indices);
         const prelude = first ? '\x1b[0m\x1b[2J\x1b[H' : '\x1b[H';
         const bytes = Buffer.from(prelude+proposal.wire,'ascii');
-        if (bytes.length<=Math.min(maxBitmapBytes,output.bitmapBudget()) && eligible() && session.bitmapReady) {
+        if (bytes.length<=Math.min(maxBitmapBytes,output.indexedBudget()) && eligible() && session.bitmapReady) {
           // Install ownership before the write so synchronous resize and
           // transfer callbacks can retire the image during enqueue.
           output.bitmap = owner;
           encoder = next;
-          if (!session.tryBitmap(bytes) || encoder!==next || output.bitmap!==owner) {
+          if (!output.tryIndexed(bytes) || encoder!==next || output.bitmap!==owner) {
             owner.release();
             return 'skipped';
           }

@@ -101,7 +101,8 @@ async function viewer(kind,tier,id) {
     caller=await connectCaller(kind,onConnect,receive);
     await start.promise;
   } catch(err) { close(); throw err; }
-  const gate=FramePace.forSession(session);
+  // This lockstep receiver expects only frame bytes. It has no DSR parser.
+  const gate=FramePace.forSession(session,{statusProbes:false});
   const display=indexedDisplay(session,{request:'auto',motion:true});
   const total=()=>clientDiagnostics(session).counters.frameBytes;
   async function run(n) {
