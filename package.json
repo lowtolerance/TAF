@@ -108,6 +108,9 @@
   ],
   "exports": {
     ".": "./src/index.js",
+    "./core": "./src/core/index.js",
+    "./ui": "./src/ui/index.js",
+    "./graphics": "./src/graphics/index.js",
     "./3d": "./src/3d/index.js",
     "./jsx-runtime": "./src/jsx-runtime.js",
     "./jsx-dev-runtime": "./src/jsx-dev-runtime.js",
@@ -165,7 +168,8 @@
     "./voxel/world": "./src/voxel/world.js"
   },
   "scripts": {
-    "verify": "npm run check:api && npm test && npm run check:foundations && npm run check:jsx && npm run check:dev && npm run check:clients && node scripts/check-workbench.mjs && node scripts/bench-animation.mjs --quick && node scripts/bench-graphics.mjs --quick && node scripts/bench-studio.mjs --quick && node scripts/bench-responsive.mjs --quick && node scripts/bench-testing.mjs --quick && node scripts/bench-testing.mjs --quick --debug && npm run check:package && npm run check:sdk && npm run check:studio-host && npm run check:w10",
+    "check:bundle-size": "node scripts/check-bundle-size.mjs",
+    "verify": "npm run check:api && npm run check:bundle-size && npm run check:r5-apps && npm test && npm run check:foundations && npm run check:jsx && npm run check:dev && npm run check:clients && node scripts/check-workbench.mjs && node scripts/bench-animation.mjs --quick && node scripts/bench-graphics.mjs --quick && node scripts/bench-studio.mjs --quick && node scripts/bench-responsive.mjs --quick && node scripts/bench-testing.mjs --quick && node scripts/bench-testing.mjs --quick --debug && npm run check:package && npm run check:sdk && npm run check:studio-host && npm run check:w10",
     "workspace": "npm run kit:setup && node src/dev/cli.js start packages/kit/example/workspace.js",
     "workspace:web": "npm run kit:setup && node src/dev/cli.js dev packages/kit/example/workspace.jsx --inspect --reader",
     "bench:testing": "node --expose-gc scripts/bench-testing.mjs",
@@ -227,6 +231,8 @@
     "soundcheck:web": "npm run audio:setup && node src/dev/cli.js dev packages/audio/examples/soundcheck/app.jsx --audio --reader",
     "pretest": "npm run kit:setup && npm run audio:setup",
     "check:r2": "node --test --test-concurrency=3 \"test/r2-*.test.js\" \"test/r1-*.test.js\" \"test/office-*.test.js\" \"test/office/*.test.js\" test/term/screen-size.test.js test/term/screen.test.js test/term/graphics-fast-path.test.js test/term/screen-buffers.test.js test/ui/light-table.test.js test/testing/progressive.test.js test/progressive.test.js test/game-visuals.test.js test/bitmap.test.js test/bitmap-component.test.js test/web-pixels.test.js test/graphics-regions.test.js test/lantern-run.test.js test/dev/web-build.test.js test/dev/preview.test.js test/dev/capture-project.test.js",
+    "check:r5": "node --test --test-concurrency=3 \"test/r5-*.test.js\" test/dev/bundle-size.test.js test/dev/modular-cli.test.js test/dev/runtime-package.test.js test/dev/api.test.js test/dev/web-build.test.js test/dev/schemas.test.js test/r1-display.test.js test/r2-raster.test.js test/r2-matrix.test.js test/r3-display.test.js test/r4-play.test.js test/r4-scene.test.js test/bitmap-component.test.js test/web-pixels.test.js test/graphics-regions.test.js test/physics-studio.test.js test/view-loop.test.js && npm run check:r5-apps && npm run check:bundle-size",
+    "check:r5-apps": "node scripts/check-r5-apps.mjs",
     "check:r4": "node --test --test-concurrency=3 \"test/r4-*.test.js\" \"test/3d-*.test.js\" \"test/voxel-*.test.js\" \"test/craft*.test.js\" test/r1-demos.test.js test/r2-matrix.test.js test/game-sample.test.js test/game-night-watch.test.js test/game-inventory.test.js test/game-crafting.test.js test/game-persistent.test.js test/game-sqlite-store.test.js test/game-studio.test.js test/game-studio-sim.test.js test/game-visuals.test.js test/physics-regions.test.js test/physics-replay.test.js test/physics-lab.test.js test/r3-display.test.js test/r3-multiplayer.test.js test/bitmap-component.test.js test/web-pixels.test.js test/graphics-regions.test.js test/dev/schemas.test.js",
     "bench:r4": "node scripts/bench-r4-scenes.mjs && node scripts/bench-r4-terrain.mjs",
     "check:r3": "node --test --test-concurrency=3 \"test/r3-*.test.js\" \"test/r2-*.test.js\" \"test/r1-*.test.js\" test/term/client.test.js test/term/link.test.js test/host/transports.test.js test/host/ssh-keys.test.js test/host/session.test.js test/host/paste.test.js test/frame-pace.test.js test/adaptive-transport.test.js test/adaptive-client.test.js test/bitmap.test.js test/bitmap-component.test.js test/web-pixels.test.js test/graphics-regions.test.js test/game-multiplayer.test.js test/game-replication.test.js test/game-echo-vault.test.js test/physics-stream.test.js test/testing/progressive.test.js test/progressive.test.js",

@@ -10,12 +10,14 @@ import { startServer } from './server.js';
 export { buildProject, ProjectError };
 export { debugSession, formatDebug } from './debug.js';
 export { apiIndex, apiSpec } from './api.js';
+export { buildRuntimePackage, verifyRuntimePackage } from './runtime-package.js';
 export { scaffold } from './project.js';
 export { captureProject } from './capture.js';
 export { openProjectSources } from './sources.js';
 
 export { validateProject, testProject };
 export { qualifyProject } from './qualify.js';
+export { buildTerminal } from './terminal-build.js';
 export { buildPage } from './web-build.js';
 
 export async function previewProject({directory = process.cwd(), entry, exportName = 'default',

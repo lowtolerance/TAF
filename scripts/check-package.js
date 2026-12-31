@@ -19,6 +19,9 @@ try {
   const [pkg] = JSON.parse(npm(root, 'pack', '--json', '--pack-destination', dir));
   const files = new Set(pkg.files.map(entry => entry.path));
   for (const name of ['examples/lantern-run/app.js',
+      'src/core/index.js','src/core/index.d.ts','src/ui/index.js','src/ui/index.d.ts',
+      'src/ui/interactive.js','src/ui/interactive.d.ts','src/graphics/index.js','src/graphics/index.d.ts',
+      'src/dev/runtime-package.js','src/dev/runtime-package.d.ts','src/dev/terminal-build.js','src/dev/build-service.js',
       'src/ui/tier-grid.js','src/ui/tier-grid.d.ts','docs/voxel.md',
       ...['index.js','index.d.ts','world.js','world.d.ts','viewport.js','motion.js','daylight.js','wildlife.js'].map(f=>'src/voxel/'+f),
       ...['app','board','room','store','hud','run','host'].map(f=>'examples/craft/'+f+'.js'),
@@ -286,6 +289,11 @@ try {
   });
   assert.equal(cli('--version').trim(),manifest.version);
   assert.match(cli('--help'),/taf sqlite/);
+  const appRuntime=['runtime','installed-runtime','--app','craft','--app','game-studio','--json'];
+  const builtRuntime=JSON.parse(cli(...appRuntime)).runtime;
+  assert.ok(builtRuntime.exports.includes('./voxel') && builtRuntime.exports.includes('./game/studio'));
+  assert.ok(!builtRuntime.exports.includes('./physics'));
+  assert.deepEqual(JSON.parse(cli(...appRuntime,'--verify')).runtime,builtRuntime);
   assert.match(cli('create','reader project','--template','reader'),/npm test/);
   const reader = join(dir,'reader project');
   assert.match(cli('check',join(reader,'taf.json')),/example[.]reader@0[.]1[.]0/);

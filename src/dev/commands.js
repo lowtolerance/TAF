@@ -7,9 +7,10 @@ import { repairHint } from './diagnostics.js';
 
 const text = {type:'string'}, flag = {type:'boolean'}, repeat = {...text,multiple:true};
 const commands = {
+  runtime:{profile:text,feature:repeat,app:repeat,verify:flag},
   api:{module:text,symbol:text,component:text,schema:text,example:text,diagnostic:text,all:flag},
   qualify:{target:text,size:text,key:repeat,replay:text,asset:repeat},
-  build:{web:flag,'min-cols':text}, test:{}, validate:{target:text}, check:{target:text},
+  build:{web:flag,standalone:flag,'min-cols':text}, test:{}, validate:{target:text}, check:{target:text},
   package:{target:text,asset:repeat},
   capture:{profile:text,size:text,key:repeat,text:repeat,resize:repeat,click:repeat,
     advance:repeat,tap:repeat,plain:flag,inspect:flag,debug:flag,export:text,
@@ -36,7 +37,7 @@ export async function projectCommand(command,args) {
     }
     const {positionals,values:flags,tokens} = parsed;
     const singles = tokens.filter(t=>t.kind==='option' && !commands[command][t.name]?.multiple).map(t=>t.name);
-    if (singles.length!==new Set(singles).size || positionals.length>(['validate','check','capture'].includes(command)?1:0))
+    if (singles.length!==new Set(singles).size || positionals.length>(['validate','check','capture','runtime'].includes(command)?1:0))
       throw new ProjectError('TAF_OPTIONS','Unexpected argument or repeated option. See taf --help.');
     const [file] = positionals;
     const target = flags.target ?? '1.3.0';
@@ -45,6 +46,13 @@ export async function projectCommand(command,args) {
         const manifest = validateProject({file,target});
         const {id,version,requires} = manifest;
         return report({target,manifest},'Valid for TAF '+target+'  '+id+'@'+version+'  required services '+(requires.join(', ')||'none'));
+      }
+      case 'runtime': {
+        const {buildRuntimePackage,verifyRuntimePackage} = await import('./runtime-package.js');
+        const build = flags.verify ? verifyRuntimePackage : buildRuntimePackage;
+        const runtime = build({directory:file,profile:flags.profile,features:flags.feature,apps:flags.app});
+        return report({runtime},(flags.verify?'Verified ':'Built ')+runtime.profile+' runtime in '+runtime.directory+
+          ' ('+runtime.files+' files, '+runtime.bytes+' bytes)\nSHA-256 '+runtime.sha256);
       }
       case 'api': {
         const {json:machine,all,...query} = flags;
@@ -61,6 +69,12 @@ export async function projectCommand(command,args) {
         const columns = flags['min-cols'];
         if (columns !== undefined && (!flags.web || !/^\d{1,3}$/.test(columns)))
           throw new ProjectError('TAF_OPTIONS','Use --min-cols with --web and a whole number, such as --min-cols 56.');
+        if (flags.standalone) {
+          if (flags.web) throw new ProjectError('TAF_OPTIONS','Choose either --standalone or --web.');
+          const {buildTerminal} = await import('./terminal-build.js');
+          const terminal = await buildTerminal();
+          return report({terminal},'Built '+terminal.file+' ('+terminal.bytes+' bytes)');
+        }
         if (flags.web) {
           const {buildPage} = await import('./web-build.js');
           const {build,web} = await buildPage({minCols:columns && Number(columns)});

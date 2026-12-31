@@ -2,6 +2,8 @@
 
 ## 1.7 experimental (unreleased)
 
+- [R5 integration](docs/integration-r5.md) adds offline terminal starters, standalone builds and four runtime profiles. Combine the supplied app presets in one package and check its exact contents before use. Run `npm run check:r5` for the packed app matrix, rollback rehearsal and bundle limits.
+
 - [R4 integration](docs/integration-r4.md) adds synchronized tier comparisons to Scene Workshop, Star Ferry and Night Watch. Optional voxel rendering and Craft bring terrain reuse, live overlays and checked inventory saves. Run `npm run check:r4` and `npm run bench:r4`.
 
 - [R3 integration](docs/integration-r3.md) adds per-session frame pacing, optional IDX1 negotiation and native palette frames, early SSH TCP_NODELAY and safe reuse of public multiplayer changes. Run `npm run check:r3` and `npm run bench:r3`.
