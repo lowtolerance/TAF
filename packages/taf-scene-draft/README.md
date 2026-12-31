@@ -37,27 +37,32 @@ Binary packets, picture and sound for the consoles, picture only for Highball. T
 | Attack on Voxelburg, a 3D GBA game, 60 fps | 424 | 25 | does not fit |
 | Betrayed Alliance, a DOS adventure, 70 fps | 25.9 | 1.8 | over 50 ms on 10.6%, 1.4 s at worst |
 | DOS games that scroll, 60 to 70 fps | 94 to 255 | 5.6 to 18 | does not fit |
+| n00bDEMO on PlayStation, 3D logos, 60 fps | 38 | 2.3 | over 50 ms on 34%, 1.8 s at worst, after 3 s of loading |
+| n00bDEMO, lit room and shaded model, 60 fps | 549 and 662 | 33 and 40 | does not fit |
+| Walking over a 3D floor on PlayStation, 60 fps | 46 | 2.8 | under 50 ms |
 | Highball, 15 fps | 276 | 4.1 | under 84 ms for 95% of frames |
 | Highball, 30 fps | 212 | 6.4 | does not fit, falls seconds behind |
 
 - Every pixel matches the emulator in 136,028 frames: nine Game Boy, seven Game Boy Advance, two NES and two Genesis games, six DOS programs, and 39 SNES test programs. No complete SNES game has been tried.
+- PlayStation adds 21,000 frames from 42 demos and test programs, also without a wrong pixel. No complete PlayStation game has been tried.
 - Sound has the same loudness and pitch, but is not sample exact. Typical differences are 0.1 to 1.9 dB by console, and 2.6 to 5 dB for compressed streams.
 - About 50 of Highball's 85,654 pixels differ per frame, 10 of them by more than one shade. Its artwork is sent once, about 475 KB as base64 including the street.
 
-The console translators are in TAF-Retro on `experimental/nes-stream`, under `experiments/general-stream` and `experiments/dos-stream`, because they build on GPL emulator code. The engine here was written separately and contains none of it.
+The console translators are in TAF-Retro on `experimental/nes-stream`, under `experiments/general-stream`, `experiments/dos-stream` and `experiments/psx-stream`, because they build on GPL emulator code. The engine here was written separately and contains none of it. For triangles, its rules for which pixel is inside and how colors round were checked against those emulators' source and output.
 
 ## Files
 
 - `engine.mjs`, `layers.mjs`, `player.mjs`: the client. `encoder.mjs`: the server's packet writer. `wire.mjs`: number coding and the operation list.
 - `paint.mjs`: painted surfaces, both halves. `repaint` finds the cheapest way from one picture to the next.
+- `shapes.mjs`: triangles, boxes and lines drawn into a painted surface, and their coding, both halves. Given 3D points and lamps, it sends the camera and the lamps instead of every corner and color.
 - `canvas.mjs`: drawing operations, taken from Highball's painter.
-- `engine.test.mjs`, `layers.test.mjs`, `paint.test.mjs`: run with `node --test`. No game files needed.
+- `engine.test.mjs`, `layers.test.mjs`, `paint.test.mjs`, `shapes.test.mjs`: run with `node --test`. No game files needed.
 - `tools/`: the Highball measurements. Save the Highball page as `hb.html`, run `patch-highball.py`, `record-highball.mjs` (needs Playwright), then `check-highball.mjs`. No game artwork is in this repository.
 
 ## Before this could be a protocol
 
 - Each new kind of console has needed additions here, all general. Known gaps are 512-pixel and interlaced modes, column scroll, shadow and highlight, and looping FM envelopes.
-- Games that draw everything themselves, above all 3D and layered DOS games, need broadband. No instruction set found here changes that.
+- Games that work out every pixel themselves, such as 3D on the GBA and layered DOS games, need broadband. 3D fits a modem only when the server can see the points and the camera, as on PlayStation.
 - The client limits packet size but not work. It needs limits on sizes, counts and ranges before it meets a network.
 - Packets build on earlier ones. A late joiner needs a full copy of the engine's memory first. That is not written.
 - Large artwork should arrive in pieces as the camera nears it.

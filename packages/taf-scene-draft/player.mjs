@@ -59,6 +59,7 @@ export class Player {
     ];
     this.last = new Map();
     this.echo = null;
+    this.hall = null;
     this.reg = 0x4000;
     this.noiseAt = 0;
   }
@@ -78,6 +79,11 @@ export class Player {
     Object.assign(this.echo, { feedback: feedback / 128, left: left / 128, right: right / 128, taps: taps.map(t => t / 128) });
     this.main = main.map(m => m / 128);
     this.noiseStep = noise;
+  }
+  setHall(h) {
+    if (!h.size) this.hall = null;
+    else if (this.hall?.b.length === h.size) this.hall.change(h);
+    else this.hall = new Hall(h);
   }
   frame(r) {
     const total = r.u(),
@@ -123,6 +129,11 @@ export class Player {
             eR += s * c.right;
           }
         }
+      }
+      if (this.hall) {
+        const [a, b] = this.hall.step(eL, eR);
+        L += a;
+        R += b;
       }
       const E = this.echo;
       if (E) {
@@ -224,6 +235,83 @@ export class Player {
     }
     return v * 2 * c.level;
   }
+}
+/**
+ * A hall: sound bounces off a near and a far wall into a long memory, four delays read it back, and two all-pass steps smear the result.
+ * It runs at half the rate. Loudness numbers are in 1/32768, places in half-rate samples from a point that moves along.
+ */
+export class Hall {
+  constructor(h) {
+    this.b = new Float32Array(h.size);
+    this.at = 0;
+    this.odd = 0;
+    this.in = [0, 0];
+    this.last = [0, 0];
+    this.next = [0, 0];
+    this.change(h);
+  }
+  change(h) {
+    this.h = h;
+  }
+  step(l, r) {
+    this.in[0] += l / 2;
+    this.in[1] += r / 2;
+    if ((this.odd ^= 1)) return [(this.last[0] + this.next[0]) / 2, (this.last[1] + this.next[1]) / 2];
+    const { h, b, at } = this,
+      n = b.length,
+      g = v => v / 32768,
+      get = p => b[(at + p + n * 2) % n],
+      put = (p, v) => (b[(at + p) % n] = clip(v));
+    this.last = this.next;
+    this.next = [0, 1].map(s => {
+      const x = this.in[s] * g(h.into[s]);
+      for (const [to, from] of [
+        [h.near[s], h.nearFrom[s]],
+        [h.cross[s], h.crossFrom[s]],
+      ]) {
+        const old = get(to - 1);
+        put(to, (x + get(from) * g(h.wall) - old) * g(h.damp) + old);
+      }
+      let v = 0;
+      for (let i = 0; i < 4; i++) v += get(h.combs[i * 2 + s]) * g(h.comb[i]);
+      for (let i = 0; i < 2; i++) {
+        const to = h.passes[i * 2 + s],
+          old = get(to - h.gap[i]);
+        v = clip(v - old * g(h.pass[i]));
+        put(to, v);
+        v = v * g(h.pass[i]) + old;
+      }
+      return v * g(h.out[s]);
+    });
+    this.in = [0, 0];
+    this.at = (at + 1) % n;
+    return this.next.map((v, s) => this.last[s]);
+  }
+}
+const PARTS = {
+  out: 2,
+  into: 2,
+  damp: 0,
+  wall: 0,
+  comb: 4,
+  pass: 2,
+  gap: 2,
+  near: 2,
+  nearFrom: 2,
+  cross: 2,
+  crossFrom: 2,
+  combs: 8,
+  passes: 4,
+};
+export function writeHall(o, h) {
+  o.u(h.size);
+  for (const [k, n] of Object.entries(PARTS)) for (const v of n ? h[k] : [h[k]]) o.v(v);
+}
+export function readHall(r) {
+  const h = { k: 'hall', size: r.u() };
+  for (const [k, n] of Object.entries(PARTS)) h[k] = n ? Array.from({ length: n }, () => r.v()) : r.v();
+  if (h.size > 1 << 20) throw Error('Bad sound');
+  return h;
 }
 const clip = v => (v < -32768 ? -32768 : v > 32767 ? 32767 : v);
 // Four soft weights for reading between two samples.

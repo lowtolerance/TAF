@@ -325,11 +325,24 @@ export function fade(E, y0, y1, white, level, wanted, mask) {
 export function sheet(E, out, tags, at, pal, y0, y1, x, y, dx, dy, ex, ey, wrap, key, tag, mask, warp) {
   const { w, surfaces, palette, colors, tables: T } = E,
     s = surfaces[at];
+  // The plain case, a straight look at the surface, has a loop of its own because it covers the whole screen every frame.
+  const plain = !warp && !dy && !ex && !mask && !E.cover && wrap < 2 && x >= 0 && y >= 0,
+    fits = plain && (x + dx * (w - 1)) >> 8 < s.w && (y + ey * (y1 - y0 - 1)) >> 8 < s.h && dx >= 0 && ey >= 0;
   for (let l = y0; l < y1; l++) {
     let X = x + ex * (l - y0),
       Y = y + ey * (l - y0),
       a = dx,
       c = dy;
+    if (fits) {
+      const from = (Y >> 8) * s.w;
+      for (let o = l * w, end = o + w; o < end; o++, X += dx) {
+        const p = s.b[from + (X >> 8)];
+        if (p === key) continue;
+        out[o] = colors[pal < 0 ? p : palette[pal + p]];
+        tags[o] = tag;
+      }
+      continue;
+    }
     if (warp) [X, Y, a, c] = [T[warp - 1][l], T[warp][l], T[warp + 1][l], T[warp + 2][l]];
     for (let i = 0, o = l * w; i < w; i++, o++, X += a, Y += c) {
       let u = X >> 8,

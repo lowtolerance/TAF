@@ -1,6 +1,7 @@
 // Server half: edits, a drawing list, pixel patches and voice changes in, one small packet out.
 import { deflateRawSync } from 'node:zlib';
 import { writePaint } from './paint.mjs';
+import { writeHall } from './player.mjs';
 import { Out, defs, lookup, units } from './wire.mjs';
 
 const defaults = { px: [1], rect: [1], disc: [1], glow: [], line: [1, 1] };
@@ -166,6 +167,14 @@ export class Encoder {
       } else if (e.k === 'paint') {
         o.b.push(13);
         writePaint(o, e);
+      } else if (e.k === 'shapes') {
+        // Already coded, because the shape coder has a memory of its own.
+        o.b.push(15);
+        o.u(e.at);
+        for (const v of e.bytes) o.b.push(v);
+      } else if (e.k === 'hall') {
+        o.b.push(16);
+        writeHall(o, e);
       } else if (e.k === 'stream') {
         o.b.push(14);
         o.u(e.data.length);

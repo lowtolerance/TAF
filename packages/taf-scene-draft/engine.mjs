@@ -4,7 +4,8 @@ import { inflateRawSync } from 'node:zlib';
 import { canvas, mix2, clamp3 } from './canvas.mjs';
 import { blend, fade, light, mix, objects, plane, sheet, shut, turn, winners } from './layers.mjs';
 import { paint, readPaint } from './paint.mjs';
-import { Player } from './player.mjs';
+import { ShapeCoder, Shapes } from './shapes.mjs';
+import { Player, readHall } from './player.mjs';
 import { In, defs, units } from './wire.mjs';
 
 const TILES = 8192;
@@ -60,11 +61,11 @@ export class Engine {
   frame(packet) {
     const past = this.past,
       raw = packet[0]
-        ? inflateRawSync(packet.subarray(1), { maxOutputLength: 1 << 20, ...(past.length ? { dictionary: past } : {}) })
+        ? inflateRawSync(packet.subarray(1), { maxOutputLength: 1 << 22, ...(past.length ? { dictionary: past } : {}) })
         : packet.subarray(1);
     this.past = Buffer.concat([past, raw]).subarray(-32768);
     const r = new In(raw);
-    const groups = Array.from({ length: raw[r.i++] }, () => readEdits(r, this.setup.depth, this.fields, this.surfaces));
+    const groups = Array.from({ length: raw[r.i++] }, () => readEdits(r, this.setup.depth, this.fields, this.surfaces, this));
     this.list = readList(r, this.list);
     const patches = readRuns(r);
     this.draw(groups, this.list, patches);
@@ -99,6 +100,11 @@ export class Engine {
     return samples;
   }
 
+  /** What is needed to draw shapes into a surface: the painter, and the memory of earlier shapes. */
+  shapes(at) {
+    if (!this.surfaces[at]) throw Error('Bad shapes');
+    return ((this.drawn ??= [])[at] ??= { painter: new Shapes(this.surfaces[at]), coder: new ShapeCoder() });
+  }
   edit(e) {
     const { setup: s } = this;
     if (e.k === 'tiles') e.data.forEach((d, i) => this.tiles.set(d, (e.at + i) * 64));
@@ -121,7 +127,10 @@ export class Engine {
       if (!this.raw) for (const v of this.stream.decode(e.data)) this.stream.queue.push(v);
     } else if (e.k === 'matrix') for (const [i, d] of e.data) this.matrices[i] = this.matrices[i].map((v, j) => v + d[j]);
     else if (e.k === 'paint') paint(this.surfaces, e);
-    else if (e.k === 'table') {
+    else if (e.k === 'shapes') this.shapes(e.at).painter.draw(e.list);
+    else if (e.k === 'hall') {
+      if (!this.raw) this.player.setHall(e);
+    } else if (e.k === 'table') {
       // Each number says how much more this line changed than the line above.
       let more = 0;
       e.data.forEach((v, l) => {
@@ -312,7 +321,7 @@ export class Engine {
   }
 }
 
-function readEdits(r, plain, fields, surfaces) {
+function readEdits(r, plain, fields, surfaces, E) {
   const out = [],
     { b } = r,
     n = () => r.u(),
@@ -348,6 +357,10 @@ function readEdits(r, plain, fields, surfaces) {
       out.push({ k: 'sprites', data: ids.map((id, i) => [id, d[i]]) });
     } else if (k === 12) out.push({ k: 'matrix', data: run(n(), () => [n(), run(4, () => r.v())]) });
     else if (k === 13) out.push(readPaint(r, surfaces));
+    else if (k === 15) {
+      const at = n();
+      out.push({ k: 'shapes', at, list: E.shapes(at).coder.read(r) });
+    } else if (k === 16) out.push(readHall(r));
     else if (k === 14) {
       const many = n();
       if (r.i + many > b.length) throw Error('Bad sound');
@@ -365,7 +378,7 @@ function readEdits(r, plain, fields, surfaces) {
     } else if (k === 10) {
       const e = { k: 'sample', at: n(), from: n(), size: n(), loop: r.v() },
         many = n();
-      if (e.from + many > e.size || e.size > 1 << 18 || r.i + many > b.length) throw Error('Bad sound');
+      if (e.from + many > e.size || e.size > 1 << 20 || r.i + many > b.length) throw Error('Bad sound');
       e.data = b.subarray(r.i, (r.i += many));
       out.push(e);
     } else if (k === 11)
