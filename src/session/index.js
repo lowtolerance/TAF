@@ -155,10 +155,11 @@ export class TerminalSession {
       resetReader:plain ? () => this.#plain.clear() : undefined,
       onSemantics:plain ? items => { this.#plain.capture(items); onSemantics?.(items); } : onSemantics,
       blocked:() => this.#blocked !== undefined,
-      // Full snapshots are charged by area. Classic byte clients start slow.
+      // Full snapshots are charged by area, unless the host paints them in this
+      // thread and nothing crosses a link. Classic byte clients start slow.
       quality:() => this.#blocked !== undefined ? 'blocked' : link.quality,
-      fps:() => link.fps(transport.cells ? Math.max(1,Math.floor(40000/(this.cols*this.rows)))
-        : transport.caps.encoding === 'cp437' ? 5 : 60),
+      fps:() => link.fps(transport.cells && !transport.local ? Math.max(1,Math.floor(40000/(this.cols*this.rows)))
+        : transport.caps?.encoding === 'cp437' ? 5 : 60),
     };
     if (mouse) {
       this.#mouse = mouseInput(this, {

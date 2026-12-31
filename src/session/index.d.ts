@@ -35,6 +35,8 @@ export interface ByteTransport extends Endpoint {
 
 export interface CellTransport extends Endpoint {
   readonly cells: true;
+  /** The host paints frames in this thread, so no link budget applies. Never set it on a network relay. */
+  readonly local?: boolean;
   write(frame: CellFrame): boolean;
 }
 

@@ -105,7 +105,7 @@ export function mount(app,{root,id = 'app',services = {},touchKeys,touchPad,mult
   }
   let size = measure();
   const wire = Object.assign(new EventEmitter(),{
-    cells:true,...size.grid,closed:false,
+    cells:true,local:true,...size.grid,closed:false,
     // One frame in flight. The session keeps only the newest while we paint.
     write(next) {
       frame = encodeFrame(next);

@@ -488,14 +488,14 @@
   "@lowtolerance/taf/session":{"declaration":"src/session/index.d.ts","exports":{
     "ByteTransport":{"category":"type","kind":"interface","spans":[[964,1250,27]]},
     "CellFrame":{"category":"type","kind":"interface","spans":[[338,747,8]]},
-    "CellTransport":{"category":"type","kind":"interface","spans":[[1252,1363,36]]},
-    "Disconnected":{"category":"value","kind":"class","spans":[[3097,3172,81]]},
-    "RawHandle":{"category":"type","kind":"interface","spans":[[2989,3095,77]]},
-    "RawOptions":{"category":"type","kind":"interface","spans":[[2680,2775,65]]},
-    "SessionOptions":{"category":"type","kind":"interface","spans":[[1420,2678,42]]},
-    "TerminalSession":{"category":"value","kind":"class","spans":[[3174,4450,85]]},
-    "Transfer":{"category":"type","kind":"interface","spans":[[2820,2988,71]]},
-    "Transport":{"category":"type","kind":"typealias","spans":[[1365,1419,41]]}
+    "CellTransport":{"category":"type","kind":"interface","spans":[[1252,1499,36]]},
+    "Disconnected":{"category":"value","kind":"class","spans":[[3233,3308,83]]},
+    "RawHandle":{"category":"type","kind":"interface","spans":[[3125,3231,79]]},
+    "RawOptions":{"category":"type","kind":"interface","spans":[[2816,2911,67]]},
+    "SessionOptions":{"category":"type","kind":"interface","spans":[[1556,2814,44]]},
+    "TerminalSession":{"category":"value","kind":"class","spans":[[3310,4586,87]]},
+    "Transfer":{"category":"type","kind":"interface","spans":[[2956,3124,73]]},
+    "Transport":{"category":"type","kind":"typealias","spans":[[1501,1555,43]]}
   }},
   "@lowtolerance/taf/runtime":{"declaration":"src/runtime/index.d.ts","exports":{
     "AppHandle":{"category":"type","kind":"interface","spans":[[2886,3086,69]]},
