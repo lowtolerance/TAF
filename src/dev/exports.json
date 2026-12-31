@@ -319,8 +319,14 @@
     "GuideSession":{"category":"type","kind":"interface","spans":[[349,731,12]]},
     "createGuide":{"category":"value","kind":"function","spans":[[732,795,22]]}
   }},
+  "@lowtolerance/taf/ai/ask":{"declaration":"src/ai/ask.d.ts","exports":{
+    "AskResult":{"category":"type","kind":"typealias","spans":[[206,240,7]]},
+    "AskReview":{"category":"type","kind":"interface","spans":[[127,205,4]]},
+    "AskSession":{"category":"type","kind":"interface","spans":[[241,616,8]]},
+    "createAsk":{"category":"value","kind":"function","spans":[[617,676,18]]}
+  }},
   "@lowtolerance/taf/ai/board-ui":{"declaration":"src/ai/board-ui.d.ts","exports":{
-    "runBoard":{"category":"value","kind":"function","spans":[[97,194,4]]}
+    "runBoard":{"category":"value","kind":"function","spans":[[97,325,4]]}
   }},
   "@lowtolerance/taf/ai/orchestration":{"declaration":"src/ai/orchestration.d.ts","exports":{
     "BackgroundJob":{"category":"type","kind":"interface","spans":[[1221,1358,47]]},

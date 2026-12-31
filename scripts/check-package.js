@@ -23,6 +23,7 @@ try {
       'src/ai/local.js','src/ai/local.d.ts','src/ai/ui.js','src/ai/ui.d.ts',
       'src/ai/board.js','src/ai/board.d.ts','src/ai/board-ui.js','src/ai/board-ui.d.ts','docs/ai-board.md','examples/ai-board/app.js',
       'src/ai/guide.js','src/ai/guide.d.ts',
+      'src/ai/ask.js','src/ai/ask.d.ts','src/ai/reviewed.js',
       'src/ai/orchestration.js','src/ai/orchestration.d.ts','examples/ai-orchestration/app.js',
       'src/ai/agent.js','src/ai/agent.d.ts','src/ai/approval.js','src/ai/approval.d.ts','examples/ai-agent/app.js',
       'src/ai/search-store.js','examples/ai-search/app.js',

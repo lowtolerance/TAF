@@ -1,6 +1,7 @@
 import {createElement as h,runView} from '@lowtolerance/taf/ui';
 import {Screen} from '../term/screen.js';
 import {createGuide} from './guide.js';
+import {createAsk} from './ask.js';
 
 const colors={post:11,event:14,file:10,app:13,help:15};
 const fit=(s,w)=>s.length>w ? s.slice(0,w-3)+'...' : s;
@@ -74,8 +75,11 @@ function pages(mode,item,review,result,width) {
       add('Model / '+result.refs.join(', '),14);
       add(clean(result.answer),15);
       rows.push(['']);
-    } else if (mode==='review') add('Send only these excerpts to the local model?',14);
+    } else if (mode==='review') add(review.question ?
+      'Send this question and these entries to the local model?' :
+      'Send only these excerpts to the local model?',14);
     else add('Sent for explanation',14);
+    if (review.question) add('Q   '+quote(review.question),15);
     add(review.summary,11);
     for (const {ref,text} of review.evidence) add(ref+'  '+quote(text),15);
   }
@@ -86,7 +90,33 @@ export async function runBoard(ui,options) {
   if (options.identity?.signal?.aborted || options.grant?.aborted) return null;
   const guide=createGuide(options), board=guide.board;
   const marked=new Set();
-  let comparison,sourceIndex,returnPage=0;
+  let comparison,sourceIndex,returnPage=0,ask;
+  const service=()=>comparison?.question ? ask : guide;
+  const originals=()=>comparison && service().sources(comparison);
+  async function askBoard(question) {
+    // Even a host with AI explanations enabled must separately opt into
+    // sending caller text. Restrict the second view to the original grants.
+    if (!ask) {
+      const enabled=board.available && options.allowQuestionText===true;
+      ask=createAsk({identity:options.identity,grant:board.signal,enabled,
+        provider:enabled?options.provider:undefined,timeoutMs:options.timeoutMs,
+        items:options.items.map(({id})=>board.read(id)).filter(Boolean),
+        authorize:id=>!!board.read(id)});
+    }
+    try {
+      const match=await ask.prepare(question);
+      if (!match.evidence.length) {
+        notice='No matches. Try another question.';
+        return;
+      }
+      comparison=match;
+      mode='compare';page=0;notice='';draft='';
+    } catch (err) {
+      if (err.code!=='ASK_DENIED') throw err;
+      stopCompare();
+      notice='Entry unavailable. Try again.';
+    }
+  }
   function reviewSelection(ids) {
     try { return guide.review(ids); }
     catch (err) {
@@ -104,6 +134,7 @@ export async function runBoard(ui,options) {
   }
   function stopCompare() {
     clear();
+    ask?.discard();
     comparison=sourceIndex=undefined;
     mode='list';notice='';
   }
@@ -132,7 +163,11 @@ export async function runBoard(ui,options) {
     return id && board.read(id);
   }
   function cancel() {
-    if (comparison) {
+    if (comparison?.question) {
+      request?.abort();
+      request=review=result=undefined;
+      mode='compare';page=0;
+    } else if (comparison) {
       const ids=guide.sources(comparison).map(item=>item.id);
       stopCompare();
       if (ids.length) {
@@ -164,16 +199,30 @@ export async function runBoard(ui,options) {
     const line=(text,fg,bg)=>lines.push(cell(width,text,fg,bg));
     const bar=(left,right,fg=15,bg=4)=>row(cell(width-right.length-2,' '+left,fg,bg),cell(right.length+2,' '+right,14,bg));
     const panel=()=>h('column',{w:width,x:Math.floor((cols-width)/2)},...lines);
-    const sources=comparison && guide.sources(comparison);
+    const sources=originals();
     const item=comparison ? sources[sourceIndex??0] : current();
     const browsing=mode==='list'||mode==='find';
     bar(wide?' DAYBREAK   /   BOARD INTELLIGENCE':' DAYBREAK',board.available?'LOCAL AI':'AI OFF');
-    if (browsing) {
-      const landscape=height>=22 ? 7 : 0;
-      if (landscape) {
-        if (art?.cols!==width) art=skyline(width);
-        lines.push(h('surface',{w:width,h:7,decorative:true,frame:art}));
-      }
+    const landscape=height>=22 && (browsing || mode==='question') ? 7 : 0;
+    if (landscape) {
+      if (art?.cols!==width) art=skyline(width);
+      lines.push(h('surface',{w:width,h:7,decorative:true,frame:art}));
+    }
+    if (mode==='question') {
+      bar('ASK DAYBREAK',draft.length+' / 80',15,6);
+      line(' Search public entries on this board.',11);
+      line(' Keep passwords and private data out.',7);
+      line('',7);
+      const input=Array.from({length:3},(_,i)=>(draft+'_').slice(i*(width-4),(i+1)*(width-4)));
+      for (let i=0;i<3;i++) line((i?'   ':' ? ')+(input[i]??''),15,4);
+      line('',7);
+      line(' Try asking when an event starts.',11);
+      for(let i=0;i<height-landscape-13;i++) line('',7);
+      line(board.available && options.allowQuestionText===true ?
+        ' Model requests need a second review.' : ' Questions stay on this board.',7);
+      line(' '+(notice||'Enter finds matching sources.'),14);
+      line(' Backspace Edit   Enter Find   Esc Back',15,4);
+    } else if (browsing) {
       capacity=height-landscape-7;
       const first=Math.floor(cursor/capacity)*capacity;
       bar(query?'SEARCH RESULTS':'YOUR BRIEFING',items.length ? (cursor+1)+' / '+items.length : '0 results',15,6);
@@ -196,7 +245,7 @@ export async function runBoard(ui,options) {
       const hint=wide?'Up/Down select   M Mark ('+marked.size+'/3)   C Compare   PgUp/PgDn move':
         'M Mark ('+marked.size+'/3)   C Compare   Up/Down';
       line(' '+(mode==='find'?'Enter searches. Esc cancels.':notice||hint),14);
-      line(mode==='find'?' Type keywords    Backspace edits':' / Search   Enter Details   Esc Exit',15,4);
+      line(mode==='find'?' Type keywords    Backspace edits':' / Search  ? Ask  Enter Detail  Esc Exit',15,4);
     } else if (!item) {
       line(' No longer available. Esc returns.',14);
     } else {
@@ -204,8 +253,12 @@ export async function runBoard(ui,options) {
       const content=[];
       if (comparing) {
         const add=(text,fg)=>content.push(...wrap(clean(text),width-2).map(part=>[part,fg]));
+        if (comparison.question) {
+          add('Q   '+comparison.question,11);
+          content.push(['']);
+        }
         if (result) {
-          add('AI comparison / '+result.refs.join(', '),14);
+          add((comparison.question?'AI answer / ':'AI comparison / ')+result.refs.join(', '),14);
           add(result.answer,15);
           content.push(['']);
         }
@@ -219,7 +272,8 @@ export async function runBoard(ui,options) {
       last=Math.max(0,Math.ceil(content.length/count)-1);
       page=Math.min(page,last);
       const label={detail:'DETAILS',review:'REVIEW',waiting:'WAITING',answer:'EXPLANATION',
-        compare:'COMPARE',compared:'AI COMPARISON',source:'SOURCE S'+(sourceIndex+1)}[mode];
+        compare:comparison?.question?'LOCAL SOURCES':'COMPARE',
+        compared:comparison?.question?'ASK DAYBREAK':'AI COMPARISON',source:'SOURCE S'+(sourceIndex+1)}[mode];
       bar(label,(page+1)+' / '+(last+1),15,mode==='review'?1:6);
       for(let i=0;i<count;i++) {
         const [text='',color]=content[page*count+i]??[];
@@ -230,9 +284,9 @@ export async function runBoard(ui,options) {
         review:'Read each page before sending.',
         answer:'Check references against the source.',waiting:'Waiting for local model...'};
       lines.push(h('status',{h:1,label:' '+prompts[mode],fg:14,accessibleLabel:prompts[mode]}));
-      const choose=' 1-'+(sources?.length??0)+' Details  '+(last?'PgUp/Dn  ':'');
-      const keys={compare:choose+(guide.available?'F3 AI  ':'')+'Esc Back',compared:choose+'Esc Back',
-        source:' Enter Open   PgUp/Dn   Esc Compare',detail:' Enter Open   '+(board.available?'F3 AI   ':'')+'Esc Back',
+      const choose=(sources?.length===1?' 1 Details  ':' 1-'+(sources?.length??0)+' Details  ')+(last?'PgUp/Dn  ':'');
+      const keys={compare:choose+(service().available?'F3 AI  ':'')+'Esc Back',compared:choose+'Esc Back',
+        source:' Enter Open   PgUp/Dn   Esc '+(comparison?.question?'Sources':'Compare'),detail:' Enter Open   '+(board.available?'F3 AI   ':'')+'Esc Back',
         review:page===last?' Y Send   N Cancel   PgUp Review':' PgDn Next   PgUp Back   N Cancel',
         answer:' PgUp/PgDn scroll   Esc Back',waiting:' Esc Cancel'};
       line(keys[mode],15,4);
@@ -246,6 +300,16 @@ export async function runBoard(ui,options) {
     const k=key.name;
     if (ctx.cols<40 || ctx.rows<14) {
       if (k==='escape') ctx.exit(null);
+      return;
+    }
+    if (mode==='question') {
+      notice='';
+      if (k==='escape') {draft='';mode='list';}
+      else if (k==='enter') {
+        if (draft.trim()) await askBoard(draft);
+        else notice='Type a question first.';
+      } else if (k==='backspace') draft=draft.slice(0,-1);
+      else if (single(key) && draft.length<80) draft+=key.ch;
       return;
     }
     if (mode==='find') {
@@ -280,6 +344,7 @@ export async function runBoard(ui,options) {
           else marked.add(entry.id);
         }
       } else if (single(key) && key.ch.toLowerCase()==='c') startCompare();
+      else if (single(key) && key.ch==='?') {draft='';mode='question';}
       else if (single(key) && key.ch==='/') {draft='';mode='find';}
       else if (k==='up' || k==='down' || k==='pageup' || k==='pagedown') {
         const delta={up:-1,down:1,pageup:-capacity,pagedown:capacity}[k];
@@ -289,7 +354,7 @@ export async function runBoard(ui,options) {
       else if (k==='enter' && current()) {mode='detail';notice='';}
       return;
     }
-    const sources=comparison && guide.sources(comparison);
+    const sources=originals();
     if (comparison && !sources.length) {
       stopCompare();
       await load(query);
@@ -307,9 +372,14 @@ export async function runBoard(ui,options) {
       returnPage=page;
       sourceIndex=Number(key.ch)-1;
       mode='source';page=0;
-    } else if (mode==='compare' && k==='f3' && guide.available) {
-      const ids=sources.map(item=>item.id);
-      review=comparison=reviewSelection(ids);
+    } else if (mode==='compare' && k==='f3' && service().available) {
+      if (comparison.question) {
+        const question=comparison.question;
+        comparison=undefined;
+        await askBoard(question);
+        if (!comparison) {mode='list';return;}
+        review=comparison;
+      } else review=comparison=reviewSelection(sources.map(item=>item.id));
       if (!review) return;
       mode='review';page=0;notice='';
     }
@@ -321,8 +391,8 @@ export async function runBoard(ui,options) {
       if (key.ch.toLowerCase()!=='y' || page!==last) return;
       const active=request=new AbortController();
       mode='waiting';page=0;
-      const service=comparison ? guide : board;
-      service.explain(review,{confirm:true,signal:active.signal}).then(response=>{
+      const send=comparison?.question ? ask.answer : comparison ? guide.explain : board.explain;
+      send(review,{confirm:true,signal:active.signal}).then(response=>{
         if (request!==active) return;
         if (response.mode==='generated') {result=response;mode=comparison?'compared':'answer';}
         else {mode=comparison?'compare':'detail';notice='Model unavailable. Local details kept.';}
@@ -337,7 +407,7 @@ export async function runBoard(ui,options) {
     await load(query);
     const id=await runView(ui,render,{onKey,onResize:resize});
     if (!id || board.signal.aborted) return null;
-    if (comparison && guide.sources(comparison)[sourceIndex]?.id!==id) return null;
+    if (comparison && originals()[sourceIndex]?.id!==id) return null;
     return board.read(id) ? id : null;
   } catch (error) {
     if (board.signal.aborted) return null;
@@ -345,6 +415,7 @@ export async function runBoard(ui,options) {
   } finally {
     board.signal.removeEventListener('abort',revoked);
     clear();
+    ask?.dispose();
     guide.dispose();
   }
 }

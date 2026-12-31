@@ -11,6 +11,9 @@ A12 adds [Daybreak](ai-board.md), a caller-scoped board guide with local search,
 reviewed explanations and host-controlled navigation.
 A13 adds [source comparisons](ai-board.md#compare-sources) with local evidence,
 optional model explanations and keyboard navigation back to the originals.
+A14 adds [Ask Daybreak](ai-board.md#ask-daybreak). Questions find local
+matches first. Sending a reviewed question to a model requires separate
+host and caller approval in the panel.
 Nothing is installed or started by importing TAF.
 Use one Assistant per caller. Unmount it on logout or when changing grants
 or providers. Keep the application usable when the service is unavailable.

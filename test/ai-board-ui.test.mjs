@@ -195,3 +195,108 @@ test('A13 falls back to local entries after a bad citation or cancelled request'
   assert.equal(request.aborted,true);
   assert.equal(result.result,'second');
 });
+
+const question=['?',{text:'When is the radio swap?'},'enter'];
+for (const [profile,plain] of [['ansi',false],['web',false],['ansi',true]]) {
+  test('A14 shows matching originals without AI on '+(plain?'plain':profile),async()=>{
+    const config={profile,plain};
+    const drafting=await capture(['?',{text:'When is the radio'}],config);
+    assert.match(drafting.text,/ASK DAYBREAK/);
+    assert.match(drafting.text,/When is the radio_/);
+    const answer=await capture([...question,'f3','y'],config);
+    assert.match(answer.text,/LOCAL SOURCES/);
+    assert.match(answer.text,/Sunday radio swap/);
+    assert.match(answer.text,/09:00/);
+    // Plain mode appends a transcript, including the earlier briefing.
+    assert.doesNotMatch(answer.text.slice(answer.text.lastIndexOf('LOCAL SOURCES')),/F3 AI|Gallery picks|REVIEW/);
+    if (profile==='ansi' && !plain)
+      assert.doesNotMatch(decodeCP437(Buffer.from(answer.wireBase64,'base64')),/\x1b\[[\d;]*(?:38|48);[25];/);
+    assert.equal((await capture([...question,'1','escape','1','enter'],config)).result,'swap');
+    const prior=['/',{text:'beacon'},'enter'];
+    const back=await capture([...prior,...question,'escape'],config);
+    assert.match(back.text,/SEARCH RESULTS/);
+    assert.match(back.text,/Beacon keeper/);
+    assert.doesNotMatch(back.text.slice(back.text.lastIndexOf('SEARCH RESULTS')),/radio swap/);
+  });
+}
+
+test('A14 retains the question to edit when it finds nothing and clips new input at 80 characters',async()=>{
+  const blank=await capture(['?','enter']);
+  assert.match(blank.text,/Type a question/);
+  const empty=await capture(['?',{text:'xyz'},'enter']);
+  assert.match(empty.text,/No matches/);
+  const edit=await capture(['?',{text:'xyz'},'enter','backspace','backspace','backspace',{text:'ferry'},'enter','2','enter']);
+  assert.equal(edit.result,'swap');
+  const long=await capture(['?',{text:'x'.repeat(79)+'ab'}]);
+  assert.match(long.text,/80 \/ 80/);
+  assert.match(long.text,/xa_/);
+  assert.doesNotMatch(long.text,/ab_/);
+});
+
+const askKeys=['?',{text:'What is Beacon?'},'enter'];
+test('existing explanation permission does not opt callers into sending questions',async()=>{
+  let calls=0;
+  const app=fixture({async *provider(){calls++;}});
+  const result=await capture([...askKeys,'f3','y','enter'],{},app);
+  assert.equal(calls,0);
+  assert.match(result.text,/Sail by night/);
+  assert.doesNotMatch(result.text,/F3 AI|REVIEW/);
+  assert.equal(result.exited,false);
+});
+
+test('A14 reviews caller text plus the matching source before a single approved request',async()=>{
+  const calls=[];
+  const app=fixture({allowQuestionText:true,async *provider(messages){
+    calls.push(messages);
+    yield '{"answer":"A night sailing game (S1).","refs":["S1"]}';
+  }});
+  const open=[...askKeys,'f3'];
+  const preview=await capture(open,{},app);
+  assert.match(preview.text,/Q +"What is Beacon\?"/);
+  assert.match(preview.text,/S1 +"app \/ Beacon \/ Sail by night\."/);
+  for (const decline of [['n'],['escape'],[{resize:[80,25]},'y']]) {
+    const cancelled=await capture([...open,...decline],{},app);
+    assert.match(cancelled.text,/Cancelled/);
+  }
+  assert.equal(calls.length,0);
+  const panel=await capture([...open,'n','f3','y','enter'],{},app);
+  assert.match(panel.text,/night sailing game/);
+  assert.equal(panel.exited,false);
+  assert.equal(calls.length,1);
+  assert.deepEqual(JSON.parse(calls[0][1].content),{question:'What is Beacon?',
+    evidence:[{ref:'S1',text:'app / Beacon / Sail by night.'}]});
+  assert.equal((await capture([...open,'y','1','enter'],{},app)).result,'app1');
+});
+
+test('A14 requires the last page and retains sources after a bad citation or an abort',async()=>{
+  let calls=0;
+  const app=fixture({allowQuestionText:true,items:[{id:'b',kind:'app',title:'Beacon',summary:'m'.repeat(353)}],
+    async *provider(){calls++;yield '{"answer":"Hidden S2","refs":["S2"]}';}});
+  const open=[...askKeys,'f3'];
+  const partial=await capture([...open,'y'],{},app);
+  assert.match(partial.text,/PgDn Next/);
+  assert.equal(calls,0);
+  const bad=await capture([...open,'pagedown','pagedown','y'],{},app);
+  assert.equal(calls,1);
+  assert.doesNotMatch(bad.text,/Hidden/);
+  assert.match(bad.text,/Model unavailable/);
+  let pending;
+  const slow=fixture({allowQuestionText:true,async *provider(_,{signal}) {
+    pending=signal;
+    await new Promise(resolve=>signal.addEventListener('abort',resolve,{once:true}));
+  }});
+  const aborted=await capture([...open,'y','escape','1','enter'],{},slow);
+  assert.ok(pending.aborted);
+  assert.equal(aborted.result,'app1');
+});
+
+test('A14 hides a withdrawn source and refuses to follow it after dispatch',async()=>{
+  let granted=true;
+  const app=fixture({allowQuestionText:true,authorize:()=>granted,async *provider(){
+    granted=false;
+    yield '{"answer":"Secret answer","refs":["S1"]}';
+  }});
+  const withdrawn=await capture([...askKeys,'f3','y','1','enter'],{},app);
+  assert.doesNotMatch(withdrawn.text,/Secret answer|Sail by night/);
+  assert.equal(withdrawn.exited,false);
+});

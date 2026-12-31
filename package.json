@@ -84,6 +84,7 @@
     "./ai": "./src/ai/index.js",
     "./ai/board": "./src/ai/board.js",
     "./ai/guide": "./src/ai/guide.js",
+    "./ai/ask": "./src/ai/ask.js",
     "./ai/board-ui": "./src/ai/board-ui.js",
     "./ai/orchestration": "./src/ai/orchestration.js",
     "./ai/agent": "./src/ai/agent.js",

@@ -32,7 +32,7 @@ export async function runDemo(ui,{provider}={}) {
   const host=createInvocation({tenant:'northbay',app:'daybreak',user:'visitor',generation:1});
   try {
     const id=await runBoard(ui,{identity:host.identity,items,authorize:id=>published.has(id),
-      provider,enabled:!!provider});
+      provider,enabled:!!provider,allowQuestionText:!!provider});
     return published.has(id) ? id : null;
   } finally { host.dispose(); }
 }

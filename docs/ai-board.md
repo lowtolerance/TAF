@@ -1,4 +1,4 @@
-# A12–A13 · Board intelligence
+# A12–A14 · Board intelligence
 
 Daybreak gives callers one place to check a board's news, apps, files,
 events and help. The briefing and keyboard search work offline. The host
@@ -13,11 +13,12 @@ prints the ID and exits. All the harbor material is fictional.
 | --- | --- |
 | Up, Down, PgUp, PgDn, Home, End | Move through the briefing or matches |
 | / | Start a new search. Backspace edits. Enter with no text restores the briefing |
+| ? | Ask a question across the authorized briefing. Enter retrieves matching sources locally |
 | Enter | Show details, then explicitly return the selected ID from details |
 | M | Mark or unmark a result, up to three in selection order |
 | C | Compare marked entries, or the highlighted entry and up to two following it |
-| 1, 2, 3 | Read the corresponding original source from the comparison |
-| F3 | Review a local explanation request from details or a comparison when AI is enabled |
+| 1, 2, 3 | Read the corresponding source from a comparison or question |
+| F3 | Review a local explanation or comparison when enabled. Questions need a separate opt-in |
 | PgUp, PgDn | Page through details, evidence or an answer |
 | Y | Send once from the last review page |
 | N | Discard the review |
@@ -27,6 +28,63 @@ The panel uses ANSI 16 colors, text labels and a selection marker. It fits
 40×14. At 22 rows and above it adds a decorative harbor skyline. Plain
 output skips the artwork. Below 40×14 callers can resize or exit. Resizing
 during a review cancels that review.
+
+## Ask Daybreak
+
+Press **?**, type **When is the radio swap?** and press **Enter**.
+Read the event time and location directly from S1. Use **1** to inspect
+the original, then **Enter** to request it from the host. **Esc** returns
+to the previous view. Try **Where does the ferry leave?** to see two
+sources. The panel accepts up to 80 printable ASCII characters. Avoid
+passwords and private information. Plain terminals may keep a transcript.
+
+The panel looks across the whole authorized briefing, even if a previous
+search narrowed the list. It ignores common English question words,
+counts distinct words in the title, kind and summary, and shows up to
+three entries tied for best coverage. Title matches break ties, followed
+by briefing order. A match can cover only part of the question. This
+local lookup works with AI off. It does not infer missing facts. With no
+matches, edit the question and retry. No model request is available.
+
+Hosts that already enable explanations must also pass
+`allowQuestionText: true` to `runBoard` to offer model answers. The demo
+sets this only when started with a [local model](#optional-local-explanations).
+**F3** previews the exact question and excerpts. **Y** on the last page
+sends those values with fixed instructions. **Esc**, **N** or resizing
+before confirmation cancels. **Esc** during generation stops the request.
+Check the cited originals before acting. A valid reference establishes
+that an entry was supplied, without establishing the accuracy of the answer.
+
+### Question API
+
+The optional subpath `@lowtolerance/taf/ai/ask` exports `createAsk`.
+The lower-level service accepts the same options as `createBoard`.
+Give it its own explicit policy for questions. Omit the provider and
+`enabled` for entirely local use.
+
+```js
+import {createAsk} from '@lowtolerance/taf/ai/ask';
+
+async function lookup(identity, items, authorize, question) {
+  const ask = createAsk({identity, items, authorize});
+  try {
+    const review = await ask.prepare(question);
+    return await ask.answer(review);
+  } finally {
+    ask.dispose();
+  }
+}
+```
+
+The API accepts up to 80 UTF-16 units, normalizing Unicode for matching
+only. With a trusted provider enabled, show `review.question` and all of
+`review.evidence` before calling `ask.answer(review, {confirm: true, signal})`.
+Only the question and the numbered public excerpts accompany the fixed
+instructions. There is no history. New questions supersede old reviews.
+Each answer consumes its review. A malformed citation or timeout returns
+the local excerpts. Use `ask.sources(review, result.refs)` to resolve the
+citations in order and check current access again before opening a record.
+Discard stale answers after a grant change. End the session on logout.
 
 ## Add the panel to a host
 
