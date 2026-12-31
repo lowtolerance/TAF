@@ -1,0 +1,14 @@
+{
+  "name": "taf-indexed",
+  "version": "1.7.0-experimental.1",
+  "description": "Experimental standalone IDX1 indexed-frame sender",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "engines": {"node": ">=22"},
+  "types": "./index.d.mts",
+  "exports": {
+    ".": {"types": "./index.d.mts", "default": "./index.mjs"},
+    "./negotiation": {"types": "./negotiation.d.mts", "default": "./negotiation.mjs"}
+  }
+}

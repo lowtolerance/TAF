@@ -101,3 +101,33 @@ export function rasterCells({width,height,pitch=width,pixels},w,h,offset,
     else put(x,row,vertical?'▌':'▀',f,paper);
   }
 }
+
+// Screen owns encoding, wide-cell retirement, diffing and corner avoidance.
+export function blocks(screen,frame,cw,ch,caps,hud,compact,history) {
+  const {width,height} = frame;
+  const available = screen.rows - (hud && screen.rows>2 ? 1 : 0);
+  const fit = Math.min(screen.cols*cw/width,available*ch/height);
+  const cols = Math.max(1,Math.round(width*fit/cw));
+  const rows = Math.max(1,Math.round(height*fit/ch));
+  const left = Math.floor((screen.cols-cols)/2), top = Math.floor((available-rows)/2);
+  const classic = caps.encoding==='cp437' || caps.color===16;
+  const quad = !classic && !compact && caps.encoding==='utf8' && !caps.cells && width>=2*cols;
+  screen.clear();
+  screen.hideCursor();
+  rasterCells(frame,cols,rows*2,0,{
+    color:classic || compact ? 16 : caps.color, quadrants:quad, history,
+  },(x,y,g,f,b)=>screen.set(left+x,top+y,g,f,b));
+  if (available < screen.rows) {
+    if (typeof hud === 'function') hud(screen,available);
+    else screen.put(0,available,hud.slice(0,screen.cols-1).replace(/[\x00-\x1f\x7f-\x9f]/g,' '),{fg:15,bg:0});
+  }
+}
+
+export function validFrame(frame) {
+  if (!frame) return false;
+  const {pixels,width,height,pitch=width} = frame;
+  return Number.isSafeInteger(width) && width>0 && width<=8192 &&
+    Number.isSafeInteger(height) && height>0 && height<=8192 && width*height <= 524288 &&
+    pixels instanceof Uint16Array && Number.isSafeInteger(pitch) && pitch >= width &&
+    pixels.length >= (height-1)*pitch + width;
+}

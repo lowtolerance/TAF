@@ -14,6 +14,12 @@ export class TelnetParser {
   }
 
   feed(buf) {
+    // Large text and base64 image chunks normally contain no Telnet commands.
+    // Keep the original detached-buffer contract without staging a JS array.
+    if (this.state==='data' && buf instanceof Uint8Array && buf.length && !buf.includes(IAC)) {
+      this.h.data(Buffer.from(buf));
+      return;
+    }
     let data = [];
     const flush = () => {
       if (data.length) this.h.data(Buffer.from(data));

@@ -73,7 +73,7 @@ try {
       'src/dev/web/index.html','src/dev/web/client.js','src/dev/web/style.css','src/dev/web/mark.svg'])
     assert.ok(files.has(name), name);
   for (const path of files)
-    assert.match(path, /^(src\/|examples\/|docs\/(game|game-persistent|game-sqlite-store|game-async-play|game-competition|game-blocks|game-combat|game-inventory|game-abilities|game-status|game-quests|game-dialogue|game-economy|game-progression|game-factions|game-studio|game-studio-project|game-studio-sim|game-crafting|game-generation|game-spatial|game-multiplayer|game-replication|game-controller|game-animator|game-rig|game-ai|game-behavior|game-navigation|game-perception|game-world|game-assets|2d|platformer|levels|physics|scene3d|scene3d-obj|scene3d-sequence|web|editing|touch|midi|declarative|terminal-fonts|client-negotiation|w10-ecosystem|sprites|tick-audio|exchanges|fixed-step|input-1\.6|sdk|agents|studio|graphics|bitmap|intents|security|registry|roadmap-1\.5|roadmap-1\.6|deep-links|views|responsive|animation|audio|localization|semantics|translation-tools|packages|package-cli|catalog|ssh|components|focus|workbench|widgets|data-entry|development|sqlite|release|live|foundations|panels)\.md$|LICENSE$|CHANGELOG\.md$|README\.md$|package\.json$)/);
+    assert.match(path, /^(src\/|examples\/|packages\/taf-indexed\/(index|negotiation)\.(mjs|d\.mts)$|docs\/(game|game-persistent|game-sqlite-store|game-async-play|game-competition|game-blocks|game-combat|game-inventory|game-abilities|game-status|game-quests|game-dialogue|game-economy|game-progression|game-factions|game-studio|game-studio-project|game-studio-sim|game-crafting|game-generation|game-spatial|game-multiplayer|game-replication|game-controller|game-animator|game-rig|game-ai|game-behavior|game-navigation|game-perception|game-world|game-assets|2d|platformer|levels|physics|scene3d|scene3d-obj|scene3d-sequence|web|editing|touch|midi|declarative|terminal-fonts|client-negotiation|w10-ecosystem|sprites|tick-audio|exchanges|fixed-step|input-1\.6|sdk|agents|studio|graphics|bitmap|intents|security|registry|roadmap-1\.5|roadmap-1\.6|deep-links|views|responsive|animation|audio|localization|semantics|translation-tools|packages|package-cli|catalog|ssh|components|focus|workbench|widgets|data-entry|development|sqlite|release|live|foundations|panels)\.md$|LICENSE$|CHANGELOG\.md$|README\.md$|package\.json$)/);
 
   writeFileSync(join(dir,'package.json'), '{"private":true,"type":"module"}');
   npm(dir, 'install', '--no-save', join(dir,pkg.filename));
@@ -150,6 +150,13 @@ try {
   writeFileSync(join(dir,'probe.mjs'),`
     import assert from 'node:assert/strict';
     import {captureApp,assertCleanCapture} from '@lowtolerance/taf/testing';
+    import {indexedDisplay} from '@lowtolerance/taf/term/indexed';
+    import {MemoryTransport} from '@lowtolerance/taf/transport/memory';
+    import {TerminalSession} from '@lowtolerance/taf/session';
+    const terminal = new TerminalSession(new MemoryTransport());
+    const image = indexedDisplay(terminal);
+    assert.equal(image.present({width:320,height:200,indices:new Uint8Array(64000),palette:new Uint8Array(768)}),'blocks');
+    terminal.close();
     import actions from './actions.js';
     import pulse from './node_modules/@lowtolerance/taf/examples/pulse-lab/src/app.js';
     for (const profile of ['ansi','modern','web']) {

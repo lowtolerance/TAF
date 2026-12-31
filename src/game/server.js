@@ -1,5 +1,5 @@
 import {copy} from './game-data.js';
-import {createGameStream} from './replication.js';
+import {createRoomStreams} from './replication.js';
 
 const count=(n,min,max=Number.MAX_SAFE_INTEGER)=>Number.isSafeInteger(n) && n>=min && n<=max;
 const name=s=>typeof s==='string' && /^[a-zA-Z0-9_.:/-]{1,128}$/.test(s);
@@ -49,6 +49,7 @@ export function createGameServer({game,initial,update,validate,capacity=4,specta
     count(perTick,1,16) && count(recordBytes,0,maxLog),'limits');
   for (const cb of [validate,include,describe]) check(cb===undefined || typeof cb==='function','callback');
   const clock=timeline(initial,update,historyTicks);
+  const streams=createRoomStreams(include,describe);
   const seats=new Map(), log=[];
   const first=clock.current;
   const header={version:1,game,historyTicks,perTick,initial:first};
@@ -60,8 +61,8 @@ export function createGameServer({game,initial,update,validate,capacity=4,specta
   // Identity always comes from the host. No input packet can set its player
   // number, issue a command for a peer, or replace an active connection.
   function attach(seat) {
-    const stream=createGameStream();
     const viewer=Object.freeze({id:seat.id,spectator:seat.spectator});
+    const stream=streams.open(viewer);
     const active=()=>seat.link===link && !closed && seats.get(seat.identity)===seat;
     function input(sequence,value,seen=clock.current.tick) {
       if (!available() || !active() || viewer.spectator || seat.queue.length>=perTick ||
@@ -82,14 +83,12 @@ export function createGameServer({game,initial,update,validate,capacity=4,specta
       const state=clock.at(clock.current.tick-(viewer.spectator ? spectatorDelay : 0));
       if (!state) return null;
       busy=true;
-      try {
-        const visible=include ? entity=>include(viewer,entity,state)===true : undefined;
-        const meta=describe ? describe(viewer,state) : state.meta;
-        return stream.publish({...state,meta},visible);
-      } finally { busy=false; }
+      try { return stream.publish(state); }
+      finally { busy=false; }
     }
     function retire(reserve) {
       if (!available() || !active()) return false;
+      stream.reset();
       seat.link=null;
       if (reserve && !seat.spectator && reconnectTicks) seat.until=clock.current.tick+reconnectTicks;
       else seats.delete(seat.identity);
@@ -127,6 +126,7 @@ export function createGameServer({game,initial,update,validate,capacity=4,specta
       const commands=Object.freeze(active.flatMap(p=>p.queue));
       const frame=Object.freeze({players,commands});
       const result=clock.advance(frame);
+      streams.clear();
       for (const seat of active) {
         seat.processed=seat.next-1;
         seat.queue.length=0;
@@ -147,7 +147,13 @@ export function createGameServer({game,initial,update,validate,capacity=4,specta
     get recording(){return remaining>=0;},
     join,resume,step,at:clock.at,
     recordingData:()=>remaining<0 ? null : Object.freeze({...header,frames:Object.freeze(log.slice())}),
-    close(){ check(!busy,'close'); closed=true; seats.clear(); },
+    close(){
+      check(!busy,'close');
+      for (const seat of seats.values()) seat.link?.resync();
+      closed=true;
+      streams.clear();
+      seats.clear();
+    },
   });
 }
 

@@ -5,6 +5,17 @@ Give each authenticated player and spectator a separate stream. The
 Use `connection.read()` and `connection.ack(revision)` there. For a custom
 host, use the same stream directly.
 
+## Reuse public changes safely
+
+A room can share frozen entity lists and movement arrays for the same
+simulation snapshot, ordered visible IDs and acknowledged projection. Each
+read still evaluates the host's visibility policy and `describe` callback.
+Keep private inventory in that callback. A snapshot's default `meta` is public.
+Connection identifiers, revision counters, ACK history and resynchronization
+remain per connection. A stalled peer cannot select another peer's baseline.
+Room caches hold up to 16 projections and 16 patches per selected snapshot
+and clear on step or close. Custom streams retain their own copies.
+
 ## Send only what this viewer can see
 
 ```js

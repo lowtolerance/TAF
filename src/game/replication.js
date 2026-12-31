@@ -57,9 +57,31 @@ function validStream(id) {
   return typeof id==='string' && id.length>=1 && id.length<=128;
 }
 
+const maxShared=16;
+function changes(current,previous,cache) {
+  // Equal revision numbers on two links can refer to different visible sets
+  // or different ticks. Compare both actual projections by identity.
+  const hit=cache?.find(entry=>entry.current===current && entry.previous===previous);
+  if (hit) return hit.patch;
+  const entities=[],moves=[],removed=[];
+  for (const [id,row] of current) {
+    const old=previous?.get(id);
+    if (!old || !sameAttributes(row,old)) entities.push(row);
+    else if (old.x!==row.x || old.y!==row.y || old.z!==row.z)
+      moves.push(Object.freeze(row.z===undefined ? [id,row.x,row.y] : [id,row.x,row.y,row.z]));
+  }
+  if (previous) for (const id of previous.keys()) if (!current.has(id)) removed.push(id);
+  const patch=Object.freeze({entities:Object.freeze(entities),moves:Object.freeze(moves),removed:Object.freeze(removed)});
+  if (cache) {
+    if (cache.length===maxShared) cache.shift();
+    cache.push({current,previous,patch});
+  }
+  return patch;
+}
+
 // Publish from the last ACK that is still in the window. A missing ACK
 // never turns an unconfirmed packet into a dependency of its successor.
-export function createGameStream({capacity=16,streamId='game-'+(++nextStream)}={}) {
+function sender({capacity=16,streamId='game-'+(++nextStream)},project) {
   bound(capacity,64);
   check(validStream(streamId));
   const history=new Map();
@@ -67,29 +89,16 @@ export function createGameStream({capacity=16,streamId='game-'+(++nextStream)}={
 
   function publish(snapshot,include) {
     check(!publishing && (include===undefined || typeof include==='function'));
-    const view=copy(snapshot);
-    fields(view,['tick','entities','meta']);
-    check(valid(view.tick) && view.tick>=tick && positive(revision+1));
-    const previous=history.get(accepted);
-    let current;
+    check(positive(revision+1));
     publishing=true;
-    try { current=index(view.entities,include); }
-    finally { publishing=false; }
-    // An omitted metadata field becomes an explicit null on the wire.
-    if (view.meta===undefined) check(text.encode(JSON.stringify({...view,meta:null})).length<=snapshotLimit);
-    const entities=[],moves=[],removed=[];
-    for (const [id,row] of current) {
-      const old=previous?.get(id);
-      if (!old || !sameAttributes(row,old)) entities.push(row);
-      else if (old.x!==row.x || old.y!==row.y || old.z!==row.z)
-        moves.push(Object.freeze(row.z===undefined ? [id,row.x,row.y] : [id,row.x,row.y,row.z]));
-    }
-    if (previous) for (const id of previous.keys()) if (!current.has(id)) removed.push(id);
-    tick=view.tick;
-    keep(history,++revision,current,capacity);
-    return Object.freeze({streamId,revision,tick,base:previous ? accepted : 0,
-      entities:Object.freeze(entities),moves:Object.freeze(moves),removed:Object.freeze(removed),
-      meta:view.meta??null});
+    try {
+      const view=project(snapshot,include,tick);
+      const previous=history.get(accepted);
+      const patch=changes(view.current,previous,view.cache);
+      tick=view.tick;
+      keep(history,++revision,view.current,capacity);
+      return Object.freeze({streamId,revision,tick,base:previous ? accepted : 0,...patch,meta:view.meta});
+    } finally { publishing=false; }
   }
 
   function ack(number) {
@@ -103,6 +112,50 @@ export function createGameStream({capacity=16,streamId='game-'+(++nextStream)}={
     accepted=0;
   }
   return Object.freeze({streamId,publish,ack,reset,get revision(){return revision;}});
+}
+
+export function createGameStream(options={}) {
+  return sender(options,(snapshot,include,tick)=>{
+    const view=copy(snapshot);
+    fields(view,['tick','entities','meta']);
+    check(valid(view.tick) && view.tick>=tick);
+    const current=index(view.entities,include);
+    // An omitted metadata field becomes an explicit null on the wire.
+    if (view.meta===undefined) check(text.encode(JSON.stringify({...view,meta:null})).length<=snapshotLimit);
+    return {tick:view.tick,current,meta:view.meta??null};
+  });
+}
+
+// Internal to createGameServer. Only the room's validated, deeply frozen
+// timeline can lend rows to the cache. Custom streams always copy their input.
+export function createRoomStreams(include,describe) {
+  const frames=new Map();
+  function project(state,viewer) {
+    let frame=frames.get(state);
+    if (!frame) {
+      // Replacing null in the full snapshot leaves this many UTF-8 bytes
+      // for the viewer's metadata, before any interest filtering.
+      const limit=describe ? snapshotLimit+4-text.encode(JSON.stringify({...state,meta:null})).length : 0;
+      frame={views:new Map(),patches:[],limit};
+      frames.set(state,frame);
+    }
+    const meta=describe ? copy(describe(viewer,state),frame.limit,31) : state.meta;
+    // Policies can change even between reads of the same tick. The exact
+    // ordered IDs identify a projection only within this immutable snapshot.
+    const rows=include ? state.entities.filter(row=>include(viewer,row,state)===true) : state.entities;
+    const key=include ? rows.map(row=>row.id).join(',') : '';
+    let current=frame.views.get(key);
+    if (!current) {
+      current=new Map();
+      for (const row of rows) current.set(row.id,row);
+      keep(frame.views,key,current,maxShared);
+    }
+    return {tick:state.tick,current,meta,cache:frame.patches};
+  }
+  return {
+    open:viewer=>sender({},state=>project(state,viewer)),
+    clear:()=>frames.clear(),
+  };
 }
 
 function applyChanges(base,{entities,moves,removed}) {

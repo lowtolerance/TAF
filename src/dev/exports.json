@@ -349,40 +349,40 @@
     "blockPair":{"category":"value","kind":"function","spans":[[0,283,3]]}
   }},
   "@lowtolerance/taf/term/caps":{"declaration":"src/term/caps.d.ts","exports":{
-    "Capabilities":{"category":"type","kind":"interface","spans":[[311,429,12]]},
-    "PALETTE16":{"category":"value","kind":"variable","spans":[[497,534,18]]},
-    "PROFILES":{"category":"value","kind":"variable","spans":[[444,482,17]]},
+    "Capabilities":{"category":"type","kind":"interface","spans":[[311,568,12]]},
+    "PALETTE16":{"category":"value","kind":"variable","spans":[[636,673,21]]},
+    "PROFILES":{"category":"value","kind":"variable","spans":[[583,621,20]]},
     "Profile":{"category":"type","kind":"interface","spans":[[144,310,5]]},
     "ProfileName":{"category":"type","kind":"typealias","spans":[[91,143,4]]},
-    "capsForTerm":{"category":"value","kind":"function","spans":[[698,797,21]]},
-    "classicColor":{"category":"value","kind":"function","spans":[[798,931,23]]},
-    "colorSgr":{"category":"value","kind":"function","spans":[[1129,1216,27]]},
-    "makeCaps":{"category":"value","kind":"function","spans":[[536,697,20]]},
-    "nearest16":{"category":"value","kind":"function","spans":[[983,1032,25]]},
-    "nearest256":{"category":"value","kind":"function","spans":[[932,982,24]]},
-    "sameColor":{"category":"value","kind":"function","spans":[[1033,1128,26]]},
-    "sgr":{"category":"value","kind":"function","spans":[[1217,1299,28]]}
+    "capsForTerm":{"category":"value","kind":"function","spans":[[895,994,24]]},
+    "classicColor":{"category":"value","kind":"function","spans":[[995,1128,26]]},
+    "colorSgr":{"category":"value","kind":"function","spans":[[1326,1413,30]]},
+    "makeCaps":{"category":"value","kind":"function","spans":[[675,894,23]]},
+    "nearest16":{"category":"value","kind":"function","spans":[[1180,1229,28]]},
+    "nearest256":{"category":"value","kind":"function","spans":[[1129,1179,27]]},
+    "sameColor":{"category":"value","kind":"function","spans":[[1230,1325,29]]},
+    "sgr":{"category":"value","kind":"function","spans":[[1414,1496,31]]}
   }},
   "@lowtolerance/taf/term/client":{"declaration":"src/term/client.d.ts","exports":{
-    "AudioState":{"category":"type","kind":"interface","spans":[[2579,2777,59]]},
-    "ClientCaps":{"category":"type","kind":"typealias","spans":[[1833,1942,47]]},
-    "ClientChoices":{"category":"type","kind":"typealias","spans":[[1738,1832,46]]},
+    "AudioState":{"category":"type","kind":"interface","spans":[[2644,2842,60]]},
+    "ClientCaps":{"category":"type","kind":"typealias","spans":[[1871,1980,48]]},
+    "ClientChoices":{"category":"type","kind":"typealias","spans":[[1776,1870,47]]},
     "ClientDefinition":{"category":"type","kind":"interface","spans":[[250,454,6]]},
-    "ClientDiagnostics":{"category":"type","kind":"interface","spans":[[3721,4758,89]]},
-    "ClientFeatures":{"category":"type","kind":"interface","spans":[[811,1576,20]]},
+    "ClientDiagnostics":{"category":"type","kind":"interface","spans":[[3786,4874,90]]},
+    "ClientFeatures":{"category":"type","kind":"interface","spans":[[811,1614,20]]},
     "ClientIdentity":{"category":"type","kind":"interface","spans":[[455,654,12]]},
-    "ClientReport":{"category":"type","kind":"interface","spans":[[1577,1737,41]]},
-    "DetectionOptions":{"category":"type","kind":"interface","spans":[[1943,2239,48]]},
-    "ViewCapabilities":{"category":"type","kind":"interface","spans":[[2778,3548,67]]},
-    "capabilitiesFor":{"category":"value","kind":"function","spans":[[3549,3719,87]]},
-    "clientCaps":{"category":"value","kind":"function","spans":[[2240,2322,55]]},
-    "clientDiagnostics":{"category":"value","kind":"function","spans":[[4759,4961,109]]},
+    "ClientReport":{"category":"type","kind":"interface","spans":[[1615,1775,42]]},
+    "DetectionOptions":{"category":"type","kind":"interface","spans":[[1981,2304,49]]},
+    "ViewCapabilities":{"category":"type","kind":"interface","spans":[[2843,3613,68]]},
+    "capabilitiesFor":{"category":"value","kind":"function","spans":[[3614,3784,88]]},
+    "clientCaps":{"category":"value","kind":"function","spans":[[2305,2387,56]]},
+    "clientDiagnostics":{"category":"value","kind":"function","spans":[[4875,5077,111]]},
     "clients":{"category":"value","kind":"variable","spans":[[668,704,16]]},
-    "detectClient":{"category":"value","kind":"function","spans":[[2390,2578,58]]},
+    "detectClient":{"category":"value","kind":"function","spans":[[2455,2643,59]]},
     "identifyClient":{"category":"value","kind":"function","spans":[[706,809,17]]},
-    "inspectClient":{"category":"value","kind":"function","spans":[[2323,2389,56]]},
-    "openLocalSession":{"category":"value","kind":"function","spans":[[4963,5260,112]]},
-    "openRemoteSession":{"category":"value","kind":"function","spans":[[5262,5535,116]]}
+    "inspectClient":{"category":"value","kind":"function","spans":[[2388,2454,57]]},
+    "openLocalSession":{"category":"value","kind":"function","spans":[[5079,5376,114]]},
+    "openRemoteSession":{"category":"value","kind":"function","spans":[[5378,5651,118]]}
   }},
   "@lowtolerance/taf/term/cp437":{"declaration":"src/term/cp437.d.ts","exports":{
     "decodeCP437":{"category":"value","kind":"function","spans":[[94,148,3]]},
@@ -415,8 +415,13 @@
     "patchFont":{"category":"value","kind":"function","spans":[[144,414,5]]}
   }},
   "@lowtolerance/taf/term/frame-pace":{"declaration":"src/term/frame-pace.d.ts","exports":{
-    "FrameLink":{"category":"type","kind":"interface","spans":[[0,563,2]]},
-    "FramePace":{"category":"value","kind":"class","spans":[[565,1320,16]]}
+    "FrameLink":{"category":"type","kind":"interface","spans":[[0,725,2]]},
+    "FramePace":{"category":"value","kind":"class","spans":[[727,1911,18]]}
+  }},
+  "@lowtolerance/taf/term/indexed":{"declaration":"src/term/indexed.d.ts","exports":{
+    "IndexedDisplay":{"category":"type","kind":"interface","spans":[[363,708,12]]},
+    "IndexedFrame":{"category":"type","kind":"interface","spans":[[139,362,4]]},
+    "indexedDisplay":{"category":"value","kind":"function","spans":[[709,978,21]]}
   }},
   "@lowtolerance/taf/term/input":{"declaration":"src/term/input.d.ts","exports":{
     "KeyInput":{"category":"type","kind":"interface","spans":[[256,577,7,"src/ui/view.d.ts"]]},

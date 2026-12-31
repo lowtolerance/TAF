@@ -170,3 +170,7 @@ obey the session byte limit. At 32 KiB or less the encoder caps Sixel at
 64 colors, tries the source size if enlargement exceeds the budget, then
 uses text if necessary. Slow links use text and blocked writes defer.
 See [Studio](studio.md#bitmap-plasma) for the bundled sample.
+
+## Indexed host frames
+
+Import `indexedDisplay` from `@lowtolerance/taf/term/indexed` for native 320×200 palette sources. It accepts `{width,height,indices,palette}` or a regular RGB565 frame. With no options it draws text. After explicit [client negotiation](client-negotiation.md), choose `{request:'auto'}` for per-frame selection and `motion:true` to try bounded extra prediction. Supply final display RGB values in the palette. The producer owns any gamma or DAC conversion. Use `reset()` after external image loss and `release()` when leaving the display. The next eligible native frame starts a fresh reference.

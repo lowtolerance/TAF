@@ -21,6 +21,7 @@ export interface ClientFeatures {
   readonly sixel?: boolean;
   readonly cellWidth?: number;
   readonly cellHeight?: number;
+  readonly indexedGraphics?: boolean;
   readonly kittyGraphics?: boolean;
   readonly kittyKeyboardFlags?: number;
   readonly focusTracking?: boolean;
@@ -50,7 +51,7 @@ export interface DetectionOptions {
   plain?: boolean;
   choices?: ClientChoices;
   /** Explicit host permissions. Kitty also permits sending the APC query. */
-  allow?: {keyboard?: boolean; pixelMouse?: boolean; mouse?: boolean; sixel?: boolean; kittyGraphics?: boolean};
+  allow?: {indexedGraphics?: boolean; keyboard?: boolean; pixelMouse?: boolean; mouse?: boolean; sixel?: boolean; kittyGraphics?: boolean};
 }
 export function clientCaps(base: ClientCaps, choices?: ClientChoices): ClientCaps;
 export function inspectClient(transport: Transport): ClientReport;
@@ -96,7 +97,8 @@ export interface ClientDiagnostics {
     readonly pointerMode: 'cells'|'none'|'sgr'|'pixel'|'legacy';
     readonly graphics: import('./bitmap.js').GraphicsMode;
     /** Live session-owned pixel layer. Text when no layer is installed. */
-    readonly activeGraphics: import('./bitmap.js').GraphicsMode;
+    readonly activeGraphics: import('./bitmap.js').GraphicsMode | 'indexed';
+    readonly indexedGraphics?:boolean;
   };
   readonly reasons: readonly string[];
   readonly counters: null | Readonly<NonNullable<TerminalSession['diagnostics']> & {

@@ -2,6 +2,8 @@
 
 ## 1.7 experimental (unreleased)
 
+- [R3 integration](docs/integration-r3.md) adds per-session frame pacing, optional IDX1 negotiation and native palette frames, early SSH TCP_NODELAY and safe reuse of public multiplayer changes. Run `npm run check:r3` and `npm run bench:r3`.
+
 - [R2 integration](docs/integration-r2.md) adds native ANSI and indexed artwork to earlier demos, shared bitmap sampling, classic interface palettes and a 28-example display matrix. A blocked resize now waits for the new grid before displaying another frame.
 
 - [R1 integration](docs/integration-r1.md) restores live graphics fallback, native ANSI 16 sampling, rendering and scheduling optimizations, plain Horizon navigation and offline web startup. Adds `presentationTiers`, `assertProgressiveApp` and `npm run check:r1`.

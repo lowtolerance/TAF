@@ -1,3 +1,4 @@
+import { advertised, probe as versionQuery } from '../../packages/taf-indexed/negotiation.mjs';
 import { randomInt } from 'node:crypto';
 import { identity, versionIdentity } from './registry.js';
 
@@ -6,8 +7,8 @@ const modern = '\x1b[>0q\x1b[16t\x1b[?u\x1b[?1004$p\x1b[?1006$p\x1b[?1016$p\x1b[
 const modes = {1006:'sgrMouse',2004:'bracketedPaste',2026:'synchronizedOutput'};
 
 // No cursor reports, DSR, visible characters, mode changes, clipboard or audio.
-// Each batch ends in DA1. Only ask CTerm questions after its signature.
-export function probe(initial, graphics, send, finish) {
+// Multi-query batches end in DA1. A single IDX1 query takes only XTVERSION.
+export function probe(initial, graphics, send, finish, {indexed=false,onlyVersion=false}={}) {
   const features = {};
   let client = initial, stage, id, live = true;
   function ask(next,query) {
@@ -16,6 +17,14 @@ export function probe(initial, graphics, send, finish) {
   }
   function consume(seq) {
     if (!stage) return false;
+    if (stage === 'version') {
+      if (!/^\x1bP>\|[ -~]{1,96}\x1b\\$/.test(seq)) return false;
+      if (live) {
+        features.indexedGraphics = advertised(seq);
+        finish();
+      }
+      return true;
+    }
     let m;
     if ((m = /^\x1b\[=67;84;101;114;109;(\d{1,5});(\d{1,5})c$/.exec(seq))) {
       if (!live) { stage = undefined; return true; }
@@ -36,7 +45,7 @@ export function probe(initial, graphics, send, finish) {
         finish();
         return true;
       }
-      let batch = modern;
+      let batch = indexed ? modern.replace('\x1b[>0q',versionQuery) : modern;
       if (graphics) {
         id = randomInt(1,0x7fffffff);
         batch += '\x1b_Gi='+id+',s=1,v=1,a=q,t=d,f=24;AAAA\x1b\\';
@@ -55,7 +64,10 @@ export function probe(initial, graphics, send, finish) {
     }
     if (stage === 'identify') return false;
     if ((m = /^\x1bP>\|([ -~]{1,96})\x1b\\$/.exec(seq))) {
-      if (live) client = versionIdentity(m[1]) ?? client;
+      if (live) {
+        client = versionIdentity(m[1]) ?? client;
+        if (indexed) features.indexedGraphics = advertised(seq);
+      }
     } else if ((m = /^\x1b\[6;(\d{1,5});(\d{1,5})t$/.exec(seq))) {
       const height = Number(m[1]), width = Number(m[2]);
       if (live && height && width && height <= 512 && width <= 512)
@@ -73,7 +85,7 @@ export function probe(initial, graphics, send, finish) {
     return true;
   }
   return {
-    consume, start:() => ask('identify',DA),
+    consume, start:() => onlyVersion ? ask('version',versionQuery) : ask('identify',DA),
     stop(status) {
       live = false;
       if (status === 'complete') stage = undefined;

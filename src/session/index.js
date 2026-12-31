@@ -133,7 +133,10 @@ export class TerminalSession {
     this.screen = new Screen(cols, rows);
     let forceReduced = false;
     const output = {
-      frameBytes:0,
+      frameBytes:0, linkBytesPerSecond,
+      get queuedBytes() { return observe ? backlog(transport) : undefined; },
+      statusCapable:!plain && !transport.cells && createDecoder===createKeyDecoder &&
+        ['ssh','telnet'].includes(transport.kind),
       get encoding() { return transport.caps?.encoding==='cp437' ? 'cp437' : 'utf8'; },
       plain, cells:!!transport.cells,
       get color() { return plain ? 0 : transport.caps?.color ?? 'truecolor'; },
@@ -151,7 +154,8 @@ export class TerminalSession {
       bitmapBudget:()=>link.bitmapBytes,
       graphics:() => {
         const {kittyGraphics,sixel,cellWidth,cellHeight,encoding,color,graphicsDisabled} = transport.caps ?? {};
-        return {graphicsDisabled,sixelColors:transport.caps?.sixelColors,kittyGraphics:link.bitmapBytes > 0 && kittyGraphics,sixel:link.bitmapBytes > 0 && sixel,cellWidth,cellHeight,encoding,color,plain,cells:!!transport.cells};
+        return {graphicsDisabled,indexedGraphics:link.bitmapBytes > 0 && transport.caps?.indexedGraphics===true,
+          sixelColors:transport.caps?.sixelColors,kittyGraphics:link.bitmapBytes > 0 && kittyGraphics,sixel:link.bitmapBytes > 0 && sixel,cellWidth,cellHeight,encoding,color,plain,cells:!!transport.cells};
       },
       resetReader:plain ? () => this.#plain.clear() : undefined,
       onSemantics:plain ? items => { this.#plain.capture(items); onSemantics?.(items); } : onSemantics,
