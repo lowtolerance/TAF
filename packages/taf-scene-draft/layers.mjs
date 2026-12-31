@@ -79,6 +79,51 @@ export function plane(E, out, tags, bank, pal, per, y0, y1, x, y, first, cols, r
   }
 }
 
+/**
+ * A tile map whose columns scroll on their own. Tables across and down hold one number for each eight-pixel column, counted from the
+ * left edge of the first tile. 0 leaves the column alone. Otherwise it is one more than the scroll to use instead of the layer's own.
+ */
+export function columns(E, out, tags, bank, pal, per, y0, y1, x, y, first, cols, rows, pri, tag, mask, mosaic, across, down) {
+  const {
+      w,
+      tiles,
+      cells,
+      attrs,
+      bank: slots,
+      palette,
+      colors,
+      tables: T,
+      setup: {
+        page: [pw, ph],
+      },
+    } = E,
+    W = pw * 8 * cols,
+    H = ph * 8 * rows,
+    wrap = (v, n) => ((v % n) + n) % n;
+  for (let l = y0; l < y1; l++) {
+    const line = mosaic > 1 ? l - (l % mosaic) : l;
+    for (let i = 0; i < w; i++) {
+      const s = (mosaic > 1 ? i - (i % mosaic) : i) + wrap(x, 8),
+        k = s >> 3,
+        a = across ? T[across - 1][k] : 0,
+        d = down ? T[down - 1][k] : 0,
+        tx = wrap(a ? a - 1 + s : x - wrap(x, 8) + s, W),
+        ty = wrap(d ? d - 1 + line : y + line - y0, H),
+        col = tx >> 3,
+        row = ty >> 3,
+        c = (first + ((row / ph) | 0) * cols + ((col / pw) | 0)) * ph * pw + (row % ph) * pw + (col % pw),
+        look = attrs[c];
+      if (pri && (look & 64 ? 2 : 1) !== pri) continue;
+      const v = tiles[slots[bank + cells[c]] * 64 + (look & 32 ? 7 - (ty & 7) : ty & 7) * 8 + (look & 16 ? 7 - (tx & 7) : tx & 7)],
+        o = l * w + i;
+      if (!v || (mask && !inside(T, mask, l, i))) continue;
+      if (E.cover) cover(E, o);
+      out[o] = colors[palette[(pal + (look & 15) * per + v) % palette.length]];
+      tags[o] = tag;
+    }
+  }
+}
+
 // Work out which sprite wins at each pixel, once, then let each pass pick its own priority.
 // limit counts sprites on a line. strips counts tiles, from the last sprite back when it is negative.
 export function winners(E, bank, pal, y0, y1, limit, strips) {

@@ -2,7 +2,7 @@
 // It keeps tiles, maps, palettes, sprites, images and voices, and runs whatever drawing list it was sent.
 import { inflateRawSync } from 'node:zlib';
 import { canvas, mix2, clamp3 } from './canvas.mjs';
-import { blend, fade, light, mix, objects, plane, sheet, shut, turn, winners } from './layers.mjs';
+import { blend, columns, fade, light, mix, objects, plane, sheet, shut, turn, winners } from './layers.mjs';
 import { paint, readPaint } from './paint.mjs';
 import { ShapeCoder, Shapes } from './shapes.mjs';
 import { Player, readHall } from './player.mjs';
@@ -134,6 +134,19 @@ export class Engine {
     const { setup: s } = this;
     if (e.k === 'tiles') e.data.forEach((d, i) => this.tiles.set(d, (e.at + i) * 64));
     else if (e.k === 'bank') for (let i = 0; i < e.n; i++) this.bank[e.at + i] = e.slot + i;
+    else if (e.k === 'banks') for (const [n, slot, many] of e.runs) for (let i = 0; i < many; i++) this.bank[n + i] = slot + i;
+    else if (e.k === 'redraw') {
+      // Read every old tile before changing any, since one tile's new number can be another's old one.
+      const now = e.xor && e.off !== undefined ? e.n.map((n, i) => {
+              const was = this.shown(n + e.off, e.depth);
+              return e.data[i].map((v, j) => v ^ was[j]);
+            }) : e.data;
+      e.n.forEach((n, i) => {
+        if (e.at[i] < 0 || e.at[i] >= TILES || n >= this.bank.length) throw Error('Bad tile');
+        this.tiles.set(now[i], e.at[i] * 64);
+        this.bank[n] = e.at[i];
+      });
+    }
     else if (e.k === 'cells' || e.k === 'attrs') {
       const [pw, ph] = s.page,
         b = e.k === 'cells' ? 1 : s.block,
@@ -167,6 +180,12 @@ export class Engine {
     }
   }
 
+  /** The artwork a tile number shows now, cut to a number of bit planes. */
+  shown(n, depth) {
+    const at = (this.bank[n] ?? 0) * 64;
+    return this.tiles.slice(at, at + 64).map(v => v & ((1 << depth) - 1));
+  }
+
   draw(groups, list, patches = []) {
     const { g, w, h } = this,
       b = g.b,
@@ -195,6 +214,7 @@ export class Engine {
         target = a[0] === 1;
         this.cover = a[0] === 2;
       } else if (name === 'plane') plane(this, target ? this.under : b, target ? this.underTags : this.tags, ...a);
+      else if (name === 'columns') columns(this, target ? this.under : b, target ? this.underTags : this.tags, ...a);
       else if (name === 'turn') turn(this, target ? this.under : b, target ? this.underTags : this.tags, ...a);
       else if (name === 'objects') {
         const [bank, pal, y0, y1, limit, strips, ...rest] = a,
@@ -352,7 +372,13 @@ function readEdits(r, plain, fields, surfaces, E) {
   const out = [],
     { b } = r,
     n = () => r.u(),
-    run = (k, f) => Array.from({ length: k }, f);
+    run = (k, f) => Array.from({ length: k }, f),
+    tile = depth => {
+      const px = new Uint8Array(64);
+      for (let p = 0; p < depth; p++)
+        for (let y = 0; y < 8; y++) for (let x = 0, v = b[r.i++]; x < 8; x++) px[y * 8 + x] |= ((v >> (7 - x)) & 1) << p;
+      return px;
+    };
   for (let k; (k = b[r.i++]);) {
     if (k === 1 || k === 8) {
       const depth = k === 8 ? n() : plain,
@@ -361,11 +387,31 @@ function readEdits(r, plain, fields, surfaces, E) {
       out.push({
         k: 'tiles',
         at,
-        data: run(count, () => {
-          const px = new Uint8Array(64);
-          for (let p = 0; p < depth; p++)
-            for (let y = 0; y < 8; y++) for (let x = 0, v = b[r.i++]; x < 8; x++) px[y * 8 + x] |= ((v >> (7 - x)) & 1) << p;
-          return px;
+        data: run(count, () => tile(depth)),
+      });
+    } else if (k === 18) {
+      const e = { k: 'redraw', depth: n(), off: n() ? r.v() : undefined, xor: true },
+        many = n();
+      let at = -1;
+      e.n = run(many, () => (at += n() + 1));
+      at = -1;
+      e.at = run(many, () => (at += r.v() + 1));
+      e.data = run(many, () => tile(e.depth));
+      out.push(e);
+    } else if (k === 19) {
+      const many = n(),
+        gaps = run(many, n),
+        steps = run(many, () => r.v()),
+        sizes = run(many, n);
+      let to = 0,
+        slot = 0;
+      out.push({
+        k: 'banks',
+        runs: sizes.map((size, i) => {
+          const one = [(to += gaps[i]), (slot += steps[i]), size];
+          to += size;
+          slot += size;
+          return one;
         }),
       });
     } else if (k === 2) out.push({ k: 'bank', at: n(), slot: n(), n: n() });

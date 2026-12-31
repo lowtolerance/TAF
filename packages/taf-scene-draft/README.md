@@ -16,6 +16,8 @@ The client holds one small 2D and sound engine that knows nothing about any cons
 - **Painted surfaces:** pictures the program draws itself, changed by copies, boxes and new pixels. They can scroll, wrap like video memory, stretch and turn.
 - **Covering:** each pixel remembers what it covered, for blending by sixteenths. Fades toward white or black.
 - **Marks:** points in the drawing list where memory changes partway down the screen.
+- **Redrawn tiles:** new artwork as its difference from the tile it replaces.
+- **Columns:** a layer whose eight-pixel columns scroll separately.
 - **Patches:** exact pixels, sent when the general rules miss something.
 - **Voices:** waveform and noise voices with timed changes, mixed through a loudness curve, in mono or stereo. Waveforms can be replaced while running.
 - **Recordings and FM:** packed sounds sent once in pieces, eight-tap echo, and FM voices with up to four operators, four waveforms, tremolo and vibrato.
@@ -44,7 +46,7 @@ Binary packets, picture and sound for the consoles, picture only for Highball. T
 | Highball, 15 fps | 276 | 4.1 | under 84 ms for 95% of frames |
 | Highball, 30 fps | 212 | 6.4 | does not fit, falls seconds behind |
 
-- Every pixel matches the emulator in 136,028 frames: nine Game Boy, seven Game Boy Advance, two NES and two Genesis games, six DOS programs, and 39 SNES test programs. No complete SNES game has been tried.
+- Every pixel matches the emulator in 136,028 frames: nine Game Boy, seven Game Boy Advance, two NES and two Genesis games, six DOS programs, and 39 SNES test programs. Since then five complete SNES games and nine Super FX programs have matched too.
 - PlayStation adds 27,460 frames from two homebrew games and 43 demos and test programs, also without a wrong pixel.
 - Sound has the same loudness and pitch, but is not sample exact. Typical differences are 0.1 to 1.9 dB by console, and 2.6 to 5 dB for compressed streams.
 - About 50 of Highball's 85,654 pixels differ per frame, 10 of them by more than one shade. Its artwork is sent once, about 475 KB as base64 including the street.
@@ -62,7 +64,7 @@ The console translators are in TAF-Retro on `experimental/nes-stream`, under `ex
 
 ## Before this could be a protocol
 
-- Each new kind of console has needed additions here, all general. Known gaps are 512-pixel and interlaced modes, column scroll, shadow and highlight, and looping FM envelopes.
+- Each new kind of console has needed additions here, all general. Known gaps are 512-pixel and interlaced modes, shadow and highlight, and looping FM envelopes.
 - Games that work out every pixel themselves, such as 3D on the GBA and layered DOS games, need broadband. 3D fits a modem only when the server can see the points and the camera, as on PlayStation.
 - The client limits packet size but not work. It needs limits on sizes, counts and ranges before it meets a network.
 - Packets build on earlier ones. A late joiner needs a full copy of the engine's memory first. That is not written.

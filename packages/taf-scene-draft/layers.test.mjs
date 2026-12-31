@@ -187,3 +187,27 @@ test('a drawing list that runs past its end is refused', () => {
   assert.throws(() => engine.frame(Buffer.from([0, 1, 0, 5])), /Nothing to keep/);
   assert.throws(() => engine.frame(Buffer.from([0, 1, 0])), /ended early/);
 });
+
+test('a redrawn tile arrives as its difference from another, even when two trade places', () => {
+  const encoder = new Encoder({ depth: 4 }),
+    engine = new Engine({ ...setup }),
+    fill = v => new Uint8Array(64).fill(v),
+    send = edits => engine.frame(encoder.frame({ groups: [edits], list: quantize([['fill', 0, H, 0]], 1, W, H) }));
+  send([{ k: 'redraw', depth: 4, n: [3, 4], at: [10, 11], data: [fill(5), fill(9)] }]);
+  assert.deepEqual([engine.shown(3, 4)[0], engine.shown(4, 4)[0]], [5, 9]);
+  // Number 3 is drawn from 4, and 4 from 5, so the first must not change what the second reads.
+  send([{ k: 'redraw', depth: 4, off: 1, n: [3, 4], at: [12, 13], data: [fill(8), fill(1)], was: [fill(9), engine.shown(5, 4)] }]);
+  assert.deepEqual([engine.shown(3, 4)[0], engine.shown(4, 4)[0]], [8, 1]);
+  send([{ k: 'banks', runs: [[3, 10, 2], [7, 12, 1]] }]);
+  assert.deepEqual([3, 4, 7].map(n => engine.shown(n, 4)[0]), [5, 9, 8]);
+});
+
+test('columns can scroll on their own', () => {
+  const draw = start(),
+    one = [...Array(H)].fill(0);
+  one[1] = 1 + 8; // The second column reads from eight pixels down, whatever the layer does.
+  const ops = down => [['fill', 0, H, 7], ['columns', 0, 0, 16, 0, H, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, down]];
+  const edits = [...base, ...cells(0, 0, 0, 4, 1, 1), ...cells(0, 0, 1, 4, 1, 2), table(0, one)];
+  const { picture: p } = draw(ops(1), edits);
+  assert.deepEqual([at(p, 0, 0), at(p, 8, 0), at(p, 16, 0)], [11, 22, 11]);
+});

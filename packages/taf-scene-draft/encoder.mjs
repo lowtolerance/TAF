@@ -41,6 +41,18 @@ export function quantize(list, precision, w, h) {
   return out;
 }
 
+/** One tile as bit planes, eight bytes each. */
+export function planes(px, depth) {
+  const out = [];
+  for (let p = 0; p < depth; p++)
+    for (let y = 0; y < 8; y++) {
+      let v = 0;
+      for (let x = 0; x < 8; x++) v = (v << 1) | ((px[y * 8 + x] >> p) & 1);
+      out.push(v);
+    }
+  return out;
+}
+
 export class Encoder {
   #list = [];
   #past = Buffer.alloc(0);
@@ -113,13 +125,22 @@ export class Encoder {
         else o.b.push(8, depth);
         o.u(e.at);
         o.u(e.data.length);
-        for (const px of e.data)
-          for (let p = 0; p < depth; p++)
-            for (let y = 0; y < 8; y++) {
-              let v = 0;
-              for (let x = 0; x < 8; x++) v = (v << 1) | ((px[y * 8 + x] >> p) & 1);
-              o.b.push(v);
-            }
+        for (const px of e.data) o.b.push(...planes(px, depth));
+      } else if (e.k === 'redraw') {
+        // Artwork that replaces what a tile number shows, as the difference from what is there now or at a fixed distance.
+        const depth = e.depth ?? this.depth;
+        o.b.push(18, depth, e.off === undefined ? 0 : 1);
+        if (e.off !== undefined) o.v(e.off);
+        o.u(e.n.length);
+        e.n.forEach((n, i) => o.u(n - (i ? e.n[i - 1] + 1 : 0)));
+        e.at.forEach((a, i) => o.v(a - (i ? e.at[i - 1] + 1 : 0)));
+        e.data.forEach((px, i) => o.b.push(...planes(e.was ? px.map((v, j) => v ^ e.was[i][j]) : px, depth)));
+      } else if (e.k === 'banks') {
+        o.b.push(19);
+        o.u(e.runs.length);
+        e.runs.forEach(([n], i) => o.u(n - (i ? e.runs[i - 1][0] + e.runs[i - 1][2] : 0)));
+        e.runs.forEach(([, slot], i) => o.v(slot - (i ? e.runs[i - 1][1] + e.runs[i - 1][2] : 0)));
+        e.runs.forEach(([, , many]) => o.u(many));
       } else if (e.k === 'bank') {
         o.b.push(2);
         o.u(e.at);
