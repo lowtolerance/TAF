@@ -180,3 +180,30 @@ test('a hall answers a click with a tail that dies away', () => {
   }
   assert.ok(Math.max(...part) > 1000 && part.at(-1) < Math.max(...part) / 100, part.map(Math.round).join());
 });
+
+test('a recording can arrive as compressed pieces, and a stream can run at another rate', () => {
+  const decode = d => Int16Array.from({ length: 48 }, () => d[0] * 100);
+  decode.clip = decode;
+  const E = new Engine(
+      { size: [8, 8], player: { rate: 24000, samples: 1 }, stream: { sides: 1, gain: 1, wait: 0, rate: 48000 } },
+      [],
+      decode,
+    ),
+    e = new Encoder(),
+    clip = (from, v) => ({ k: 'clip', at: 0, from, size: 80, skip: from ? 0 : 8, data: Uint8Array.of(v) }),
+    events = [
+      [0, 0, 1],
+      [0, 1, 4096],
+      [0, 2, 256],
+      [0, 4, 128],
+      [0, 5, 128],
+    ];
+  const { samples } = E.frame(e.frame({ groups: [[clip(0, 10), clip(1, 20)]], notes: { total: 60, events } }));
+  assert.equal(E.player.sounds[0].have, 80);
+  assert.ok(Math.abs(samples[20] - 1000) < 5 && Math.abs(samples[110] - 2000) < 5);
+  const next = E.frame(
+    e.frame({ groups: [[{ k: 'stream', data: Uint8Array.of(30) }]], notes: { total: 60, events: [[0, 0, 0]] } }),
+  ).samples;
+  assert.equal(next.filter((v, i) => i % 2 === 0 && v > 1000).length, 24);
+  assert.throws(() => E.frame(e.frame({ groups: [[{ ...clip(1, 5), at: 3 }]], notes: { total: 1, events: [] } })), /Bad sound/);
+});

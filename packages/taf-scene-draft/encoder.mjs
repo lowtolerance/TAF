@@ -172,6 +172,10 @@ export class Encoder {
         o.b.push(15);
         o.u(e.at);
         for (const v of e.bytes) o.b.push(v);
+      } else if (e.k === 'clip') {
+        o.b.push(17);
+        for (const v of [e.at, e.from, e.size, e.skip, e.data.length]) o.u(v);
+        for (const v of e.data) o.b.push(v);
       } else if (e.k === 'hall') {
         o.b.push(16);
         writeHall(o, e);

@@ -11,7 +11,10 @@ import { In, defs, units } from './wire.mjs';
 const TILES = 8192;
 
 export class Engine {
-  /** decode turns one compressed piece of a sound stream into 16-bit samples. Only needed when the setup has a stream. */
+  /**
+   * decode turns one compressed piece of a sound stream into 16-bit samples. Only needed when the setup has a stream.
+   * decode.clip does the same for recordings, and has a memory of its own.
+   */
   constructor(setup, images = [], decode) {
     const s = (this.setup = {
       page: [32, 30],
@@ -52,6 +55,7 @@ export class Engine {
     this.solid = new Uint8Array(this.w * this.h); // 0 backdrop, 1 background, 2 in front of sprites
     this.list = [];
     this.past = Buffer.alloc(0);
+    this.decodeClip = decode?.clip ?? (() => new Int16Array(0));
     this.sound = s.sound ? new Synth(s.sound) : null;
     this.player = s.player ? new Player(s.player) : null;
     this.stream = s.stream ? { ...s.stream, decode, queue: [], idle: true } : null;
@@ -82,6 +86,27 @@ export class Engine {
     if (this.stream && samples) samples = this.#streamed(samples);
     if (r.i !== raw.length) throw Error('Packet length mismatch');
     return { picture: this.g.b, samples };
+  }
+
+  // A stream can run at another rate than the player. Then it is stretched to fit, in a straight line between samples.
+  #fit(samples) {
+    const { stream: t } = this,
+      { queue, sides } = t,
+      step = t.rate && this.setup.player ? t.rate / this.setup.player.rate : 1;
+    if (step === 1) {
+      for (const v of samples) queue.push(v);
+      return;
+    }
+    const n = samples.length / sides,
+      last = (t.last ??= new Array(sides).fill(0)),
+      get = (i, c) => (i < 0 ? last[c] : samples[i * sides + c]);
+    let at = t.at ?? 0;
+    for (; at < n - 1; at += step) {
+      const i = Math.floor(at);
+      for (let c = 0; c < sides; c++) queue.push(get(i, c) + (get(i + 1, c) - get(i, c)) * (at - i));
+    }
+    for (let c = 0; c < sides; c++) last[c] = samples[(n - 1) * sides + c];
+    t.at = at - n;
   }
 
   // Add the sound that arrived ready made. A new start waits a moment, so uneven pieces never leave a gap.
@@ -120,11 +145,13 @@ export class Engine {
     else if (e.k === 'wave') this.sound.waves[e.at] = e.data;
     else if (e.k === 'sample') {
       if (!this.raw) this.player.add(e);
+    } else if (e.k === 'clip') {
+      if (!this.raw) this.player.addClip(e, this.decodeClip(e.data).subarray(e.skip));
     } else if (e.k === 'room') {
       if (!this.raw) this.player.room(e);
     } else if (e.k === 'sprites') for (const [i, d] of e.data) for (let j = 0; j < d.length; j++) this.sprites[i][j] += d[j];
     else if (e.k === 'stream') {
-      if (!this.raw) for (const v of this.stream.decode(e.data)) this.stream.queue.push(v);
+      if (!this.raw) this.#fit(this.stream.decode(e.data));
     } else if (e.k === 'matrix') for (const [i, d] of e.data) this.matrices[i] = this.matrices[i].map((v, j) => v + d[j]);
     else if (e.k === 'paint') paint(this.surfaces, e);
     else if (e.k === 'shapes') this.shapes(e.at).painter.draw(e.list);
@@ -360,6 +387,11 @@ function readEdits(r, plain, fields, surfaces, E) {
     else if (k === 15) {
       const at = n();
       out.push({ k: 'shapes', at, list: E.shapes(at).coder.read(r) });
+    } else if (k === 17) {
+      const e = { k: 'clip', at: n(), from: n(), size: n(), skip: n() },
+        many = n();
+      if (e.at > 65535 || e.size > 1 << 21 || r.i + many > b.length) throw Error('Bad sound');
+      out.push({ ...e, data: b.subarray(r.i, (r.i += many)) });
     } else if (k === 16) out.push(readHall(r));
     else if (k === 14) {
       const many = n();

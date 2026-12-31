@@ -37,6 +37,7 @@ Binary packets, picture and sound for the consoles, picture only for Highball. T
 | Attack on Voxelburg, a 3D GBA game, 60 fps | 424 | 25 | does not fit |
 | Betrayed Alliance, a DOS adventure, 70 fps | 25.9 | 1.8 | over 50 ms on 10.6%, 1.4 s at worst |
 | DOS games that scroll, 60 to 70 fps | 94 to 255 | 5.6 to 18 | does not fit |
+| Minecraft remake and Celeste Classic on PlayStation, 30 fps games in 60 fps packets | 68 and 97 | 4.1 and 5.8 | over 50 ms on 51% and 88%, 1.7 s at worst |
 | n00bDEMO on PlayStation, 3D logos, 60 fps | 38 | 2.3 | over 50 ms on 34%, 1.8 s at worst, after 3 s of loading |
 | n00bDEMO, lit room and shaded model, 60 fps | 549 and 662 | 33 and 40 | does not fit |
 | Walking over a 3D floor on PlayStation, 60 fps | 46 | 2.8 | under 50 ms |
@@ -44,7 +45,7 @@ Binary packets, picture and sound for the consoles, picture only for Highball. T
 | Highball, 30 fps | 212 | 6.4 | does not fit, falls seconds behind |
 
 - Every pixel matches the emulator in 136,028 frames: nine Game Boy, seven Game Boy Advance, two NES and two Genesis games, six DOS programs, and 39 SNES test programs. No complete SNES game has been tried.
-- PlayStation adds 21,000 frames from 42 demos and test programs, also without a wrong pixel. No complete PlayStation game has been tried.
+- PlayStation adds 27,460 frames from two homebrew games and 43 demos and test programs, also without a wrong pixel.
 - Sound has the same loudness and pitch, but is not sample exact. Typical differences are 0.1 to 1.9 dB by console, and 2.6 to 5 dB for compressed streams.
 - About 50 of Highball's 85,654 pixels differ per frame, 10 of them by more than one shade. Its artwork is sent once, about 475 KB as base64 including the street.
 

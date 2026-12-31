@@ -72,6 +72,14 @@ export class Player {
     s.got = from + data.length;
     s.have = unpack(s.bytes.subarray(0, s.got), (s.have / INFO) * 9, s.pcm, s.have);
   }
+  /** A piece of a recording that is already unpacked. size is its length in samples. */
+  addClip({ at, from, size }, pcm) {
+    const s = from ? this.sounds[at] : (this.sounds[at] = { pcm: new Float32Array(size), have: 0, loop: -1 }),
+      n = s ? Math.min(pcm.length, s.pcm.length - s.have) : 0;
+    if (!s) throw Error('Bad sound');
+    for (let i = 0; i < n; i++) s.pcm[s.have + i] = pcm[i] / 2;
+    s.have += n;
+  }
   room({ delay, feedback, left, right, taps, main, noise }) {
     const n = Math.max(1, delay);
     if (!this.echo || this.echo.L.length !== n)
