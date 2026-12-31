@@ -129,7 +129,7 @@ test('two pictures blend in five-bit steps, then brightness is applied', () => {
 test('a map can turn a quarter and scale up', () => {
   const draw = start({ pages: 16 }),
     edits = [...base, ...cells(0, 1, 0, 1, 1, 1)];
-  const turn = (x, y, dx, dy, ex, ey) => ['turn', 0, 0, H, x, y, dx, dy, ex, ey, 0, 0, 1, 0, 0, 0];
+  const turn = (x, y, dx, dy, ex, ey) => ['turn', 0, 0, H, x, y, dx, dy, ex, ey, 0, 0, 1, 0, 0, 0, 1024];
   let p = draw([['fill', 0, H, 0], turn(0, -256, 128, 0, 0, 256)], edits).picture;
   assert.deepEqual([at(p, 15, 0), at(p, 16, 0), at(p, 31, 7), at(p, 32, 0), at(p, 16, 8)], [0, 11, 11, 0, 0]);
   p = draw([['fill', 0, H, 0], turn(-256, 0, 0, 256, 256, 0)]).picture;

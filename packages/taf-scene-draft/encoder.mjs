@@ -1,5 +1,6 @@
 // Server half: edits, a drawing list, pixel patches and voice changes in, one small packet out.
 import { deflateRawSync } from 'node:zlib';
+import { writePaint } from './paint.mjs';
 import { Out, defs, lookup, units } from './wire.mjs';
 
 const defaults = { px: [1], rect: [1], disc: [1], glow: [], line: [1, 1] };
@@ -161,6 +162,20 @@ export class Encoder {
         for (const [many, v] of packed) {
           o.u(many);
           o.v(v);
+        }
+      } else if (e.k === 'paint') {
+        o.b.push(13);
+        writePaint(o, e);
+      } else if (e.k === 'stream') {
+        o.b.push(14);
+        o.u(e.data.length);
+        for (const v of e.data) o.b.push(v);
+      } else if (e.k === 'matrix') {
+        o.b.push(12);
+        o.u(e.data.length);
+        for (const [i, d] of e.data) {
+          o.u(i);
+          for (const v of d) o.v(v);
         }
       } else if (e.k === 'sprites') {
         o.b.push(6);

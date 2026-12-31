@@ -28,7 +28,9 @@ export function unpack(bytes, from, out, at) {
   return at;
 }
 export class Player {
-  constructor({ rate, fm = 0, samples = 0, gain = 1 }) {
+  constructor({ rate, fm = 0, samples = 0, gain = 1, most = 8192, tremolo = [0, 0, 0, 0], vibrato = [0, 0] }) {
+    // most: where one FM voice clips. tremolo: speed, then three depths. vibrato: speed and depth.
+    Object.assign(this, { most, tremolo, vibrato, clock: 0, sway: { loud: [0, 0, 0, 0], pitch: 0 } });
     this.rate = rate;
     this.gain = gain;
     this.fm = fm;
@@ -41,7 +43,7 @@ export class Player {
         right: 1,
         a: 0,
         b: 0,
-        ops: Array.from({ length: 4 }, () => ({ step: 0, phase: 0, level: 1023, att: 1023, speed: 0 })),
+        ops: Array.from({ length: 4 }, () => ({ step: 0, phase: 0, level: 1023, att: 1023, speed: 0, look: 0 })),
       })),
       ...Array.from({ length: samples }, () => ({
         sound: null,
@@ -100,6 +102,7 @@ export class Player {
     };
     for (let i = 0; i < total; i++) {
       due(i);
+      if (this.fm && !(this.clock++ & 63)) this.#wobble();
       let L = 0,
         R = 0,
         eL = 0,
@@ -107,7 +110,7 @@ export class Player {
       for (let v = 0; v < this.voices.length; v++) {
         const c = this.voices[v];
         if (v < this.fm) {
-          const s = tone(c);
+          const s = tone(c, this.sway, this.most);
           L += s * c.left;
           R += s * c.right;
         } else {
@@ -150,6 +153,14 @@ export class Player {
     due(Infinity);
     return out;
   }
+  // Two slow triangles that every FM voice can follow.
+  #wobble() {
+    const t = this.clock / this.rate,
+      wave = hz => Math.abs(((t * hz) % 1) * 2 - 1);
+    const [hz, ...depths] = this.tremolo;
+    if (hz) for (let i = 0; i < 3; i++) this.sway.loud[i + 1] = depths[i] * wave(hz);
+    this.sway.pitch = this.vibrato[1] * (wave(this.vibrato[0]) * 2 - 1);
+  }
   set(v, f, x) {
     const c = this.voices[v];
     if (v >= this.fm) {
@@ -173,7 +184,8 @@ export class Player {
     else if (f === 2) {
       c.left = x & 1;
       c.right = x >> 1;
-    } else {
+    } else if (f > 23) c.ops[f - 24].look = x;
+    else {
       const o = c.ops[(f - 8) >> 2],
         k = f & 3;
       if (k === 0) o.step = x / 1048576;
@@ -223,15 +235,22 @@ const SMOOTH = Array.from({ length: 256 }, (_, i) => {
 });
 
 const TAU = Math.PI * 2;
-function run(o, mod) {
-  o.phase = (o.phase + o.step) % 1;
+// The four shapes of the common PC sound chip: a sine, its top half, both halves turned up, and only the rising quarters.
+const shapes = [
+  p => Math.sin(TAU * p),
+  p => Math.max(0, Math.sin(TAU * p)),
+  p => Math.abs(Math.sin(TAU * p)),
+  p => ((((p * 2) % 1) + 1) % 1 < 0.5 ? Math.abs(Math.sin(TAU * p)) : 0),
+];
+function run(o, mod, sway) {
+  o.phase = (o.phase + o.step * (o.look > 15 ? 1 + sway.pitch * (o.look >> 4) : 1)) % 1;
   // Loudness falls in even steps of decibels. A rise closes a share of the distance each time.
   if (o.speed > 0) o.att = Math.min(1023, o.att + o.speed / 12288);
   else if (o.speed < 0) o.att = Math.max(0, o.att + ((o.att + 1) * o.speed) / 196608);
-  const quiet = o.att + o.level;
-  return quiet >= 832 ? 0 : Math.sin(TAU * (o.phase + mod)) * 8188 * 2 ** (-quiet / 64);
+  const quiet = o.att + o.level + (o.look & 12 ? sway.loud[(o.look >> 2) & 3] : 0);
+  return quiet >= 832 ? 0 : shapes[o.look & 3](o.phase + mod) * 8188 * 2 ** (-quiet / 64);
 }
-function tone(c) {
+function tone(c, sway, most) {
   const [o1, o2, o3, o4] = c.ops,
     a = c.shape & 7,
     fb = c.shape >> 3;
@@ -243,18 +262,18 @@ function tone(c) {
     !(o1.speed < 0 || o2.speed < 0 || o3.speed < 0 || o4.speed < 0)
   )
     return 0;
-  const s1 = run(o1, fb ? (c.a + c.b) / 2 ** (9 - fb) / 2048 : 0),
+  const s1 = run(o1, fb ? (c.a + c.b) / 2 ** (9 - fb) / 2048 : 0, sway),
     m = v => v / 2048;
   c.b = c.a;
   c.a = s1;
   let out;
-  if (a === 0) out = run(o4, m(run(o3, m(run(o2, m(s1))))));
-  else if (a === 1) out = run(o4, m(run(o3, m(s1 + run(o2, 0)))));
-  else if (a === 2) out = run(o4, m(s1 + run(o3, m(run(o2, 0)))));
-  else if (a === 3) out = run(o4, m(run(o2, m(s1)) + run(o3, 0)));
-  else if (a === 4) out = run(o2, m(s1)) + run(o4, m(run(o3, 0)));
-  else if (a === 5) out = run(o2, m(s1)) + run(o3, m(s1)) + run(o4, m(s1));
-  else if (a === 6) out = run(o2, m(s1)) + run(o3, 0) + run(o4, 0);
-  else out = s1 + run(o2, 0) + run(o3, 0) + run(o4, 0);
-  return Math.max(-8192, Math.min(8191, out));
+  if (a === 0) out = run(o4, m(run(o3, m(run(o2, m(s1), sway)), sway)), sway);
+  else if (a === 1) out = run(o4, m(run(o3, m(s1 + run(o2, 0, sway)), sway)), sway);
+  else if (a === 2) out = run(o4, m(s1 + run(o3, m(run(o2, 0, sway)), sway)), sway);
+  else if (a === 3) out = run(o4, m(run(o2, m(s1), sway) + run(o3, 0, sway)), sway);
+  else if (a === 4) out = run(o2, m(s1), sway) + run(o4, m(run(o3, 0, sway)), sway);
+  else if (a === 5) out = run(o2, m(s1), sway) + run(o3, m(s1), sway) + run(o4, m(s1), sway);
+  else if (a === 6) out = run(o2, m(s1), sway) + run(o3, 0, sway) + run(o4, 0, sway);
+  else out = s1 + run(o2, 0, sway) + run(o3, 0, sway) + run(o4, 0, sway);
+  return Math.max(-most, Math.min(most - 1, out));
 }

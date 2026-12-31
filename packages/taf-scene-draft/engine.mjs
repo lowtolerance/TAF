@@ -2,14 +2,16 @@
 // It keeps tiles, maps, palettes, sprites, images and voices, and runs whatever drawing list it was sent.
 import { inflateRawSync } from 'node:zlib';
 import { canvas, mix2, clamp3 } from './canvas.mjs';
-import { light, mix, objects, plane, shut, turn, winners } from './layers.mjs';
+import { blend, fade, light, mix, objects, plane, sheet, shut, turn, winners } from './layers.mjs';
+import { paint, readPaint } from './paint.mjs';
 import { Player } from './player.mjs';
 import { In, defs, units } from './wire.mjs';
 
 const TILES = 8192;
 
 export class Engine {
-  constructor(setup, images = []) {
+  /** decode turns one compressed piece of a sound stream into 16-bit samples. Only needed when the setup has a stream. */
+  constructor(setup, images = [], decode) {
     const s = (this.setup = {
       page: [32, 30],
       pages: 4,
@@ -30,8 +32,12 @@ export class Engine {
     this.cells = new Uint16Array(cells);
     this.attrs = new Uint8Array(Math.ceil(pw / s.block) * Math.ceil(ph / s.block) * s.pages);
     this.bank = new Uint16Array(s.banks);
-    this.palette = new Uint16Array(s.palette);
-    this.sprites = Array.from({ length: s.sprites }, () => [0, 9999, 0, 0, 0x11].slice(0, s.sized ? 5 : 4)); // x, y, tile, look, size
+    this.palette = new (s.colors.length > 65536 ? Uint32Array : Uint16Array)(s.palette);
+    this.sprites = Array.from({ length: s.sprites }, () =>
+      [0, 9999, 0, 0, 0x11].concat(0).slice(0, (this.fields = s.matrices ? 6 : s.sized ? 5 : 4)),
+    ); // x, y, tile, look, size, turn
+    this.matrices = Array.from({ length: s.matrices ?? 0 }, () => [256, 0, 0, 256]);
+    this.surfaces = (s.surfaces ?? []).map(([w, h]) => ({ w, h, b: new Uint16Array(w * h) }));
     this.tables = Array.from({ length: s.tables ?? 0 }, () => new Int32Array(this.h));
     this.tags = new Uint8Array(this.w * this.h); // Which layer each pixel came from
     if (s.second) {
@@ -47,6 +53,7 @@ export class Engine {
     this.past = Buffer.alloc(0);
     this.sound = s.sound ? new Synth(s.sound) : null;
     this.player = s.player ? new Player(s.player) : null;
+    this.stream = s.stream ? { ...s.stream, decode, queue: [], idle: true } : null;
   }
 
   /** Apply one packet. Returns the picture as 0xRRGGBB and this frame's samples. Both are reused. */
@@ -57,7 +64,7 @@ export class Engine {
         : packet.subarray(1);
     this.past = Buffer.concat([past, raw]).subarray(-32768);
     const r = new In(raw);
-    const groups = Array.from({ length: raw[r.i++] }, () => readEdits(r, this.setup.depth, this.setup.sized ? 5 : 4));
+    const groups = Array.from({ length: raw[r.i++] }, () => readEdits(r, this.setup.depth, this.fields, this.surfaces));
     this.list = readList(r, this.list);
     const patches = readRuns(r);
     this.draw(groups, this.list, patches);
@@ -71,8 +78,25 @@ export class Engine {
       this.left = left.slice(out.length);
       samples = out;
     }
+    if (this.stream && samples) samples = this.#streamed(samples);
     if (r.i !== raw.length) throw Error('Packet length mismatch');
     return { picture: this.g.b, samples };
+  }
+
+  // Add the sound that arrived ready made. A new start waits a moment, so uneven pieces never leave a gap.
+  #streamed(samples) {
+    const { queue, sides, gain, wait } = this.stream,
+      out = this.sound?.sides === 2 || this.player ? 2 : 1,
+      many = samples.length / out;
+    if (!queue.length) return samples;
+    if (this.stream.idle) queue.unshift(...new Array(wait * sides).fill(0));
+    const got = queue.splice(0, many * sides);
+    this.stream.idle = !queue.length;
+    for (let i = 0; i < samples.length; i++) {
+      const s = got[sides === 2 ? i : (i / out) | 0] ?? 0;
+      samples[i] = Math.max(-32768, Math.min(32767, samples[i] + s * gain));
+    }
+    return samples;
   }
 
   edit(e) {
@@ -93,6 +117,10 @@ export class Engine {
     } else if (e.k === 'room') {
       if (!this.raw) this.player.room(e);
     } else if (e.k === 'sprites') for (const [i, d] of e.data) for (let j = 0; j < d.length; j++) this.sprites[i][j] += d[j];
+    else if (e.k === 'stream') {
+      if (!this.raw) for (const v of this.stream.decode(e.data)) this.stream.queue.push(v);
+    } else if (e.k === 'matrix') for (const [i, d] of e.data) this.matrices[i] = this.matrices[i].map((v, j) => v + d[j]);
+    else if (e.k === 'paint') paint(this.surfaces, e);
     else if (e.k === 'table') {
       // Each number says how much more this line changed than the line above.
       let more = 0;
@@ -110,7 +138,7 @@ export class Engine {
     let next = 0,
       cx = 0,
       cy = 0;
-    let target = 0,
+    let target = false,
       won,
       wonKey;
     const lights = [];
@@ -118,6 +146,7 @@ export class Engine {
       wonKey = '';
       for (const e of groups[next++] ?? []) this.edit(e);
     };
+    this.cover = false;
     apply();
     for (const q of list) {
       const [name, t] = defs[q[0]],
@@ -126,8 +155,10 @@ export class Engine {
       const a = [...t].map((k, i) => q[i + 1] / S[k] - (k === 'I' || k === 'X' ? cx : k === 'J' || k === 'Y' ? cy : 0));
       if (name === 'mark') apply();
       else if (name === 'cam') [cx, cy] = a;
-      else if (name === 'target') target = a[0];
-      else if (name === 'plane') plane(this, target ? this.under : b, target ? this.underTags : this.tags, ...a);
+      else if (name === 'target') {
+        target = a[0] === 1;
+        this.cover = a[0] === 2;
+      } else if (name === 'plane') plane(this, target ? this.under : b, target ? this.underTags : this.tags, ...a);
       else if (name === 'turn') turn(this, target ? this.under : b, target ? this.underTags : this.tags, ...a);
       else if (name === 'objects') {
         const [bank, pal, y0, y1, limit, strips, ...rest] = a,
@@ -137,6 +168,9 @@ export class Engine {
         objects(this, target ? this.under : b, target ? this.underTags : this.tags, won, y0, y1, ...rest);
       } else if (name === 'mix') mix(this, ...a);
       else if (name === 'shut') shut(this, ...a);
+      else if (name === 'blend') blend(this, ...a);
+      else if (name === 'fade') fade(this, ...a);
+      else if (name === 'sheet') sheet(this, target ? this.under : b, target ? this.underTags : this.tags, ...a);
       else if (name === 'light') lights.push(a);
       else if (name === 'tiles') this.#tiles(...a);
       else if (name === 'sprites') this.#sprites(...a);
@@ -144,6 +178,7 @@ export class Engine {
         (target ? this.under : b).fill(this.colors[a[2]], a[0] * w, a[1] * w);
         this.solid.fill(0, a[0] * w, a[1] * w);
         (target ? this.underTags : this.tags).fill(target ? 255 : 5, a[0] * w, a[1] * w);
+        if (this.cover) this.underTags.fill(255, a[0] * w, a[1] * w);
       } else if (name === 'image') this.#image(...a);
       else if (name === 'grad')
         for (let y = Math.max(0, a[0]); y < h; y++) b.fill(mix2(a[1], a[2], clamp3((y - a[0]) / a[3])), y * w, (y + 1) * w);
@@ -277,7 +312,7 @@ export class Engine {
   }
 }
 
-function readEdits(r, plain, fields) {
+function readEdits(r, plain, fields, surfaces) {
   const out = [],
     { b } = r,
     n = () => r.u(),
@@ -311,6 +346,12 @@ function readEdits(r, plain, fields) {
         d = ids.map(() => new Array(fields).fill(0));
       for (let j = 0; j < fields; j++) for (let i = 0; i < c; i++) if ((masks[i] >> j) & 1) d[i][j] = r.v();
       out.push({ k: 'sprites', data: ids.map((id, i) => [id, d[i]]) });
+    } else if (k === 12) out.push({ k: 'matrix', data: run(n(), () => [n(), run(4, () => r.v())]) });
+    else if (k === 13) out.push(readPaint(r, surfaces));
+    else if (k === 14) {
+      const many = n();
+      if (r.i + many > b.length) throw Error('Bad sound');
+      out.push({ k: 'stream', data: b.subarray(r.i, (r.i += many)) });
     } else if (k === 7) out.push({ k: 'wave', at: n(), data: run(n(), n) });
     else if (k === 9) {
       const at = n(),

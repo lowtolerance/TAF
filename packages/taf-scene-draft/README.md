@@ -2,7 +2,7 @@
 
 An experiment, December 2026. Not part of the TAF package, and no TAF runtime code uses it.
 
-The client holds one small 2D and sound engine that knows nothing about any console or game. The server translates each game into the engine's terms and sends only what changed. NES, Game Boy, Game Boy Color, Genesis and SNES software runs on it, and so does Highball, a TAF game with soft lighting.
+The client holds one small 2D and sound engine that knows nothing about any console or game. The server translates each game into the engine's terms and sends only what changed. NES, Game Boy, Game Boy Color, Game Boy Advance, Genesis, SNES and DOS software runs on it, and so does Highball, a TAF game with soft lighting.
 
 ## What the engine knows
 
@@ -13,10 +13,13 @@ The client holds one small 2D and sound engine that knows nothing about any cons
 - **Layers:** see-through maps in any order, with front tiles that can go on top. Sprites up to 64x64.
 - **Tables:** one number a line for scroll, windows, colors and turning.
 - **Turning and blending:** maps that rotate and scale, two pictures added or subtracted, and 16 brightness levels.
+- **Painted surfaces:** pictures the program draws itself, changed by copies, boxes and new pixels. They can scroll, wrap like video memory, stretch and turn.
+- **Covering:** each pixel remembers what it covered, for blending by sixteenths. Fades toward white or black.
 - **Marks:** points in the drawing list where memory changes partway down the screen.
 - **Patches:** exact pixels, sent when the general rules miss something.
 - **Voices:** waveform and noise voices with timed changes, mixed through a loudness curve, in mono or stereo. Waveforms can be replaced while running.
-- **Recordings and FM:** packed sounds sent once in pieces, eight-tap echo, and four-operator FM voices.
+- **Recordings and FM:** packed sounds sent once in pieces, eight-tap echo, and FM voices with up to four operators, four waveforms, tremolo and vibrato.
+- **Sound stream:** ready-made sound in compressed pieces. The host supplies the decoder.
 
 The drawing list and all memory carry over from frame to frame. An unchanged frame is a few bytes.
 
@@ -30,25 +33,31 @@ Binary packets, picture and sound for the consoles, picture only for Highball. T
 | Tobu Tobu Girl Deluxe, Game Boy Color, 60 fps | 30.5 | 1.8 | over 50 ms on 15.3%, 443 ms at worst |
 | Eight other Game Boy games, 60 fps | 6.5 to 15.3 | 0.4 to 0.9 | over 50 ms on 0.3 to 2.1% |
 | Dragon's Castle and Miniplanets, Genesis, 60 fps | 28.0 and 37.5 | 1.7 and 2.3 | over 50 ms on 4.2% and 10.6%, 457 ms at worst |
+| Six Game Boy Advance games, 60 fps | 12.4 to 57.5 | 0.7 to 3.4 | over 50 ms on 0.5 to 23.7%, 2.2 s at worst |
+| Attack on Voxelburg, a 3D GBA game, 60 fps | 424 | 25 | does not fit |
+| Betrayed Alliance, a DOS adventure, 70 fps | 25.9 | 1.8 | over 50 ms on 10.6%, 1.4 s at worst |
+| DOS games that scroll, 60 to 70 fps | 94 to 255 | 5.6 to 18 | does not fit |
 | Highball, 15 fps | 276 | 4.1 | under 84 ms for 95% of frames |
 | Highball, 30 fps | 212 | 6.4 | does not fit, falls seconds behind |
 
-- Every pixel matches the emulator in 68,400 frames: nine Game Boy, two NES and two Genesis games, and 39 SNES test programs. No complete SNES game has been tried.
-- Sound has the same loudness and pitch, but is not sample exact. Typical differences are 0.1 to 1.9 dB by console.
+- Every pixel matches the emulator in 136,028 frames: nine Game Boy, seven Game Boy Advance, two NES and two Genesis games, six DOS programs, and 39 SNES test programs. No complete SNES game has been tried.
+- Sound has the same loudness and pitch, but is not sample exact. Typical differences are 0.1 to 1.9 dB by console, and 2.6 to 5 dB for compressed streams.
 - About 50 of Highball's 85,654 pixels differ per frame, 10 of them by more than one shade. Its artwork is sent once, about 475 KB as base64 including the street.
 
-The console translators are in TAF-Retro on `experimental/nes-stream`, under `experiments/general-stream`, because they build on GPL emulator code. The engine here was written separately and contains none of it.
+The console translators are in TAF-Retro on `experimental/nes-stream`, under `experiments/general-stream` and `experiments/dos-stream`, because they build on GPL emulator code. The engine here was written separately and contains none of it.
 
 ## Files
 
 - `engine.mjs`, `layers.mjs`, `player.mjs`: the client. `encoder.mjs`: the server's packet writer. `wire.mjs`: number coding and the operation list.
+- `paint.mjs`: painted surfaces, both halves. `repaint` finds the cheapest way from one picture to the next.
 - `canvas.mjs`: drawing operations, taken from Highball's painter.
-- `engine.test.mjs`, `layers.test.mjs`: run with `node --test`. No game files needed.
+- `engine.test.mjs`, `layers.test.mjs`, `paint.test.mjs`: run with `node --test`. No game files needed.
 - `tools/`: the Highball measurements. Save the Highball page as `hb.html`, run `patch-highball.py`, `record-highball.mjs` (needs Playwright), then `check-highball.mjs`. No game artwork is in this repository.
 
 ## Before this could be a protocol
 
 - Each new kind of console has needed additions here, all general. Known gaps are 512-pixel and interlaced modes, column scroll, shadow and highlight, and looping FM envelopes.
+- Games that draw everything themselves, above all 3D and layered DOS games, need broadband. No instruction set found here changes that.
 - The client limits packet size but not work. It needs limits on sizes, counts and ranges before it meets a network.
 - Packets build on earlier ones. A late joiner needs a full copy of the engine's memory first. That is not written.
 - Large artwork should arrive in pieces as the camera nears it.
