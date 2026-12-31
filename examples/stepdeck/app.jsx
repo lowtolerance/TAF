@@ -1,4 +1,4 @@
-import { runView, createUndoHistory } from '@lowtolerance/taf';
+import { interfaceTier, runView, createUndoHistory } from '@lowtolerance/taf';
 import { Screen } from '@lowtolerance/taf/term/screen';
 import { createViewDiagnostics } from '@lowtolerance/taf/ui/diagnostics';
 import { CellGrid } from '../components/cell-grid.js';
@@ -52,13 +52,16 @@ function choosePattern(names, current) {
   }, {pointer:true, onKey({key}, {exit}) { if (key.name === 'escape') exit(); }});
 }
 
-function Pads({width, height, tracks, muted, col, row, focused, ...props}) {
+function Pads({classic, width, height, tracks, muted, col, row, focused, ...props}) {
   const frame = new Screen(16 * width, 4 * height);
   tracks.forEach((track, r) => track.forEach((on, c) => {
     const cursor = c === col && r === row;
     const mark = (cursor ? '>' : ' ') + (on ? 'x' : '.');
     const ink = muted[r] ? 7 : colors[r];
-    const style = cursor && focused ? {bg:15, fg:0} :
+    // The four lane inks need bright foregrounds. On classic displays use
+    // their darker backgrounds with a contrasting mark and a silver cursor.
+    const style = cursor && focused ? {bg:classic ? 7 : 15, fg:0} :
+      on && classic ? {bg:muted[r] ? 4 : ink&7,fg:muted[r] || r<2 ? 15 : 0} :
       on ? {bg:ink, fg:0} : {fg:ink, bg:Math.floor(c / 4) % 2 ? 0 : 1};
     frame.put(c * width, r * height, mark.padEnd(width), style);
     if (height === 2) frame.put(c * width, r * height + 1, ' '.repeat(width), style);
@@ -174,6 +177,7 @@ export default async function stepdeck(ui) {
     accepting=!tooSmall(ctx);
     if (ctx.focused!=='name') edits.endGroup();
     if (!accepting) return <text>Resize to 40x16 or Esc</text>;
+    const classic = interfaceTier(ui.capabilities)===0;
     const w = Math.min(4, Math.floor((ctx.cols-8)/16)), h = ctx.rows >= 20 ? 2 : 1;
     const width = 6 + w*16, y = 4 + h*4;
     const selected = lanes[row].toUpperCase() + ' ' + number(col) +
@@ -191,12 +195,12 @@ export default async function stepdeck(ui) {
       <text x={width-8} y={0} w={8} h={1} fg={14}>{bpm} BPM</text>
       {Array.from({length:16}, (_, c) =>
         <text x={6+w*c} y={2} w={w} h={1} fg={c === head ? 0 : c%4 ? 7 : 15}
-          bg={c === head ? 14 : 0}>{(c === head ? '*' : ' ') + (c%4 ? ' e+a'[c%4] : c/4+1)}</text>)}
+          bg={c === head ? (classic ? 6 : 14) : 0}>{(c === head ? '*' : ' ') + (c%4 ? ' e+a'[c%4] : c/4+1)}</text>)}
       {lanes.map((name, r) =>
         <text x={0} y={3+h*r} h={1} w={6} fg={muted[r] ? 8 : colors[r]}>
           {name.toUpperCase() + (muted[r] ? '-' : '')}
         </text>)}
-      <Pads id="pads" x={6} y={3} width={w} height={h} tracks={current().tracks}
+      <Pads classic={classic} id="pads" x={6} y={3} width={w} height={h} tracks={current().tracks}
         muted={muted} col={col} row={row} focused={!ctx.focused || ctx.focused === 'pads'}
         onMove={move} onActivate={toggle} onWheel={delta => tempo(-delta)} />
       <text y={y} w={width} h={1} fg={colors[row]}>{selected}</text>

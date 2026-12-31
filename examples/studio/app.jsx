@@ -1,19 +1,34 @@
-import {Button,Editor,Layer,List,Panel,Row,Status,Surface,Tabs,Text,createTheme,draw,runView} from '@lowtolerance/taf';
+import {Button,Editor,Layer,List,Panel,Row,Status,Surface,Tabs,Text,createTheme,draw,interfaceTier,runView} from '@lowtolerance/taf';
 import {canonicalPath} from '@lowtolerance/taf/ui/routes';
 import {samples} from './samples.js';
 import {apiIndex,apiSpec} from '@lowtolerance/taf/dev';
 import {pad} from '@lowtolerance/taf/term/width';
 import {hex} from '@lowtolerance/taf/term/screen';
 import {referenceProject,localProject} from './project.js';
-import {adjustStep,captureDrag,describeStep,inputStep,studioKey,previewFrame,profiles,profileLabel,settings,simulate,sizes} from './preview.js';
+import {adjustStep,captureDrag,describeStep,inputStep,studioKey,previewFrame,hostFrame,profiles,profileLabel,settings,simulate,sizes} from './preview.js';
 import {inspectionLines,wrap} from './inspect.js';
 
-const ink=hex('0c1424'), paper=hex('e6edf8'), sea=hex('61e5cb'), soft=hex('a6b7d2');
-const rail=hex('1a2942'), gold=hex('ffc275'), violet=hex('c6abff');
-const theme=createTheme({
-  base:{fg:paper,bg:ink},box:{fg:soft},title:{fg:sea},button:{fg:paper,bg:rail},
-  status:{fg:sea,bg:rail},selected:{fg:gold,bg:rail},focus:{fg:0,bg:sea},field:{fg:paper,bg:ink},
-});
+// Simulator colors are independent of the app's chosen preview profile.
+const palettes=[
+  [0,15,14,7,4,11,13],
+  [233,255,80,146,235,222,183],
+  ['0c1424','e6edf8','61e5cb','a6b7d2','1a2942','ffc275','c6abff'].map(hex),
+  ['0c1424','e6edf8','9affed','a6b7d2','1a2942','ffc275','c6abff'].map(hex),
+].map(([ink,paper,sea,soft,rail,gold,violet],tier)=>({
+  tier,ink,paper,sea,soft,rail,gold,violet,
+  theme:createTheme({
+    base:{fg:paper,bg:ink},box:{fg:soft},title:{fg:sea},button:{fg:paper,bg:rail},
+    status:{fg:sea,bg:rail},selected:{fg:gold,bg:rail},focus:{fg:0,bg:tier?sea:7},field:{fg:paper,bg:ink},
+  }),
+}));
+
+function studioView(ui,render,options) {
+  return runView(ui,ctx=>{
+    const colors=palettes[interfaceTier(ui.capabilities)];
+    ui.screen.clear(colors.theme.base);
+    return <Layer w={ctx.cols} h={ctx.rows} theme={colors.theme}>{render(ctx,colors)}</Layer>;
+  },{...options,clear:false});
+}
 const tabs=['1 Files','2 Preview','3 Tree','4 Trace','5 Stats','6 Tools'];
 const titles=['Sources','Preview','Components','Event trace','Performance','Project tools'];
 const keys=hosted=>[
@@ -53,18 +68,17 @@ const blank = {report:undefined,frame:undefined,steps:[],panX:0,panY:0};
 const reduced = ctx=>ctx.motion.mode!=='full';
 const fileName = state=>state.project.files[state.file];
 
-function Header({ctx,project,title,caps}) {
-  const [ink,sea,rail,gold] = caps?.color === 16 || caps?.encoding === 'cp437'
-    ? [15,3,4,11] : caps?.color === 256 ? [233,80,235,222]
-    : [hex('0c1424'),hex(['kitty','sixel'].includes(caps?.graphicsMode)?'9affed':'61e5cb'),hex('1a2942'),hex('ffc275')];
+function Header({ctx,project,title,colors}) {
+  const {tier,ink,paper,sea,rail,gold}=colors;
   return <Row h={1} bg={rail}>
-    <Text w={14} fg={ink} bg={sea} align="center">{"  TAF STUDIO  "}</Text>
+    <Text w={14} fg={tier?ink:paper} bg={tier?sea:3} align="center">{"  TAF STUDIO  "}</Text>
     <Text grow={1} overflow="ellipsis">{pad('  '+safe(title),ctx.cols-14-(ctx.cols>=60?19:0))}</Text>
     {ctx.cols>=60 && <Text w={19} align="end" fg={gold}>{project.mode+'  '}</Text>}
   </Row>;
 }
 
-function Lines({lines,w,h,heading,offset,scroll}) {
+function Lines({lines,w,h,heading,offset,scroll,colors}) {
+  const {gold,sea,soft,violet,paper}=colors;
   const start=Math.max(0,Math.min(offset,lines.length-h+1));
   return <Layer w={w} h={h} onScroll={({deltaRows})=>scroll(deltaRows)}>
     <Text fg={gold} w={w} overflow="ellipsis">{heading+'   '+(lines.length ? start+1 : 0)+'/'+lines.length}</Text>
@@ -78,19 +92,20 @@ function visibleOffset(pan,size,available) {
   return Math.max(0,Math.min(pan,size-available));
 }
 
-function Picture({report,frame,w,h,panX=0,panY=0,click,wheel,drag,input}) {
+function Picture({report,frame,colors,w,h,panX=0,panY=0,click,wheel,drag,input}) {
   const x=frame.cols>w ? -visibleOffset(panX,frame.cols,w) : Math.floor((w-frame.cols)/2);
   const y=frame.rows>h ? -visibleOffset(panY,frame.rows,h) : Math.floor((h-frame.rows)/2);
   const describe=()=>report.semantics.map(v=>(v.focused?'Focus ':'')+(v.masked?'Protected field':v.label)).join(' / ').slice(0,512) || 'App preview';
   return <Layer w={w} h={h}>
-    <Surface id="picture" x={x} y={y} w={frame.cols} h={frame.rows} frame={frame} describe={describe}
+    <Surface id="picture" x={x} y={y} w={frame.cols} h={frame.rows} frame={hostFrame(frame,colors.tier)} describe={describe}
       autoFocus={!!click} focusable={!!click} pointerEvents={click?'auto':'none'}
       onKeyCapture={input} onDrag={drag}
       onPointer={click ? e=>e.action==='click'?click(e):wheel?.(e) : undefined}/>
   </Layer>;
 }
 
-function Source({state,w,h,select,open}) {
+function Source({state,w,h,select,open,colors}) {
+  const {gold,sea,soft,violet,paper}=colors;
   const {project,file,source}=state;
   const wide=w>=64, split=wide ? Math.min(34,Math.floor(w/3)) : w;
   const text=source?.text.split('\n',h-1) ?? [];
@@ -110,7 +125,8 @@ function Source({state,w,h,select,open}) {
   </Layer>;
 }
 
-function Deck({ctx,state,w,h,act,pointer}) {
+function Deck({ctx,state,w,h,act,pointer,colors}) {
+  const {sea,soft,gold}=colors;
   const {project,report,frame,steps}=state;
   const {cols,rows,profile}=settings(state);
   const wide=!compact(ctx), side=wide ? Math.min(31,Math.floor(w/3)) : 0;
@@ -136,7 +152,7 @@ function Deck({ctx,state,w,h,act,pointer}) {
       {project.samples && h>=20 && <Button id="sample" x={1} y={h-4} w={side-4} onActivate={()=>act('g')}>G  Sample</Button>}
     </Panel>}
     <Layer x={side} w={w-side} h={h}>
-      {frame ? <Picture {...state} w={w-side} h={h} {...pointer}/> :
+      {frame ? <Picture colors={colors} {...state} w={w-side} h={h} {...pointer}/> :
         <Text w={w-side} center align="center">{project.capture?'Press R to capture':'Reopen with --trust-project to run'}</Text>}
       {wide && report && h>=frame.rows+4 &&
         <Text w={w-side} y={h-1} fg={soft} align="center">{report.inspector?.summary ?? 'Captured frame'}</Text>}
@@ -175,11 +191,12 @@ function edit(ui,project,name,source,location,changed) {
   async function back(ctx) {
     if (!dirty() || await ctx.confirm('Discard unsaved edits?',{accept:'Discard'})) ctx.exit();
   }
-  return runView(ui,ctx=>{
+  return studioView(ui,(ctx,colors)=>{
+    const {paper,ink}=colors;
     const {cols:w,rows:h}=ctx;
     if (w<40 || h<10) return <Text>Resize to 40x10 or Esc</Text>;
     return <Layer w={w} h={h}>
-      <Header caps={ui.capabilities} ctx={ctx} project={project} title={(dirty()?'* ':'')+name}/>
+      <Header colors={colors} ctx={ctx} project={project} title={(dirty()?'* ':'')+name}/>
       <Editor id="source" accessibleLabel={name} autoFocus w={w} h={h-3} y={1} value={text} initialCursor={location}
         focusStyle={{fg:paper,bg:ink}} readOnly={!project.save} onKeyCapture={guard} textProfile={{width:'grapheme',encoding:ctx.encoding}} maxLength={65536}
         onChange={({value})=>{text=value;notice='';}}/>
@@ -190,7 +207,7 @@ function edit(ui,project,name,source,location,changed) {
         <Button id="back" onActivate={()=>back(ctx)}>Esc Back</Button>
       </Row>
     </Layer>;
-  },{theme,pointer:true,onKey({key},ctx) {
+  },{pointer:true,onKey({key},ctx) {
     if (key.name==='escape') return back(ctx);
     if (key.name==='f2' || (key.ctrl && key.name==='s')) save();
   }});
@@ -263,7 +280,8 @@ async function play(ui,project,still,interval,openAudio) {
     if ((k==='.' || k===',') && accepted(session.advance(k==='.'?interval:undefined))) paused=true;
   }
   try {
-    await runView(ui,ctx=>{
+    await studioView(ui,(ctx,colors)=>{
+      const {gold,violet,sea}=colors;
       current=ctx;
       if (closed) ctx.exit();
       if (!ctx.drag) session.cancelDrag?.();
@@ -280,12 +298,12 @@ async function play(ui,project,still,interval,openAudio) {
       offset=Math.min(offset,Math.max(0,lines.length-h+1));
       const token=source.pointerRevision;
       return <Layer w={ctx.cols} h={ctx.rows}>
-        <Picture report={report} frame={frame} w={w} h={h} input={input}
+        <Picture colors={colors} report={report} frame={frame} w={w} h={h} input={input}
           click={e=>accepted(session.click(e.col,e.row,token,e))}
           wheel={e=>accepted(session.wheel?.(e.col,e.row,e.deltaRows,token,e))}
           drag={source.pointerDrag && session.drag ? e=>{accepted(session.drag(e,token));} : undefined}/>
         {side>0 && <Layer x={w+1} w={side-2} h={h}>
-          <Lines lines={lines} w={side-2} h={h} offset={offset}
+          <Lines colors={colors} lines={lines} w={side-2} h={h} offset={offset}
             heading={'LIVE / '+section} scroll={delta=>{offset=Math.max(0,offset+delta);return true;}}/>
         </Layer>}
         <Row y={h} h={1}>
@@ -293,7 +311,7 @@ async function play(ui,project,still,interval,openAudio) {
           <Status grow={1} fg={warning?gold:controls?violet:sea} overflow="clip">{info}</Status>
         </Row>
       </Layer>;
-    },{theme,pointer:true,onResize:resize});
+    },{pointer:true,onResize:resize});
   } finally {
     current=undefined;
     await session.close();
@@ -318,7 +336,7 @@ async function progress(ui,title,run) {
   const cancel=()=>stop.abort();
   let work;
   try {
-    const result=await runView(ui,ctx=>{
+    const result=await studioView(ui,(ctx,{sea})=>{
       work ??= Promise.resolve().then(()=>{
         signal.throwIfAborted();
         return run(signal);
@@ -327,7 +345,7 @@ async function progress(ui,title,run) {
         <Text x={1} fg={sea}>{(signal.aborted?'Cancelling':'Running')+' / '+title}</Text>
         <Button id="cancel" x={1} y={2} disabled={signal.aborted} onActivate={cancel}>Esc Cancel</Button>
       </Panel>;
-    },{theme,pointer:true,onKey({key}) {
+    },{pointer:true,onKey({key}) {
       if (key.name==='escape' || (key.ctrl && key.name==='g')) cancel();
     }});
     if ('error' in result) {
@@ -437,11 +455,11 @@ async function studio(ui,project) {
       }
       if (key==='a') {
         const components=apiIndex().components.map(c=>c.name);
-        const name=await ui.push(child=>runView(child,({cols,rows,exit})=>
+        const name=await ui.push(child=>studioView(child,({cols,rows,exit})=>
           <Panel center w={Math.min(44,cols)} h={Math.min(components.length+2,rows)} title=" Component reference ">
             <List items={components} accessibleLabel="Components" h={Math.max(1,rows-2)}
               onActivate={({value})=>exit(components[value])}/>
-          </Panel>,{theme,pointer:true,onKey({key},{exit}) { if (key.name==='escape') exit(); }}));
+          </Panel>,{pointer:true,onKey({key},{exit}) { if (key.name==='escape') exit(); }}));
         if (!name) return;
         const [item]=apiSpec({component:name}).components;
         const lines=Object.entries(item.properties).flatMap(([prop,d])=>
@@ -493,6 +511,7 @@ async function studio(ui,project) {
           if (task==='qualify') state.qualified=true;
           if (task==='submit') state.qualified=false;
         } else {
+          const {gold,rail}=palettes[interfaceTier(ui.capabilities)];
           draw(ui.screen,<Status w={ctx.cols} y={ctx.rows-2} fg={gold} bg={rail}>{' Running '+label.slice(3)+'...'}</Status>);
           ui.flush();
           lines=await project[task](settings(state));
@@ -584,7 +603,8 @@ async function studio(ui,project) {
     if (studioKey(e.key)) { state.sending=false;return; }
     return act('send',inputStep(e.key));
   }
-  function render(context) {
+  function render(context,colors) {
+    const {paper,ink,gold,soft,sea}=colors;
     ctx=context;
     const {cols:w,rows}=ctx, h=rows-4;
     const {tab,project,frame,sheet:page}=state;
@@ -598,14 +618,14 @@ async function studio(ui,project) {
     const choose=value=>{state.notice='';read(state,value);};
     if (!ctx.drag) path=undefined;
     if (state.sending && frame) return <Layer w={w} h={rows}>
-      <Picture {...state} w={w} h={rows-1} {...pointer} input={input}/>
+      <Picture colors={colors} {...state} w={w} h={rows-1} {...pointer} input={input}/>
       <Row y={rows-1} h={1}>
         <Button id="release" w={14} onActivate={()=>{state.sending=false;}}>F8 Release</Button>
         <Status grow={1} overflow="clip">{project.physics?' P run/hold  N step  [] body  J push  V replay  X Skyline  U Undertow  H help':
           ' APP KEYS  /  Step '+state.steps.length+'  /  Ctrl+G returns to Studio'}</Status>
       </Row>
     </Layer>;
-    if (state.expanded && frame) return <Picture {...state} w={w} h={rows} {...pointer}/>;
+    if (state.expanded && frame) return <Picture colors={colors} {...state} w={w} h={rows} {...pointer}/>;
     const {cols,rows:sy,profile}=settings(state);
     const tools=Object.keys(jobs).filter(job=>project[job]);
     const toolNames=[...tools.map(job=>jobs[job][0]),'A  Component reference','Y  Test audio','?  Keyboard guide'];
@@ -623,16 +643,16 @@ async function studio(ui,project) {
       range=Math.max(0,lines.length-h+1);
       height=h-1;
       body=<Layer w={w} h={h} id="details" focusable autoFocus focusStyle={{fg:paper,bg:ink}} accessibleLabel={heading}>
-        {split>0 && <Picture frame={state.lastLive?.frame ?? state.frame} report={report} w={split-1} h={h} panX={Math.floor((report.frame.cols-split+1)/2)} panY={Math.floor((report.frame.rows-h)/2)}/>}
-        <Layer x={split+1} w={width} h={h}><Lines {...{lines,w:width,h,heading,offset:state.offset,scroll}}/></Layer>
+        {split>0 && <Picture colors={colors} frame={state.lastLive?.frame ?? state.frame} report={report} w={split-1} h={h} panX={Math.floor((report.frame.cols-split+1)/2)} panY={Math.floor((report.frame.rows-h)/2)}/>}
+        <Layer x={split+1} w={width} h={h}><Lines colors={colors} {...{lines,w:width,h,heading,offset:state.offset,scroll}}/></Layer>
       </Layer>;
       if (page) hint=page.jump?'Enter jump to source   Esc back':page.submit?'Arrows scroll  Esc back  S submit':'Arrows scroll   Esc back';
       status ||= page ? page.title : state.lastLive ? 'Last live frame' : 'Last capture  /  '+profileLabel[profile];
     } else if (tab===0) {
-      body=<Source state={state} w={w} h={h} select={choose} open={open}/>;
+      body=<Source colors={colors} state={state} w={w} h={h} select={choose} open={open}/>;
       status ||= (project.save?'Editable':'Read only')+'  /  '+(fileName(state) ?? 'Empty project');
     } else if (tab===1) {
-      body=<Deck {...{state,ctx,act,w,h,pointer}}/>;
+      body=<Deck colors={colors} {...{state,ctx,act,w,h,pointer}}/>;
       status ||= profileLabel[profile]+'  '+cols+'x'+sy+'  /  '+(state.report?.exited?'App exited. R resets':'Step '+state.steps.length)
         +(state.reduced?'  /  Still':'')+(!mini && project.samples?'  /  D games  G sample  X physics  P plasma':'');
       if (project.physics) hint=mini?'I keys  L live  5 data':'I lab keys  L live  X inspect  5 body data  C profile  . time  U undo';
@@ -655,7 +675,7 @@ async function studio(ui,project) {
         'Local only  /  '+project.mode;
     }
     return <Layer w={w} h={rows}>
-      <Header caps={ui.capabilities} ctx={ctx} project={project} title={project.name}/>
+      <Header colors={colors} ctx={ctx} project={project} title={project.name}/>
       {page ? <Text y={1} fg={sea}>Output</Text> :
         <Tabs accessibleLabel="Studio views" id={'nav-'+tab} w={w} y={1} h={1} selected={tab} items={w<60?['1 Src','2 Run','3 UI','4 Log','5 ms','6 Do']:tabs}
           onChange={({value})=>select(value)} onActivate={({value})=>select(value)}/>}
@@ -664,7 +684,7 @@ async function studio(ui,project) {
       <Text w={w} y={rows-1} fg={soft} overflow="clip">{' '+hint+(page?'':mini?'  ? Keys  Q Quit':'   ? Keys   Q Quit')}</Text>
     </Layer>;
   }
-  return runView(ui,render,{theme,pointer:true,async onKey({key}) {
+  return studioView(ui,render,{pointer:true,async onKey({key}) {
     const k=key.ch?.toLowerCase() ?? key.name;
     if (ctx.cols<40 || ctx.rows<12) {
       if (k==='q' || k==='escape') ctx.exit();

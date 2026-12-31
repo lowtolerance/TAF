@@ -236,7 +236,7 @@ export function layout(screen, tree, bounds, timelines, components, encoding='ut
   const root = region({x:0,y:0,w,h,left:0,top:0,right:w,bottom:h},bounds);
   const viewport = geometry(w,h);
   const outer = {viewport, size:root.w===w && root.h===h ? viewport : geometry(root.w,root.h),
-    definitions:defaultBreakpoints, encoding, depth:0};
+    definitions:defaultBreakpoints, encoding, color:client?.color, depth:0};
   const nodes = [];
   let reordered = false;
   function visit(children, area, parent, scope) {

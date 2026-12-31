@@ -15,21 +15,26 @@ function indexed(r,g,b) {
   return error(r,g,b,palette[c])<=error(r,g,b,palette[gray]) ? c : gray;
 }
 
-const mixes=[];
-for(let fg=0;fg<16;fg++) for(let bg=0;bg<8;bg++) {
-  if(!bg) mixes.push({ch:'█',fg,bg,c:palette[fg],penalty:0});
-  if(fg===bg) continue;
-  for(const [ch,q] of [['░',.25],['▒',.5],['▓',.75]]) {
-    const c=palette[fg].map((v,i)=>q*v+(1-q)*palette[bg][i]);
-    mixes.push({ch,fg,bg,c,penalty:.004*error(...palette[fg],palette[bg])});
+function createMixes() {
+  const mixes=[];
+  for(let fg=0;fg<16;fg++) for(let bg=0;bg<8;bg++) {
+    if(!bg) mixes.push({ch:'█',fg,bg,c:palette[fg],penalty:0});
+    if(fg===bg) continue;
+    for(const [ch,q] of [['░',.25],['▒',.5],['▓',.75]]) {
+      const c=palette[fg].map((v,i)=>q*v+(1-q)*palette[bg][i]);
+      mixes.push({ch,fg,bg,c,penalty:.004*error(...palette[fg],palette[bg])});
+    }
   }
+  return mixes;
 }
 // Shared, bounded cache of VGA shades. No caller frames or input retained.
-const shades=new Array(32768);
-function shade(r,g,b) {
+let shades,mixes;
+export function shade(r,g,b) {
   const x=Math.round(r/255*31),y=Math.round(g/255*31),z=Math.round(b/255*31);
   const key=x*1024+y*32+z;
+  shades ??= new Array(32768);
   if(shades[key]) return shades[key];
+  mixes ??= createMixes();
   let best=Infinity, choice;
   for(const m of mixes) {
     const e=error(x*255/31,y*255/31,z*255/31,m.c)+m.penalty;

@@ -1,6 +1,6 @@
 // Generated from workbench/app.jsx with npm run build:jsx.
 import { jsx as _jsx, jsxs as _jsxs } from "@lowtolerance/taf/jsx-runtime";
-import { Button, Column, Container, FocusScope, Panel, Row, Status, Text, matchesSize, runView, themes, createContext, useContext, useEffect, useMemo, useReducer, useRef, useState, } from '@lowtolerance/taf';
+import { interfaceTheme, Button, Column, Container, FocusScope, Panel, Row, Status, Text, matchesSize, runView, themes, createContext, useContext, useEffect, useMemo, useReducer, useRef, useState, } from '@lowtolerance/taf';
 import { createLocale } from '@lowtolerance/taf/locale';
 import en from './locales/en.json' with { type: 'json' };
 import es from './locales/es.json' with { type: 'json' };
@@ -56,7 +56,7 @@ function changeTasks(tasks, action) {
         return [...tasks].reverse();
     return tasks.includes('Review') ? tasks.filter(name => name !== 'Review') : [...tasks, 'Review'];
 }
-export function Workbench({ cols, rows, exit, clock = liveClock, locale, plain = false }) {
+export function Workbench({ theme, cols, rows, exit, clock = liveClock, locale, plain = false }) {
     const [tasks, change] = useReducer(changeTasks, ['Design', 'Build']);
     const { text } = useMemo(() => createLocale({ locale, catalogs: { en, es } }), [locale]);
     const language = text('workbench.language');
@@ -76,10 +76,10 @@ export function Workbench({ cols, rows, exit, clock = liveClock, locale, plain =
         change(ch === 'r' ? 'reverse' : 'review');
     }
     // Keep the same children mounted across resizes, even below the minimum.
-    return (_jsxs(Clock.Provider, { value: clock, children: [_jsx(Container, { center: true, w: small ? 0 : Math.min(74, cols), h: height, breakpoints: sizes, children: _jsxs(Frame, { language: language, ...(plain ? {} : { kind: 'double', title }), fg: 14, grow: 1, onKey: shortcuts, children: [plain && _jsx(Text, { h: 1, children: title }), _jsxs(Column, { grow: 1, responsive: { roomy: { padding: 1 } }, fg: 7, children: [_jsxs(FocusScope, { id: "tools", as: "row", arrows: "horizontal", h: 1, gap: 1, children: [_jsx(Button, { id: "reverse", accessibleDescription: text('workbench.reverseHint'), onActivate: () => change('reverse'), children: text('workbench.reverse') }), _jsx(Button, { id: "review", accessibleDescription: text(review ? 'workbench.dropHint' : 'workbench.addHint'), onActivate: () => change('review'), children: text(review ? 'workbench.drop' : 'workbench.add') }), _jsx(Button, { id: "quit", accessibleDescription: text('workbench.quitHint'), onActivate: () => exit(), children: text('workbench.quit') })] }), _jsx(Text, { h: 1 }), _jsx(TimerList, { text: text, children: tasks.map(name => _jsx(Timer, { name: name, text: text }, name)) }), _jsx(Column, { grow: 1, children: _jsx(Text, { fg: 11, hidden: true, responsive: showState, children: text(review ? 'workbench.withReview' : 'workbench.withoutReview') }) }), _jsx(Text, { fg: 11, children: text('workbench.shortcuts') }), _jsx(Status, { children: text('workbench.navigation') })] })] }) }), small && _jsx(Text, { language: language, children: text('workbench.resize') })] }));
+    return (_jsxs(Clock.Provider, { value: clock, children: [_jsx(Container, { theme: theme, center: true, w: small ? 0 : Math.min(74, cols), h: height, breakpoints: sizes, children: _jsxs(Frame, { language: language, ...(plain ? {} : { kind: 'double', title }), fg: 14, grow: 1, onKey: shortcuts, children: [plain && _jsx(Text, { h: 1, children: title }), _jsxs(Column, { grow: 1, responsive: { roomy: { padding: 1 } }, fg: 7, children: [_jsxs(FocusScope, { id: "tools", as: "row", arrows: "horizontal", h: 1, gap: 1, children: [_jsx(Button, { id: "reverse", accessibleDescription: text('workbench.reverseHint'), onActivate: () => change('reverse'), children: text('workbench.reverse') }), _jsx(Button, { id: "review", accessibleDescription: text(review ? 'workbench.dropHint' : 'workbench.addHint'), onActivate: () => change('review'), children: text(review ? 'workbench.drop' : 'workbench.add') }), _jsx(Button, { id: "quit", accessibleDescription: text('workbench.quitHint'), onActivate: () => exit(), children: text('workbench.quit') })] }), _jsx(Text, { h: 1 }), _jsx(TimerList, { text: text, children: tasks.map(name => _jsx(Timer, { name: name, text: text }, name)) }), _jsx(Column, { grow: 1, children: _jsx(Text, { fg: 11, hidden: true, responsive: showState, children: text(review ? 'workbench.withReview' : 'workbench.withoutReview') }) }), _jsx(Text, { fg: 11, children: text('workbench.shortcuts') }), _jsx(Status, { children: text('workbench.navigation') })] })] }) }), small && _jsx(Text, { language: language, children: text('workbench.resize') })] }));
 }
 export default function workbench(ui, clock) {
-    return runView(ui, ctx => _jsx(Workbench, { clock: clock, cols: ctx.cols, rows: ctx.rows, exit: ctx.exit, locale: ui.services.locale, plain: ui.capabilities?.plain || ui.services.plain === true }), {
+    return runView(ui, ctx => _jsx(Workbench, { theme: interfaceTheme(ui.capabilities), clock: clock, cols: ctx.cols, rows: ctx.rows, exit: ctx.exit, locale: ui.services.locale, plain: ui.capabilities?.plain || ui.services.plain === true }), {
         pointer: true, theme: themes.ocean,
         onKey({ key }, { exit }) { if (key.name === 'escape')
             exit(); },

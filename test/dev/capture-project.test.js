@@ -70,7 +70,11 @@ test('project-relative named export runs after resizing with per-caller diagnost
     assert.equal(result.debug.step,2);
     assert.equal(result.debug.closed,true);
   }
-  assert.equal(web.text,ansi.text);
+  // A bright lower half is foreground ink on a classic terminal. Require
+  // every other character and the position of each half block to match.
+  assert.equal(web.text.replaceAll('▄','▀'),ansi.text.replaceAll('▄','▀'));
+  assert.ok(ansi.text.includes('▄'));
+  assert.ok(ansi.frame.fg.every(c=>c<=15) && ansi.frame.bg.every(c=>c<=7));
   assert.ok(Buffer.from(ansi.wireBase64,'base64').includes(0xdb));
 });
 

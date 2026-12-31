@@ -1,4 +1,5 @@
 import {
+  interfaceTheme,
   Button, Column, Container, FocusScope, List, Panel, Stack, Status, Text, runView, themes, useMemo, useState, useContainerSize,
   LocaleProvider, LocalizedText, useLocale,
 } from '@lowtolerance/taf';
@@ -177,7 +178,7 @@ function CatalogView({ui, encoding, catalog, initial, exit, plain, change, demo}
 
   if (!active.includes('ready')) return <LocalizedText message="catalog.resize" />;
   return (
-    <Frame {...(plain ? {} : {title:t('title'),kind:'double',fg:14})}
+    <Frame theme={interfaceTheme(ui.capabilities)} {...(plain ? {} : {title:t('title'),kind:'double',fg:14})}
       language={locale.locale} w={w} h={h} onKey={shortcuts}>
       {plain && <LocalizedText h={1} message="catalog.plainTitle" />}
       <Column responsive={dual({padding:1})} fg={plain ? 15 : 7}>

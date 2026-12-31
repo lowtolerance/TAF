@@ -21,6 +21,7 @@ export function makeCaps(base?: ProfileName, overrides?: Partial<Profile>): Capa
 export function capsForTerm(term?: string, env?: Record<string, string | undefined>): Capabilities;
 /** ANSI16 projection for a logical TAF color, preserving the terminal default. */
 export function classicColor(color:number):number;
+export function nearest256(color: number): number;
 export function nearest16(color: number): number;
 export function sameColor(a: number, b: number, caps: RenderCaps, tolerance?: number): boolean;
 export function colorSgr(color: number, background: boolean, caps: RenderCaps): string;

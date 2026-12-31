@@ -1,6 +1,6 @@
-// A cell is two square pixels. The upper half-block supplies the top color
-// and the background supplies the lower one, on the web and in a real TTY.
-import { createElement as h, runView } from '@lowtolerance/taf';
+// Each scene has its own sky, sunset and silhouettes at every color depth.
+import { Bitmap, Layer, Surface, createSurface, createElement as h, runView } from '@lowtolerance/taf';
+import { blockPair, presentationTier } from '@lowtolerance/taf/ui/progressive';
 import { hex, lerpColor } from '@lowtolerance/taf/term/screen';
 
 const scenes = [
@@ -10,6 +10,22 @@ const scenes = [
   ['Midnight','23:06','0c1030 24245f 5556aa a991d5 ffe7fa 524485 373572 25234e 191938 090c20'],
 ].map(([title,time,colors]) => ({title,time,palette:colors.split(' ').map(hex)}));
 
+// Sky ramp (4), sun, three ridges, tree line and foreground. These are
+// native terminal inks, including distinct shadows for the mountain layers.
+const classic = [
+  [4,5,13,9,11,1,5,4,8,0],
+  [0,4,6,14,15,7,6,4,8,0],
+  [5,13,9,11,15,1,5,4,8,0],
+  [0,4,12,13,15,5,4,8,0,0],
+];
+const indexed = [
+  [17,61,168,215,229,132,60,54,17,233],
+  [17,24,73,151,195,67,24,23,17,233],
+  [60,132,210,216,230,131,95,53,235,233],
+  [16,17,61,140,225,61,54,17,235,232],
+];
+// Fixed screen-space stipple keeps the sky still while the glints move.
+const threshold = [0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5];
 const descriptions = [
   'A golden sunset reflects on a lake between dark pines.',
   'A pale sun rises above blue ridges and turquoise water.',
@@ -27,34 +43,42 @@ function ridge(points, u) {
   return points[i]+(points[i+1]-points[i])*(t-i);
 }
 
-function landscape(w,h,index,tick) {
-  const colors = scenes[index].palette;
-  const [sky,blue,pink,orange,sun,far,mid,near,shore,ink] = colors;
-  const water = Math.floor(h*0.66);
+function landscape(w,h,index,tick,tier) {
+  const inks = tier==='ansi16' ? classic : tier==='indexed256' ? indexed : undefined;
+  const colors = inks ? inks[index] : scenes[index].palette;
+  const [,,pink,orange,sun,far,mid,near,shore,ink] = colors;
+  const water = Math.max(1,Math.floor(h*0.66));
   const sunX = Math.round(w*[0.59,0.36,0.69,0.45][index]);
   const sunY = Math.round(h*[0.40,0.34,0.45,0.25][index]);
   const radius = Math.max(2,Math.round(h*(index === 3 ? 0.085 : 0.145)));
   const pixels = Array.from({length:h},() => new Int32Array(w));
+  const mix = inks ? (a,b,t,grain)=>t>grain ? b : a : lerpColor;
   for (let y = 0; y < h; y++) {
     const v = y/water;
-    const base = v < 0.38 ? lerpColor(sky,blue,v/0.38)
-      : v < 0.73 ? lerpColor(blue,pink,(v-0.38)/0.35) : lerpColor(pink,orange,(v-0.73)/0.27);
+    const level = v<.38 ? v/.38 : v<.73 ? 1+(v-.38)/.35 : 2+(v-.73)/.27;
+    const flicker = noise(113*y+Math.floor(tick/3));
+    const depth = (y-water)/(h-water);
     for (let x = 0; x < w; x++) {
-      const dx = x-sunX, dy = y-sunY, distance = Math.hypot(dx,dy);
-      let color = lerpColor(base,orange,Math.max(0,1-distance/(radius*3.3))*0.68);
-      if (distance <= radius) color = lerpColor(sun,orange,Math.max(0,dy/radius)*0.6);
-      else if (v < 0.48 && noise(17*x+293*y+index) > 0.978)
-        color = lerpColor(base,sun,0.55+0.32*Math.sin(x+y+tick/5));
-      if (v > 0.3 && v < 0.78 && distance > radius*0.9 &&
-          noise(y*7+index) > 0.6 && Math.sin(x*0.11+y*12+tick*0.018) > 0.44)
-        color = lerpColor(color,orange,0.32);
+      const dx = x-sunX;
+      const grain = (threshold[(y&3)*4+(x&3)]+.5)/16;
+      const mix = (a,b,t)=>inks ? (t>grain ? b : a) : lerpColor(a,b,t);
+      let color;
       if (y >= water) {
-        const depth = (y-water)/(h-water);
-        const flicker = noise(113*y+Math.floor(tick/3));
         const glint = Math.abs(dx + (flicker-0.5)*radius) < (0.2+flicker)*radius*(1+depth);
-        color = lerpColor(mid,ink,depth);
-        if (noise(y*13+Math.floor(x/4)+Math.floor(tick/5)) > 0.7) color = lerpColor(color,pink,0.34);
-        if (glint) color = lerpColor(orange,sun,flicker*(1-depth));
+        color = mix(near,ink,depth,grain);
+        if (noise(y*13+Math.floor(x/4)+Math.floor(tick/5)) > .7) color = mix(color,pink,.45,grain);
+        if (glint) color = mix(orange,sun,flicker*(1-depth),grain);
+      } else {
+        const dy = y-sunY, distance = Math.hypot(dx,dy);
+        // Dither between adjacent ramp entries only, including the halo.
+        const light = Math.min(3,level+Math.max(0,1-distance/(radius*3.3))*1.2);
+        const i = Math.min(2,Math.floor(light));
+        color = mix(colors[i],colors[i+1],light-i,grain);
+        if (distance<=radius) color = mix(sun,orange,Math.max(0,dy/radius)*.6,grain);
+        else if (v<.48 && noise(17*x+293*y+index)>.978)
+          color = mix(color,sun,.65+.32*Math.sin(x+y+tick/5),grain);
+        else if (v>.3 && v<.78 && noise(y*7+index)>.6 && Math.sin(x*.11+y*12+tick*.018)>.44)
+          color = mix(color,orange,.36,grain);
       }
       pixels[y][x] = color;
     }
@@ -68,17 +92,20 @@ function landscape(w,h,index,tick) {
       pixels[y].fill(color, Math.max(0,x-r), Math.min(w,x+r+1));
     }
   }
+  const layers = [
+    [far,[.39,.46,.31,.45,.4,.5,.58,.48,.35,.43,.29]],
+    [mid,[.33,.42,.48,.56,.48,.57,.63,.56,.52,.4,.38]],
+    [near,[.5,.54,.55,.63,.61,.67,.68,.61,.56,.54,.49]],
+  ];
   for (let x = 0; x < w; x++) {
     const u = x/w;
     const rough = noise(x+index*50);
-    const layers = [
-      [far,[.39,.46,.31,.45,.4,.5,.58,.48,.35,.43,.29]],
-      [mid,[.33,.42,.48,.56,.48,.57,.63,.56,.52,.4,.38]],
-      [near,[.5,.54,.55,.63,.61,.67,.68,.61,.56,.54,.49]],
-    ];
     for (const [color,points] of layers) {
-      const y = Math.floor(h*ridge(points,u)+(rough-0.5)*h*0.065);
+      const y = Math.floor(h*ridge(points,u)+(rough-0.5)*h*.045);
       for (let j = y; j < water; j++) pixels[j][x] = color;
+      // Broken highlights along the ridgeline facing the sun.
+      if (color===far && y<water && (ridge(points,Math.min(.999,u+.005))-ridge(points,u))*Math.sign(sunX-x)>0 && rough>.36)
+        pixels[y][x] = pink;
     }
     const edge = Math.min(u,1-u);
     if (edge < 0.31) {
@@ -97,8 +124,35 @@ function landscape(w,h,index,tick) {
   return pixels;
 }
 
-export default async function horizon(ui) {
+function vista(cols,rows,index,tick,tier) {
+  if (tier==='graphics') {
+    // Resolve extra detail inside the artwork only. Keep the labels in cells.
+    const scale = Math.max(1,Math.min(4,Math.floor(400/cols),Math.floor(112/rows)));
+    const width=cols*scale, height=rows*2*scale;
+    const image=landscape(width,height,index,tick,tier);
+    const pixels=new Uint16Array(width*height);
+    let i=0;
+    for (const row of image) for (const v of row)
+      pixels[i++]=((v>>8)&0xf800)|((v>>5)&0x7e0)|((v>>3)&31);
+    return {width,height,pixels};
+  }
+  const image=landscape(cols,rows*2,index,tick,tier);
+  const frame=createSurface(cols,rows);
+  for (let y=0;y<rows;y++) for (let x=0;x<cols;x++) {
+    const top=image[2*y][x], bottom=image[2*y+1][x];
+    if (tier==='ansi16') {
+      const {ch,fg,bg}=blockPair(top,bottom);
+      frame.set(x,y,ch,fg,bg);
+    } else frame.set(x,y,'▀',top,bottom);
+  }
+  return frame;
+}
+
+export default function horizon(ui) {
   let index = 0, tick = 0, paused = false, fullscreen = false;
+  // Only retain the most recent artwork. Pause and status changes can
+  // redraw the labels without rebuilding the landscape.
+  let previous,frame;
   function handle(key) {
     const ch = key.ch?.toLowerCase();
     if (key.name === 'escape' || ch === 'q') return true;
@@ -107,41 +161,47 @@ export default async function horizon(ui) {
     if (ch === ' ') paused = !paused;
     if (ch === 'h') fullscreen = !fullscreen;
   }
-  // Present real text to the reader without scheduling any animation.
-  if (ui.capabilities.plain) return runView(ui,()=>{
-    const {title,time} = scenes[index];
-    return h('column',{},
-      h('text',{},fullscreen ? 'Labels hidden' : 'Horizon - '+title+' '+time),
-      h('text',{},descriptions[index]),
-      h('text',{},'Left/Right change scene. Space '+(paused ? 'resume (paused).' : 'pause.')),
-      h('text',{},'H '+(fullscreen ? 'show' : 'hide')+' labels. Q or Esc quit.'));
-  },{onKey({key},ctx) { if (handle(key)) ctx.exit(index); }});
-  for (;;) {
-    const {screen:s,cols:w,rows} = ui;
+  return runView(ui,({cols,rows,simulation})=>{
+    const caps=ui.capabilities;
     const {title,time,palette} = scenes[index];
-    const ink = hex('101224'), white = hex('f3f1ff'), muted = hex('9e9cba');
-    s.hideCursor();
-    s.clear({bg:ink});
-    const strip = !fullscreen && rows >= 12 && w >= 36 ? 3 : 0;
-    const height = 2*(rows-strip*2);
-    const image = landscape(w,height,index,tick);
-    for (let y = 0; y < height; y += 2)
-      for (let x = 0; x < w; x++) s.set(x,strip+y/2,'▀',image[y][x],image[y+1][x]);
-    if (strip) {
-      const write = (x,y,text,fg) => s.put(x,y,text,{fg,bg:ink});
-      write(3,1,'▲',palette[3]);
-      write(6,1,'H O R I Z O N',white);
-      write(w-8,1,time,white);
-      if (w >= 50) write(w-18,1,paused ? 'PAUSED  /' : 'LOCAL   /',muted);
-      write(3,rows-2,'0'+(index+1),palette[3]);
-      write(6,rows-2,'/',muted);
-      write(8,rows-2,title,white);
-      for (let i = 0; i < 4; i++) write(w-14+3*i,rows-2,i === index ? '━━' : '──',i === index ? palette[3] : muted);
-      if (w >= 62) s.center(rows-2,'←  Change scene  →',{fg:muted,bg:ink});
+    const label=(fullscreen ? 'Labels hidden' : 'Horizon - '+title+' '+time)+'. '+descriptions[index]+
+      ' Left/Right change scene. Space '+(paused ? 'resume (paused).' : 'pause.')+
+      ' H '+(fullscreen ? 'show' : 'hide')+' labels. Q or Esc quit.';
+    const area={w:cols,h:rows,accessibleLabel:label};
+    if (caps.plain) return h(Layer,area);
+    if (paused || ui.reducedMotion) simulation.pause();
+    else simulation.resume();
+    const text=presentationTier(caps);
+    const strip=!fullscreen && rows>=12 && cols>=36 ? 3 : 0;
+    const height=rows-2*strip;
+    // A byte terminal can only show a full-screen Bitmap. A web canvas can
+    // also show one between two native text strips.
+    const tier=presentationTier(caps,strip && caps.graphicsMode!=='web' ? 'text' : caps.graphicsMode);
+    const key=[cols,height,index,tick,tier].join('/');
+    if (previous!==key) {
+      previous=key;
+      frame=vista(cols,height,index,tick,tier);
     }
-    ui.flush();
-    const key = await ui.key(paused ? undefined : 160);
-    if (!key) { tick++; continue; }
-    if (handle(key)) return index;
-  }
+    const art=h(tier==='graphics' ? Bitmap : Surface,{frame,y:strip,w:cols,h:height,decorative:true});
+    if (!strip) return h(Layer,area,art);
+    const [ink,white,muted,accent]=text==='ansi16' ? [0,15,7,classic[index][3]]
+      : text==='indexed256' ? [233,255,146,indexed[index][3]] : [hex('101224'),hex('f3f1ff'),hex('9e9cba'),palette[3]];
+    const bars=createSurface(cols,rows);
+    for (const y of [0,rows-strip]) bars.fill(0,y,cols,strip,' ',{bg:ink});
+    const write=(x,y,line,fg)=>bars.put(x,y,line,{fg,bg:ink});
+    write(3,1,'■',accent);
+    write(6,1,'H O R I Z O N',white);
+    write(cols-8,1,time,white);
+    if (cols>=50) write(cols-18,1,paused ? 'PAUSED  /' : 'LOCAL   /',muted);
+    write(3,rows-2,'0'+(index+1),accent);
+    write(6,rows-2,'/',muted);
+    write(8,rows-2,title,white);
+    for (let i=0;i<4;i++) write(cols-14+3*i,rows-2,i===index?'▄▄':'──',i===index?accent:muted);
+    if (cols>=64) bars.center(rows-2,'<  Change scene  >',{fg:muted,bg:ink});
+    return h(Layer,area,h(Surface,{w:cols,h:rows,frame:bars,decorative:true}),art);
+  },{
+    coalesceFrames:true,
+    onKey({key},ctx) { if (handle(key)) ctx.exit(index); },
+    simulation:ui.capabilities.plain ? undefined : {tickRate:6,maxFPS:6,update(){ tick++; }},
+  });
 }

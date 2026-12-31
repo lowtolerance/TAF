@@ -275,6 +275,12 @@ export class TerminalSession {
       if (this.closed) return;
       this.#mouse?.reset();
       output.keyPhases?.reset();
+      // The pending diff and image regions describe the old grid. If the
+      // writer drains before the app handles resize, wait for a fresh flush
+      // instead of publishing the newly cleared screen or a stale overlay.
+      this.#dirty = false;
+      this.#image = this.#output.image = undefined;
+      this.#images = this.#output.images = undefined;
       this.screen.resize(cols, rows);
       this.#push({name:'resize'});
     });

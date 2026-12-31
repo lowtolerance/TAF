@@ -1,4 +1,6 @@
 // One palette per mode. Every editor derives its colors from here.
+import { interfaceTier } from '@lowtolerance/taf/ui/progressive';
+import { nearest256 } from '@lowtolerance/taf/term/caps';
 import { hex } from '@lowtolerance/taf/term/screen';
 
 const read = map => Object.fromEntries(Object.entries(map).map(([k,v]) => [k,Array.isArray(v) ? v.map(hex) : hex(v)]));
@@ -29,25 +31,41 @@ for (const [name,colors] of Object.entries(modes)) {
 /** Colors for an editor. The same object is returned each time, so layouts can cache on it. */
 // Classic ANSI uses the high bit of foreground colors for brightness, but
 // its backgrounds have eight colors. Keep text readable on dark accents.
-const classic = new Map();
+// Foreground swatches and the dark papers behind selected cards are
+// independent. A CP437 terminal cannot use bright ink as a background.
+const accents = {write:4,grid:2,deck:1,base:5};
+const shared = {
+  bar:4,barInk:7,barHigh:15,select:4,onSelect:15,find:3,onAccent:15,card:accents,
+  fills:[0,3,2,4,1,5,6,3],series:[12,9,14,11,13,10,15,7],
+};
+const native = {
+  night:{...shared,desk:0,paper:0,alt:4,raised:6,edge:7,ink:7,head:15,strong:15,
+    soft:7,dim:7,rule:8,axis:7,code:0,codeInk:11,link:14,bad:9,good:10,
+    write:14,grid:10,deck:9,base:13},
+  day:{...shared,...accents,desk:7,paper:7,alt:6,raised:7,edge:0,ink:0,head:0,strong:0,
+    soft:0,dim:0,rule:8,axis:0,code:7,codeInk:1,link:4,bad:1,good:2,fills:[7,3,2,4,1,5,6,3]},
+};
+const cache = new Map();
 export function themeFor(mode, kind, encoding, caps) {
   const theme = kind ? themes[mode][kind+'Theme'] : themes[mode];
-  if (encoding !== 'cp437' && caps?.color !== 16) {
-    const day = mode === 'day';
-    const accents = caps?.color === 256 ? (day ? [25,22,130,54] : [75,78,215,147])
-      : ['kitty','sixel'].includes(caps?.graphicsMode) && !day ?
-        ['85c5ff','72eda2','ffb581','c8afff'].map(hex) : null;
-    if (!accents) return theme;
-    const colors = Object.fromEntries(kinds.map((name,i)=>[name,accents[i]]));
-    return {...theme,...colors,accent:colors[kind] ?? theme.accent};
+  const tier = encoding==='cp437' ? 0 : caps ? interfaceTier(caps) : 2;
+  if (tier===2 || tier===3 && mode==='day') return theme;
+  const key = [tier,mode,kind].join('/');
+  if (cache.has(key)) return cache.get(key);
+  let colors;
+  if (!tier) colors = {...native[mode],name:mode};
+  else {
+    colors = {...theme};
+    if (tier===1) for (const [k,v] of Object.entries(modes[mode]))
+      colors[k] = Array.isArray(v) ? v.map(nearest256) : nearest256(v);
+    const swatches = tier===3 ? ['85c5ff','72eda2','ffb581','c8afff'].map(hex)
+      : mode==='day' ? [25,22,130,54] : [75,78,215,147];
+    kinds.forEach((name,i)=>{colors[name]=swatches[i];});
   }
-  if (!classic.has(theme)) {
-    const colors = mode === 'day'
-      ? read({write:'0000aa',grid:'00aa00',deck:'aa5500',base:'aa00aa',select:'0000aa',onSelect:'ffffff',rule:'555555'})
-      : read({write:'55ffff',grid:'55ff55',deck:'ff5555',base:'ff55ff',onAccent:'ffffff',rule:'555555'});
-    classic.set(theme,{...theme,...colors,accent:colors[kind]});
-  }
-  return classic.get(theme);
+  colors.accent=colors[kind];
+  colors.accentPaper=colors.card?.[kind] ?? colors.accent;
+  cache.set(key,colors);
+  return colors;
 }
 
 const slide = map => ({...modes.night,...read(map)});

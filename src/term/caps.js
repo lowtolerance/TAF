@@ -79,7 +79,7 @@ export function classicColor(c) {
   return c<16 ? c : nearest16(indexedRGB(c,PALETTE16));
 }
 
-function nearest256(c) {
+export function nearest256(c) {
   const r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255;
   const q = (v) => (v < 48 ? 0 : v < 115 ? 1 : Math.min(5, Math.floor((v - 35) / 40)));
   const ri=q(r), gi=q(g), bi=q(b), cube=16+36*ri+6*gi+bi;

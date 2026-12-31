@@ -1,6 +1,6 @@
 // Generated from animation/app.jsx with npm run build:jsx.
 import { jsxs as _jsxs, jsx as _jsx } from "@lowtolerance/taf/jsx-runtime";
-import { Button, Column, Panel, Row, runView, themes, Timeline } from '@lowtolerance/taf';
+import { interfaceTheme, Button, Column, Panel, Row, runView, themes, Timeline } from '@lowtolerance/taf';
 const spec = {
     id: 'presence',
     tracks: [
@@ -25,7 +25,7 @@ export default function friends(ui, { now } = {}) {
         if (cols < 36 || rows < 12)
             return _jsx("text", { overflow: "clip", children: "Resize to 36x12 or Q to quit" });
         const width = Math.min(cols, 60);
-        return _jsxs(Column, { center: true, w: width, h: 12, children: [_jsxs(Row, { h: 2, children: [_jsx("text", { fg: 14, children: ' ░▒▓ NIGHTLINE' }), _jsxs("text", { grow: 1, align: "end", fg: 15, children: [online ? 2 : 1, ' of 3 online '] })] }), _jsx(FriendsPanel, { width: width, online: online, revision: revision }), _jsx(Row, { h: 2, justify: "center", children: _jsx(Button, { id: "toggle", h: 1, onActivate: toggle, children: "Enter  Toggle Finch" }) }), _jsxs("text", { align: "center", fg: 14, children: ["R Replay  M Motion ", motion.mode, "  Q Quit"] })] });
+        return _jsxs(Column, { theme: interfaceTheme(ui.capabilities), center: true, w: width, h: 12, children: [_jsxs(Row, { h: 2, children: [_jsx("text", { fg: 14, children: ' ░▒▓ NIGHTLINE' }), _jsxs("text", { grow: 1, align: "end", fg: 15, children: [online ? 2 : 1, ' of 3 online '] })] }), _jsx(FriendsPanel, { width: width, online: online, revision: revision }), _jsx(Row, { h: 2, justify: "center", children: _jsx(Button, { id: "toggle", h: 1, onActivate: toggle, children: "Enter  Toggle Finch" }) }), _jsxs("text", { align: "center", fg: 14, children: ["R Replay  M Motion ", motion.mode, "  Q Quit"] })] });
     }, {
         now, pointer: true, theme: themes.ocean,
         onKey({ key }, { motion, exit }) {

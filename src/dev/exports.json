@@ -135,9 +135,9 @@
     "PresenceEntry":{"category":"type","kind":"interface","spans":[[1048,1103,27,"src/ui/social.d.ts"]]},
     "PresenceList":{"category":"value","kind":"function","spans":[[1343,1406,33,"src/ui/social.d.ts"]]},
     "PresenceListProps":{"category":"type","kind":"interface","spans":[[1104,1342,28,"src/ui/social.d.ts"]]},
-    "PresentationCapabilities":{"category":"type","kind":"interface","spans":[[190,417,5,"src/ui/progressive.d.ts"]]},
-    "PresentationMode":{"category":"type","kind":"typealias","spans":[[123,189,4,"src/ui/progressive.d.ts"]]},
-    "PresentationTier":{"category":"type","kind":"typealias","spans":[[40,122,3,"src/ui/progressive.d.ts"]]},
+    "PresentationCapabilities":{"category":"type","kind":"interface","spans":[[239,466,6,"src/ui/progressive.d.ts"]]},
+    "PresentationMode":{"category":"type","kind":"typealias","spans":[[172,238,5,"src/ui/progressive.d.ts"]]},
+    "PresentationTier":{"category":"type","kind":"typealias","spans":[[89,171,4,"src/ui/progressive.d.ts"]]},
     "Progress":{"category":"value","kind":"variable","spans":[[677,697,16]]},
     "ProgressProps":{"category":"type","kind":"interface","spans":[[10115,10201,298,"src/ui/node.d.ts"]]},
     "Reader":{"category":"type","kind":"interface","spans":[[284,604,6,"src/ui/declarative.d.ts"]]},
@@ -222,6 +222,7 @@
     "Waveform":{"category":"value","kind":"function","spans":[[1365,1420,42,"src/ui/visualizations.d.ts"]]},
     "WaveformProps":{"category":"type","kind":"interface","spans":[[1224,1364,37,"src/ui/visualizations.d.ts"]]},
     "WidgetEvent":{"category":"type","kind":"interface","spans":[[944,1115,42,"src/ui/view.d.ts"]]},
+    "blockPair":{"category":"value","kind":"function","spans":[[0,283,3,"src/term/block-pair.d.ts"]]},
     "composeTimeline":{"category":"value","kind":"function","spans":[[1981,2148,56,"src/ui/timeline.d.ts"]]},
     "confirm":{"category":"value","kind":"function","spans":[[12096,12195,316,"src/ui/view.d.ts"]]},
     "createAnimationClock":{"category":"value","kind":"function","spans":[[7068,7218,213,"src/ui/view.d.ts"]]},
@@ -231,7 +232,7 @@
     "createElement":{"category":"value","kind":"function","spans":[[12339,12466,376,"src/ui/node.d.ts"],[12467,12590,377,"src/ui/node.d.ts"],[12591,12696,378,"src/ui/node.d.ts"],[12697,12806,379,"src/ui/node.d.ts"],[12807,12912,380,"src/ui/node.d.ts"],[12913,12995,381,"src/ui/node.d.ts"],[12996,13086,382,"src/ui/node.d.ts"],[13087,13188,383,"src/ui/node.d.ts"],[13189,13279,384,"src/ui/node.d.ts"],[13280,13364,385,"src/ui/node.d.ts"],[13365,13439,386,"src/ui/node.d.ts"],[13440,13520,387,"src/ui/node.d.ts"],[13521,13624,388,"src/ui/node.d.ts"],[13625,13724,389,"src/ui/node.d.ts"],[13725,13826,390,"src/ui/node.d.ts"],[13827,13905,391,"src/ui/node.d.ts"],[13906,14045,392,"src/ui/node.d.ts"],[14046,14142,395,"src/ui/node.d.ts"]]},
     "createMessageFeed":{"category":"value","kind":"function","spans":[[530,621,16,"src/ui/social.d.ts"]]},
     "createNotificationCenter":{"category":"value","kind":"function","spans":[[1787,1882,49,"src/ui/social.d.ts"]]},
-    "createProgressiveTheme":{"category":"value","kind":"function","spans":[[882,1167,18,"src/ui/progressive.d.ts"]]},
+    "createProgressiveTheme":{"category":"value","kind":"function","spans":[[1551,1836,29,"src/ui/progressive.d.ts"]]},
     "createRegions":{"category":"value","kind":"function","spans":[[437,665,17,"src/ui/draw.d.ts"]]},
     "createScrollReader":{"category":"value","kind":"function","spans":[[605,737,15,"src/ui/declarative.d.ts"]]},
     "createSurface":{"category":"value","kind":"function","spans":[[632,784,14,"src/ui/composite.d.ts"]]},
@@ -247,13 +248,15 @@
     "drawing":{"category":"value","kind":"function","spans":[[1246,1426,27,"src/ui/brushes.d.ts"]]},
     "ease":{"category":"value","kind":"function","spans":[[311,435,7,"src/ui/timeline.d.ts"]]},
     "frameTrack":{"category":"value","kind":"function","spans":[[928,1113,30,"src/ui/frames.d.ts"]]},
+    "interfaceTheme":{"category":"value","kind":"function","spans":[[999,1277,23,"src/ui/progressive.d.ts"]]},
+    "interfaceTier":{"category":"value","kind":"function","spans":[[658,998,18,"src/ui/progressive.d.ts"]]},
     "linearGradient":{"category":"value","kind":"function","spans":[[284,482,8,"src/ui/brushes.d.ts"]]},
     "matchesSize":{"category":"value","kind":"function","spans":[[536,621,16,"src/ui/responsive.d.ts"]]},
     "normalize":{"category":"value","kind":"function","spans":[[14143,14210,396,"src/ui/node.d.ts"]]},
     "particleFrames":{"category":"value","kind":"function","spans":[[638,887,29,"src/ui/particles.d.ts"]]},
     "prepareFrame":{"category":"value","kind":"function","spans":[[1295,1449,34,"src/ui/frames.d.ts"]]},
-    "presentationTier":{"category":"value","kind":"function","spans":[[418,608,13,"src/ui/progressive.d.ts"]]},
-    "presentationTiers":{"category":"value","kind":"function","spans":[[609,881,16,"src/ui/progressive.d.ts"]]},
+    "presentationTier":{"category":"value","kind":"function","spans":[[467,657,14,"src/ui/progressive.d.ts"]]},
+    "presentationTiers":{"category":"value","kind":"function","spans":[[1278,1550,27,"src/ui/progressive.d.ts"]]},
     "run":{"category":"value","kind":"function","spans":[[11986,12095,315,"src/ui/view.d.ts"]]},
     "runView":{"category":"value","kind":"function","spans":[[11668,11778,310,"src/ui/view.d.ts"]]},
     "solid":{"category":"value","kind":"function","spans":[[219,283,6,"src/ui/brushes.d.ts"]]},
@@ -342,6 +345,9 @@
     "graphicsMode":{"category":"value","kind":"function","spans":[[1387,1484,38]]},
     "rasterFrame":{"category":"value","kind":"function","spans":[[1822,2024,52]]}
   }},
+  "@lowtolerance/taf/term/block-pair":{"declaration":"src/term/block-pair.d.ts","exports":{
+    "blockPair":{"category":"value","kind":"function","spans":[[0,283,3]]}
+  }},
   "@lowtolerance/taf/term/caps":{"declaration":"src/term/caps.d.ts","exports":{
     "Capabilities":{"category":"type","kind":"interface","spans":[[311,429,12]]},
     "PALETTE16":{"category":"value","kind":"variable","spans":[[497,534,18]]},
@@ -350,11 +356,12 @@
     "ProfileName":{"category":"type","kind":"typealias","spans":[[91,143,4]]},
     "capsForTerm":{"category":"value","kind":"function","spans":[[698,797,21]]},
     "classicColor":{"category":"value","kind":"function","spans":[[798,931,23]]},
-    "colorSgr":{"category":"value","kind":"function","spans":[[1078,1165,26]]},
+    "colorSgr":{"category":"value","kind":"function","spans":[[1129,1216,27]]},
     "makeCaps":{"category":"value","kind":"function","spans":[[536,697,20]]},
-    "nearest16":{"category":"value","kind":"function","spans":[[932,981,24]]},
-    "sameColor":{"category":"value","kind":"function","spans":[[982,1077,25]]},
-    "sgr":{"category":"value","kind":"function","spans":[[1166,1248,27]]}
+    "nearest16":{"category":"value","kind":"function","spans":[[983,1032,25]]},
+    "nearest256":{"category":"value","kind":"function","spans":[[932,982,24]]},
+    "sameColor":{"category":"value","kind":"function","spans":[[1033,1128,26]]},
+    "sgr":{"category":"value","kind":"function","spans":[[1217,1299,28]]}
   }},
   "@lowtolerance/taf/term/client":{"declaration":"src/term/client.d.ts","exports":{
     "AudioState":{"category":"type","kind":"interface","spans":[[2579,2777,59]]},
@@ -776,12 +783,15 @@
     "particleFrames":{"category":"value","kind":"function","spans":[[638,887,29]]}
   }},
   "@lowtolerance/taf/ui/progressive":{"declaration":"src/ui/progressive.d.ts","exports":{
-    "PresentationCapabilities":{"category":"type","kind":"interface","spans":[[190,417,5]]},
-    "PresentationMode":{"category":"type","kind":"typealias","spans":[[123,189,4]]},
-    "PresentationTier":{"category":"type","kind":"typealias","spans":[[40,122,3]]},
-    "createProgressiveTheme":{"category":"value","kind":"function","spans":[[882,1167,18]]},
-    "presentationTier":{"category":"value","kind":"function","spans":[[418,608,13]]},
-    "presentationTiers":{"category":"value","kind":"function","spans":[[609,881,16]]}
+    "PresentationCapabilities":{"category":"type","kind":"interface","spans":[[239,466,6]]},
+    "PresentationMode":{"category":"type","kind":"typealias","spans":[[172,238,5]]},
+    "PresentationTier":{"category":"type","kind":"typealias","spans":[[89,171,4]]},
+    "blockPair":{"category":"value","kind":"function","spans":[[0,283,3,"src/term/block-pair.d.ts"]]},
+    "createProgressiveTheme":{"category":"value","kind":"function","spans":[[1551,1836,29]]},
+    "interfaceTheme":{"category":"value","kind":"function","spans":[[999,1277,23]]},
+    "interfaceTier":{"category":"value","kind":"function","spans":[[658,998,18]]},
+    "presentationTier":{"category":"value","kind":"function","spans":[[467,657,14]]},
+    "presentationTiers":{"category":"value","kind":"function","spans":[[1278,1550,27]]}
   }},
   "@lowtolerance/taf/ui/responsive":{"declaration":"src/ui/responsive.d.ts","exports":{
     "Breakpoints":{"category":"type","kind":"typealias","spans":[[107,326,7]]},

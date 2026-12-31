@@ -2,6 +2,8 @@
 
 ## 1.7 experimental (unreleased)
 
+- [R2 integration](docs/integration-r2.md) adds native ANSI and indexed artwork to earlier demos, shared bitmap sampling, classic interface palettes and a 28-example display matrix. A blocked resize now waits for the new grid before displaying another frame.
+
 - [R1 integration](docs/integration-r1.md) restores live graphics fallback, native ANSI 16 sampling, rendering and scheduling optimizations, plain Horizon navigation and offline web startup. Adds `presentationTiers`, `assertProgressiveApp` and `npm run check:r1`.
 
 - Wave 9 adds an optional [2D renderer](docs/2d.md), [platformer controller](docs/platformer.md), [level solver](docs/levels.md) and the Lantern Run sample in Studio. TAF Audio can [compile XM arrangements](packages/audio/README.md) from note text.

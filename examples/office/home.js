@@ -51,10 +51,10 @@ export function homeScreen(home,w,h,c,{docs,local}) {
   kinds.forEach((kind,i) => {
     const left = x+i%columns*(card+gap), top = y+Math.floor(i/columns)*(high+1);
     const on = !home.row && home.col === i;
-    const bg = on ? c[kind] : c.paper, fg = on ? c.onAccent : c[kind];
+    const bg = on ? (c.card?.[kind] ?? c[kind]) : c.paper, fg = on ? c.onAccent : c[kind];
     const pad = card >= 21 ? 2 : 1, glyph = tall && card >= 21;
     screen.fill(left,top,card,high,' ',{bg});
-    if (high >= 3) screen.put(left,top,'▀'.repeat(card),{fg:on ? c.head : c[kind],bg});
+    if (high >= 3) screen.put(left,top,'▀'.repeat(card),{fg:on ? (c.card ? c.onAccent : c.head) : c[kind],bg});
     if (glyph) icons[kind].forEach((line,j)=>screen.put(left+pad,top+1+j,line,{fg,bg}));
     const title = left+pad+(glyph ? 7 : 0), ty = top+(high < 3 ? 0 : high === 3 ? 1 : tall ? 2 : 1);
     screen.put(title,ty,heading(kind),{fg,bg,at:BOLD});
@@ -88,7 +88,7 @@ export function homeScreen(home,w,h,c,{docs,local}) {
       }
       if (i === undefined) return;
       const entry = list[i], on = home.row === i+1, accent = c[entry.kind] ?? c.write;
-      const bg = on ? accent : c.desk;
+      const bg = on ? (c.card?.[entry.kind ?? 'write'] ?? accent) : c.desk;
       if (on) screen.fill(left,row,span,1,' ',{bg});
       const detail = entry.detail && strWidth(entry.detail)+Math.min(strWidth(entry.label),24)+7 <= span ? entry.detail : '';
       screen.put(left+1,row,entry.kind ? '■' : '+',{fg:on ? c.onAccent : accent,bg});

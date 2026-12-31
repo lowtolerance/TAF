@@ -1,8 +1,8 @@
 // Generated from harbor/app.jsx with npm run build:jsx.
 import { jsx as _jsx, Fragment as _Fragment, jsxs as _jsxs } from "@lowtolerance/taf/jsx-runtime";
-import { Animate, Sprite, Timeline, composeTimeline, createTimeline, decodeFrames, frameTrack, runView, themes, useMemo, } from '@lowtolerance/taf';
+import { interfaceTheme, Animate, Bitmap, Sprite, Timeline, presentationTier, composeTimeline, createTimeline, decodeFrames, frameTrack, runView, themes, useMemo, } from '@lowtolerance/taf';
 import { Screen } from '@lowtolerance/taf/term/screen';
-import { coast } from './coast.js';
+import { coast, reflections } from './coast.js';
 const period = 12000;
 const cues = [{ name: 'pass', asset: 'kick' }];
 const change = [{ target: 'coast', transition: 'dissolve', durationMs: 800, seed: 31 }];
@@ -60,26 +60,34 @@ function playhead(width) {
 // Only immutable art and score data are shared. Two viewport sizes fit in
 // the cache. Playheads, audio grants and rendered frames belong to each view.
 const scenes = new Map();
-function scenery(width, height) {
+function scenery(width, height, tier) {
     const key = width + 'x' + height;
-    if (scenes.has(key))
-        return scenes.get(key);
-    const scene = { night: coast(width, height, false), morning: coast(width, height, true),
-        spec: crossing(width), rail: playhead(width) };
-    if (scenes.size === 2)
-        scenes.delete(scenes.keys().next().value);
-    scenes.set(key, scene);
-    return scene;
+    let set = scenes.get(key);
+    if (!set) {
+        set = { spec: crossing(width), rail: playhead(width), inks: new Map() };
+        if (scenes.size === 2)
+            scenes.delete(scenes.keys().next().value);
+        scenes.set(key, set);
+    }
+    if (!set.inks.has(tier))
+        set.inks.set(tier, {
+            spec: set.spec, rail: set.rail,
+            night: coast(width, height, false, tier), morning: coast(width, height, true, tier),
+        });
+    return set.inks.get(tier);
 }
-function Panorama({ width, height, dawn, lightRevision, scene: { night, morning }, outgoing }) {
+function Panorama({ width, height, dawn, lightRevision, scene: { night, morning }, outgoing, pixels }) {
     const frames = dawn ? morning : night;
-    const tide = Math.round(height * 0.66);
-    return _jsxs(_Fragment, { children: [_jsx(Animate, { id: "light", steps: lightRevision ? change : still, revision: lightRevision, children: _jsx("surface", { id: "coast", w: width, h: height, frame: frames[8], frames: frames, outgoingFrame: outgoing, continueTransition: true, describe: () => `A tug crosses the bay below a striped lighthouse at ${dawn ? 'sunrise' : 'night'}. The tug passes the point six seconds into the crossing.` }) }), _jsx(Sprite, { id: "surf", x: Math.floor(width / 2), y: height - 1, w: surf.cols, h: 1, sequence: surf, transparentSpaces: true, autoplay: false, decorative: true }), _jsx(Sprite, { id: "tug", x: Math.floor(width / 7), y: Math.min(height - 4, tide - 2), w: tug.cols, h: 4, sequence: tug, transparentSpaces: true, autoplay: false, decorative: true })] });
+    const shore = Math.round(height * 0.66) + 1;
+    const water = useMemo(() => pixels ? reflections(width, height - shore, dawn) : null, [width, height, shore, dawn, pixels]);
+    return _jsxs(_Fragment, { children: [_jsx(Animate, { id: "light", steps: lightRevision ? change : still, revision: lightRevision, children: _jsx("surface", { id: "coast", w: width, h: height, frame: frames[8], frames: frames, outgoingFrame: outgoing, continueTransition: true, describe: () => `A tug crosses the bay below a striped lighthouse at ${dawn ? 'sunrise' : 'night'}. The tug passes the point six seconds into the crossing.` }) }), water && _jsx(Bitmap, { id: "water", y: shore, w: width, h: height - shore, frame: water, decorative: true }), _jsx(Sprite, { id: "surf", x: Math.floor(width / 2), y: height - 1, w: surf.cols, h: 1, sequence: surf, transparentSpaces: true, autoplay: false, decorative: true }), _jsx(Sprite, { id: "tug", x: Math.floor(width / 7), y: Math.min(height - 4, shore - 3), w: tug.cols, h: 4, sequence: tug, transparentSpaces: true, autoplay: false, decorative: true })] });
 }
-function Harbor({ ctx, pointer, drag, width, height, audio, dawn, lightRevision, revision, act }) {
+function Harbor({ ui, ctx, width, height, audio, dawn, lightRevision, revision, act }) {
     const { motion } = ctx;
     const moving = motion.mode === 'full', wide = width >= 62;
-    const scene = useMemo(() => scenery(width, height), [width, height]);
+    const caps = ui.capabilities, pointer = caps?.pointer, drag = caps?.drag;
+    const tier = presentationTier(caps), pixels = caps?.graphicsMode === 'web' && tier !== 'ansi16';
+    const scene = useMemo(() => scenery(width, height, tier), [width, height, tier]);
     const { spec, rail } = scene;
     const player = () => motion.get('crossing');
     const paused = player()?.status === 'paused';
@@ -101,11 +109,18 @@ function Harbor({ ctx, pointer, drag, width, height, audio, dawn, lightRevision,
         player().seek(Math.ceil(period * at / width));
     }
     const title = 'NIGHT HARBOR' + (wide ? '   /   Eastbound' : '') + (dawn ? '   +   Dawn' : '   +   Moonlight');
-    return _jsxs("box", { center: true, fillInside: false, w: width + 2, h: height + 6, kind: "single", title: title, children: [_jsxs(Timeline, { spec: spec, revision: revision, audio: audio, cues: cues, children: [_jsx(Panorama, { width, height, dawn, lightRevision, scene, outgoing }), _jsx("surface", { id: "rail", y: height, w: width, h: 1, frame: rail[0], frames: rail, onPointer: event => event.action === 'click' ? scrub(event) : false, onDrag: drag ? event => { if (event.action === 'end')
+    return _jsxs("box", { theme: interfaceTheme(caps), center: true, fillInside: false, w: width + 2, h: height + 6, kind: "single", title: title, children: [_jsxs(Timeline, { spec: spec, revision: revision, audio: audio, cues: cues, children: [_jsx(Panorama, { width, height, dawn, lightRevision, scene, outgoing, pixels }), _jsx("surface", { id: "rail", y: height, w: width, h: 1, frame: rail[0], frames: rail, onPointer: event => event.action === 'click' ? scrub(event) : false, onDrag: drag ? event => { if (event.action === 'end')
                             scrub(event); } : undefined, describe: () => moving ? 'Twelve-second loop. ' + (drag ? 'Click or drag to seek. ' : pointer ? 'Click to seek. ' : '') + 'Left and right step a quarter second.' : 'Still view.' })] }), _jsxs("row", { y: height + 1, h: 1, justify: "center", gap: 1, children: [_jsx("button", { id: "play", w: 11, disabled: !moving, onActivate: () => act('p'), children: paused ? 'P Play' : 'P Pause' }), _jsx("button", { id: "replay", disabled: !moving, onActivate: () => act('r'), children: "R Replay" }), _jsx("button", { id: "palette", w: 11, onActivate: () => act('d'), children: dawn ? 'D Night' : 'D Dawn' }), wide && _jsxs("button", { id: "motion", w: 13, onActivate: () => act('m'), children: ["M ", motion.mode] }), wide && _jsx("button", { id: "quit", onActivate: () => act('q'), children: "Q Quit" })] }), wide ? _jsx("text", { y: height + 2, h: 1, align: "center", fg: 7, children: moving ? (drag ? 'Left / Right  Step     Drag  Seek     Tab / Enter  Select' : 'Left / Right  Step     Tab / Enter  Select') : 'Still view     D changes the sky     M changes motion' }) : _jsxs("row", { y: height + 2, h: 1, justify: "center", gap: 1, children: [_jsxs("button", { id: "motion", w: 13, onActivate: () => act('m'), children: ["M ", motion.mode] }), _jsx("button", { id: "quit", onActivate: () => act('q'), children: "Q Quit" })] }), _jsx("status", { y: height + 3, h: 1, align: "center", bg: 4, fg: 15, children: !moving ? 'Still view   /   ' + motion.mode : (paused ? 'Paused' : 'Sailing') +
                     (wide ? '    ∙    12 s loop    ∙    Beacon at 6 s' : '   /   Left + Right step') })] });
 }
+// A small still postcard keeps the sky control available while resizing.
+function Postcard({ cols, rows, tier, dawn }) {
+    const width = Math.min(80, cols), height = Math.min(18, rows - 2);
+    const frame = useMemo(() => coast(width, height, dawn, tier)[8], [width, height, dawn, tier]);
+    return _jsxs("column", { center: true, w: width, h: height + 2, children: [_jsx("surface", { w: width, h: height, frame: frame, describe: () => `Night Harbor. The striped lighthouse at ${dawn ? 'sunrise' : 'night'}.` }), _jsx("text", { h: 1, align: "center", fg: 14, children: "Resize to 40x14" }), _jsxs("text", { h: 1, align: "center", fg: 11, children: ["D ", dawn ? 'Night' : 'Dawn', "   Q Quit"] })] });
+}
 export default function harbor(ui, { now, mode = 'full', onFrame } = {}) {
+    let cols = ui.cols, rows = ui.rows;
     let dawn = false, lightRevision = 0, revision = 0;
     function action({ exit, motion }, name) {
         if (name === 'q')
@@ -135,14 +150,24 @@ export default function harbor(ui, { now, mode = 'full', onFrame } = {}) {
         }
     }
     return runView(ui, ctx => {
-        if (ctx.cols < 40 || ctx.rows < 14)
-            return _jsx("text", { overflow: "clip", children: "Resize to 40x14 or Q to quit" });
+        if (ctx.cols < 40 || ctx.rows < 14) {
+            if (ctx.cols < 18 || ctx.rows < 8)
+                return _jsx("text", { overflow: "clip", children: "Q quits. Resize to 40x14" });
+            return _jsx(Postcard, { cols: ctx.cols, rows: ctx.rows, tier: presentationTier(ui.capabilities), dawn: dawn });
+        }
         const width = Math.min(ctx.cols - 2, 116), height = Math.min(ctx.rows - 6, 30);
-        const caps = ui.capabilities;
-        return _jsx(Harbor, { pointer: caps?.pointer, drag: caps?.drag, ctx, width, height, dawn, revision, lightRevision, audio: ui.services?.audio, act: name => action(ctx, name) });
+        return _jsx(Harbor, { ui, ctx, width, height, dawn, revision, lightRevision, audio: ui.services?.audio, act: name => action(ctx, name) });
     }, {
         now, onFrame, motion: { mode, fps: 10 }, pointer: true, theme: themes.ocean,
-        onResize() { revision++; lightRevision = 0; },
+        onResize() {
+            // Same-grid notifications can withdraw pixels. Keep the paused playhead.
+            if (cols === ui.cols && rows === ui.rows)
+                return;
+            cols = ui.cols;
+            rows = ui.rows;
+            revision++;
+            lightRevision = 0;
+        },
         onKey({ key }, ctx) {
             action(ctx, key.name === 'escape' ? 'q' : key.ch?.toLowerCase() ?? key.name);
         },

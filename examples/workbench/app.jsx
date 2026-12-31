@@ -1,4 +1,5 @@
 import {
+  interfaceTheme,
   Button, Column, Container, FocusScope, Panel, Row, Status, Text, matchesSize, runView, themes,
   createContext, useContext, useEffect, useMemo, useReducer, useRef, useState,
 } from '@lowtolerance/taf';
@@ -88,7 +89,7 @@ function changeTasks(tasks, action) {
   return tasks.includes('Review') ? tasks.filter(name => name !== 'Review') : [...tasks,'Review'];
 }
 
-export function Workbench({cols, rows, exit, clock = liveClock, locale, plain = false}) {
+export function Workbench({theme, cols, rows, exit, clock = liveClock, locale, plain = false}) {
   const [tasks, change] = useReducer(changeTasks, ['Design','Build']);
   const {text} = useMemo(() => createLocale({locale,catalogs:{en,es}}),[locale]);
   const language = text('workbench.language');
@@ -109,7 +110,7 @@ export function Workbench({cols, rows, exit, clock = liveClock, locale, plain = 
   // Keep the same children mounted across resizes, even below the minimum.
   return (
     <Clock.Provider value={clock}>
-      <Container center w={small ? 0 : Math.min(74,cols)} h={height} breakpoints={sizes}>
+      <Container theme={theme} center w={small ? 0 : Math.min(74,cols)} h={height} breakpoints={sizes}>
         <Frame language={language} {...(plain ? {} : {kind:'double',title})} fg={14}
           grow={1} onKey={shortcuts}>
           {plain && <Text h={1}>{title}</Text>}
@@ -142,7 +143,7 @@ export function Workbench({cols, rows, exit, clock = liveClock, locale, plain = 
 }
 
 export default function workbench(ui, clock) {
-  return runView(ui, ctx => <Workbench clock={clock} cols={ctx.cols} rows={ctx.rows} exit={ctx.exit}
+  return runView(ui, ctx => <Workbench theme={interfaceTheme(ui.capabilities)} clock={clock} cols={ctx.cols} rows={ctx.rows} exit={ctx.exit}
     locale={ui.services.locale} plain={ui.capabilities?.plain || ui.services.plain === true} />, {
     pointer:true, theme:themes.ocean,
     onKey({key}, {exit}) { if (key.name === 'escape') exit(); },

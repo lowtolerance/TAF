@@ -1,6 +1,6 @@
-import {classicColor} from '@lowtolerance/taf/term/caps';
+import {classicColor,nearest256} from '@lowtolerance/taf/term/caps';
 import {measure} from '@lowtolerance/taf/term/measure';
-import {prepareFrame} from '@lowtolerance/taf';
+import {blockPair,prepareFrame} from '@lowtolerance/taf';
 
 // Project the logical capture onto the classic palette. Keep the SDK capture
 // and its exact wire transcript separate for inspection and regression tests.
@@ -19,6 +19,31 @@ export function previewFrame({frame,profile}) {
   bg[last] = -1;
   at[last] = 0;
   return prepareFrame({...frame,ch,fg,bg,at});
+}
+
+// A simulated web frame can be inspected on a classic terminal. Only
+// adapt a display copy. The selected profile, original cells, transcript,
+// hit coordinates and inspection evidence always refer to the simulation.
+const projections=new WeakMap();
+export function hostFrame(frame,tier) {
+  if (tier>=2) return frame;
+  let copies=projections.get(frame);
+  if (!copies) projections.set(frame,copies=[]);
+  if (copies[tier]) return copies[tier];
+  const convert=tier===0 ? classicColor : c=>c<=255 ? c : nearest256(c);
+  const fg=frame.fg.map(convert), bg=frame.bg.map(convert);
+  let ch=frame.ch;
+  if (tier===0) for (let i=0;i<bg.length;i++) {
+    if (bg[i]<8) continue;
+    if (fg[i]>=0 && !frame.at[i] && (ch[i]==='▀' || ch[i]==='▄')) {
+      const pair=ch[i]==='▀' ? blockPair(fg[i],bg[i]) : blockPair(bg[i],fg[i]);
+      if (ch===frame.ch) ch=frame.ch.slice();
+      ch[i]=pair.ch;
+      fg[i]=pair.fg;
+      bg[i]=pair.bg;
+    } else bg[i]&=7;
+  }
+  return copies[tier]=prepareFrame({...frame,ch,fg,bg});
 }
 
 export const sizes = [[40,14],[80,25],[120,36]];

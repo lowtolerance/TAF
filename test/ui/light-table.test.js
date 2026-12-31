@@ -39,7 +39,20 @@ test('Light Table settles at the summit with reduced motion and keeps keyboard a
   const options = {cols:40,rows:14,reducedMotion:true,inspect:true};
   const start = await captureApp(lightTable,options);
   const traditional = await captureApp(lightTable,{...options,profile:'ansi'});
-  assertSnapshot(snapshotCapture(start),snapshotCapture(traditional));
+  // A lower half may need the bright ink on CP437. Compare identical
+  // silhouette, marker, controls, cursor and semantics across the two palettes.
+  const shape = capture=>{
+    const {frame}=capture;
+    const ch=frame.ch.map(c=>c==='▄'?'▀':c);
+    const plot=i=>i%40>0 && i%40<39 && i>=40 && i<440;
+    const fg=frame.fg.map((c,i)=>plot(i) && '▀█'.includes(ch[i]) ? 7 : c);
+    const bg=frame.bg.map((c,i)=>plot(i) ? 0 : c===14 ? 6 : c);
+    return snapshotCapture({...capture,frame:{...frame,ch,fg,bg}});
+  };
+  assertSnapshot(shape(start),shape(traditional));
+  assert.ok(traditional.frame.fg.every(c=>c<=15) && traditional.frame.bg.every(c=>c<=7));
+  assert.equal(traditional.frame.fg[41],4);
+  assert.ok(start.frame.fg[41]>=0x1000000);
   assertCleanCapture(traditional);
   const summit = start.frame.ch.indexOf('■');
   assert.deepEqual([summit%40,Math.floor(summit/40)],[23,3]);

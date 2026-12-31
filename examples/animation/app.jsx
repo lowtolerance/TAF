@@ -1,4 +1,4 @@
-import { Button, Column, Panel, Row, runView, themes, Timeline } from '@lowtolerance/taf';
+import { interfaceTheme, Button, Column, Panel, Row, runView, themes, Timeline } from '@lowtolerance/taf';
 
 const spec = {
   id:'presence',
@@ -43,7 +43,7 @@ export default function friends(ui, {now} = {}) {
     if (cols < 36 || rows < 12)
       return <text overflow="clip">Resize to 36x12 or Q to quit</text>;
     const width = Math.min(cols, 60);
-    return <Column center w={width} h={12}>
+    return <Column theme={interfaceTheme(ui.capabilities)} center w={width} h={12}>
       <Row h={2}>
         <text fg={14}>{' ░▒▓ NIGHTLINE'}</text>
         <text grow={1} align="end" fg={15}>{online ? 2 : 1}{' of 3 online '}</text>

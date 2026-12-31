@@ -1,4 +1,4 @@
-import {createElement as h,runView,themes,Timeline} from '@lowtolerance/taf';
+import {interfaceTheme,createElement as h,runView,themes,Timeline} from '@lowtolerance/taf';
 import {createLocale} from '@lowtolerance/taf/locale';
 import {createCommands} from '@lowtolerance/taf/ui/commands';
 import {CommandMenu,commandHints} from '@lowtolerance/taf/ui/command-menu';
@@ -48,7 +48,7 @@ export default function reader(ui) {
       h('status',{h:1,...themes.contrast.base},title),
       h('text',{accessibleLabel:[posts[index].text,...commandHints(commands)].join(' ')},
         [body,'',...commandHints(commands)].join('\n')));
-    return h('column',{w:width,h:12,center:true,language},
+    return h('column',{theme:interfaceTheme(ui.capabilities,'contrast'),w:width,h:12,center:true,language},
       h('status',{h:1,accessibleDescription:title},text('reader.title')),
       h('text',{h:1},title),
       h(Timeline,{spec:reveal,revision:index},

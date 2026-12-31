@@ -1,4 +1,30 @@
-import {AppShell,DataGrid,TreeView,createTreeView,createDataGrid,Input,Text,Column,runView} from '@lowtolerance/taf';
+import {AppShell,DataGrid,TreeView,createTreeView,createDataGrid,Input,Text,Column,
+  Surface,createSurface,interfaceTier,runView} from '@lowtolerance/taf';
+import {hex} from '@lowtolerance/taf/term/screen';
+
+// Keep our own harbor colors. Bright ink goes in the foreground on CP437.
+const docks=[
+  [4,6,11,14,15,7],
+  [17,23,222,87,231,252],
+  ['12294a','134453','ffcf79','67e6db','f4fbff','c7d9e5'].map(hex),
+  ['0f2743','0e414c','ffdd8e','8dffeb','ffffff','d4e2ee'].map(hex),
+].map(([navy,teal,gold,foam,white,mist])=>({
+  navy,teal,gold,foam,white,
+  theme:{base:{fg:mist,bg:0},field:{fg:mist,bg:0},header:{fg:gold,bg:teal},
+    placeholder:{fg:mist},focus:{fg:0,bg:7},selected:{fg:white,bg:navy}},
+}));
+
+function band(cols,text,ink,paper,edge,compact=text) {
+  const visible=text.length>cols ? compact : text;
+  const frame=createSurface(cols,1);
+  frame.fill(0,0,cols,1,' ',{fg:ink,bg:paper});
+  const gap=cols-visible.length;
+  const x=gap>=6 ? 5 : gap>1 ? 1 : 0;
+  if (x===5) frame.put(0,0,'█▓▒░',{fg:edge,bg:paper});
+  frame.put(x,0,visible.slice(0,cols-x),{fg:ink,bg:paper});
+  if (gap>=10) frame.put(cols-3,0,'░▒▓',{fg:edge,bg:paper});
+  return <Surface w={cols} h={1} frame={frame} describe={()=>text} />;
+}
 
 const ports=['North Pier','South Dock','West Basin'];
 const fleet=Array.from({length:120},(_,i)=>({
@@ -22,22 +48,27 @@ export default function harborOffice(ui) {
     const {cols,rows,focused}=ctx;
     if (rows<5 || cols<18) return <Text>Resize or Esc</Text>;
     const narrow=cols<48;
-    return <AppShell id="office" w={cols} h={rows} sideWidth={side} onResize={n=>{side=n;}}
-      minSide={14} minMain={33} showSidebar={navigation} focused={focused}
-      header={<Text fg={11} overflow="ellipsis">{'Harbor Office / '+port}</Text>}
-      footer={<Text fg={14} overflow="ellipsis">{detail || (narrow?'F2 panes  Esc quit':
-        'Tab focus  Space sort  +/- width  Enter berth  Esc quit')}</Text>}
-      sidebar={bounds=><TreeView {...bounds} id="ports" tree={tree} accessibleLabel="Ports"
-        onSelect={select} onActivate={item=>{select(item);navigation=false;}} />}>
-      {({w,h})=><Column w={w} h={h}>
-        <Input id="filter" w={w} h={1} accessibleLabel="Filter vessels" placeholder="Filter vessels"
-          value={query} maxLength={64} onChange={({value})=>{query=value;detail='';}}
-          onActivate={()=>{ctx.focus('ships');}} />
-        <DataGrid id="ships" grid={grid} query={query} w={w} h={h-1} resizable
-          accessibleLabel="Vessels" emptyText="No matching vessels" onSelect={()=>{detail='';}}
-          onActivate={({row})=>{detail=row.ship+' / Berth '+row.berth;}} />
-      </Column>}
-    </AppShell>;
+    const p=docks[interfaceTier(ui.capabilities)];
+    const title='Harbor Office / '+port;
+    const help=detail || (narrow?'F2 panes  Esc quit':
+      'Tab focus  Space sort  +/- width  Enter berth  Esc quit');
+    return <Column w={cols} h={rows} theme={p.theme}>
+      <AppShell id="office" w={cols} h={rows} sideWidth={side} onResize={n=>{side=n;}}
+        minSide={14} minMain={33} showSidebar={navigation} focused={focused}
+        header={band(cols,title,p.gold,p.navy,p.foam,'Port / '+port)}
+        footer={band(cols,help,p.white,p.teal,p.foam,detail || 'Tab focus  Space sort  Enter berth  Esc quit')}
+        sidebar={bounds=><TreeView {...bounds} id="ports" tree={tree} accessibleLabel="Ports"
+          onSelect={select} onActivate={item=>{select(item);navigation=false;}} />}>
+        {({w,h})=><Column w={w} h={h}>
+          <Input id="filter" w={w} h={1} accessibleLabel="Filter vessels" placeholder="Filter vessels"
+            value={query} maxLength={64} onChange={({value})=>{query=value;detail='';}}
+            onActivate={()=>{ctx.focus('ships');}} />
+          <DataGrid id="ships" grid={grid} query={query} w={w} h={h-1} resizable
+            accessibleLabel="Vessels" emptyText="No matching vessels" onSelect={()=>{detail='';}}
+            onActivate={({row})=>{detail=row.ship+' / Berth '+row.berth;}} />
+        </Column>}
+      </AppShell>
+    </Column>;
   },{pointer:true,onKey({key},ctx){
     if (key.name==='escape') { if (detail) detail=''; else ctx.exit(); }
     if (key.name==='f2') { navigation=!navigation; detail=''; }

@@ -447,7 +447,7 @@ export default async function office(ui) {
     const menu = w >= 92 ? ' Ctrl+K commands ' : w >= 60 ? ' Ctrl+K ' : ' F1 ';
     const toggle = doc && w >= 70 ? pair ? ' F9 Single ' : ' F9 Split ' : '';
     const tip = toggle+menu;
-    screen.put(0,0,homeText,{fg:doc ? c.barInk : c.barHigh,bg:doc ? c.bar : themeFor('night').raised,at:BOLD});
+    screen.put(0,0,homeText,{fg:doc ? c.barInk : c.barHigh,bg:doc ? c.bar : themeFor('night',undefined,app.encoding,ui.capabilities).raised,at:BOLD});
     tabs.push({x:0,w:strWidth(homeText),home:true});
     let x = strWidth(homeText)+1;
     const room = w-x-strWidth(tip)-1, current = docs.indexOf(doc), size = Math.max(10,Math.min(28,Math.floor(room/Math.max(1,docs.length))-1)), fits = Math.max(1,Math.floor(room/(size+1)));
@@ -456,14 +456,14 @@ export default async function office(ui) {
       const on = d === doc, name = fit(d.name,size-8), text = name+(d.dirty ? ' *' : ''), wide = strWidth(text)+(on ? 6 : 4), bg = on ? app.colors().paper : c.bar;
       if (x+wide > w-strWidth(tip)) return;
       screen.fill(x,0,wide,1,' ',{bg});
-      screen.put(x+1,0,'■',{fg:on ? app.colors()[d.kind] : themeFor('night')[d.kind],bg});
+      screen.put(x+1,0,'■',{fg:on ? app.colors()[d.kind] : themeFor('night',undefined,app.encoding,ui.capabilities)[d.kind],bg});
       screen.put(x+3,0,text,{fg:on ? app.colors().head : c.barInk,bg,at:on ? BOLD : 0});
       tabs.push({x,w:wide,doc:d,close:on ? x+wide-2 : undefined});
       if (on) screen.put(x+wide-2,0,app.encoding === 'cp437' ? 'x' : '×',{fg:app.colors().dim,bg});
       x += wide+1;
     });
     if (toggle) {
-      screen.put(w-tip.length,0,toggle,{fg:pair ? c.barHigh : c.barInk,bg:pair ? themeFor('night').select : c.bar});
+      screen.put(w-tip.length,0,toggle,{fg:pair ? c.barHigh : c.barInk,bg:pair ? themeFor('night',undefined,app.encoding,ui.capabilities).select : c.bar});
       tabs.push({x:w-tip.length,w:toggle.length,run:() => split()});
     }
     screen.put(w-menu.length,0,menu,{fg:c.barInk,bg:c.bar});
@@ -475,7 +475,7 @@ export default async function office(ui) {
     screen.clear({bg});
     tools = [];
     const label = ' '+about[doc.kind].name+' ';
-    screen.put(0,0,label,{fg:c.onAccent,bg:c.accent,at:BOLD});
+    screen.put(0,0,label,{fg:c.onAccent,bg:c.accentPaper ?? c.accent,at:BOLD});
     let x = label.length+1;
     const list = doc?.tools() ?? [];
     for (let i = 0; i < list.length; i++) {
@@ -496,9 +496,9 @@ export default async function office(ui) {
     const c = app.colors(doc?.kind ?? 'write'), screen = new Screen(w,1), day = c.name === 'day', bg = finding ? c.raised : c.bar;
     screen.clear({bg});
     if (finding) {
-      const label = doc.kind === 'base' ? ' Filter ' : ' Find ', end = screen.put(0,0,label,{fg:c.onAccent,bg:c.accent,at:BOLD});
+      const label = doc.kind === 'base' ? ' Filter ' : ' Find ', end = screen.put(0,0,label,{fg:c.onAccent,bg:c.accentPaper ?? c.accent,at:BOLD});
       const text = finding.text.length > w-40 ? '…'+finding.text.slice(-(w-41)) : finding.text, stop = screen.put(end+1,0,text,{fg:c.head,bg});
-      screen.put(stop,0,' ',{bg:c.accent});
+      screen.put(stop,0,' ',{bg:c.accentPaper ?? c.accent});
       const info = `${finding.info}   ${w >= 70 ? doc.kind === 'base' ? 'Enter keep   Esc clear' : 'Enter next   Esc done' : ''} `;
       screen.put(Math.max(stop+2,w-strWidth(info)),0,info,{fg:c.dim,bg});
       return screen;
@@ -508,7 +508,7 @@ export default async function office(ui) {
       return screen;
     }
     const focus = doc?.focusMode ? ' F7 Exit focus ' : '';
-    if (focus) screen.put(0,0,focus,{fg:c.onAccent,bg:c.accent,at:BOLD});
+    if (focus) screen.put(0,0,focus,{fg:c.onAccent,bg:c.accentPaper ?? c.accent,at:BOLD});
     const help = w >= 74 ? '1-4 New   Arrows + Enter Open   F5 Refresh   Ctrl+Q Quit' : 'Arrows + Enter Open   Ctrl+Q Quit';
     const location = doc?.path && files ? files.label(doc.path) : doc?.sample ? 'Sample' : doc?.name;
     const left = message ?? (doc ? location : help);
@@ -517,7 +517,7 @@ export default async function office(ui) {
     const available = w-focus.length-2;
     const right = fit([side && strWidth(side+status)+18 <= available ? side : '',status].filter(Boolean).join('   '),
       Math.max(0,available-(message ? Math.min(available,strWidth(message)+2) : 10)));
-    screen.put(focus.length+1,0,fit(left,available-strWidth(right)-(right ? 2 : 0)),{fg:message ? bad ? themeFor('night').bad : c.barHigh : c.barInk,bg:day ? c.bar : bg});
+    screen.put(focus.length+1,0,fit(left,available-strWidth(right)-(right ? 2 : 0)),{fg:message ? bad ? themeFor('night',undefined,app.encoding,ui.capabilities).bad : c.barHigh : c.barInk,bg:day ? c.bar : bg});
     screen.put(w-strWidth(right)-1,0,right,{fg:c.barInk,bg});
     return screen;
   }

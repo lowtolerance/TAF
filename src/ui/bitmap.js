@@ -1,4 +1,6 @@
-import { DEFAULT, rgb } from '../term/screen.js';
+import { rasterCells } from '../term/raster-cells.js';
+import { bitmapTarget } from './components.js';
+import { DEFAULT } from '../term/screen.js';
 import { createElement as h } from './node.js';
 
 // Marks the Surface drawn by Bitmap. The view compares the painted cells
@@ -17,7 +19,8 @@ function check(frame) {
 
 // Average the source under each half cell when shrinking. Repeat the nearest
 // pixel when growing. A cell is taken as twice as tall as it is wide.
-function halfBlocks({pixels,width,height,pitch},cols,rows) {
+function halfBlocks(image,cols,rows,target) {
+  const {width,height}=image;
   const size = cols*rows;
   const ch = new Array(size).fill(' ');
   const fg = new Int32Array(size).fill(DEFAULT), bg = new Int32Array(size).fill(DEFAULT);
@@ -25,30 +28,10 @@ function halfBlocks({pixels,width,height,pitch},cols,rows) {
   const w = Math.max(1,Math.min(cols,Math.round(width*fit)));
   const v = Math.max(1,Math.min(rows*2,Math.round(height*fit)));
   const left = (cols-w)>>1, top = (rows*2-v)>>1;
-  function sample(x,y) {
-    const x0 = Math.floor(x*width/w), y0 = Math.floor(y*height/v);
-    const x1 = Math.max(x0+1,Math.floor((x+1)*width/w));
-    const y1 = Math.max(y0+1,Math.floor((y+1)*height/v));
-    let r = 0, g = 0, b = 0;
-    for (let j=y0;j<y1;j++) for (let i=j*pitch+x0,end=i+x1-x0;i<end;i++) {
-      const p = pixels[i];
-      r += p>>11;
-      g += (p>>5)&63;
-      b += p&31;
-    }
-    const n = (x1-x0)*(y1-y0);
-    return rgb(Math.round(r*255/31/n),Math.round(g*255/63/n),Math.round(b*255/31/n));
-  }
-  for (let row=top>>1;row*2<top+v;row++) for (let x=0;x<w;x++) {
-    const i = row*cols+left+x, y = row*2-top;
-    const upper = y>=0 ? sample(x,y) : DEFAULT;
-    const lower = y+1<v ? sample(x,y+1) : DEFAULT;
-    // Keep the terminal's own paper in the background at an odd edge.
-    const down = upper===DEFAULT;
-    ch[i] = upper===lower ? '█' : down ? '▄' : '▀';
-    fg[i] = down ? lower : upper;
-    bg[i] = upper===lower || down ? DEFAULT : lower;
-  }
+  rasterCells(image,w,v,top&1,{...target,linear:false,solid:true},(x,y,g,f,b)=>{
+    const i=(y+(top>>1))*cols+left+x;
+    ch[i]=g; fg[i]=f; bg[i]=b;
+  });
   // The image's own box in cells. Half a row is possible at an odd edge.
   return {cells:{cols,rows,ch,fg,bg,at:new Uint8Array(size)},box:{x:left,y:top/2,w,h:v/2}};
 }
@@ -59,7 +42,7 @@ const outer = ['x','y','w','h','minW','maxW','minH','maxH','shrink','priority','
 /** Paint an RGB565 image. The host decides whether a caller sees its pixels. */
 export function Bitmap({frame,children,...props}) {
   if (children !== undefined) throw TypeError('A bitmap cannot have children');
-  const image = check(frame);
+  const image = check(frame), target = bitmapTarget();
   const box = {};
   for (const name of outer) if (Object.hasOwn(props,name)) {
     box[name] = props[name];
@@ -67,7 +50,7 @@ export function Bitmap({frame,children,...props}) {
   }
   return h('container',box,({cols,rows}) => {
     if (!cols || !rows) return null;
-    const {cells,box:fit} = halfBlocks(image,cols,rows);
+    const {cells,box:fit} = halfBlocks(image,cols,rows,target);
     return h('surface',{...props,grow:1,frame:cells,[source]:{frame,cells,fit}});
   });
 }

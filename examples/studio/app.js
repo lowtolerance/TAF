@@ -1,20 +1,34 @@
 // Generated from studio/app.jsx with npm run build:jsx.
 import { jsx as _jsx, jsxs as _jsxs } from "@lowtolerance/taf/jsx-runtime";
-import { Button, Editor, Layer, List, Panel, Row, Status, Surface, Tabs, Text, createTheme, draw, runView } from '@lowtolerance/taf';
+import { Button, Editor, Layer, List, Panel, Row, Status, Surface, Tabs, Text, createTheme, draw, interfaceTier, runView } from '@lowtolerance/taf';
 import { canonicalPath } from '@lowtolerance/taf/ui/routes';
 import { samples } from './samples.js';
 import { apiIndex, apiSpec } from '@lowtolerance/taf/dev';
 import { pad } from '@lowtolerance/taf/term/width';
 import { hex } from '@lowtolerance/taf/term/screen';
 import { referenceProject, localProject } from './project.js';
-import { adjustStep, captureDrag, describeStep, inputStep, studioKey, previewFrame, profiles, profileLabel, settings, simulate, sizes } from './preview.js';
+import { adjustStep, captureDrag, describeStep, inputStep, studioKey, previewFrame, hostFrame, profiles, profileLabel, settings, simulate, sizes } from './preview.js';
 import { inspectionLines, wrap } from './inspect.js';
-const ink = hex('0c1424'), paper = hex('e6edf8'), sea = hex('61e5cb'), soft = hex('a6b7d2');
-const rail = hex('1a2942'), gold = hex('ffc275'), violet = hex('c6abff');
-const theme = createTheme({
-    base: { fg: paper, bg: ink }, box: { fg: soft }, title: { fg: sea }, button: { fg: paper, bg: rail },
-    status: { fg: sea, bg: rail }, selected: { fg: gold, bg: rail }, focus: { fg: 0, bg: sea }, field: { fg: paper, bg: ink },
-});
+// Simulator colors are independent of the app's chosen preview profile.
+const palettes = [
+    [0, 15, 14, 7, 4, 11, 13],
+    [233, 255, 80, 146, 235, 222, 183],
+    ['0c1424', 'e6edf8', '61e5cb', 'a6b7d2', '1a2942', 'ffc275', 'c6abff'].map(hex),
+    ['0c1424', 'e6edf8', '9affed', 'a6b7d2', '1a2942', 'ffc275', 'c6abff'].map(hex),
+].map(([ink, paper, sea, soft, rail, gold, violet], tier) => ({
+    tier, ink, paper, sea, soft, rail, gold, violet,
+    theme: createTheme({
+        base: { fg: paper, bg: ink }, box: { fg: soft }, title: { fg: sea }, button: { fg: paper, bg: rail },
+        status: { fg: sea, bg: rail }, selected: { fg: gold, bg: rail }, focus: { fg: 0, bg: tier ? sea : 7 }, field: { fg: paper, bg: ink },
+    }),
+}));
+function studioView(ui, render, options) {
+    return runView(ui, ctx => {
+        const colors = palettes[interfaceTier(ui.capabilities)];
+        ui.screen.clear(colors.theme.base);
+        return _jsx(Layer, { w: ctx.cols, h: ctx.rows, theme: colors.theme, children: render(ctx, colors) });
+    }, { ...options, clear: false });
+}
 const tabs = ['1 Files', '2 Preview', '3 Tree', '4 Trace', '5 Stats', '6 Tools'];
 const titles = ['Sources', 'Preview', 'Components', 'Event trace', 'Performance', 'Project tools'];
 const keys = hosted => [
@@ -53,26 +67,26 @@ const compact = ctx => ctx.cols < 70 || ctx.rows < 20;
 const blank = { report: undefined, frame: undefined, steps: [], panX: 0, panY: 0 };
 const reduced = ctx => ctx.motion.mode !== 'full';
 const fileName = state => state.project.files[state.file];
-function Header({ ctx, project, title, caps }) {
-    const [ink, sea, rail, gold] = caps?.color === 16 || caps?.encoding === 'cp437'
-        ? [15, 3, 4, 11] : caps?.color === 256 ? [233, 80, 235, 222]
-        : [hex('0c1424'), hex(['kitty', 'sixel'].includes(caps?.graphicsMode) ? '9affed' : '61e5cb'), hex('1a2942'), hex('ffc275')];
-    return _jsxs(Row, { h: 1, bg: rail, children: [_jsx(Text, { w: 14, fg: ink, bg: sea, align: "center", children: "  TAF STUDIO  " }), _jsx(Text, { grow: 1, overflow: "ellipsis", children: pad('  ' + safe(title), ctx.cols - 14 - (ctx.cols >= 60 ? 19 : 0)) }), ctx.cols >= 60 && _jsx(Text, { w: 19, align: "end", fg: gold, children: project.mode + '  ' })] });
+function Header({ ctx, project, title, colors }) {
+    const { tier, ink, paper, sea, rail, gold } = colors;
+    return _jsxs(Row, { h: 1, bg: rail, children: [_jsx(Text, { w: 14, fg: tier ? ink : paper, bg: tier ? sea : 3, align: "center", children: "  TAF STUDIO  " }), _jsx(Text, { grow: 1, overflow: "ellipsis", children: pad('  ' + safe(title), ctx.cols - 14 - (ctx.cols >= 60 ? 19 : 0)) }), ctx.cols >= 60 && _jsx(Text, { w: 19, align: "end", fg: gold, children: project.mode + '  ' })] });
 }
-function Lines({ lines, w, h, heading, offset, scroll }) {
+function Lines({ lines, w, h, heading, offset, scroll, colors }) {
+    const { gold, sea, soft, violet, paper } = colors;
     const start = Math.max(0, Math.min(offset, lines.length - h + 1));
     return _jsxs(Layer, { w: w, h: h, onScroll: ({ deltaRows }) => scroll(deltaRows), children: [_jsx(Text, { fg: gold, w: w, overflow: "ellipsis", children: heading + '   ' + (lines.length ? start + 1 : 0) + '/' + lines.length }), lines.slice(start, start + h - 1).map((text, i) => _jsx(Text, { y: i + 1, w: w, h: 1, overflow: "clip", fg: text.startsWith('> ') ? sea : text.startsWith('#') ? soft : /^[A-Z]+  \//.test(text) ? violet : paper, children: text }, i))] });
 }
 function visibleOffset(pan, size, available) {
     return Math.max(0, Math.min(pan, size - available));
 }
-function Picture({ report, frame, w, h, panX = 0, panY = 0, click, wheel, drag, input }) {
+function Picture({ report, frame, colors, w, h, panX = 0, panY = 0, click, wheel, drag, input }) {
     const x = frame.cols > w ? -visibleOffset(panX, frame.cols, w) : Math.floor((w - frame.cols) / 2);
     const y = frame.rows > h ? -visibleOffset(panY, frame.rows, h) : Math.floor((h - frame.rows) / 2);
     const describe = () => report.semantics.map(v => (v.focused ? 'Focus ' : '') + (v.masked ? 'Protected field' : v.label)).join(' / ').slice(0, 512) || 'App preview';
-    return _jsx(Layer, { w: w, h: h, children: _jsx(Surface, { id: "picture", x: x, y: y, w: frame.cols, h: frame.rows, frame: frame, describe: describe, autoFocus: !!click, focusable: !!click, pointerEvents: click ? 'auto' : 'none', onKeyCapture: input, onDrag: drag, onPointer: click ? e => e.action === 'click' ? click(e) : wheel?.(e) : undefined }) });
+    return _jsx(Layer, { w: w, h: h, children: _jsx(Surface, { id: "picture", x: x, y: y, w: frame.cols, h: frame.rows, frame: hostFrame(frame, colors.tier), describe: describe, autoFocus: !!click, focusable: !!click, pointerEvents: click ? 'auto' : 'none', onKeyCapture: input, onDrag: drag, onPointer: click ? e => e.action === 'click' ? click(e) : wheel?.(e) : undefined }) });
 }
-function Source({ state, w, h, select, open }) {
+function Source({ state, w, h, select, open, colors }) {
+    const { gold, sea, soft, violet, paper } = colors;
     const { project, file, source } = state;
     const wide = w >= 64, split = wide ? Math.min(34, Math.floor(w / 3)) : w;
     const text = source?.text.split('\n', h - 1) ?? [];
@@ -80,7 +94,8 @@ function Source({ state, w, h, select, open }) {
                 _jsx(List, { id: "files", autoFocus: true, accessibleLabel: "Project files", w: split, y: 1, h: h - 1, items: project.files, selected: file, onChange: ({ value }) => select(value), onActivate: () => open() }) :
                 _jsx(Text, { y: 1, children: "No project files found" }), wide && _jsxs(Layer, { x: split + 1, w: w - split - 1, h: h, children: [_jsx(Text, { fg: sea, w: w - split - 1, overflow: "ellipsis", children: fileName(state) ?? 'No file' }), text.map((line, i) => _jsxs(Row, { y: i + 1, h: 1, children: [_jsx(Text, { w: 5, fg: soft, children: String(i + 1).padStart(3) + '  ' }), _jsx(Text, { grow: 1, overflow: "clip", fg: line.startsWith('import') ? violet : line.trimStart().startsWith('//') ? sea : paper, children: line })] }, i))] })] });
 }
-function Deck({ ctx, state, w, h, act, pointer }) {
+function Deck({ ctx, state, w, h, act, pointer, colors }) {
+    const { sea, soft, gold } = colors;
     const { project, report, frame, steps } = state;
     const { cols, rows, profile } = settings(state);
     const wide = !compact(ctx), side = wide ? Math.min(31, Math.floor(w / 3)) : 0;
@@ -95,7 +110,7 @@ function Deck({ ctx, state, w, h, act, pointer }) {
         ['enter', 'Enter'], ['j', 'Tab'], ['c', 'Profile'], ['z', 'Size'], ['m', 'Motion'], ['r', 'Reset']];
     const last = steps.at(-1);
     const heading = profileLabel[profile] + '  ' + cols + 'x' + rows;
-    return _jsxs(Layer, { w: w, h: h, children: [wide && _jsxs(Panel, { w: side, h: h, title: " Simulator ", kind: "single", children: [_jsx(Text, { x: 1, fg: sea, children: heading }), _jsx(Text, { x: 1, y: 1, fg: soft, children: state.reduced ? 'Reduced motion' : 'Full motion' }), _jsx(Text, { x: 1, y: 2, fg: gold, children: 'Step ' + steps.length + (last ? '  /  ' + describeStep(last) : '') }), controls.slice(0, h - (project.samples && h >= 20 ? 8 : 6)).map(([key, name, send, id = key], i) => _jsx(Button, { id: 'cmd-' + id, x: 1, y: 4 + i, w: side - 4, h: 1, onActivate: () => send ? act('send', { key }) : act(key), children: (send || key === 'enter' ? '' : key.toUpperCase() + '  ') + name }, id)), project.samples && h >= 20 && _jsx(Button, { id: "sample", x: 1, y: h - 4, w: side - 4, onActivate: () => act('g'), children: "G  Sample" })] }), _jsxs(Layer, { x: side, w: w - side, h: h, children: [frame ? _jsx(Picture, { ...state, w: w - side, h: h, ...pointer }) :
+    return _jsxs(Layer, { w: w, h: h, children: [wide && _jsxs(Panel, { w: side, h: h, title: " Simulator ", kind: "single", children: [_jsx(Text, { x: 1, fg: sea, children: heading }), _jsx(Text, { x: 1, y: 1, fg: soft, children: state.reduced ? 'Reduced motion' : 'Full motion' }), _jsx(Text, { x: 1, y: 2, fg: gold, children: 'Step ' + steps.length + (last ? '  /  ' + describeStep(last) : '') }), controls.slice(0, h - (project.samples && h >= 20 ? 8 : 6)).map(([key, name, send, id = key], i) => _jsx(Button, { id: 'cmd-' + id, x: 1, y: 4 + i, w: side - 4, h: 1, onActivate: () => send ? act('send', { key }) : act(key), children: (send || key === 'enter' ? '' : key.toUpperCase() + '  ') + name }, id)), project.samples && h >= 20 && _jsx(Button, { id: "sample", x: 1, y: h - 4, w: side - 4, onActivate: () => act('g'), children: "G  Sample" })] }), _jsxs(Layer, { x: side, w: w - side, h: h, children: [frame ? _jsx(Picture, { colors: colors, ...state, w: w - side, h: h, ...pointer }) :
                         _jsx(Text, { w: w - side, center: true, align: "center", children: project.capture ? 'Press R to capture' : 'Reopen with --trust-project to run' }), wide && report && h >= frame.rows + 4 &&
                         _jsx(Text, { w: w - side, y: h - 1, fg: soft, align: "center", children: report.inspector?.summary ?? 'Captured frame' })] })] });
 }
@@ -137,13 +152,14 @@ function edit(ui, project, name, source, location, changed) {
         if (!dirty() || await ctx.confirm('Discard unsaved edits?', { accept: 'Discard' }))
             ctx.exit();
     }
-    return runView(ui, ctx => {
+    return studioView(ui, (ctx, colors) => {
+        const { paper, ink } = colors;
         const { cols: w, rows: h } = ctx;
         if (w < 40 || h < 10)
             return _jsx(Text, { children: "Resize to 40x10 or Esc" });
-        return _jsxs(Layer, { w: w, h: h, children: [_jsx(Header, { caps: ui.capabilities, ctx: ctx, project: project, title: (dirty() ? '* ' : '') + name }), _jsx(Editor, { id: "source", accessibleLabel: name, autoFocus: true, w: w, h: h - 3, y: 1, value: text, initialCursor: location, focusStyle: { fg: paper, bg: ink }, readOnly: !project.save, onKeyCapture: guard, textProfile: { width: 'grapheme', encoding: ctx.encoding }, maxLength: 65536, onChange: ({ value }) => { text = value; notice = ''; } }), _jsx(Status, { y: h - 2, w: w, overflow: "ellipsis", children: notice || (project.save ?
+        return _jsxs(Layer, { w: w, h: h, children: [_jsx(Header, { colors: colors, ctx: ctx, project: project, title: (dirty() ? '* ' : '') + name }), _jsx(Editor, { id: "source", accessibleLabel: name, autoFocus: true, w: w, h: h - 3, y: 1, value: text, initialCursor: location, focusStyle: { fg: paper, bg: ink }, readOnly: !project.save, onKeyCapture: guard, textProfile: { width: 'grapheme', encoding: ctx.encoding }, maxLength: 65536, onChange: ({ value }) => { text = value; notice = ''; } }), _jsx(Status, { y: h - 2, w: w, overflow: "ellipsis", children: notice || (project.save ?
                         'Ctrl+Z undo  Ctrl+Y redo  Tab controls' : 'Read only  /  Arrows and PgUp PgDn') }), _jsxs(Row, { y: h - 1, gap: 1, children: [project.save && _jsx(Button, { id: "save", disabled: !dirty(), onActivate: save, children: "F2 Save" }), _jsx(Button, { id: "back", onActivate: () => back(ctx), children: "Esc Back" })] })] });
-    }, { theme, pointer: true, onKey({ key }, ctx) {
+    }, { pointer: true, onKey({ key }, ctx) {
             if (key.name === 'escape')
                 return back(ctx);
             if (key.name === 'f2' || (key.ctrl && key.name === 's'))
@@ -241,7 +257,8 @@ async function play(ui, project, still, interval, openAudio) {
             paused = true;
     }
     try {
-        await runView(ui, ctx => {
+        await studioView(ui, (ctx, colors) => {
+            const { gold, violet, sea } = colors;
             current = ctx;
             if (closed)
                 ctx.exit();
@@ -259,8 +276,8 @@ async function play(ui, project, still, interval, openAudio) {
             const lines = side ? inspectionLines(report, section, side - 2, true, ctx.encoding) : [];
             offset = Math.min(offset, Math.max(0, lines.length - h + 1));
             const token = source.pointerRevision;
-            return _jsxs(Layer, { w: ctx.cols, h: ctx.rows, children: [_jsx(Picture, { report: report, frame: frame, w: w, h: h, input: input, click: e => accepted(session.click(e.col, e.row, token, e)), wheel: e => accepted(session.wheel?.(e.col, e.row, e.deltaRows, token, e)), drag: source.pointerDrag && session.drag ? e => { accepted(session.drag(e, token)); } : undefined }), side > 0 && _jsx(Layer, { x: w + 1, w: side - 2, h: h, children: _jsx(Lines, { lines: lines, w: side - 2, h: h, offset: offset, heading: 'LIVE / ' + section, scroll: delta => { offset = Math.max(0, offset + delta); return true; } }) }), _jsxs(Row, { y: h, h: 1, children: [_jsx(Button, { id: "tools", w: 12, onActivate: toggle, children: label }), _jsx(Status, { grow: 1, fg: warning ? gold : controls ? violet : sea, overflow: "clip", children: info })] })] });
-        }, { theme, pointer: true, onResize: resize });
+            return _jsxs(Layer, { w: ctx.cols, h: ctx.rows, children: [_jsx(Picture, { colors: colors, report: report, frame: frame, w: w, h: h, input: input, click: e => accepted(session.click(e.col, e.row, token, e)), wheel: e => accepted(session.wheel?.(e.col, e.row, e.deltaRows, token, e)), drag: source.pointerDrag && session.drag ? e => { accepted(session.drag(e, token)); } : undefined }), side > 0 && _jsx(Layer, { x: w + 1, w: side - 2, h: h, children: _jsx(Lines, { colors: colors, lines: lines, w: side - 2, h: h, offset: offset, heading: 'LIVE / ' + section, scroll: delta => { offset = Math.max(0, offset + delta); return true; } }) }), _jsxs(Row, { y: h, h: 1, children: [_jsx(Button, { id: "tools", w: 12, onActivate: toggle, children: label }), _jsx(Status, { grow: 1, fg: warning ? gold : controls ? violet : sea, overflow: "clip", children: info })] })] });
+        }, { pointer: true, onResize: resize });
     }
     finally {
         current = undefined;
@@ -285,13 +302,13 @@ async function progress(ui, title, run) {
     const cancel = () => stop.abort();
     let work;
     try {
-        const result = await runView(ui, ctx => {
+        const result = await studioView(ui, (ctx, { sea }) => {
             work ??= Promise.resolve().then(() => {
                 signal.throwIfAborted();
                 return run(signal);
             }).then(lines => ctx.exit({ lines }), error => ctx.exit({ error }));
             return _jsxs(Panel, { center: true, w: 36, h: 5, title: " Project tools ", children: [_jsx(Text, { x: 1, fg: sea, children: (signal.aborted ? 'Cancelling' : 'Running') + ' / ' + title }), _jsx(Button, { id: "cancel", x: 1, y: 2, disabled: signal.aborted, onActivate: cancel, children: "Esc Cancel" })] });
-        }, { theme, pointer: true, onKey({ key }) {
+        }, { pointer: true, onKey({ key }) {
                 if (key.name === 'escape' || (key.ctrl && key.name === 'g'))
                     cancel();
             } });
@@ -417,7 +434,7 @@ async function studio(ui, project) {
             }
             if (key === 'a') {
                 const components = apiIndex().components.map(c => c.name);
-                const name = await ui.push(child => runView(child, ({ cols, rows, exit }) => _jsx(Panel, { center: true, w: Math.min(44, cols), h: Math.min(components.length + 2, rows), title: " Component reference ", children: _jsx(List, { items: components, accessibleLabel: "Components", h: Math.max(1, rows - 2), onActivate: ({ value }) => exit(components[value]) }) }), { theme, pointer: true, onKey({ key }, { exit }) { if (key.name === 'escape')
+                const name = await ui.push(child => studioView(child, ({ cols, rows, exit }) => _jsx(Panel, { center: true, w: Math.min(44, cols), h: Math.min(components.length + 2, rows), title: " Component reference ", children: _jsx(List, { items: components, accessibleLabel: "Components", h: Math.max(1, rows - 2), onActivate: ({ value }) => exit(components[value]) }) }), { pointer: true, onKey({ key }, { exit }) { if (key.name === 'escape')
                         exit(); } }));
                 if (!name)
                     return;
@@ -483,6 +500,7 @@ async function studio(ui, project) {
                         state.qualified = false;
                 }
                 else {
+                    const { gold, rail } = palettes[interfaceTier(ui.capabilities)];
                     draw(ui.screen, _jsx(Status, { w: ctx.cols, y: ctx.rows - 2, fg: gold, bg: rail, children: ' Running ' + label.slice(3) + '...' }));
                     ui.flush();
                     lines = await project[task](settings(state));
@@ -600,7 +618,8 @@ async function studio(ui, project) {
         }
         return act('send', inputStep(e.key));
     }
-    function render(context) {
+    function render(context, colors) {
+        const { paper, ink, gold, soft, sea } = colors;
         ctx = context;
         const { cols: w, rows } = ctx, h = rows - 4;
         const { tab, project, frame, sheet: page } = state;
@@ -616,10 +635,10 @@ async function studio(ui, project) {
         if (!ctx.drag)
             path = undefined;
         if (state.sending && frame)
-            return _jsxs(Layer, { w: w, h: rows, children: [_jsx(Picture, { ...state, w: w, h: rows - 1, ...pointer, input: input }), _jsxs(Row, { y: rows - 1, h: 1, children: [_jsx(Button, { id: "release", w: 14, onActivate: () => { state.sending = false; }, children: "F8 Release" }), _jsx(Status, { grow: 1, overflow: "clip", children: project.physics ? ' P run/hold  N step  [] body  J push  V replay  X Skyline  U Undertow  H help' :
+            return _jsxs(Layer, { w: w, h: rows, children: [_jsx(Picture, { colors: colors, ...state, w: w, h: rows - 1, ...pointer, input: input }), _jsxs(Row, { y: rows - 1, h: 1, children: [_jsx(Button, { id: "release", w: 14, onActivate: () => { state.sending = false; }, children: "F8 Release" }), _jsx(Status, { grow: 1, overflow: "clip", children: project.physics ? ' P run/hold  N step  [] body  J push  V replay  X Skyline  U Undertow  H help' :
                                     ' APP KEYS  /  Step ' + state.steps.length + '  /  Ctrl+G returns to Studio' })] })] });
         if (state.expanded && frame)
-            return _jsx(Picture, { ...state, w: w, h: rows, ...pointer });
+            return _jsx(Picture, { colors: colors, ...state, w: w, h: rows, ...pointer });
         const { cols, rows: sy, profile } = settings(state);
         const tools = Object.keys(jobs).filter(job => project[job]);
         const toolNames = [...tools.map(job => jobs[job][0]), 'A  Component reference', 'Y  Test audio', '?  Keyboard guide'];
@@ -636,17 +655,17 @@ async function studio(ui, project) {
             const heading = page?.title ?? (project.physics && tab === 4 ? 'Physics' : titles[tab]) + (state.lastLive ? ' / live' : '');
             range = Math.max(0, lines.length - h + 1);
             height = h - 1;
-            body = _jsxs(Layer, { w: w, h: h, id: "details", focusable: true, autoFocus: true, focusStyle: { fg: paper, bg: ink }, accessibleLabel: heading, children: [split > 0 && _jsx(Picture, { frame: state.lastLive?.frame ?? state.frame, report: report, w: split - 1, h: h, panX: Math.floor((report.frame.cols - split + 1) / 2), panY: Math.floor((report.frame.rows - h) / 2) }), _jsx(Layer, { x: split + 1, w: width, h: h, children: _jsx(Lines, { lines, w: width, h, heading, offset: state.offset, scroll }) })] });
+            body = _jsxs(Layer, { w: w, h: h, id: "details", focusable: true, autoFocus: true, focusStyle: { fg: paper, bg: ink }, accessibleLabel: heading, children: [split > 0 && _jsx(Picture, { colors: colors, frame: state.lastLive?.frame ?? state.frame, report: report, w: split - 1, h: h, panX: Math.floor((report.frame.cols - split + 1) / 2), panY: Math.floor((report.frame.rows - h) / 2) }), _jsx(Layer, { x: split + 1, w: width, h: h, children: _jsx(Lines, { colors: colors, lines, w: width, h, heading, offset: state.offset, scroll }) })] });
             if (page)
                 hint = page.jump ? 'Enter jump to source   Esc back' : page.submit ? 'Arrows scroll  Esc back  S submit' : 'Arrows scroll   Esc back';
             status ||= page ? page.title : state.lastLive ? 'Last live frame' : 'Last capture  /  ' + profileLabel[profile];
         }
         else if (tab === 0) {
-            body = _jsx(Source, { state: state, w: w, h: h, select: choose, open: open });
+            body = _jsx(Source, { colors: colors, state: state, w: w, h: h, select: choose, open: open });
             status ||= (project.save ? 'Editable' : 'Read only') + '  /  ' + (fileName(state) ?? 'Empty project');
         }
         else if (tab === 1) {
-            body = _jsx(Deck, { state, ctx, act, w, h, pointer });
+            body = _jsx(Deck, { colors: colors, state, ctx, act, w, h, pointer });
             status ||= profileLabel[profile] + '  ' + cols + 'x' + sy + '  /  ' + (state.report?.exited ? 'App exited. R resets' : 'Step ' + state.steps.length)
                 + (state.reduced ? '  /  Still' : '') + (!mini && project.samples ? '  /  D games  G sample  X physics  P plasma' : '');
             if (project.physics)
@@ -663,10 +682,10 @@ async function studio(ui, project) {
             status ||= project.submit ? (state.qualified ? 'Verified. S submits for review.' : 'Press K to qualify before submitting.') :
                 'Local only  /  ' + project.mode;
         }
-        return _jsxs(Layer, { w: w, h: rows, children: [_jsx(Header, { caps: ui.capabilities, ctx: ctx, project: project, title: project.name }), page ? _jsx(Text, { y: 1, fg: sea, children: "Output" }) :
+        return _jsxs(Layer, { w: w, h: rows, children: [_jsx(Header, { colors: colors, ctx: ctx, project: project, title: project.name }), page ? _jsx(Text, { y: 1, fg: sea, children: "Output" }) :
                     _jsx(Tabs, { accessibleLabel: "Studio views", id: 'nav-' + tab, w: w, y: 1, h: 1, selected: tab, items: w < 60 ? ['1 Src', '2 Run', '3 UI', '4 Log', '5 ms', '6 Do'] : tabs, onChange: ({ value }) => select(value), onActivate: ({ value }) => select(value) }), _jsx(Layer, { y: 2, w: w, h: h, children: body }), _jsx(Status, { w: w, y: rows - 2, overflow: "ellipsis", children: ' ' + status }), _jsx(Text, { w: w, y: rows - 1, fg: soft, overflow: "clip", children: ' ' + hint + (page ? '' : mini ? '  ? Keys  Q Quit' : '   ? Keys   Q Quit') })] });
     }
-    return runView(ui, render, { theme, pointer: true, async onKey({ key }) {
+    return studioView(ui, render, { pointer: true, async onKey({ key }) {
             const k = key.ch?.toLowerCase() ?? key.name;
             if (ctx.cols < 40 || ctx.rows < 12) {
                 if (k === 'q' || k === 'escape')

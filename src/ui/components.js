@@ -53,6 +53,16 @@ function useSize(kind, field) {
   }).size;
 }
 
+// A bitmap may be mounted independently in multiple callers. Keep its
+// quantization history beside that component, never on the shared RGB frame.
+export function bitmapTarget() {
+  const {instance,prior,geometry} = current ?? {};
+  return {
+    color:geometry?.encoding==='cp437' ? 16 : geometry?.color,
+    history:instance && (instance.bitmap=prior?.bitmap ?? {}),
+  };
+}
+
 export function useContainerSize() { return useSize('useContainerSize','size'); }
 export function useViewportSize() { return useSize('useViewportSize','viewport'); }
 
