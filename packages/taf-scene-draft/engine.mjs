@@ -2,6 +2,8 @@
 // It keeps tiles, maps, palettes, sprites, images and voices, and runs whatever drawing list it was sent.
 import { inflateRawSync } from 'node:zlib';
 import { canvas, mix2, clamp3 } from './canvas.mjs';
+import { light, mix, objects, plane, shut, turn, winners } from './layers.mjs';
+import { Player } from './player.mjs';
 import { In, defs, units } from './wire.mjs';
 
 const TILES = 8192;
@@ -29,7 +31,13 @@ export class Engine {
     this.attrs = new Uint8Array(Math.ceil(pw / s.block) * Math.ceil(ph / s.block) * s.pages);
     this.bank = new Uint16Array(s.banks);
     this.palette = new Uint16Array(s.palette);
-    this.sprites = Array.from({ length: s.sprites }, () => [0, 9999, 0, 0]); // x, y, tile, look
+    this.sprites = Array.from({ length: s.sprites }, () => [0, 9999, 0, 0, 0x11].slice(0, s.sized ? 5 : 4)); // x, y, tile, look, size
+    this.tables = Array.from({ length: s.tables ?? 0 }, () => new Int32Array(this.h));
+    this.tags = new Uint8Array(this.w * this.h); // Which layer each pixel came from
+    if (s.second) {
+      this.under = new Int32Array(this.w * this.h);
+      this.underTags = new Uint8Array(this.w * this.h);
+    }
     this.colors = Int32Array.from(s.colors);
     this.images = images.map(a => Object.assign(canvas(1, 1), a));
     this.g = canvas(this.w, this.h, 0);
@@ -38,6 +46,7 @@ export class Engine {
     this.list = [];
     this.past = Buffer.alloc(0);
     this.sound = s.sound ? new Synth(s.sound) : null;
+    this.player = s.player ? new Player(s.player) : null;
   }
 
   /** Apply one packet. Returns the picture as 0xRRGGBB and this frame's samples. Both are reused. */
@@ -48,11 +57,20 @@ export class Engine {
         : packet.subarray(1);
     this.past = Buffer.concat([past, raw]).subarray(-32768);
     const r = new In(raw);
-    const groups = Array.from({ length: raw[r.i++] }, () => readEdits(r, this.setup.depth));
+    const groups = Array.from({ length: raw[r.i++] }, () => readEdits(r, this.setup.depth, this.setup.sized ? 5 : 4));
     this.list = readList(r, this.list);
     const patches = readRuns(r);
     this.draw(groups, this.list, patches);
-    const samples = this.sound?.frame(r);
+    let samples = this.sound?.frame(r);
+    if (this.player) {
+      // Both halves run at the same rate. Add them, keeping any leftover for the next frame.
+      const more = this.player.frame(r),
+        out = new Int16Array(more.length);
+      const left = (this.left = [...(this.left ?? []), ...(samples ?? [])]);
+      for (let i = 0; i < out.length; i++) out[i] = Math.max(-32768, Math.min(32767, Math.round(more[i] + (left[i] ?? 0))));
+      this.left = left.slice(out.length);
+      samples = out;
+    }
     if (r.i !== raw.length) throw Error('Packet length mismatch');
     return { picture: this.g.b, samples };
   }
@@ -70,7 +88,19 @@ export class Engine {
         for (let x = 0; x < e.w; x++) this[e.k][(e.page * H + e.y + y) * W + e.x + x] = e.data[i++];
     } else if (e.k === 'palette') this.palette.set(e.data, e.at);
     else if (e.k === 'wave') this.sound.waves[e.at] = e.data;
-    else if (e.k === 'sprites') for (const [i, d] of e.data) for (let j = 0; j < 4; j++) this.sprites[i][j] += d[j];
+    else if (e.k === 'sample') {
+      if (!this.raw) this.player.add(e);
+    } else if (e.k === 'room') {
+      if (!this.raw) this.player.room(e);
+    } else if (e.k === 'sprites') for (const [i, d] of e.data) for (let j = 0; j < d.length; j++) this.sprites[i][j] += d[j];
+    else if (e.k === 'table') {
+      // Each number says how much more this line changed than the line above.
+      let more = 0;
+      e.data.forEach((v, l) => {
+        more += v;
+        this.tables[e.at][l] += more;
+      });
+    }
   }
 
   draw(groups, list, patches = []) {
@@ -80,7 +110,12 @@ export class Engine {
     let next = 0,
       cx = 0,
       cy = 0;
+    let target = 0,
+      won,
+      wonKey;
+    const lights = [];
     const apply = () => {
+      wonKey = '';
       for (const e of groups[next++] ?? []) this.edit(e);
     };
     apply();
@@ -91,11 +126,24 @@ export class Engine {
       const a = [...t].map((k, i) => q[i + 1] / S[k] - (k === 'I' || k === 'X' ? cx : k === 'J' || k === 'Y' ? cy : 0));
       if (name === 'mark') apply();
       else if (name === 'cam') [cx, cy] = a;
+      else if (name === 'target') target = a[0];
+      else if (name === 'plane') plane(this, target ? this.under : b, target ? this.underTags : this.tags, ...a);
+      else if (name === 'turn') turn(this, target ? this.under : b, target ? this.underTags : this.tags, ...a);
+      else if (name === 'objects') {
+        const [bank, pal, y0, y1, limit, strips, ...rest] = a,
+          key = a.slice(0, 6).join();
+        if (key !== wonKey) won = winners(this, bank, pal, y0, y1, limit, strips);
+        wonKey = key;
+        objects(this, target ? this.under : b, target ? this.underTags : this.tags, won, y0, y1, ...rest);
+      } else if (name === 'mix') mix(this, ...a);
+      else if (name === 'shut') shut(this, ...a);
+      else if (name === 'light') lights.push(a);
       else if (name === 'tiles') this.#tiles(...a);
       else if (name === 'sprites') this.#sprites(...a);
       else if (name === 'fill') {
-        b.fill(this.colors[a[2]], a[0] * w, a[1] * w);
+        (target ? this.under : b).fill(this.colors[a[2]], a[0] * w, a[1] * w);
         this.solid.fill(0, a[0] * w, a[1] * w);
+        (target ? this.underTags : this.tags).fill(target ? 255 : 5, a[0] * w, a[1] * w);
       } else if (name === 'image') this.#image(...a);
       else if (name === 'grad')
         for (let y = Math.max(0, a[0]); y < h; y++) b.fill(mix2(a[1], a[2], clamp3((y - a[0]) / a[3])), y * w, (y + 1) * w);
@@ -124,6 +172,7 @@ export class Engine {
       else dst[base](...a);
     }
     for (const [at, colors] of patches) for (let i = 0; i < colors.length; i++) b[at + i] = this.colors[colors[i]];
+    if (!this.raw) for (const a of lights) light(this, ...a);
   }
 
   // A picture at x, y. Wraps sideways when asked. Each row can slide a little further than the last.
@@ -228,14 +277,15 @@ export class Engine {
   }
 }
 
-function readEdits(r, depth) {
+function readEdits(r, plain, fields) {
   const out = [],
     { b } = r,
     n = () => r.u(),
     run = (k, f) => Array.from({ length: k }, f);
   for (let k; (k = b[r.i++]);) {
-    if (k === 1) {
-      const at = n(),
+    if (k === 1 || k === 8) {
+      const depth = k === 8 ? n() : plain,
+        at = n(),
         count = n();
       out.push({
         k: 'tiles',
@@ -258,10 +308,36 @@ function readEdits(r, depth) {
       let at = -1;
       const ids = run(c, () => (at += n() + 1)),
         masks = run(c, () => b[r.i++]),
-        d = ids.map(() => [0, 0, 0, 0]);
-      for (let j = 0; j < 4; j++) for (let i = 0; i < c; i++) if ((masks[i] >> j) & 1) d[i][j] = r.v();
+        d = ids.map(() => new Array(fields).fill(0));
+      for (let j = 0; j < fields; j++) for (let i = 0; i < c; i++) if ((masks[i] >> j) & 1) d[i][j] = r.v();
       out.push({ k: 'sprites', data: ids.map((id, i) => [id, d[i]]) });
     } else if (k === 7) out.push({ k: 'wave', at: n(), data: run(n(), n) });
+    else if (k === 9) {
+      const at = n(),
+        data = [];
+      for (let c = n(); c--;) {
+        const many = n(),
+          v = r.v();
+        for (let i = 0; i < many; i++) data.push(v);
+      }
+      out.push({ k: 'table', at, data });
+    } else if (k === 10) {
+      const e = { k: 'sample', at: n(), from: n(), size: n(), loop: r.v() },
+        many = n();
+      if (e.from + many > e.size || e.size > 1 << 18 || r.i + many > b.length) throw Error('Bad sound');
+      e.data = b.subarray(r.i, (r.i += many));
+      out.push(e);
+    } else if (k === 11)
+      out.push({
+        k: 'room',
+        delay: n(),
+        feedback: r.v(),
+        left: r.v(),
+        right: r.v(),
+        noise: n(),
+        main: [r.v(), r.v()],
+        taps: run(8, () => r.v()),
+      });
     else throw Error('Unknown edit ' + k);
   }
   return out;
@@ -273,7 +349,12 @@ function readList(r, prev) {
     cur = [];
   let p = 0;
   for (let c; (c = b[r.i++]) !== 255;) {
-    if (c < 128) for (let i = 0; i <= c; i++) cur.push(prev[p++]);
+    if (c === undefined) throw Error('Packet ended early');
+    if (c < 128)
+      for (let i = 0; i <= c; i++) {
+        if (p >= prev.length) throw Error('Nothing to keep');
+        cur.push(prev[p++]);
+      }
     else if (c === 254) p += r.v();
     else {
       const n = defs[c & 63][1].length,

@@ -16,6 +16,13 @@ export const defs = [
   'clear:',
   'p_outline:c',
   ...Object.entries(shapes).flatMap(([k, v]) => [k + ':' + v, 'p_' + k + ':' + v.replace(/[IJ]/g, 'i').replace(/[XY]/g, 'q')]),
+  'plane:iiiiiiiiiiiiiiii',
+  'objects:iiiiiiiii',
+  'turn:iiiiiiiiiiiiiii',
+  'target:i',
+  'mix:iiiiii',
+  'shut:iii',
+  'light:iii',
 ].map(s => s.split(':'));
 export const lookup = new Map(defs.map(([n], i) => [n, i]));
 export const units = Q => ({ i: 1, I: 1, J: 1, q: Q, X: Q, Y: Q, c: 1, a: 8192, s: 4096, f: 64 });

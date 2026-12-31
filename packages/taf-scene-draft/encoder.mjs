@@ -30,6 +30,7 @@ export function quantize(list, precision, w, h) {
       (t.at(-1) === 'a' && a.at(-1) === 0)
     )
       continue;
+    if (a.length !== t.length) throw Error(`${n} needs ${t.length} numbers, got ${a.length}`);
     out.push([
       lookup.get(n),
       ...a.map((v, i) => Math.round((v + (t[i] === 'I' || t[i] === 'X' ? cx : t[i] === 'J' || t[i] === 'Y' ? cy : 0)) * S[t[i]])),
@@ -47,7 +48,7 @@ export class Encoder {
   }
 
   /** groups: edits before the frame, then one group per mark in the list. */
-  frame({ groups = [[]], list = [], patches = [], sound }, commit = true) {
+  frame({ groups = [[]], list = [], patches = [], sound, notes }, commit = true) {
     const o = new Out(),
       last = new Map(this.#last);
     o.b.push(groups.length);
@@ -78,6 +79,20 @@ export class Encoder {
           last.set(k, x);
         }
     }
+    if (notes) {
+      o.u(notes.total);
+      o.u(notes.events.length);
+      let t = 0;
+      for (const [x] of notes.events) {
+        o.u(x - t);
+        t = x;
+      }
+      for (const [, c] of notes.events) o.u(c);
+      for (const [, c, x] of notes.events) {
+        o.v(x - (last.get('n' + c) ?? 0));
+        last.set('n' + c, x);
+      }
+    }
     const raw = Buffer.from(o.b),
       z = deflateRawSync(raw, { level: 9, ...(this.#past.length ? { dictionary: this.#past } : {}) });
     if (commit) {
@@ -91,11 +106,13 @@ export class Encoder {
   #edits(o, group) {
     for (const e of group) {
       if (e.k === 'tiles') {
-        o.b.push(1);
+        const depth = e.depth ?? this.depth;
+        if (depth === this.depth) o.b.push(1);
+        else o.b.push(8, depth);
         o.u(e.at);
         o.u(e.data.length);
         for (const px of e.data)
-          for (let p = 0; p < this.depth; p++)
+          for (let p = 0; p < depth; p++)
             for (let y = 0; y < 8; y++) {
               let v = 0;
               for (let x = 0; x < 8; x++) v = (v << 1) | ((px[y * 8 + x] >> p) & 1);
@@ -119,6 +136,32 @@ export class Encoder {
         o.u(e.at);
         o.u(e.data.length);
         e.data.forEach(v => o.u(v));
+      } else if (e.k === 'sample') {
+        o.b.push(10);
+        o.u(e.at);
+        o.u(e.from);
+        o.u(e.size);
+        o.v(e.loop);
+        o.u(e.data.length);
+        for (const v of e.data) o.b.push(v);
+      } else if (e.k === 'room') {
+        o.b.push(11);
+        o.u(e.delay);
+        o.v(e.feedback);
+        o.v(e.left);
+        o.v(e.right);
+        o.u(e.noise);
+        for (const v of [...e.main, ...e.taps]) o.v(v);
+      } else if (e.k === 'table') {
+        const packed = [];
+        for (const v of e.data) packed.at(-1)?.[1] === v ? packed.at(-1)[0]++ : packed.push([1, v]);
+        o.b.push(9);
+        o.u(e.at);
+        o.u(packed.length);
+        for (const [many, v] of packed) {
+          o.u(many);
+          o.v(v);
+        }
       } else if (e.k === 'sprites') {
         o.b.push(6);
         o.u(e.data.length);
@@ -128,7 +171,7 @@ export class Encoder {
           p = i;
         }
         for (const [, d] of e.data) o.b.push(d.reduce((m, v, j) => m | (v ? 1 << j : 0), 0));
-        for (let j = 0; j < 4; j++) for (const [, d] of e.data) if (d[j]) o.v(d[j]);
+        for (let j = 0; j < (e.data[0]?.[1].length ?? 0); j++) for (const [, d] of e.data) if (d[j]) o.v(d[j]);
       }
     }
     o.b.push(0);
