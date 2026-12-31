@@ -83,6 +83,7 @@
     "./core": "./src/core/index.js",
     "./ai": "./src/ai/index.js",
     "./ai/board": "./src/ai/board.js",
+    "./ai/guide": "./src/ai/guide.js",
     "./ai/board-ui": "./src/ai/board-ui.js",
     "./ai/orchestration": "./src/ai/orchestration.js",
     "./ai/agent": "./src/ai/agent.js",

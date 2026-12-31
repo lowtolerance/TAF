@@ -313,6 +313,12 @@
     "BoardSession":{"category":"type","kind":"interface","spans":[[616,972,22]]},
     "createBoard":{"category":"value","kind":"function","spans":[[973,1036,32]]}
   }},
+  "@lowtolerance/taf/ai/guide":{"declaration":"src/ai/guide.d.ts","exports":{
+    "GuideResult":{"category":"type","kind":"interface","spans":[[205,348,7]]},
+    "GuideReview":{"category":"type","kind":"interface","spans":[[70,204,3]]},
+    "GuideSession":{"category":"type","kind":"interface","spans":[[349,731,12]]},
+    "createGuide":{"category":"value","kind":"function","spans":[[732,795,22]]}
+  }},
   "@lowtolerance/taf/ai/board-ui":{"declaration":"src/ai/board-ui.d.ts","exports":{
     "runBoard":{"category":"value","kind":"function","spans":[[97,194,4]]}
   }},

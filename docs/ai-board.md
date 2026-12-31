@@ -1,4 +1,4 @@
-# A12 · Board intelligence
+# A12–A13 · Board intelligence
 
 Daybreak gives callers one place to check a board's news, apps, files,
 events and help. The briefing and keyboard search work offline. The host
@@ -14,7 +14,10 @@ prints the ID and exits. All the harbor material is fictional.
 | Up, Down, PgUp, PgDn, Home, End | Move through the briefing or matches |
 | / | Start a new search. Backspace edits. Enter with no text restores the briefing |
 | Enter | Show details, then explicitly return the selected ID from details |
-| F3 | Review a local explanation request from details when AI is enabled |
+| M | Mark or unmark a result, up to three in selection order |
+| C | Compare marked entries, or the highlighted entry and up to two following it |
+| 1, 2, 3 | Read the corresponding original source from the comparison |
+| F3 | Review a local explanation request from details or a comparison when AI is enabled |
 | PgUp, PgDn | Page through details, evidence or an answer |
 | Y | Send once from the last review page |
 | N | Discard the review |
@@ -130,3 +133,56 @@ Pass the original review once to
 from controls. A fresh inspection, search or `board.discard()` invalidates a
 pending review and aborts active generation. Handle cancellation and
 permission errors without displaying stale results.
+
+## Compare sources
+
+Try **/**, type **ferry**, press **Enter**, then **C**. Daybreak lists
+the schedule change and radio swap with their original summaries. Press
+**2** to read the second source, **Esc** to return or **Enter** from its
+detail view to send that choice back to the host. To compare specific
+results, mark two or three with **M** before pressing **C**. A new search
+clears marks. These controls also work in plain text with AI off.
+
+When enabled, **F3** on a comparison previews the evidence for a fixed
+request to compare the items and describe when each is useful. On the
+last page, **Y** sends the listed references and text with the system
+instructions. **N**, **Esc** or a resize during review cancels it. The
+request excludes the search phrase, record IDs, ranks and caller identity.
+Use only host-approved public titles and summaries. There is no conversation
+history. The response includes references such as S1 and S2. The host checks
+that each reference exists. It cannot verify whether the model interpreted
+the evidence correctly. Always consult the original records.
+
+### Using the guide service
+
+```js
+import {createGuide} from '@lowtolerance/taf/ai/guide';
+
+const guide = createGuide({identity, items, authorize, enabled, provider});
+try {
+  const matches = await guide.board.search(query);
+  if (matches.length >= 2) {
+    const review = guide.review(matches.slice(0, 3).map(item => item.id));
+    const approved = guide.available && await askAfterReview(review.evidence);
+    if (!guide.available || approved) {
+      const result = await guide.explain(review, {confirm: approved});
+      const sources = guide.sources(review, result.refs);
+      if (sources.length) showComparison(result, sources);
+    }
+  }
+} finally {
+  guide.dispose();
+}
+```
+
+Use a new guide per host invocation. A review holds one to three distinct
+authorized entries in order. After a search, only matches from the latest
+query are eligible. Review handles are single use. Replacing the selection,
+changing the search, starting a single-entry inspection or discarding the
+review invalidates the old handle. **Esc** also aborts a pending comparison.
+Call `guide.sources(review)` again before display or navigation, recheck
+the chosen ID at the host and drop stale content on logout. If any source
+loses access, the comparison is invalid even when the reply cited a different
+entry. Model timeouts and malformed citations leave the local entries
+available. A reply can supply text and references only. It never launches
+an application.

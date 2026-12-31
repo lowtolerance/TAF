@@ -9,6 +9,8 @@ A10 adds developer help to Studio and the CLI.
 A11 coordinates background jobs, scheduled tasks and cooperating agents.
 A12 adds [Daybreak](ai-board.md), a caller-scoped board guide with local search,
 reviewed explanations and host-controlled navigation.
+A13 adds [source comparisons](ai-board.md#compare-sources) with local evidence,
+optional model explanations and keyboard navigation back to the originals.
 Nothing is installed or started by importing TAF.
 Use one Assistant per caller. Unmount it on logout or when changing grants
 or providers. Keep the application usable when the service is unavailable.

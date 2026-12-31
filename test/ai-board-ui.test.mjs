@@ -120,3 +120,78 @@ test('grant loss exits asynchronously and discards the model reply',async()=>{
   assert.equal(result.result,null);
   assert.doesNotMatch(result.text,/Hidden after revocation/);
 });
+
+for (const [profile,plain] of [['ansi',false],['web',false],['ansi',true]]) {
+  test('A13 compares the current search offline and opens only an inspected source on '+(plain?'plain':profile),async()=>{
+    const config={profile,plain};
+    const search=['/',{text:'ferry'},'enter','c'];
+    const panel=await capture(search,config);
+    assert.match(panel.text,/COMPARE/);
+    assert.match(panel.text,/S1 +POST/);
+    assert.match(panel.text,/S2 +EVENT/);
+    assert.doesNotMatch(panel.text,/F3 AI/);
+    const details=await capture([...search,'2'],config);
+    assert.match(details.text,/SOURCE S2/);
+    assert.match(details.text,/Sunday radio swap/);
+    assert.equal(details.exited,false);
+    const opened=await capture([...search,'2','escape','1','enter'],config);
+    assert.equal(opened.result,'tide-42');
+  });
+}
+
+test('marks respect selection order, capacity and the current search',async()=>{
+  const keys=['m','down','down','m','down','m','down','m'];
+  const full=await capture(keys);
+  assert.match(full.text,/Three marked/);
+  const selected=await capture([...keys,'c','2','enter']);
+  assert.equal(selected.result,'tower');
+  const one=await capture(['m','c']);
+  assert.match(one.text,/at least two/);
+  const empty=await capture([...keys,'/',{text:'nothing'},'enter','c']);
+  assert.match(empty.text,/No matches/);
+  assert.doesNotMatch(empty.text,/Beacon keeper/);
+  const two=await capture(['m','down','m','home','m','down','down','m','c','1','enter']);
+  assert.equal(two.result,'jam');
+});
+
+test('comparison reviews every page, never sends search terms, and requires a caller to follow a source',async()=>{
+  const calls=[];
+  const items=['one','two','three'].map((id,i)=>({id,kind:'help',title:'Tips '+i,summary:'x'.repeat(80)+i}));
+  const app=fixture({items,async *provider(messages){
+    calls.push(messages);
+    yield '{"answer":"Try S2 first.","refs":["S2"]}';
+  }});
+  const open=['/',{text:'TIPs'},'enter','m','down','m','c','f3'];
+  const initial=await capture([...open,'y'],{},app);
+  assert.match(initial.text,/REVIEW +1 \/ 2/);
+  const declined=await capture([...open,'pagedown','n'],{},app);
+  assert.match(declined.text,/Cancelled/);
+  const resized=await capture([...open,'pagedown',{resize:[80,25]},'y'],{},app);
+  assert.match(resized.text,/Cancelled/);
+  assert.equal(calls.length,0);
+  const answer=await capture([...open,'pagedown','Y','enter'],{},app);
+  assert.equal(answer.exited,false);
+  assert.match(answer.text,/AI COMPARISON/);
+  assert.match(answer.text,/Try S2 first/);
+  assert.equal(calls.length,1);
+  assert.doesNotMatch(JSON.stringify(calls[0]),/TIPs|Tips 2/);
+  const selected=await capture([...open,'pagedown','y','1','enter'],{},app);
+  assert.equal(selected.result,'one');
+});
+
+test('A13 falls back to local entries after a bad citation or cancelled request',async()=>{
+  const items=['first','second'].map(id=>({id,kind:'help',title:id,summary:'Help'}));
+  const fallback=fixture({items,async *provider(){yield '{"answer":"Use S3","refs":["S3"]}';}});
+  const local=await capture(['c','f3','y'],{},fallback);
+  assert.match(local.text,/Model unavailable/);
+  assert.match(local.text,/S2 +HELP/);
+  assert.doesNotMatch(local.text,/Use S3/);
+  let request;
+  const blocked=fixture({items,async *provider(_,{signal}){
+    request=signal;
+    await new Promise(resolve=>signal.addEventListener('abort',resolve,{once:true}));
+  }});
+  const result=await capture(['c','f3','y','escape','2','enter'],{},blocked);
+  assert.equal(request.aborted,true);
+  assert.equal(result.result,'second');
+});
