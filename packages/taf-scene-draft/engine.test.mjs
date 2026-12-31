@@ -107,6 +107,62 @@ test('an unchanged frame costs a few bytes and a scrolled one a few more', () =>
   assert.ok(encoder.frame(scene(1)).length <= 10);
 });
 
+test('a second map can cover part of a line, and color 0 can belong to each palette', () => {
+  const encoder = new Encoder(),
+    engine = new Engine({ size: [64, 48], colors, block: 1, opaque: true });
+  const second = ['tiles', 0, 0, 8, 16, 0, 0, 30, 0];
+  const p = engine.frame(
+    encoder.frame({
+      groups: [
+        [
+          ...base,
+          cells(0, 0, 8, 6, 1),
+          { ...cells(0, 0, 8, 6, 0), page: 1 },
+          { k: 'attrs', page: 0, x: 4, y: 0, w: 4, h: 6, data: Array(24).fill(4) },
+        ],
+      ],
+      list: quantize([['tiles', 0, 0, 0, 48, 0, 0, 0, 0x1111], second], 1, 64, 48),
+    }),
+  ).picture;
+  // Page 1 fills the screen with color 0. Page 0 covers lines 8 to 15 from column 30.
+  assert.deepEqual(
+    [at(p, 40, 7), at(p, 29, 8), at(p, 30, 8), at(p, 31, 8), at(p, 32, 8), at(p, 40, 16)],
+    [10, 10, 11, 11, 21, 10].map(i => colors[i]),
+  );
+});
+
+test('a waveform can be replaced and voices can sit left or right', () => {
+  const sound = {
+    clock: 48000 * 32,
+    tick: 16,
+    waves: [[1]],
+    voices: [{ bus: 0, wave: 3 }],
+    buses: [[0, 100]],
+    gain: 50,
+    stereo: true,
+  };
+  const encoder = new Encoder(),
+    engine = new Engine({ size: [8, 8], colors, sound }),
+    events = [
+      [0, 0, 2, 3],
+      [0, 0, 0, 64],
+      [0, 0, 1, 1024],
+    ];
+  const { samples } = engine.frame(
+    encoder.frame({ groups: [[{ k: 'wave', at: 3, data: [1, 0] }]], sound: { total: 32 * 100, events } }),
+  );
+  assert.equal(samples.length, 200);
+  assert.ok(
+    samples.every((v, i) => i % 2 || v === 0),
+    'left stays silent',
+  );
+  assert.deepEqual(
+    [...new Set(samples.filter((_, i) => i % 2))].sort((a, b) => a - b),
+    [0, 5000],
+  );
+  assert.deepEqual(sound.waves, [[1]]);
+});
+
 test('a voice plays the right pitch and stops', () => {
   const sound = { clock: 48000 * 32, tick: 16, waves: [[1, 1, 0, 0]], voices: [{ bus: 0 }], buses: [[0, 100]], gain: 50 };
   const encoder = new Encoder(),

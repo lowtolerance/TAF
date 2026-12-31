@@ -114,6 +114,11 @@ export class Encoder {
         o.u(e.at);
         o.u(e.data.length);
         e.data.forEach(v => o.u(v));
+      } else if (e.k === 'wave') {
+        o.b.push(7);
+        o.u(e.at);
+        o.u(e.data.length);
+        e.data.forEach(v => o.u(v));
       } else if (e.k === 'sprites') {
         o.b.push(6);
         o.u(e.data.length);

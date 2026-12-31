@@ -17,6 +17,7 @@ export class Engine {
       palette: 32,
       sprites: 64,
       colors: [],
+      opaque: false, // Does color 0 of a tile come from its own palette? Sprites still show in front of it.
       precision: 1,
       ...setup,
     });
@@ -68,6 +69,7 @@ export class Engine {
       for (let y = 0, i = 0; y < e.h; y++)
         for (let x = 0; x < e.w; x++) this[e.k][(e.page * H + e.y + y) * W + e.x + x] = e.data[i++];
     } else if (e.k === 'palette') this.palette.set(e.data, e.at);
+    else if (e.k === 'wave') this.sound.waves[e.at] = e.data;
     else if (e.k === 'sprites') for (const [i, d] of e.data) for (let j = 0; j < 4; j++) this.sprites[i][j] += d[j];
   }
 
@@ -147,7 +149,8 @@ export class Engine {
     }
   }
 
-  // A tile map seen through lines y0 to y1. pages holds four page numbers, a two by two screen area that wraps.
+  // A tile map seen through lines y0 to y1, from column clip to the right edge. What is left of clip stays as it was.
+  // pages holds four page numbers, a two by two screen area that wraps.
   #tiles(bank, pal, y0, y1, x, y, clip, pages) {
     const {
         w,
@@ -168,8 +171,8 @@ export class Engine {
         row = ty >> 3,
         py = (row / ph) | 0,
         cy = row % ph;
-      b.fill(colors[palette[pal]], o, o + w);
-      solid.fill(0, o, o + w);
+      b.fill(colors[palette[pal]], o + clip, o + w);
+      solid.fill(0, o + clip, o + w);
       for (let i = clip; i < w;) {
         const tx = (x + i) % (pw * 16),
           col = tx >> 3,
@@ -183,7 +186,7 @@ export class Engine {
           if (v) {
             b[o + i] = colors[palette[pal + (look & 15) * per + v]];
             solid[o + i] = look & 64 ? 2 : 1;
-          }
+          } else if (s.opaque) b[o + i] = colors[palette[pal + (look & 15) * per]];
         }
       }
     }
@@ -258,7 +261,8 @@ function readEdits(r, depth) {
         d = ids.map(() => [0, 0, 0, 0]);
       for (let j = 0; j < 4; j++) for (let i = 0; i < c; i++) if ((masks[i] >> j) & 1) d[i][j] = r.v();
       out.push({ k: 'sprites', data: ids.map((id, i) => [id, d[i]]) });
-    } else throw Error('Unknown edit ' + k);
+    } else if (k === 7) out.push({ k: 'wave', at: n(), data: run(n(), n) });
+    else throw Error('Unknown edit ' + k);
   }
   return out;
 }
@@ -297,9 +301,10 @@ function readRuns(r) {
 }
 
 // Voices step through a short waveform or a shift register. Each belongs to a mixing bus with its own loudness curve.
+// In stereo a volume holds both sides, left + right * 1024, and samples come in pairs.
 export class Synth {
-  constructor({ clock, rate = 48000, tick = 1, waves, voices, buses, filters = [0, 0], gain = 1 }) {
-    Object.assign(this, { clock, rate, tick, waves, buses, filters, gain });
+  constructor({ clock, rate = 48000, tick = 1, waves, voices, buses, filters = [0, 0], gain = 1, stereo = false }) {
+    Object.assign(this, { clock, rate, tick, waves: [...waves], buses, filters, gain, sides: stereo ? 2 : 1 });
     this.voices = voices.map(v => ({
       step: 0,
       vol: 0,
@@ -313,7 +318,11 @@ export class Synth {
       last: [0, 0, 0, 0],
     }));
     this.at = 0; // Position inside the current sample, in clocks
-    this.low = [0, 0];
+    this.low = [
+      [0, 0],
+      [0, 0],
+    ];
+    this.sum = [0, 0];
   }
   frame(r) {
     const total = r.u(),
@@ -332,24 +341,25 @@ export class Synth {
   }
   run(events, total) {
     const per = this.clock / this.rate,
-      { voices, buses, low, filters } = this,
-      out = [];
+      { voices, buses, low, filters, sides, sum } = this,
+      out = [],
+      q = [0, 0];
     let now = 0,
-      e = 0,
-      sum = this.sum ?? 0;
+      e = 0;
     const levels = new Array(buses.length).fill(0);
     const level = () => {
-      levels.fill(0);
-      for (const v of voices) levels[v.bus] += v.value * v.vol;
-      let q = 0;
-      for (let i = 0; i < buses.length; i++) q += buses[i][Math.min(levels[i], buses[i].length - 1)];
-      return q;
+      for (let s = 0; s < sides; s++) {
+        levels.fill(0);
+        for (const v of voices) levels[v.bus] += v.value * (sides === 1 ? v.vol : s ? v.vol >> 10 : v.vol & 1023);
+        q[s] = 0;
+        for (let i = 0; i < buses.length; i++) q[s] += buses[i][Math.min(levels[i], buses[i].length - 1)];
+      }
     };
     const look = v => {
-      v.value = v.noise ? ((v.reg >> 14) & 1 ? 0 : 1) : this.waves[v.wave][v.pos];
+      v.value = v.noise ? ((v.reg >> 14) & 1 ? 0 : 1) : (this.waves[v.wave]?.[v.pos % this.waves[v.wave].length] ?? 0);
     };
     voices.forEach(look);
-    let q = level();
+    level();
     const due = t => {
       while (e < events.length && events[e][0] <= t) {
         const [, v, f, x] = events[e++];
@@ -358,7 +368,7 @@ export class Synth {
         else if (f === 2) v.noise ? (v.bit = x) : (v.wave = x);
         else v.pos = x;
         look(v);
-        q = level();
+        level();
       }
     };
     while (now < total) {
@@ -366,7 +376,7 @@ export class Synth {
       let d = Math.min(total - now, per - this.at);
       if (e < events.length) d = Math.min(d, events[e][0] - now);
       for (const v of voices) if (v.step && v.left < d) d = Math.max(0, v.left);
-      sum += q * d;
+      for (let s = 0; s < sides; s++) sum[s] += q[s] * d;
       now += d;
       this.at += d;
       let moved = false;
@@ -376,23 +386,25 @@ export class Synth {
           while (v.left <= 0) {
             v.left += v.step;
             if (v.noise) v.reg = ((v.reg << 1) | (((v.reg >> v.bit) ^ (v.reg >> 14)) & 1)) & 0x7fff;
-            else v.pos = (v.pos + 1) % this.waves[v.wave].length;
+            else v.pos = (v.pos + 1) % (this.waves[v.wave]?.length || 1);
             look(v);
             moved = true;
           }
         }
-      if (moved) q = level();
+      if (moved) level();
       if (this.at >= per - 1e-9) {
-        const x = sum / per;
-        low[0] += (x - low[0]) * filters[0];
-        low[1] += (x - low[0] - low[1]) * filters[1];
-        out.push(Math.max(-32768, Math.min(32767, Math.round((x - low[0] - low[1]) * this.gain))));
+        for (let s = 0; s < sides; s++) {
+          const x = sum[s] / per,
+            f = low[s];
+          f[0] += (x - f[0]) * filters[0];
+          f[1] += (x - f[0] - f[1]) * filters[1];
+          out.push(Math.max(-32768, Math.min(32767, Math.round((x - f[0] - f[1]) * this.gain))));
+          sum[s] = 0;
+        }
         this.at = 0;
-        sum = 0;
       }
     }
     due(Infinity);
-    this.sum = sum;
     return Int16Array.from(out);
   }
 }
