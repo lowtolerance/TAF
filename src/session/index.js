@@ -153,9 +153,9 @@ export class TerminalSession {
       } : undefined,
       bitmapBudget:()=>link.bitmapBytes,
       graphics:() => {
-        const {kittyGraphics,sixel,cellWidth,cellHeight,encoding,color,graphicsDisabled} = transport.caps ?? {};
+        const {kittyGraphics,kittyFrames,sixel,cellWidth,cellHeight,encoding,color,graphicsDisabled} = transport.caps ?? {};
         return {graphicsDisabled,indexedGraphics:link.bitmapBytes > 0 && transport.caps?.indexedGraphics===true,
-          sixelColors:transport.caps?.sixelColors,kittyGraphics:link.bitmapBytes > 0 && kittyGraphics,sixel:link.bitmapBytes > 0 && sixel,cellWidth,cellHeight,encoding,color,plain,cells:!!transport.cells};
+          sixelColors:transport.caps?.sixelColors,kittyGraphics:link.bitmapBytes > 0 && kittyGraphics,...(kittyFrames===true && {kittyFrames}),sixel:link.bitmapBytes > 0 && sixel,cellWidth,cellHeight,encoding,color,plain,cells:!!transport.cells};
       },
       resetReader:plain ? () => this.#plain.clear() : undefined,
       onSemantics:plain ? items => { this.#plain.capture(items); onSemantics?.(items); } : onSemantics,

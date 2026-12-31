@@ -23,6 +23,8 @@ export interface ClientFeatures {
   readonly cellHeight?: number;
   readonly indexedGraphics?: boolean;
   readonly kittyGraphics?: boolean;
+  /** Frame edits, copies and switching, from Kitty feature queries. */
+  readonly kittyFrames?: boolean;
   readonly kittyKeyboardFlags?: number;
   readonly focusTracking?: boolean;
   readonly pixelMouse?: boolean;
@@ -51,7 +53,7 @@ export interface DetectionOptions {
   plain?: boolean;
   choices?: ClientChoices;
   /** Explicit host permissions. Kitty also permits sending the APC query. */
-  allow?: {indexedGraphics?: boolean; keyboard?: boolean; pixelMouse?: boolean; mouse?: boolean; sixel?: boolean; kittyGraphics?: boolean};
+  allow?: {indexedGraphics?: boolean; keyboard?: boolean; pixelMouse?: boolean; mouse?: boolean; sixel?: boolean; kittyGraphics?: boolean; kittyFrames?: boolean};
 }
 export function clientCaps(base: ClientCaps, choices?: ClientChoices): ClientCaps;
 export function inspectClient(transport: Transport): ClientReport;

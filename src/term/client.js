@@ -64,6 +64,7 @@ function resolve(caps, report, allow, preferences) {
       result.indexedGraphics = true;
     if (allow.kittyGraphics && f.kittyGraphics) {
       result.kittyGraphics = true;
+      if (allow.kittyFrames && f.kittyFrames) result.kittyFrames = true;
       if (f.cellWidth && f.cellHeight) Object.assign(result,{cellWidth:f.cellWidth,cellHeight:f.cellHeight});
     }
     if (allow.sixel && f.sixel && f.cellWidth && f.cellHeight)
@@ -80,7 +81,7 @@ export async function detectClient(t, {timeoutMs = 400, allow = {}, choices:pref
   if (t.listenerCount?.('data') || inputHandoffs.has(t) || reports.has(t)) throw Error('Client input already in use');
   if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 2000) throw RangeError('Invalid negotiation timeout');
   if (typeof plain !== 'boolean' || Object.entries(allow).some(([k,v]) =>
-    !['mouse','sixel','kittyGraphics','indexedGraphics','keyboard','pixelMouse'].includes(k) || typeof v !== 'boolean')) throw TypeError('Invalid negotiation options');
+    !['mouse','sixel','kittyGraphics','kittyFrames','indexedGraphics','keyboard','pixelMouse'].includes(k) || typeof v !== 'boolean')) throw TypeError('Invalid negotiation options');
   allow = {...allow};
   preferences = {...preferences};
   clientCaps(t.caps,preferences);
@@ -99,7 +100,7 @@ export async function detectClient(t, {timeoutMs = 400, allow = {}, choices:pref
     (!web && ['mux','basic','virtual'].includes(initial.client.family));
   return new Promise((resolvePromise,reject) => {
     let held = [], bytes = 0, received = 0, decoder, timer, blocked = false, pending, report;
-    const protocol = probe(initial.client,allow.kittyGraphics,send,() => finish('complete'),{indexed,onlyVersion});
+    const protocol = probe(initial.client,allow.kittyGraphics,send,() => finish('complete'),{indexed,onlyVersion,frames:allow.kittyFrames === true});
     const filter = skip ? undefined : filterReplies(protocol.consume,output);
     function output(chunk) {
       if (t.closed) return;
@@ -237,12 +238,12 @@ export function clientDiagnostics(session,audio) {
 
 // Standard SSH/Telnet connection callback helper. Start input capture before
 // yielding to the host. Existing passive adapters still support custom readers.
-export async function openRemoteSession(transport,{detect=true,timeoutMs,...options}={}) {
-  if (!['ssh','telnet'].includes(transport?.kind) || transport.cells || typeof detect!=='boolean')
-    throw TypeError('Expected SSH or Telnet bytes and a boolean detect option');
+export async function openRemoteSession(transport,{detect=true,timeoutMs,kittyFrames=false,...options}={}) {
+  if (!['ssh','telnet'].includes(transport?.kind) || transport.cells || typeof detect!=='boolean' || typeof kittyFrames!=='boolean')
+    throw TypeError('Expected SSH or Telnet bytes and boolean detect and kittyFrames options');
   const {encoding,color} = transport.caps;
   if (detect && !options.plain && !options.bitmap && encoding==='utf8' && color!==16) {
-    await detectClient(transport,{timeoutMs,allow:{kittyGraphics:true,sixel:true}});
+    await detectClient(transport,{timeoutMs,allow:{kittyGraphics:true,kittyFrames,sixel:true}});
     options.bitmap = caps=>bitmapSurface(caps,'auto');
   }
   return new TerminalSession(transport,options);

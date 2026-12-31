@@ -6,11 +6,18 @@ const DA = '\x1b[c';
 const modern = '\x1b[>0q\x1b[16t\x1b[?u\x1b[?1004$p\x1b[?1006$p\x1b[?1016$p\x1b[?2004$p\x1b[?2026$p';
 const modes = {1006:'sgrMouse',2004:'bracketedPaste',2026:'synchronizedOutput'};
 
+// Every key TAF relies on, each with a value other than its default.
+const frameKeys = [
+  ['e=f','r=1','f=100','x=1','y=1'], ['e=f','c=1','X=1','f=24','o=z','s=1','v=1'],
+  ['e=c','r=1','c=2','C=1','w=1','h=1','X=1','Y=1','x=1','y=1'], ['e=a','c=2'],
+];
+
 // No cursor reports, DSR, visible characters, mode changes, clipboard or audio.
 // Multi-query batches end in DA1. A single IDX1 query takes only XTVERSION.
-export function probe(initial, graphics, send, finish, {indexed=false,onlyVersion=false}={}) {
+export function probe(initial, graphics, send, finish, {indexed=false,onlyVersion=false,frames=false}={}) {
   const features = {};
   let client = initial, stage, id, live = true;
+  const confirmed = new Set();
   function ask(next,query) {
     stage = undefined;
     send(query,() => { stage = next; });
@@ -47,8 +54,12 @@ export function probe(initial, graphics, send, finish, {indexed=false,onlyVersio
       }
       let batch = indexed ? modern.replace('\x1b[>0q',versionQuery) : modern;
       if (graphics) {
-        id = randomInt(1,0x7fffffff);
+        id = randomInt(1,0x7ffffff0);
         batch += '\x1b_Gi='+id+',s=1,v=1,a=q,t=d,f=24;AAAA\x1b\\';
+        // Kitty feature queries transmit nothing. A terminal without them
+        // omits e from its reply and keeps complete images.
+        if (frames) for (const [i,keys] of frameKeys.entries())
+          batch += '\x1b_Ga=q,i='+(id+i+1)+','+keys.join(',')+'\x1b\\';
       }
       ask('modern',batch+DA);
       return true;
@@ -81,6 +92,11 @@ export function probe(initial, graphics, send, finish, {indexed=false,onlyVersio
       } else if (live) features[modes[m[1]]] = ['1','2','3'].includes(m[2]);
     } else if (id && (m = /^\x1b_Gi=(\d{1,10});([ -~]{1,96})\x1b\\$/.exec(seq)) && m[1] === String(id)) {
       if (live) features.kittyGraphics = m[2] === 'OK';
+    } else if (frames && id && (m = /^\x1b_Gi=(\d{1,10})((?:,[a-zA-Z]=\d{1,10}|,[a-zA-Z]=[a-zA-Z]){0,16});([ -~]{1,96})\x1b\\$/.exec(seq)) &&
+        frameKeys[m[1]-id-1]) {
+      const keys = m[2].split(','), at = m[1]-id-1;
+      if (live && m[3] === 'OK' && frameKeys[at].every(k=>keys.includes(k))) confirmed.add(at);
+      if (live) features.kittyFrames = confirmed.size === frameKeys.length;
     } else return false;
     return true;
   }

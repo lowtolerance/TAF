@@ -174,3 +174,28 @@ See [Studio](studio.md#bitmap-plasma) for the bundled sample.
 ## Indexed host frames
 
 Import `indexedDisplay` from `@lowtolerance/taf/term/indexed` for native 320×200 palette sources. It accepts `{width,height,indices,palette}` or a regular RGB565 frame. With no options it draws text. After explicit [client negotiation](client-negotiation.md), choose `{request:'auto'}` for per-frame selection and `motion:true` to try bounded extra prediction. Supply final display RGB values in the palette. The producer owns any gamma or DAC conversion. Use `reset()` after external image loss and `release()` when leaving the display. The next eligible native frame starts a fresh reference.
+
+## Incremental Kitty frames
+
+By default each Kitty update sends the complete picture. With `kittyFrames`, a fullscreen image is sent once. Later updates patch the pixels that changed, copy rectangles that moved, or send nothing if the picture is the same. Images with up to 256 colors use indexed PNG. The result matches the RGB565 source exactly.
+
+```js
+const session = await openRemoteSession(transport, {kittyFrames:true});
+```
+
+With `detectClient`, allow both `kittyGraphics` and `kittyFrames`. TAF sends [feature queries](https://sw.kovidgoyal.net/kitty/graphics-protocol/) for the exact frame edit, copy and switch keys it uses. Kitty answers these from version 0.50. A missing or partial reply leaves complete images in place. The terminal name is never used as evidence. A host with equivalent verified evidence may set `transport.caps.kittyFrames`.
+
+`adaptiveDisplay().present` and `bitmapSurface().present` use the grant. Regions, standalone `draw`, Sixel and browser output are unchanged. TAF keeps the last accepted picture per session and drops it on release, resize, transfer, ordinary flush or a rejected write. The next image is then complete. The terminal stores at most two frames.
+
+Average KB and encoding time per update, on one ARM64 server core, December 31, 2026:
+
+| Scene | Complete images | Incremental |
+| --- | ---: | ---: |
+| DOOM, playing, 320x200 | 45.6 KB, 1.2 ms | 23.7 KB, 3.5 ms |
+| DOOM, turning, 320x200 | 53.5 KB, 1.5 ms | 28.6 KB, 3.2 ms |
+| DOOM, standing still | 55.3 KB, 1.3 ms | 0.8 KB, 0.3 ms |
+| Side-scroller, 320x240 | 65.6 KB, 1.5 ms | 20.9 KB, 2.3 ms |
+| Side-scroller, 640x480 | 269.2 KB, 6.1 ms | 41.2 KB, 7.3 ms |
+| Palette cycling, 320x240 | 58.4 KB, 1.3 ms | 19.4 KB, 1.8 ms |
+
+DOOM is Freedoom at 17.5 frames a second. The other scenes are synthetic. The graphics engine from Kitty 0.51.1 replayed the incremental streams offline, and all 690 frames matched. No window, network or other terminal was tested.

@@ -1,6 +1,7 @@
 import { blocks, validFrame } from './raster-cells.js';
 import { deflateSync } from 'node:zlib';
 import { diagnosticSources, presentation } from '../session/presentation.js';
+import { chunks, kittyFrames } from './kitty-frames.js';
 
 const maxBytes = 1024 * 1024;
 const maxPixels = 1024 * 1024;
@@ -28,13 +29,7 @@ export {graphicsMode};
 function kitty(rgb, w, h, cols, rows, id) {
   const compressed = deflateSync(rgb, { level: 1 });
   if (4*Math.ceil(compressed.length/3) > maxBytes) return '';
-  const data = compressed.toString('base64');
-  let out = '';
-  for (let i = 0; i < data.length; i += 4096) {
-    const header = i ? '' : `a=T,i=${id},p=1,C=1,f=24,o=z,s=${w},v=${h},c=${cols},r=${rows},`;
-    out += '\x1b_G' + header + 'q=2,m=' + Number(i + 4096 < data.length) + ';' + data.slice(i, i + 4096) + st;
-  }
-  return out;
+  return chunks(`a=T,i=${id},p=1,C=1,f=24,o=z,s=${w},v=${h},c=${cols},r=${rows},`,compressed);
 }
 
 // Pick up to `limit` colors for this image. An image with no more colors than
@@ -159,7 +154,7 @@ function sixel({pixels,width,height,pitch=width},{index,colors},w,h) {
 }
 
 // Reserve a row. Adaptive Kitty and Sixel also fit the transmitted raster.
-function encode(mode, id, cw, ch, limit, frame, cols, rows, adaptive=false, ceiling=maxBytes, region) {
+function encode(mode, id, cw, ch, limit, frame, cols, rows, adaptive=false, ceiling=maxBytes, region, frames) {
   if (mode === 'text' || !frame || !positive(cols) || !positive(rows) || (!region && rows < 2)) return '';
   const {pixels,width,height,pitch=width} = frame;
   if (!validFrame(frame)) return '';
@@ -184,6 +179,18 @@ function encode(mode, id, cw, ch, limit, frame, cols, rows, adaptive=false, ceil
     const w = stretch ? Math.min(width,cols*cw) : Math.floor(width*scale);
     const h = stretch ? Math.min(height,rows*ch) : Math.floor(height*scale);
     if (!w || !h) return '';
+    if (frames) {
+      if (c>cols || r>usable) return '';
+      const scaled = new Uint16Array(w*h);
+      for (let y=0,i=0;y<h;y++) {
+        const base = Math.floor(y*height/h)*pitch;
+        for (let x=0;x<w;x++) scaled[i++] = pixels[base+Math.floor(x*width/w)];
+      }
+      const {first,data} = frames.prepare(scaled,w,h,[cols,rows,c,r,w,h].join('/'));
+      if (first) return place(data,c,r);
+      // Undefined means the terminal already shows these pixels.
+      return !data ? undefined : data.length<=ceiling ? data : '';
+    }
     const rgb = Buffer.alloc(w*h*3);
     for (let y = 0, i = 0; y < h; y++) {
       const base = Math.floor(y*height/h)*pitch;
@@ -226,9 +233,12 @@ function surface(caps,request,id,budget) {
   const limit = mode === 'sixel' ? sixelColors(caps) : 0;
   const cleanup = mode === 'kitty' ? '\x1b_Ga=d,d=I,q=2,i=' + id + ';' + st : '\x1b[2J';
   let active = false;
+  // A surface can serve several sessions. Each terminal has its own frames.
+  const animated = mode === 'kitty' && caps.kittyFrames === true ? new WeakMap() : undefined;
 
   function release(session) {
     const output = presentation.get(session);
+    animated?.delete(session);
     // The app view shares presentation metadata but never owns the session.
     if (output?.bitmap?.release !== release || typeof session.tryBitmap !== 'function') return;
     output.bitmap = undefined;
@@ -249,11 +259,18 @@ function surface(caps,request,id,budget) {
     const ceiling = Math.min(maxBytes,budget ?? maxBytes,output.bitmapBudget());
     const prelude = output.bitmap ? '' : clear ? '\x1b[0m\x1b[?25l\x1b[2J' : budget ? '\x1b[2J' : '';
     const colors = ceiling <= 32768 ? Math.min(limit,64) : limit;
-    const data = encode(mode,id,cw,ch,colors,frame,session.cols,session.rows,!!budget,ceiling-prelude.length);
+    let frames;
+    if (animated) {
+      frames = output.bitmap ? animated.get(session) : undefined;
+      if (!frames) animated.set(session,frames = kittyFrames(id));
+    }
+    const data = encode(mode,id,cw,ch,colors,frame,session.cols,session.rows,!!budget,ceiling-prelude.length,undefined,frames);
+    if (data === undefined) return true;
     if (!data || !session.tryBitmap(Buffer.from(prelude+data,'ascii'))) {
       release(session);
       return false;
     }
+    frames?.commit();
     output.bitmap = {release,mode,width:frame.width,height:frame.height};
     return true;
   }
@@ -308,7 +325,7 @@ export function adaptiveDisplay(session,{request='text',maxBitmapBytes=maxBytes,
     const measured = positive(caps.cellWidth) && positive(caps.cellHeight);
     const cw = measured ? caps.cellWidth : 8, ch = measured ? caps.cellHeight : 16;
     const mode = graphicsMode(caps,request);
-    const key = [mode,cw,ch,caps.sixelColors].join('/');
+    const key = [mode,cw,ch,caps.sixelColors,caps.kittyFrames].join('/');
     if (signature !== key) {
       release();
       if (mode !== 'text') active = surface(caps,mode,id,maxBitmapBytes);

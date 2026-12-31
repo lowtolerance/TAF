@@ -304,3 +304,7 @@ invalidate with a changed revision on resize or input. Draw the active
 region from current state. The visual lead hint is capped at 100 ms and
 uses half the measured probe turnaround plus projected serialization.
 Keep it out of game state and input. No intermediate frames are queued.
+
+## Kitty frame queries
+
+Allow `kittyFrames` together with `kittyGraphics` to add four Kitty feature queries to the existing batch. Every requested key must come back before `caps.kittyFrames` is set. See [incremental Kitty frames](bitmap.md#incremental-kitty-frames).
