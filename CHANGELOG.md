@@ -2,6 +2,8 @@
 
 ## 1.7 experimental (unreleased)
 
+- Let [exported pages](docs/web.md#what-the-page-provides) and `mount` animate at up to 60 frames a second on any grid. The cell budget for network previews no longer applies to a page that paints its own canvas. A phone filling its screen used to stop near 15.
+
 - Wave 9 adds an optional [2D renderer](docs/2d.md), [platformer controller](docs/platformer.md), [level solver](docs/levels.md) and the Lantern Run sample in Studio. TAF Audio can [compile XM arrangements](packages/audio/README.md) from note text.
 
 - Wave 8 adds opt-in `playbackSession`, a sliding eight-way `touchPad`, keyboard legends, metadata and local styles to [standalone exports](docs/web.md#mobile-games-and-page-styling).

@@ -28,6 +28,7 @@ transports continue to adapt to slow writes.
 | Feature | Behavior |
 | --- | --- |
 | Screen | Fills the window at up to 240×80 cells. Small screens shrink the cells to keep 40 columns, or the number given to `--min-cols` |
+| Frame rate | Up to 60 frames a second at any grid size, or the app's own `maxFPS` if lower. The page keeps one frame in flight, so a slow device skips to the newest |
 | Images | [`Bitmap`](bitmap.md#in-an-exported-page) shows its original pixels, with later text and dialogs above it |
 | Keyboard | All TAF keys, with key release for fixed-step apps. Ctrl+C, V, R, T, W and N, Alt and Command stay with the browser |
 | Pointer | Clicks, drags and wheel steps for apps that set `pointer:true` |

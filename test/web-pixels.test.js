@@ -202,3 +202,35 @@ test('suspended animation frames still paint the first screen and resume without
   page.close();
   await page.done;
 });
+
+test('a page painting its own canvas is not held to the network cell budget',async t=>{
+  const rate = async local => {
+    const wire = Object.assign(new MemoryTransport({cols:52,rows:49,cells:true}),{local});
+    const session = new TerminalSession(wire);
+    let ui;
+    runApp(session,view=>runView(ui = view,()=>null)).catch(()=>{});
+    t.after(()=>session.close());
+    await turn();
+    return ui.capabilities.maxFPS;
+  };
+  assert.equal(await rate(true),60);
+  assert.equal(await rate(undefined),15,'a networked preview is still charged by area');
+});
+
+test('mount marks its transport as local on a tall phone grid',async t=>{
+  let ui;
+  const window=Object.assign(new EventTarget(),{navigator:{language:'en'},devicePixelRatio:1,
+    requestAnimationFrame:fn=>setImmediate(fn),ResizeObserver:class {observe() {} disconnect() {}},matchMedia:()=>new EventTarget()});
+  const document=Object.assign(new EventTarget(),{defaultView:window});
+  const ctx=canvas(0,0), screen=Object.assign(new EventTarget(),{ownerDocument:document,
+    getBoundingClientRect:()=>({width:402,height:760}),getContext:()=>ctx,focus(){}});
+  ctx.canvas=screen;
+  const root={ownerDocument:document,querySelectorAll:()=>[],querySelector:key=>key==='[data-taf=screen]'?screen:new EventTarget()};
+  const page=mountPage(view=>runView(ui=view,()=>null),{root,minCols:52});
+  t.after(page.close);
+  await turn();
+  assert.ok(ui.cols*ui.rows>2000,'the grid is large enough to hit the old limit');
+  assert.equal(ui.capabilities.maxFPS,60);
+  page.close();
+  await page.done;
+});
