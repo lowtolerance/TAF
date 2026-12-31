@@ -8,6 +8,8 @@ export interface World {
   set(x:number,y:number,z:number,id:number):boolean;
 }
 export interface GeneratedWorld extends World {
+  /** Latest successful write, null before the first write, undefined for replaced readers. */
+  lastEdit?():Readonly<Point & {revision:number}>|null|undefined;
   biome(x:number,z:number):string;
   changes():IterableIterator<[number,number,number,number]>;
   override(x:number,y:number,z:number):number|null;

@@ -2,6 +2,8 @@
 
 ## 1.7 experimental (unreleased)
 
+- [R4 integration](docs/integration-r4.md) adds synchronized tier comparisons to Scene Workshop, Star Ferry and Night Watch. Optional voxel rendering and Craft bring terrain reuse, live overlays and checked inventory saves. Run `npm run check:r4` and `npm run bench:r4`.
+
 - [R3 integration](docs/integration-r3.md) adds per-session frame pacing, optional IDX1 negotiation and native palette frames, early SSH TCP_NODELAY and safe reuse of public multiplayer changes. Run `npm run check:r3` and `npm run bench:r3`.
 
 - [R2 integration](docs/integration-r2.md) adds native ANSI and indexed artwork to earlier demos, shared bitmap sampling, classic interface palettes and a 28-example display matrix. A blocked resize now waits for the new grid before displaying another frame.

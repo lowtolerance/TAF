@@ -19,6 +19,9 @@ try {
   const [pkg] = JSON.parse(npm(root, 'pack', '--json', '--pack-destination', dir));
   const files = new Set(pkg.files.map(entry => entry.path));
   for (const name of ['examples/lantern-run/app.js',
+      'src/ui/tier-grid.js','src/ui/tier-grid.d.ts','docs/voxel.md',
+      ...['index.js','index.d.ts','world.js','world.d.ts','viewport.js','motion.js','daylight.js','wildlife.js'].map(f=>'src/voxel/'+f),
+      ...['app','board','room','store','hud','run','host'].map(f=>'examples/craft/'+f+'.js'),
       ...['controller','animator','rig','multiplayer','replication','spatial','generation','persistent','sqlite-store','async-play','competition','blocks',
         'studio','studio-project','studio-sim','combat','inventory','abilities','status','quests','dialogue','economy','progression','factions','crafting'].flatMap(name=>[
         'docs/game-'+name+'.md','src/game/'+name+'.js','src/game/'+name+'.d.ts']),
@@ -73,7 +76,7 @@ try {
       'src/dev/web/index.html','src/dev/web/client.js','src/dev/web/style.css','src/dev/web/mark.svg'])
     assert.ok(files.has(name), name);
   for (const path of files)
-    assert.match(path, /^(src\/|examples\/|packages\/taf-indexed\/(index|negotiation)\.(mjs|d\.mts)$|docs\/(game|game-persistent|game-sqlite-store|game-async-play|game-competition|game-blocks|game-combat|game-inventory|game-abilities|game-status|game-quests|game-dialogue|game-economy|game-progression|game-factions|game-studio|game-studio-project|game-studio-sim|game-crafting|game-generation|game-spatial|game-multiplayer|game-replication|game-controller|game-animator|game-rig|game-ai|game-behavior|game-navigation|game-perception|game-world|game-assets|2d|platformer|levels|physics|scene3d|scene3d-obj|scene3d-sequence|web|editing|touch|midi|declarative|terminal-fonts|client-negotiation|w10-ecosystem|sprites|tick-audio|exchanges|fixed-step|input-1\.6|sdk|agents|studio|graphics|bitmap|intents|security|registry|roadmap-1\.5|roadmap-1\.6|deep-links|views|responsive|animation|audio|localization|semantics|translation-tools|packages|package-cli|catalog|ssh|components|focus|workbench|widgets|data-entry|development|sqlite|release|live|foundations|panels)\.md$|LICENSE$|CHANGELOG\.md$|README\.md$|package\.json$)/);
+    assert.match(path, /^(src\/|examples\/|packages\/taf-indexed\/(index|negotiation)\.(mjs|d\.mts)$|docs\/(game|game-persistent|game-sqlite-store|game-async-play|game-competition|game-blocks|game-combat|game-inventory|game-abilities|game-status|game-quests|game-dialogue|game-economy|game-progression|game-factions|game-studio|game-studio-project|game-studio-sim|game-crafting|game-generation|game-spatial|game-multiplayer|game-replication|game-controller|game-animator|game-rig|game-ai|game-behavior|game-navigation|game-perception|game-world|game-assets|2d|platformer|levels|physics|voxel|scene3d|scene3d-obj|scene3d-sequence|web|editing|touch|midi|declarative|terminal-fonts|client-negotiation|w10-ecosystem|sprites|tick-audio|exchanges|fixed-step|input-1\.6|sdk|agents|studio|graphics|bitmap|intents|security|registry|roadmap-1\.5|roadmap-1\.6|deep-links|views|responsive|animation|audio|localization|semantics|translation-tools|packages|package-cli|catalog|ssh|components|focus|workbench|widgets|data-entry|development|sqlite|release|live|foundations|panels)\.md$|LICENSE$|CHANGELOG\.md$|README\.md$|package\.json$)/);
 
   writeFileSync(join(dir,'package.json'), '{"private":true,"type":"module"}');
   npm(dir, 'install', '--no-save', join(dir,pkg.filename));
@@ -82,6 +85,24 @@ try {
   // including the renderer, controller, search and independent replay.
   execFileSync(process.execPath,['--input-type=module','-e',`
     import {createGame,packGameAssets,loadGameAssets} from '@lowtolerance/taf/game';
+    import {createWorld as terrain,createVoxelViewport,createPlayer} from '@lowtolerance/taf/voxel';
+    import * as worldOnly from '@lowtolerance/taf/voxel/world';
+    import {createCraftBoard} from './node_modules/@lowtolerance/taf/examples/craft/board.js';
+    import {openStore} from './node_modules/@lowtolerance/taf/examples/craft/store.js';
+    import {captureApp,assertCleanCapture} from '@lowtolerance/taf/testing';
+    if (terrain!==worldOnly.createWorld || 'createVoxelViewport' in worldOnly) throw Error('Unexpected voxel exports');
+    const blocks=terrain(1701), miner=createPlayer(blocks);
+    const view=createVoxelViewport({reuseTerrain:true});
+    view.render(blocks,miner);
+    view.render(blocks,miner);
+    if (view.terrainStats.hits!==1) throw Error('Packed terrain reuse failed');
+    const board=createCraftBoard({automatic:false,store:openStore(':memory:')});
+    const play=ui=>board.play(ui,{id:'fixture'});
+    const mined=await captureApp(play,{profile:'ansi',steps:[{key:'f'},{key:'q'}]});
+    const bag=await captureApp(play,{profile:'ansi',plain:true,steps:[{key:'i'}]});
+    assertCleanCapture(mined);
+    assertCleanCapture(bag);
+    if (!bag.text.includes('Crystal 1') || !board.close()) throw Error('Packed Craft restore failed');
     import './node_modules/@lowtolerance/taf/examples/star-ferry/app.js';
     import './node_modules/@lowtolerance/taf/examples/night-watch/app.js';
     import {replayGame} from '@lowtolerance/taf/game/multiplayer';

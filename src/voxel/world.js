@@ -174,7 +174,7 @@ export function createWorld(seed = 1701) {
   seed = (seed ^ Math.imul(Math.trunc(seed / 4294967296), 0x297a2d39)) >>> 0;
   const cache = new Map();
   const edits = new Map();
-  let lastX, lastZ, last;
+  let lastX, lastZ, last, edit = null;
 
   // Most DDA steps stay in the previous chunk. On crossing a boundary,
   // promote the visited chunk to the end of the LRU insertion order.
@@ -223,6 +223,9 @@ export function createWorld(seed = 1701) {
       edits.set(k, saved);
     }
     data[i] = id;
+    // A single immutable change record suffices. A viewer that missed two
+    // writes must retrace, even if the second change undoes an override.
+    edit = Object.freeze({ x, y, z, revision: (edit?.revision ?? 0) + 1 });
     return true;
   }
 
@@ -247,5 +250,11 @@ export function createWorld(seed = 1701) {
     }
   }
 
-  return { get, set, biome, override, changes, spawn: Object.freeze({ x: 0.5, y: 12, z: 0.5 }) };
+  const world = {
+    get, set, biome, override, changes, spawn: Object.freeze({ x: 0.5, y: 12, z: 0.5 }),
+    // A wrapper may supply an independent read path. It cannot inherit
+    // our cache guarantees by copying this method.
+    lastEdit() { return this === world && this.get === get ? edit : undefined; },
+  };
+  return world;
 }

@@ -109,6 +109,11 @@ Run `node --test test/3d-scene.test.js test/3d-native.test.js` for geometry, cli
 
 ## Building scenes
 
+In the workshop, A compares all permitted tiers at 80×18 or larger.
+L changes the lighting and P toggles an available web pixel region.
+Each caller keeps only the current panes. The editor reuses a projection
+until the scene, shot, tier or viewport dimensions change.
+
 - Try the [Studio scene workshop](studio.md#scene-workshop) to move objects, change their appearance and scrub a camera shot.
 - [Import OBJ geometry](scene3d-obj.md) from a string with caller-supplied materials.
 - [Render a camera move into Cutscene frames](scene3d-sequence.md) for reuse by multiple callers.

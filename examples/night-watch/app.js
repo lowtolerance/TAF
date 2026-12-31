@@ -1,5 +1,6 @@
 import {Bitmap,Layer,Surface,Text,createElement as h,createSurface,presentationTier,presentationTiers,runView} from '@lowtolerance/taf';
 import {createRenderer2D} from '@lowtolerance/taf/2d';
+import {tierGrid} from '@lowtolerance/taf/ui/tier-grid';
 import {createWatch,directions,height,width,wall} from './simulation.js';
 import {bitmap,cells,facingName,pixels} from './art.js';
 
@@ -28,6 +29,8 @@ function report(watch,inspect) {
 }
 
 export default function nightWatch(ui) {
+  let compare=false;
+  const panels=(cols,rows)=>tierGrid(ui.capabilities,{w:cols,h:Math.max(0,rows-3),y:1,minWidth:width*2,minHeight:height});
   let watch=createWatch(), inspect=0, screen, selected=ui.capabilities.graphicsMode==='web'?'ansi16':presentationTier(ui.capabilities);
   function tierAt(step=0) {
     const caps=ui.capabilities, choices=presentationTiers(caps,caps.graphicsMode==='web'?'web':'text');
@@ -40,12 +43,23 @@ export default function nightWatch(ui) {
     if (cols<width*2 || rows<height+4) return h(Text,{},'Need 38x14. Q quits.');
     const {game:{world},guards,player}=watch;
     const tier=tierAt(),slot=tiers.indexOf(tier);
-    const graphics=tier==='graphics';
+    const panes=panels(cols,rows),grid=compare && panes.length>0;
     const describe=()=>report(watch,inspect);
-    const frame=graphics ? bitmap(watch,inspect,screen??=createRenderer2D({...pixels,tier})) :
-      cells(watch,inspect,tier,{cols,rows:rows-4,reducedMotion:ui.reducedMotion});
-    const w=graphics ? cols : frame.cols, boardRows=graphics ? rows-4 : frame.rows;
-    const pad=(rows-boardRows-4)>>1, bottom=pad+boardRows+1;
+    // A comparison is another projection of the same turn, never a second patrol.
+    let pad=0, bottom=rows-2;
+    function board({tier,x,y,w,h:space}) {
+      const graphics=tier==='graphics';
+      const frame=graphics ? bitmap(watch,inspect,screen??=createRenderer2D({...pixels,tier})) :
+        cells(watch,inspect,tier,{cols:w,rows:space,reducedMotion:ui.reducedMotion});
+      const cw=graphics?w:frame.cols,ch=graphics?space:frame.rows;
+      if (!grid) { pad=(space-ch)>>1; bottom=y+pad+ch; }
+      return h(graphics?Bitmap:Surface,{x:x+((w-cw)>>1),y:y+((space-ch)>>1),w:cw,h:ch,describe,frame});
+    }
+    const views=grid ? panes.flatMap(p=>{
+      const n=tiers.indexOf(p.tier);
+      return [h(Text,{x:p.x,y:p.y-1,w:p.w,h:1,fg:n?15:0,bg:[6,4,5,1][n]},
+        (' '+labels[n]+'   Tick '+world.tick).padEnd(p.w)),board(p)];
+    }) : board({tier,x:0,y:1,w:cols,h:rows-4});
     const full=cols>=56;
     const key=world.get(player,'key'), end=watch.result();
     const states=guards.map(id=>world.get(id,'mind').state.toUpperCase());
@@ -60,7 +74,7 @@ export default function nightWatch(ui) {
         describe:()=>text.replace(/[░▒▓█■]+/gu,'').trim()});
     }
     const gap=full ? '    ' : ' ';
-    const title=[[' NIGHT WATCH ',15,4],[gap+labels[slot]+gap,12],
+    const title=[[' NIGHT WATCH ',15,4],[gap+(grid?panes.length+' VIEWS':labels[slot])+gap,12],
       [' '+(key?'KEY HELD':'GET K')+' ',key?10:11],[' T'+world.tick,14]];
     if (full) {
       title.unshift(['░▒▓█',4]);
@@ -84,17 +98,19 @@ export default function nightWatch(ui) {
         [gap+' X ',14],['whistle'+gap,7],[' Space ',14],['wait',7]];
     const controls=[['WASD',14],[' move'+gap,7],['I ',14],['intel'+gap,7],['T ',14],
       ['tier'+gap,7],['R ',14],['reset'+gap,7],['Q',14],[full ? ' quit' : '',7]];
+    if (panes.length) controls.push([grid?'   C single':'   C compare',14]);
     return h(Layer,{w:cols,h:rows},
-      strip(pad,title),
-      h(graphics ? Bitmap : Surface,{x:(cols-w)>>1,y:pad+1,w,h:boardRows,describe,frame}),
-      strip(bottom,status),strip(bottom+1,goal),strip(bottom+2,controls));
+      strip(pad,title),views,
+      grid ? strip(bottom,[...status,['   ',7],...goal.slice(0,1)]) : strip(bottom,status),
+      !grid && strip(bottom+1,goal),strip(bottom+(grid?1:2),controls));
   },{
     actions:{left:['left','a'],right:['right','d'],up:['up','w'],down:['down','s']},
     onAction({name,phase}) { if (phase!=='release') watch.move(name); },
     onKey({key},ctx) {
       const ch=key.ch?.toLowerCase();
       if (ch==='r') { watch=createWatch(); inspect=0; }
-      if (ch==='t') selected=tierAt(1);
+      if (ch==='c' && panels(ctx.cols,ctx.rows).length) compare=!compare;
+      if (ch==='t') { compare=false; selected=tierAt(1); }
       if (ch==='i') inspect=(inspect+1)%3;
       if (ch==='x') watch.move('whistle');
       if (ch===' ' || key.name==='space') watch.move('wait');

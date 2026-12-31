@@ -130,6 +130,10 @@ test('only packed native indices can use IDX1, including after VGA and RGB565 mo
 });
 
 test('accepted blocked writes advance exactly once, revocation retires before deferred text',t=>{
+  // Exercise ordering on a fast, capacity-one writer. Host scheduling and
+  // decoder time must not accidentally trigger the slow-link graphics veto.
+  let now=0;
+  t.mock.method(performance,'now',()=>now++);
   for (const pending of [true,false]) {
     const c=open(t,{},1), img=frame();
     assert.equal(c.display.present(img),'indexed');

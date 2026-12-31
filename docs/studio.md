@@ -378,7 +378,10 @@ three original objects, and H toggles the key legend. F8 returns to Studio.
 Every workshop opens in ANSI 16. Press B to toggle a CP437 inlay on the
 selected column. T cycles through the supported cell tiers. At 80 columns
 or wider, V compares the ANSI view with an enhanced view of the same scene.
-Use T in that view to switch enhancements.
+Use T in that view to switch enhancements. Press A at 80×18 or larger to
+compare every permitted view. P selects a web pixel region when available.
+L cycles dusk, day and night. U also undoes lighting changes. All panes
+use the same camera and scene. A compact window returns to one view.
 
 The workshop holds up to 12 objects in the caller's session. Closing it discards
 the layout. To reuse a layout in an application, copy the coordinates, scale and

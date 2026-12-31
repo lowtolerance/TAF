@@ -164,3 +164,13 @@ const studioFrame:SimFrame=studioScene.step({x:1,wingY:-1});
 if (studioFrame.tick>0 && studioScene.historyLength) studioScene.rewind();
 studioScene.replay();
 studioScene.reload(studioEditor.project);
+
+import {createWorld as terrainWorld} from '@lowtolerance/taf/voxel/world';
+import {createVoxelViewport,createPlayer as voxelPlayer,daylight} from '@lowtolerance/taf/voxel';
+import {tierGrid} from '@lowtolerance/taf/ui/tier-grid';
+const shelf=terrainWorld(1701);
+const viewport=createVoxelViewport({tier:'graphics',width:80,height:45,reuseTerrain:true});
+const plane:Uint16Array=viewport.render(shelf,voxelPlayer(shelf),daylight(120)).pixels;
+const panes=tierGrid({encoding:'utf8',color:256,graphicsMode:'web'},{w:80,h:22});
+if (plane.length!==3600 || viewport.terrainStats.misses!==1 || panes.length!==3)
+  throw Error('Voxel projection or comparison failed');

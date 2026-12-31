@@ -840,6 +840,10 @@
     "createTheme":{"category":"value","kind":"function","spans":[[286,354,6]]},
     "themes":{"category":"value","kind":"variable","spans":[[368,440,7]]}
   }},
+  "@lowtolerance/taf/ui/tier-grid":{"declaration":"src/ui/tier-grid.d.ts","exports":{
+    "TierPane":{"category":"type","kind":"interface","spans":[[99,201,3]]},
+    "tierGrid":{"category":"value","kind":"function","spans":[[202,676,14]]}
+  }},
   "@lowtolerance/taf/ui/tilemap":{"declaration":"src/ui/tilemap.d.ts","exports":{
     "DirtyRegion":{"category":"type","kind":"interface","spans":[[651,771,28]]},
     "MapSprite":{"category":"type","kind":"interface","spans":[[411,649,16]]},
@@ -1876,11 +1880,41 @@
     "diffPhysicsSnapshots":{"category":"value","kind":"function","spans":[[2557,2685,52,"src/physics/snapshot.d.ts"]]},
     "readPhysicsSnapshot":{"category":"value","kind":"function","spans":[[2309,2486,50,"src/physics/snapshot.d.ts"],[2487,2556,51,"src/physics/snapshot.d.ts"]]}
   }},
+  "@lowtolerance/taf/voxel":{"declaration":"src/voxel/index.d.ts","exports":{
+    "Animal":{"category":"type","kind":"interface","spans":[[3012,3087,61]]},
+    "BLOCK":{"category":"value","kind":"variable","spans":[[21,122,1]]},
+    "CellFrame":{"category":"type","kind":"interface","spans":[[1736,1837,36]]},
+    "Daylight":{"category":"type","kind":"interface","spans":[[2856,2952,57]]},
+    "EYE":{"category":"value","kind":"variable","spans":[[145,153,4]]},
+    "GeneratedWorld":{"category":"type","kind":"interface","spans":[[367,725,11]]},
+    "Hit":{"category":"type","kind":"interface","spans":[[930,1031,24]]},
+    "Input":{"category":"type","kind":"interface","spans":[[825,929,21]]},
+    "PixelFrame":{"category":"type","kind":"interface","spans":[[1838,1920,39]]},
+    "Player":{"category":"type","kind":"interface","spans":[[726,824,18]]},
+    "Point":{"category":"type","kind":"interface","spans":[[155,210,5]]},
+    "Strike":{"category":"type","kind":"interface","spans":[[3088,3154,64]]},
+    "Viewport":{"category":"type","kind":"interface","spans":[[1921,2251,42]]},
+    "ViewportOptions":{"category":"type","kind":"interface","spans":[[2252,2508,48]]},
+    "Wildlife":{"category":"type","kind":"interface","spans":[[3155,3390,67]]},
+    "World":{"category":"type","kind":"interface","spans":[[211,366,6]]},
+    "canOccupy":{"category":"value","kind":"function","spans":[[1098,1165,28]]},
+    "createPlayer":{"category":"value","kind":"function","spans":[[1166,1223,29]]},
+    "createVoxelViewport":{"category":"value","kind":"function","spans":[[2509,2619,54],[2620,2754,55],[2755,2855,56]]},
+    "createWildlife":{"category":"value","kind":"function","spans":[[3391,3465,73]]},
+    "createWorld":{"category":"value","kind":"function","spans":[[1032,1097,27]]},
+    "daylight":{"category":"value","kind":"function","spans":[[2953,3011,60]]},
+    "direction":{"category":"value","kind":"function","spans":[[1224,1279,30]]},
+    "mine":{"category":"value","kind":"function","spans":[[1566,1631,34]]},
+    "place":{"category":"value","kind":"function","spans":[[1632,1735,35]]},
+    "raycast":{"category":"value","kind":"function","spans":[[1373,1497,32]]},
+    "step":{"category":"value","kind":"function","spans":[[1280,1372,31]]},
+    "target":{"category":"value","kind":"function","spans":[[1498,1565,33]]}
+  }},
   "@lowtolerance/taf/voxel/world":{"declaration":"src/voxel/world.d.ts","exports":{
     "BLOCK":{"category":"value","kind":"variable","spans":[[21,122,1]]},
-    "GeneratedWorld":{"category":"type","kind":"interface","spans":[[336,533,10]]},
+    "GeneratedWorld":{"category":"type","kind":"interface","spans":[[336,694,10]]},
     "Point":{"category":"type","kind":"interface","spans":[[124,179,4]]},
     "World":{"category":"type","kind":"interface","spans":[[180,335,5]]},
-    "createWorld":{"category":"value","kind":"function","spans":[[534,599,15]]}
+    "createWorld":{"category":"value","kind":"function","spans":[[695,760,17]]}
   }}
 }
