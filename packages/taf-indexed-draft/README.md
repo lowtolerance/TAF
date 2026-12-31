@@ -46,10 +46,33 @@ synthetic: a two-layer side-scroller with eight moving blocks, built from Freedo
 JPEG XL is libjxl 0.13 at effort 1 (lossless) or distance 1, effort 3 (lossy). Sixel resends colors
 only when the palette changes and rounds them to percentages. IDX figures use zlib level 1.
 
+### Against terminals' own update commands
+
+The table above compares IDX with simple image updates. Kitty and SyncTERM can do better by combining
+their existing commands: partial updates, transparent pixels or masks, and rectangle copies. These
+encoders try several combinations and keep the smallest for each frame. Average KB on the wire:
+
+| Scene | IDX2 draft | Kitty commands | SyncTERM, JPEG XL effort 1 | SyncTERM, effort 4 |
+| --- | ---: | ---: | ---: | ---: |
+| DOOM, playing | 21.8 | 20.8 | 21.7 | 19.0 |
+| DOOM, turning | 28.7 | 28.5 | 32.8 | 28.4 |
+| DOOM, standing still | 0.7 | 0.8 | 1.4 | 1.1 |
+| Scrolling, 320x240 | 14.5 | 18.5 | 28.4 | 23.4 |
+| Scrolling, 640x480 | 27.5 | 36.2 | 49.2 | 40.4 |
+| Palette cycling, 320x240 | 0.2 | 20.0 | 36.2 | 30.6 |
+| Whole-screen fade, 320x200 | 0.9 | 32.9 | 55.8 | 42.5 |
+
+The graphics engine from Kitty 0.51.1 replayed every Kitty frame exactly. The SyncTERM commands follow
+its published CTerm spec (inline blobs need revision 1.329) and were replayed on a model screen, not in
+SyncTERM. IDX2 and Kitty use zlib level 1. At level 6, IDX2 takes about 18.6 KB for DOOM while playing.
+The palette and scrolling scenes are synthetic. Motion offsets came from the IDX2 encoder in all cases.
+
 What this shows:
 
-- Scrolling 2D at a fixed palette is where motion offsets win clearly.
-- In first-person 3D, IDX and a JPEG XL changed-area update are about the same size.
+- IDX is not smaller for first-person 3D. Existing commands match or beat it.
+- For 2D scrolling it is 21 to 24% smaller than Kitty's commands and 32 to 49% smaller than SyncTERM's.
+- Palette effects are nearly free in IDX and expensive everywhere else.
+- Each IDX frame is one message, with a much simpler sender than either combination.
 - Truecolor with changing light is a poor fit. Lossy JPEG XL is less than half the size.
 - RGB565 came out larger than RGB24 on the same scene (81 KB against 62 KB). It is probably not worth keeping.
 
