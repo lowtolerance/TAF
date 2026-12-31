@@ -29,6 +29,8 @@ dialog form{display:flex;gap:8px;flex-wrap:wrap}dialog p{font-size:14px;overflow
 [data-taf=boot] p{margin:0;max-width:36em}
 [data-taf=boot][hidden],[data-taf=keys][hidden]{display:none!important}
 /*STYLES*/
+/* Reserve the final layout before the first frame, without inert controls. */
+body[data-taf-pending] :is([data-taf=keys],[data-taf=controls],[data-taf=devices]){visibility:hidden}
 /* Keep the whole standalone board accessible. Custom hosts can continue
    to place an overlay over scenery of their own choosing. */
 @media (any-pointer:coarse) and (orientation:landscape) {
@@ -48,12 +50,12 @@ dialog form{display:flex;gap:8px;flex-wrap:wrap}dialog p{font-size:14px;overflow
 }
 </style>
 </head>
-<body>
+<body data-taf-pending>
 <main>
 <div data-taf="boot" role="status">
 <strong><!--TITLE--></strong>
 <p>Starting…</p>
-<p>If this message stays on screen, this preview may block JavaScript. Open the game link in a full browser, or download the HTML and open it in a browser that runs scripts.</p>
+<p>If this message stays on screen, this preview may block JavaScript. Open the link or downloaded HTML in a browser with JavaScript enabled.</p>
 </div>
 <canvas data-taf="screen" tabindex="0" role="application" aria-label="<!--TITLE-->" aria-describedby="taf-reading"></canvas>
 <div data-taf="notice" hidden><p></p><button type="button">Start again</button></div>

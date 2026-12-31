@@ -18,18 +18,35 @@ let browser;
 try {
   scaffold(directory,'tsx');
   rmSync(join(directory,'node_modules'),{recursive:true,force:true});
-  mkdirSync(join(directory,'node_modules/@lowtolerance'),{recursive:true});
-  for (const [from,to] of [['.','@lowtolerance/taf'],['node_modules/typescript','typescript'],['node_modules/esbuild','esbuild']])
-    symlinkSync(join(root,from),join(directory,'node_modules',to),'junction');
+  // Isolate the version with audio. Node caches missing packages by path.
+  const withAudio=join(parent,'with-audio');
+  cpSync(directory,withAudio,{recursive:true});
+  for (const folder of [directory,withAudio]) {
+    mkdirSync(join(folder,'node_modules/@lowtolerance'),{recursive:true});
+    for (const [from,to] of [['.','@lowtolerance/taf'],['node_modules/typescript','typescript'],['node_modules/esbuild','esbuild']])
+      symlinkSync(join(root,from),join(folder,'node_modules',to),'junction');
+  }
+  // Keep the adapter beside its peer dependency for module resolution.
+  const audio = join(withAudio,'node_modules/@lowtolerance/taf-audio');
+  mkdirSync(audio);
+  for (const item of ['package.json','src']) cpSync(join(root,'packages/audio',item),join(audio,item),{recursive:true});
   const {web} = await buildPage({directory});
   const address = pathToFileURL(join(directory,web.file)).href;
   browser = await chromium.launch(process.env.TAF_CHROMIUM ? {executablePath:process.env.TAF_CHROMIUM,headless:true} : {channel:'chrome',headless:true});
 
+  // A static attachment viewer must explain how to launch the page and
+  // must never offer inert keyboard controls.
+  const preview=await browser.newPage({javaScriptEnabled:false,isMobile:true,hasTouch:true,viewport:{width:390,height:760}});
+  await preview.goto(address);
+  assert.ok(await preview.locator('[data-taf=boot]').isVisible());
+  assert.equal(await preview.locator('[data-taf=keys]').isVisible(),false);
+  await preview.close();
   for (const touch of [false,true]) {
     const context = await browser.newContext(touch ? {viewport:{width:390,height:760},hasTouch:true,isMobile:true} : {viewport:{width:1000,height:640}});
     const page = await context.newPage(), problems = [], requests = [];
+    const target=touch ? pathToFileURL(join(withAudio,web.file)).href : address;
     page.on('pageerror',error=>problems.push(error.message));
-    page.on('request',request=>{ if (request.url()!==address && !request.url().startsWith('blob:')) requests.push(request.url()); });
+    page.on('request',request=>{ if (request.url()!==target && !request.url().startsWith('blob:')) requests.push(request.url()); });
     // Count live listeners on lasting targets, to catch one session leaking into the next.
     await page.addInitScript(()=>{
       globalThis.live = 0;
@@ -39,10 +56,20 @@ try {
         return add.call(this,type,listener,options);
       };
     });
-    await page.goto(address);
+    if (touch) {
+      // Include the optional audio adapter, then model an embedded viewer
+      // that denies both the scheduler and audio worklet URLs.
+      assert.ok((await buildPage({directory:withAudio})).web.audio);
+      await page.addInitScript(()=>{
+        globalThis.MessageChannel=class { constructor() { throw Error('Channels unavailable'); } };
+        URL.createObjectURL=()=>{ throw Error('Object URLs unavailable'); };
+      });
+    }
+    await page.goto(target);
     const shows = text=>page.waitForFunction(value=>document.querySelector('[data-taf=reading]').textContent.includes(value),text,{timeout:5000});
     const press = key=>touch ? page.locator('[data-taf-key='+key+']').tap() : page.keyboard.press({enter:'Enter',tab:'Tab'}[key]);
     await shows('1 / 4');
+    await page.locator('[data-taf=boot]').waitFor({state:'hidden'});
     const listeners = await page.evaluate(()=>globalThis.live);
     await press('enter');
     await shows('2 / 4');
@@ -91,7 +118,7 @@ try {
     mkdirSync(src);
     const from=join(root,'examples',folder);
     cpSync(join(from,'app.js'),join(src,'app.js'));
-    if (folder==='physics-lab') {
+    if (folder==='physics-lab' || folder==='game-studio') {
       for (const file of referenceProject(index).files.slice(1))
         cpSync(join(root,'examples',file),join(src,file.slice(folder.length+1)));
     }

@@ -64,3 +64,18 @@ test('zero space, overflow, huge clipped controls and bad constraints', () => {
   assert.throws(() => draw(s,h(Column,null,h('text',{grow:-1}))),RangeError);
   assert.throws(() => draw(s,h(Column,null,h('text',{h:1.2}))),RangeError);
 });
+
+test('blank spans match the per-cell writer through wide pairs and clipped panels',()=>{
+  for (const cols of [12,40,80,132,240]) for (const offset of [0,1,3]) {
+    const render=slow=>{
+      const screen=new Screen(cols,7);
+      if (slow) screen.set=screen.set.bind(screen);
+      for (let y=0;y<7;y++) screen.put(0,y,'界'.repeat(cols/2),{fg:2,bg:3,at:1});
+      draw(screen,h(Panel,{kind:'single',bg:4,fg:6,title:'Draft'},
+        h(Column,null,h('button',{},'Test'),h('text',{},'字'))),
+        {x:offset,y:0,w:cols-2*offset,h:7});
+      return screen.snapshot();
+    };
+    assert.deepEqual(render(false),render(true));
+  }
+});

@@ -66,8 +66,7 @@ function scene(screen,state,dust) {
   return screen.finish({ambient:.84});
 }
 export default async function lanternRun(ui) {
-  const screen=createRenderer2D({width:320,height:160,
-    tier:presentationTier(ui.capabilities,ui.capabilities.graphicsMode),dither:true});
+  let screen;
   const hero=course.create(),dust=createParticles({gravity:.055});
   let tape=[],status='Reach the lantern',stopped=false;
   const taps={};
@@ -87,6 +86,9 @@ export default async function lanternRun(ui) {
     status='Verified replay • '+tape.length+' ticks';
   }
   return runView(ui,({cols,rows})=>{
+    // Only replace the renderer when the host changes the presentation tier.
+    const caps=ui.capabilities, tier=presentationTier(caps,caps.graphicsMode);
+    if (screen?.tier!==tier) screen=createRenderer2D({width:320,height:160,tier,dither:true});
     const s=hero.state, title=cols<50?status:'LANTERN RUN   '+status;
     return h(Layer,{w:cols,h:rows},
       h(Bitmap,{w:cols,h:rows,frame:scene(screen,s,dust),describe:()=>status+'. '+(

@@ -1,5 +1,5 @@
 import type { TerminalSession } from '../session/index.js';
-import type { RenderCaps } from './screen.js';
+import type { RenderCaps, Screen } from './screen.js';
 import type { BitmapFrame } from '../ui/bitmap.js';
 
 export type GraphicsMode = 'text' | 'kitty' | 'sixel';
@@ -56,8 +56,12 @@ export function rasterFrame(source:{
 }): BitmapFrame;
 
 export interface AdaptiveDisplay {
-  /** Return the selected path. A blocked or invalid frame is skipped. */
-  present(frame: BitmapFrame, description?: string): 'kitty' | 'sixel' | 'blocks' | 'plain' | 'skipped';
+  /** Optional cell HUD on the last row. Include essential status in the
+   * plain description too. Blocked images are skipped. A revoked
+   * image can still be replaced by a cell frame on drain. */
+  present(frame: BitmapFrame, description?: string,
+    hud?: string | ((screen: Screen, row: number) => void), compact?: boolean
+  ): 'kitty' | 'sixel' | 'blocks' | 'plain' | 'skipped';
   /** After flushing fallback cells. A lazy frame runs only on eligible links.
    * An ordinary flush retires the region. */
   presentRegion(frame:BitmapFrame | (() => BitmapFrame), area:BitmapRegion): GraphicsMode | 'skipped';

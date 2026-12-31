@@ -12,6 +12,23 @@ export function presentationTier(caps, mode = 'text') {
   return caps.color === 256 ? 'indexed256' : 'truecolor';
 }
 
+// A pixel grant adds one choice. It never upgrades the text palette.
+// Share immutable lists so callers can ask again on every redraw.
+const ansi = Object.freeze(['ansi16']);
+const indexed = Object.freeze([...ansi, 'indexed256']);
+const rgb = Object.freeze([...indexed, 'truecolor']);
+const indexedPixels = Object.freeze([...indexed, 'graphics']);
+const rgbPixels = Object.freeze([...rgb, 'graphics']);
+
+export function presentationTiers(caps, mode = 'text') {
+  switch (presentationTier(caps, mode)) {
+    case 'graphics': return caps.color === 256 ? indexedPixels : rgbPixels;
+    case 'truecolor': return rgb;
+    case 'indexed256': return indexed;
+    default: return ansi;
+  }
+}
+
 // Compile once. Graphics is an optional overlay on the caller's *actual*
 // text palette. A Sixel grant must never turn indexed labels into RGB.
 export function createProgressiveTheme({ansi16, indexed256, truecolor, graphics}) {

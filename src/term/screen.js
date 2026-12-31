@@ -30,6 +30,36 @@ export const lerpColor = (a, b, t) => {
 const complements = new Map(Object.entries({
   '▀':'▄','▌':'▐','▛':'▗','▜':'▖','▙':'▝','▟':'▘','▞':'▚',
 }));
+// Native cells need no projection. Compare all four planes, excluding
+// the reserved bottom-right cell exactly as the full renderer does.
+function unchangedNative({ch,fg,bg,at}, pch,pfg,pbg,pat,n) {
+  for (let i=0;i<n;i++) {
+    if (!ch[i] || ch[i]!==pch[i] || fg[i]!==pfg[i] || bg[i]!==pbg[i] || at[i]!==pat[i]) return false;
+  }
+  return true;
+}
+
+// After an idle diff, scan the actual planes again rather than assuming
+// callers used set(). Restrict this shortcut to balanced truecolor. For
+// ambiguous projections and wide pairs the regular diff is authoritative.
+function unchangedBalanced({ch,fg,bg,at}, pch,pfg,pbg,pat,n) {
+  for (let i=0;i<n;i++) {
+    const g=ch[i], f=fg[i], b=bg[i], a=at[i];
+    if (a!==pat[i] || g.length!==1) return false;
+    if (g===pch[i]) {
+      if (f!==pfg[i] || b!==pbg[i]) return false;
+      if (!a && f>=0 && (g.charCodeAt(0) & 0xffe0)===0x2580) {
+        if (g==='█' || (b>=0 && (f===b || complements.has(g)))) return false;
+      }
+    } else if (g==='▀' && !a && f>=0 && b>=0 && f!==b) {
+      if (pch[i]!=='▄' || pfg[i]!==b || pbg[i]!==f) return false;
+    } else if (g==='█' && !a && f>=0) {
+      if (pch[i]!==' ' || pbg[i]!==f) return false;
+    } else return false;
+  }
+  return true;
+}
+
 const quadrants = ' ▘▝▀▖▌▞▛▗▚▐▜▄▙▟█';
 function coverage(code, glyph) {
   const mask=quadrants.indexOf(glyph);
@@ -56,14 +86,11 @@ function blendTile(fg,bg,part) {
 // Only the explicitly selected solid fallback changes line-art glyphs or
 // averages subcell colors. Normal rendering never turns a box into ASCII.
 function asciiLine(code) {
-  if (code===0x2571) return '/';
-  if (code===0x2572) return '\\';
-  if (code===0x2573) return 'X';
-  if ([0x2500,0x2501,0x2504,0x2505,0x2508,0x2509,0x254c,0x254d,0x2550,
-       0x2574,0x2576,0x2578,0x257a,0x257c,0x257e].includes(code)) return '-';
-  if ([0x2502,0x2503,0x2506,0x2507,0x250a,0x250b,0x254e,0x254f,0x2551,
-       0x2575,0x2577,0x2579,0x257b,0x257d,0x257f].includes(code)) return '|';
-  return '+';
+  // Double and partial strokes alternate horizontal and vertical.
+  if (code>=0x2574 || code===0x2550 || code===0x2551) return code&1 ? '|' : '-';
+  // Solid and dashed strokes come in pairs of weights for each direction.
+  if (code<0x250c || code>=0x254c && code<=0x254f) return code&2 ? '|' : '-';
+  return '/\\X'[code-0x2571] ?? '+';
 }
 
 // Compare a second encoding for spans of independent, single-width graphics.
@@ -174,8 +201,35 @@ function bridge(screen, i, gap, fg, bg, at) {
   }
   return text;
 }
+// A tight store loop is faster than generic Array.fill for dense glyph grids.
+function blankGlyphs(glyphs) {
+  for (let i = 0; i < glyphs.length; i++) glyphs[i] = ' ';
+}
+
+const frontPlanes = Symbol();
 
 export class Screen {
+  // Frame transports and offscreen surfaces may never diff a terminal frame.
+  // Preserve the public, enumerable front planes, including reads before the
+  // first render. Keep each plane's backing store independent of every other.
+  static #plane(name, create) {
+    return {
+      enumerable: true, configurable: true,
+      get() {
+        const front = this[frontPlanes];
+        if (!Object.hasOwn(front, name)) front[name] = create(front.size);
+        return front[name];
+      },
+      set(value) { this[frontPlanes][name] = value; },
+    };
+  }
+  static #planes = {
+    pch: Screen.#plane('pch', n => new Array(n).fill(null)),
+    pfg: Screen.#plane('pfg', n => new Int32Array(n)),
+    pbg: Screen.#plane('pbg', n => new Int32Array(n)),
+    pat: Screen.#plane('pat', n => new Uint8Array(n)),
+  };
+
   constructor(cols = 80, rows = 25) {
     this.resize(cols, rows);
   }
@@ -189,18 +243,19 @@ export class Screen {
     this.fg = new Int32Array(n).fill(DEFAULT);
     this.bg = new Int32Array(n).fill(DEFAULT);
     this.at = new Uint8Array(n);
-    // front buffer (what the client currently shows)
-    this.pch = new Array(n).fill(null);
-    this.pfg = new Int32Array(n);
-    this.pbg = new Int32Array(n);
-    this.pat = new Uint8Array(n);
+    // A proxy must be able to forward plane access. A subclass can also
+    // replace an accessor with a class field after super() returns.
+    if (!this[frontPlanes]) Object.defineProperty(this, frontPlanes, {writable:true});
+    if (!this[frontPlanes] || this.constructor !== Screen) Object.defineProperties(this, Screen.#planes);
+    this[frontPlanes] = { size: n };
     this.needsClear = true;
     this.cursor = { x: 0, y: 0, visible: false };
   }
 
   /** Copy of the back buffer, to put a screen back after an interruption. */
   snapshot() {
-    return { cols: this.cols, rows: this.rows, ch: [...this.ch], fg: this.fg.slice(), bg: this.bg.slice(), at: this.at.slice() };
+    return { cols: this.cols, rows: this.rows, ch: [...this.ch],
+      fg: new Int32Array(this.fg), bg: new Int32Array(this.bg), at: new Uint8Array(this.at) };
   }
   restore(s) {
     if (s.cols !== this.cols || s.rows !== this.rows) return; // resized meanwhile: the app redraws anyway
@@ -254,10 +309,7 @@ export class Screen {
     // Keep partial fills and custom cell writers on the normal path.
     if (ch === ' ' && x === 0 && y === 0 && w === this.cols && h === this.rows &&
         this.set === Screen.prototype.set) {
-      // The glyph buffer is a dense JS array. A simple store loop avoids
-      // generic Array.fill overhead here. Colors and attributes are typed.
-      const glyphs = this.ch;
-      for (let i = 0; i < glyphs.length; i++) glyphs[i] = ' ';
+      blankGlyphs(this.ch);
       this.fg.fill(fg);
       this.bg.fill(bg);
       this.at.fill(at);
@@ -274,18 +326,19 @@ export class Screen {
   /** Box with optional title. kind: 'single' | 'double' | 'round' | 'heavy'. */
   box(x, y, w, h, style = {}, { kind = this.boxKindOf?.() ?? 'round', title = '', titleStyle = style, fillInside = true } = {}) {
     const B = BORDERS[kind] || BORDERS.single;
+    const edge = (x,y,glyph) => this.set(x,y,glyph,style.fg,style.bg,style.at);
     if (fillInside) this.fill(x + 1, y + 1, w - 2, h - 2, ' ', { bg: style.bg });
-    this.set(x, y, B[0], style.fg, style.bg, style.at);
-    this.set(x + w - 1, y, B[2], style.fg, style.bg, style.at);
-    this.set(x, y + h - 1, B[5], style.fg, style.bg, style.at);
-    this.set(x + w - 1, y + h - 1, B[7], style.fg, style.bg, style.at);
+    edge(x, y, B[0]);
+    edge(x + w - 1, y, B[2]);
+    edge(x, y + h - 1, B[5]);
+    edge(x + w - 1, y + h - 1, B[7]);
     for (let i = 1; i < w - 1; i++) {
-      this.set(x + i, y, B[1], style.fg, style.bg, style.at);
-      this.set(x + i, y + h - 1, B[6], style.fg, style.bg, style.at);
+      edge(x + i, y, B[1]);
+      edge(x + i, y + h - 1, B[6]);
     }
     for (let j = 1; j < h - 1; j++) {
-      this.set(x, y + j, B[3], style.fg, style.bg, style.at);
-      this.set(x + w - 1, y + j, B[4], style.fg, style.bg, style.at);
+      edge(x, y + j, B[3]);
+      edge(x + w - 1, y + j, B[4]);
     }
     if (title) this.put(x + 2, y, ` ${title} `, titleStyle);
   }
@@ -300,7 +353,7 @@ export class Screen {
   /** Diff back buffer against front buffer and return the escape string. */
   render(caps) {
     let out = '\x1b[?25l';
-    const { cols, rows } = this;
+    const { cols, rows, pch, pfg, pbg, pat } = this;
     const art = caps.encoding==='utf8' && !caps.boldBright ? caps.cellArt ?? 'balanced' : 'native';
     const profile = [caps.encoding,caps.color,!!caps.boldBright,!!caps.avoidLastCell,art].join('/');
     // A new projection must not compare against the previous wire colors.
@@ -308,13 +361,22 @@ export class Screen {
     const compactMotion = !this.needsClear && caps.cellArt !== 'native';
     if (this.needsClear) {
       out += '\x1b[0m\x1b[2J';
-      this.pch.fill(' ');
-      this.pfg.fill(DEFAULT);
-      this.pbg.fill(DEFAULT);
-      this.pat.fill(0);
+      blankGlyphs(pch);
+      pfg.fill(DEFAULT);
+      pbg.fill(DEFAULT);
+      pat.fill(0);
       this.needsClear = false;
       this.sentCursor = null;
     }
+    const front = this[frontPlanes];
+    const cursorKey = this.cursor.visible ? `${this.cursor.x},${this.cursor.y}` : '-';
+    if (front.idle && this.sentCursor===cursorKey) {
+      if (art==='native' &&
+          unchangedNative(this,pch,pfg,pbg,pat,cols*rows-(caps.avoidLastCell?1:0))) return '';
+      if (art==='balanced' && caps.color==='truecolor' && !caps.avoidLastCell &&
+          unchangedBalanced(this,pch,pfg,pbg,pat,cols*rows)) return '';
+    }
+    front.idle = false;
     let cx = -1, cy = -1; // known cursor position (-1 = unknown)
     let sFg = null, sBg = null, sAt = null; // last emitted style (null = unknown)
     // Truecolor cells that moved by only a few levels since they were last sent stay as sent:
@@ -341,6 +403,10 @@ export class Screen {
     for (let y = 0; y < rows; y++) {
       for (let x = 0; x < cols; x++) {
         const i = y * cols + x;
+        // Printable ASCII projects identically in every cell-art mode.
+        const raw = this.ch[i];
+        if (raw === pch[i] && raw.length === 1 && raw.charCodeAt(0) < 128 &&
+            this.fg[i] === pfg[i] && this.bg[i] === pbg[i] && this.at[i] === pat[i]) continue;
         // A saved or externally supplied grid can contain orphan continuations.
         // Diff those as spaces so the terminal clears any previous content.
         let glyph = this.ch[i] === '' && (x === 0 || glyphWidth(this.ch[i-1],true) !== 2)
@@ -366,23 +432,23 @@ export class Screen {
           }
         }
         if (
-          glyph === this.pch[i] &&
-          at === this.pat[i] &&
-          (fg === this.pfg[i] || sameColor(fg, this.pfg[i], caps, tol) || (glyph === ' ' && !(at & 40))) &&
-          (bg === this.pbg[i] || sameColor(bg, this.pbg[i], caps, tol))
+          glyph === pch[i] &&
+          at === pat[i] &&
+          (fg === pfg[i] || sameColor(fg, pfg[i], caps, tol) || (glyph === ' ' && !(at & 40))) &&
+          (bg === pbg[i] || sameColor(bg, pbg[i], caps, tol))
         ) continue;
         // Writing the bottom-right cell scrolls some classic terminals.
         if (caps.avoidLastCell && x === cols - 1 && y === rows - 1) continue;
         if (!at && fg >= 0 && bg >= 0 && fg < 0x2000000 && bg < 0x2000000 &&
             (!boldBright || (fg < 16 && bg < 8)) &&
             (glyph === ' ' || (glyph.length === 1 && glyph >= '▀' && glyph <= '▟')) &&
-            this.pch[i]?.length === 1 && charWidth(this.pch[i]) === 1) {
+            pch[i]?.length === 1 && charWidth(pch[i]) === 1) {
           if (!tiles.length) start = out.length;
           tiles.push(i);
         } else if (tiles.length) compact(false);
         if (glyph === '' && utf8) {
           // right half of a wide char: the terminal fills it when the left half is drawn
-          this.pch[i] = ''; this.pfg[i] = this.fg[i]; this.pbg[i] = this.bg[i]; this.pat[i] = this.at[i];
+          pch[i] = ''; pfg[i] = this.fg[i]; pbg[i] = this.bg[i]; pat[i] = this.at[i];
           continue;
         }
         if (cx !== x || cy !== y) {
@@ -406,16 +472,16 @@ export class Screen {
         if (!utf8 && glyph.length>1)
           out += measure(glyph,{width:'grapheme',encoding:'cp437'})[0].display;
         else out += glyph === '' ? ' ' : glyph;
-        this.pch[i] = glyph;
-        this.pfg[i] = fg;
-        this.pbg[i] = bg;
-        this.pat[i] = at;
+        pch[i] = glyph;
+        pfg[i] = fg;
+        pbg[i] = bg;
+        pat[i] = at;
         const pair = x+1<cols && this.ch[i+1]==='';
         cx = x + (utf8 && (charWidth(glyph)===2 || pair && glyphWidth(glyph,true)===2) ? 2 : 1);
         if (utf8 && cx === x + 2 && x + 1 < cols) {
           // we just painted the continuation cell too; keep the front buffer in sync
           const j = i + 1;
-          this.pch[j] = this.ch[j]; this.pfg[j] = this.fg[j]; this.pbg[j] = this.bg[j]; this.pat[j] = this.at[j];
+          pch[j] = this.ch[j]; pfg[j] = this.fg[j]; pbg[j] = this.bg[j]; pat[j] = this.at[j];
         }
         cy = y;
         if (cx >= cols) cx = -1;
@@ -423,8 +489,7 @@ export class Screen {
     }
     if (tiles.length) compact(true);
     // nothing changed and the cursor is where it was: send nothing at all (an idle animation tick)
-    const cursorKey = this.cursor.visible ? `${this.cursor.x},${this.cursor.y}` : '-';
-    if (out === '\x1b[?25l' && cursorKey === this.sentCursor) return '';
+    if (out === '\x1b[?25l' && cursorKey === this.sentCursor) { front.idle = true; return ''; }
     this.sentCursor = cursorKey;
     out += '\x1b[0m';
     if (this.cursor.visible) out += `\x1b[${this.cursor.y + 1};${this.cursor.x + 1}H\x1b[?25h`;
@@ -434,10 +499,10 @@ export class Screen {
 
 // [tl, top, tr, left, right, bl, bottom, br]
 const BORDERS = {
-  single: ['┌', '─', '┐', '│', '│', '└', '─', '┘'],
-  double: ['╔', '═', '╗', '║', '║', '╚', '═', '╝'],
-  round: ['╭', '─', '╮', '│', '│', '╰', '─', '╯'],
+  single: '┌─┐││└─┘',
+  double: '╔═╗║║╚═╝',
+  round: '╭─╮││╰─╯',
   // newschool: a half-block frame, ▄ along the top, ▀ along the bottom, half bars down the sides
-  block: ['▄', '▄', '▄', '▐', '▌', '▀', '▀', '▀'],
-  heavy: ['┏', '━', '┓', '┃', '┃', '┗', '━', '┛'],
+  block: '▄▄▄▐▌▀▀▀',
+  heavy: '┏━┓┃┃┗━┛',
 };

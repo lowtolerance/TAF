@@ -1,6 +1,6 @@
 # Export an app as one web page
 
-`taf build --web` writes an app, TAF and a page host into a single HTML file. Open it from disk, attach it to a message or put it on any static host. It needs no server and makes no requests of its own.
+`taf build --web` writes an app, TAF and a page host into a single HTML file. Open it in a browser with JavaScript enabled. When sharing on mobile, a link to a static host avoids attachment preview limitations. It needs no server and makes no requests of its own.
 
 ```sh
 npm install -D esbuild
@@ -15,13 +15,17 @@ The live preview (`taf dev`) runs the app in a Node worker and sends frames to t
 
 Opening an exported page starts the app immediately. Only sound needs a gesture.
 The page keeps a startup message visible until it paints a frame and keeps
-the default key row hidden until JavaScript runs. If a file viewer leaves the
+the controls hidden until the first paint. If a file viewer leaves the
 startup message in place, open a hosted copy in a full browser. A file preview
 that disables JavaScript cannot run a game. A web view that delays animation
 callbacks gets a 35 ms fallback deadline while visible. A local canvas
 still holds at most one frame in flight. A delayed paint during rotation
 or wake leaves the next frame eligible at the usual rate. Network
 transports continue to adapt to slow writes.
+
+If the page cannot create a MessageChannel, the scheduler uses timers.
+If the browser blocks object URLs, the optional audio engine can mix
+on the page without a worklet. Neither API is required to reach the first frame.
 
 ## What the page provides
 

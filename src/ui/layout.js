@@ -10,15 +10,18 @@ import { literal } from './literal.js';
 // Retain the logical origin even when part of a view is clipped. A child of a
 // partially visible box must not move, re-center or grow to fit the visible part.
 export function region(parent, { x = 0, y = 0, w = Math.max(0, parent.w - x), h = Math.max(0, parent.h - y) }) {
-  if (![x,y,w,h].every(Number.isSafeInteger) || w < 0 || h < 0)
+  if (!Number.isSafeInteger(x) || !Number.isSafeInteger(y) ||
+      !Number.isSafeInteger(w) || !Number.isSafeInteger(h) || w < 0 || h < 0)
     throw new RangeError('Expected integer x, y and non-negative integer w, h');
   x += parent.x;
   y += parent.y;
-  if (![x,y,x+w,y+h].every(Number.isSafeInteger)) throw new RangeError('Bounds overflow');
+  const right = x+w, bottom = y+h;
+  if (!Number.isSafeInteger(x) || !Number.isSafeInteger(y) ||
+      !Number.isSafeInteger(right) || !Number.isSafeInteger(bottom)) throw new RangeError('Bounds overflow');
   return {
     x, y, w, h,
-    left: Math.max(parent.left, x), right: Math.min(parent.right, x+w),
-    top: Math.max(parent.top, y), bottom: Math.min(parent.bottom, y+h),
+    left: Math.max(parent.left, x), right: Math.min(parent.right, right),
+    top: Math.max(parent.top, y), bottom: Math.min(parent.bottom, bottom),
   };
 }
 
@@ -38,8 +41,12 @@ export function surfaceFrame(props) {
 
 // Keep the same sanitized glyphs and cell count through alignment and paint.
 export function measureLine(text) {
+  // Printable ASCII needs neither sanitization nor a width walk. Only these
+  // strings have a guaranteed one-to-one mapping from indices to cells.
+  if (typeof text==='string' && !/[^\x20-\x7e]/.test(text))
+    return {value:text, width:text.length, ascii:true};
   const value = literal(text);
-  return {value, width:strWidth(value)};
+  return {value, width:strWidth(value), ascii:false};
 }
 
 // Measure once, bottom up. Adjacent literal children still form one text run.
@@ -198,7 +205,8 @@ function flow(node, area) {
       const slot = region(area,row
         ? {x:pos, y:start, w:length, h:span}
         : {x:start, y:pos, w:span, h:length});
-      item.area = region(slot,{x:item.props.x,y:item.props.y,w:slot.w,h:slot.h});
+      const {x,y} = item.props;
+      item.area = x===undefined && y===undefined ? slot : region(slot,{x,y,w:slot.w,h:slot.h});
       pos += length + gap;
     }
     longest = Math.max(longest,pos-gap);
@@ -254,7 +262,7 @@ export function layout(screen, tree, bounds, timelines, components, encoding='ut
       prepare(node,a.w);
       if (!node.children) continue;
       const inset = (props.padding ?? 0) + (type==='box' ? 1 : 0);
-      const inner = region(a,{x:inset,y:inset,w:Math.max(0,a.w-2*inset),h:Math.max(0,a.h-2*inset)});
+      const inner = inset===0 ? a : region(a,{x:inset,y:inset,w:Math.max(0,a.w-2*inset),h:Math.max(0,a.h-2*inset)});
       let local = scope;
       if (node.expand) {
         if (scope.depth>=32) throw RangeError('Container nesting limit exceeded');

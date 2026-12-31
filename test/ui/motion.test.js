@@ -326,3 +326,21 @@ test('a burst advances every motion sample, marker and focused edit between flus
   assert.deepEqual(frames,[[0,''],[4,'abcd'],[8,'abcdefgh']]);
   assert.deepEqual(cues,[['early','ab'],['late','abcdefg']]);
 });
+
+test('a retained JSX owner checks every new subtree and rebinds cues without restarting', () => {
+  let ms = 0;
+  const view = createView({now:()=>ms,motion:{maxTracks:2}}), screen = new Screen(12,1), log = [];
+  render(view,screen,tree(0,()=>log.push('old')));
+  const player = view.motion.get('open');
+  ms = 120;
+  assert.throws(()=>view.draw(screen,tree(0,42)),/callback/);
+  assert.throws(()=>view.draw(screen,h(Timeline,{spec,revision:0},'gone')),/subtree/);
+  const over = {...spec,tracks:[...spec.tracks,move]};
+  assert.throws(()=>view.draw(screen,h(Timeline,{spec:over,revision:0},pane())),/budget/);
+  render(view,screen,tree(0,()=>log.push('new')));
+  assert.equal(view.motion.get('open'),player);
+  ms = 280;
+  render(view,screen,tree(0,()=>log.push('new')));
+  assert.deepEqual(log,['new']);
+  view.dispose();
+});

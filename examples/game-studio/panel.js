@@ -1,7 +1,7 @@
 import {createSurface} from '@lowtolerance/taf';
 import {createBlockArt} from '@lowtolerance/taf/game/blocks';
 import {cells,bitmap,palette,size} from './art.js';
-import {tools,shortcuts,tiers,labels,clips,inks,names,buses} from './desk.js';
+import {tools,shortcuts,tiers,labels,offered,activeTier,clips,inks,names,buses} from './desk.js';
 
 const modes=[
   ['Place','Actor','Skin','Speed'],['Paint','Brush','Erase','Brush'],['Paint','Ink','Frame','Time'],
@@ -96,8 +96,9 @@ export function layout(d,cols,rows,{max=3,reduced=false,renderer,cellPixels}={})
       pane.set(x+i,y+j,a.ch[k],a.fg[k],a.bg[k]);
     }
   };
-  const wide=w>=74,slot=Math.min(max,d.slot),tier=tiers[slot],small=w<58;
-  const f=d.state,p=d.project,compare=d.compare && max===3;
+  const choices=offered(max),tier=activeTier(d.slot,choices);
+  const wide=w>=74,slot=tiers.indexOf(tier),small=w<58;
+  const f=d.state,p=d.project,compare=d.compare && choices.length===4;
   const [message,lines]=info(d);
   const dock=wide && !compare && !d.help?Math.min(28,Math.floor(w*.28)):0;
   const aw=w-dock;
@@ -122,7 +123,7 @@ export function layout(d,cols,rows,{max=3,reduced=false,renderer,cellPixels}={})
   }
   bind(w-2,1,'» ','tab',14,4);
   const mini=(id,x,y,width,height,frame=0)=>{
-    const a=createBlockArt(width,height,palette,slot===3?'truecolor':tier);
+    const a=createBlockArt(width,height,palette,slot===3?activeTier(2,choices):tier);
     const grid=p.sprites[id].frames[frame];
     const n=Math.max(1,Math.min(Math.floor(width/10),Math.floor(height*2/8)));
     const ox=(width-10*n)>>1,oy=(height*2-8*n)>>1;

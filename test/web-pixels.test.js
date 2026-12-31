@@ -202,3 +202,40 @@ test('suspended animation frames still paint the first screen and resume without
   page.close();
   await page.done;
 });
+test('a pending web frame loses its image if the host withdraws pixels before drain',async t=>{
+  const frame = solid(4,4,31);
+  const app = await mount(t,()=>h('layer',{},h(Bitmap,{frame,w:4,h:2}),
+    h('text',{y:3,h:1},'Keep playing')),{capacity:1});
+  app.wire.resize(20,10);
+  await app.settle();
+  delete app.wire.pixels;
+  assert.equal(app.ui.capabilities.graphicsMode,'text');
+  assert.equal('cellPixels' in app.ui.capabilities,false);
+  assert.equal(app.take().images.length,1); // accepted before withdrawal, now drains
+  const pending = app.take();
+  assert.equal(pending.images,undefined);
+  assert.match(pending.ch.join(''),/Keep playing/);
+  assert.equal((await app.redraw()).images,undefined);
+});
+
+test('web grants can arrive late, expire and return independently of the text palette',async t=>{
+  const app = await mount(t,()=>h(Bitmap,{frame:solid(4,4,31),w:4,h:2}),{pixels:null});
+  assert.equal(app.take().images,undefined);
+  const check = async enabled=>{
+    const view = app.ui.capabilities;
+    assert.equal(view.graphicsMode,enabled?'web':'text');
+    assert.equal('cellPixels' in view,enabled);
+    assert.equal(!!(await app.redraw()).images?.length,enabled);
+  };
+  for (const width of [0,NaN,Infinity,-1,8]) {
+    app.wire.pixels={width,height:16};
+    await check(width===8);
+  }
+  for (const [field,value,enabled] of [
+    ['graphicsDisabled',true,false],['graphicsDisabled',false,true],
+    ['color',16,false],['color',256,true],['encoding','cp437',false],['encoding','utf8',true],
+  ]) {
+    app.wire.caps[field]=value;
+    await check(enabled);
+  }
+});

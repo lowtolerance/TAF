@@ -7,6 +7,7 @@ import {createServer} from 'node:net';
 import test from 'node:test';
 import {setTimeout as delay} from 'node:timers/promises';
 import {fileURLToPath} from 'node:url';
+import {colorSgr} from '../src/term/caps.js';
 import xterm from '@xterm/headless';
 import {runApp} from '@lowtolerance/taf/runtime';
 import {TerminalSession} from '@lowtolerance/taf/session';
@@ -19,6 +20,53 @@ import {openSSH} from './check-w10-clients-ssh.mjs';
 const host = '127.0.0.1';
 const driver = fileURLToPath(new URL('./check-w10-clients.py',import.meta.url));
 const sizes = [[40,14],[80,25],[132,43],[160,50],[240,80]];
+// Compare the four painted quadrants independently of the renderer's choice
+// of complementary glyph. Keep the byte-profile and non-art checks exact.
+const masks = ' ▘▝▀▖▌▞▛▗▚▐▜▄▙▟█';
+function palette(value,caps) {
+  if (value<0) return -1;
+  const code=colorSgr(value,false,caps);
+  if (code.startsWith('38;5;')) return Number(code.slice(5));
+  return Number(code)-(Number(code)>=90 ? 82 : 30);
+}
+function matchesFrame(visible,target,grid,buffer,caps) {
+  if (caps.encoding==='cp437') return visible===target;
+  if (visible.length!==target.length) return false;
+  for (let i=0;i<target.length;i++) {
+    const want=masks.indexOf(target[i]);
+    if (want<=0 || grid.at[i] || caps.color!==256) {
+      if (visible[i]!==target[i]) return false;
+      continue;
+    }
+    const got=masks.indexOf(visible[i]);
+    if (got<0) return false;
+    const cell=buffer.getLine(buffer.viewportY+Math.floor(i/grid.cols)).getCell(i%grid.cols);
+    if (!cell || cell.isInverse() || cell.isFgRGB() || cell.isBgRGB()) return false;
+    const fg=palette(grid.fg[i],caps), bg=palette(grid.bg[i],caps);
+    for (const bit of [1,2,4,8]) {
+      const ink=got&bit ? cell.getFgColor() : cell.getBgColor();
+      if (ink!==((want&bit) ? fg : bg)) return false;
+    }
+  }
+  return true;
+}
+
+test('block comparison rejects wrong colors and missing ink',()=>{
+  const caps=capsForTerm('xterm-256color');
+  const grid={cols:1,fg:[2],bg:[4],at:[0]};
+  const cell={isInverse:()=>false,isFgRGB:()=>false,isBgRGB:()=>false,
+    getFgColor:()=>4,getBgColor:()=>2};
+  const buffer={viewportY:0,getLine:()=>({getCell:()=>cell})};
+  const matches=(actual,wanted)=>matchesFrame(actual,wanted,grid,buffer,caps);
+  assert.ok(matches('▐','▌'));
+  assert.ok(matches(' ','█'));
+  assert.ok(!matches(' ','▌'));
+  assert.ok(!matches('▌','▌'));
+  cell.getBgColor=()=>5;
+  assert.ok(!matches('▐','▌'));
+  assert.ok(!matches(' ','█'));
+});
+
 function unavailable(protocol) {
   if (process.platform!=='linux') return 'Linux PTY and Telnet qualification only';
   const check = protocol==='ssh' ? 'import termios,shutil; assert termios.tcsetwinsize and shutil.which("ssh") and shutil.which("ssh-keygen")'
@@ -85,7 +133,7 @@ for (const protocol of ['ssh','telnet']) for (const term of ['ansi','xterm-256co
             // Classic clients intentionally leave the last cell untouched.
             const cells = caps.avoidLastCell ? expected.slice(0,-1)+' ' : expected;
             const target = caps.decode(caps.encode(cells));
-            if (visible===target && (!cursor.visible ||
+            if (matchesFrame(visible,target,session.screen,buffer,caps) && (!cursor.visible ||
               buffer.cursorX===cursor.x && buffer.cursorY===cursor.y)) return;
           }
         }

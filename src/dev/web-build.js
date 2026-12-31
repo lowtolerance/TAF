@@ -62,7 +62,10 @@ export async function buildPage({directory = process.cwd(),minCols} = {}) {
     "import * as app from './dist/app.js';",
     "import {start} from '@lowtolerance/taf/web';",
     ...(sound ? ["import {createPageAudio} from '@lowtolerance/taf-audio/web/page';","import {defineBank,isBank} from '@lowtolerance/taf-audio/bank';",
-      'const {sounds} = app;','const worklet = URL.createObjectURL(new Blob([__TAF_WORKLET__],{type:"text/javascript"}));',
+      'const {sounds} = app;',
+      // Some document viewers expose Blob but prohibit object URLs. The
+      // audio player can mix on the page without a worklet in that case.
+      'let worklet; try { worklet = URL.createObjectURL(new Blob([__TAF_WORKLET__],{type:"text/javascript"})); } catch {}',
       'const createAudio = () => createPageAudio({worklet,playbackSession:app.playbackSession===true,bank:sounds && (isBank(sounds) ? sounds : defineBank(sounds))});'] : []),
     'start(app.default,{root:document.body,gamepad:app.gamepad,touchKeys:app.touchKeys,touchPad:app.touchPad,multiTouch:app.multiTouch===true,midi:app.midi===true,share:app.share===true,id:'+JSON.stringify(manifest?.id ?? 'app')+(minCols ? ',minCols:'+minCols : '')+(sound ? ',createAudio' : '')+'});',
   ].join('\n');

@@ -1,4 +1,4 @@
-import {createElement as h,Layer,Surface,Text,Bitmap,createSurface,runView,presentationTier} from '@lowtolerance/taf';
+import {createElement as h,Layer,Surface,Text,Bitmap,createSurface,runView,presentationTier,presentationTiers} from '@lowtolerance/taf';
 import {createRenderer2D} from '@lowtolerance/taf/2d';
 import {start,choose,describe,options,recommend,maxHP,maxEnemy} from './run.js';
 import {cells,bitmap,size} from './art.js';
@@ -88,9 +88,12 @@ function panel(s,w,h,slot,auto,focus,notice) {
 
 export default function ashwing(ui) {
   let s=start(),auto=false,focus=0,notice='',age=0,time=0,screen;
-  const web=ui.capabilities.graphicsMode==='web';
-  const max=()=>tiers.indexOf(presentationTier(ui.capabilities,web?'web':'text'));
-  let selected=web?0:max();
+  let selected=ui.capabilities.graphicsMode==='web'?'ansi16':presentationTier(ui.capabilities);
+  function tierAt(step=0) {
+    const caps=ui.capabilities, choices=presentationTiers(caps,caps.graphicsMode==='web'?'web':'text');
+    const tier=choices.includes(selected)?selected:presentationTier(caps);
+    return choices[(choices.indexOf(tier)+step)%choices.length];
+  }
   function reset() { s=start();focus=age=time=0;notice='';auto=false; }
   function play(id) {
     const next=choose(s,id);
@@ -104,7 +107,7 @@ export default function ashwing(ui) {
   return runView(ui,({cols,rows,simulation})=>{
     if (auto || (!ui.reducedMotion && age<8)) simulation.resume(); else simulation.pause();
     if (cols<40 || rows<14) return h(Text,{},'Need 40x14. Q quits.');
-    const slot=Math.min(selected,max()),tier=tiers[slot];
+    const tier=tierAt(),slot=tiers.indexOf(tier);
     const w=Math.min(144,cols),left=(cols-w)>>1;
     const height=Math.min(rows,Math.round(w*.30)+11),pad=(rows-height)>>1;
     const hud=Math.min(11,Math.max(height>=16?6:5,height-Math.round(w*.29)));
@@ -133,7 +136,7 @@ export default function ashwing(ui) {
     onKey({key},ctx) {
       const ch=key.ch?.toLowerCase();
       if (ch==='q' || key.name==='escape') return ctx.exit();
-      if (ch==='t') { selected=(selected+1)%(max()+1);return; }
+      if (ch==='t') { selected=tierAt(1);return; }
       if (ch==='r') return reset();
       const list=options(s);
       if (ch==='v') {

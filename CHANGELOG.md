@@ -2,6 +2,8 @@
 
 ## 1.7 experimental (unreleased)
 
+- [R1 integration](docs/integration-r1.md) restores live graphics fallback, native ANSI 16 sampling, rendering and scheduling optimizations, plain Horizon navigation and offline web startup. Adds `presentationTiers`, `assertProgressiveApp` and `npm run check:r1`.
+
 - Wave 9 adds an optional [2D renderer](docs/2d.md), [platformer controller](docs/platformer.md), [level solver](docs/levels.md) and the Lantern Run sample in Studio. TAF Audio can [compile XM arrangements](packages/audio/README.md) from note text.
 
 - Wave 8 adds opt-in `playbackSession`, a sliding eight-way `touchPad`, keyboard legends, metadata and local styles to [standalone exports](docs/web.md#mobile-games-and-page-styling).

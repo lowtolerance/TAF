@@ -455,6 +455,30 @@ export function createDispatchBudget({maxKeysPerTurn = 16, maxTurnMs = 8, now = 
   };
 }
 
+// A burst of due timers must not run every caller's paint before the next
+// poll. Admit one cosmetic wake per turn. Reads and invalidations still
+// resolve the original waiter immediately and withdraw its queued wake.
+const pendingPaints = new Set();
+let scheduledPaint;
+function servicePaint() {
+  scheduledPaint = undefined;
+  const next = pendingPaints.values().next().value;
+  if (!next) return;
+  pendingPaints.delete(next);
+  if (pendingPaints.size) scheduledPaint = setImmediate(servicePaint);
+  next();
+}
+function enqueuePaint(next) {
+  pendingPaints.add(next);
+  if (!scheduledPaint) scheduledPaint = setImmediate(servicePaint);
+}
+function withdrawPaint(next) {
+  if (pendingPaints.delete(next) && !pendingPaints.size && scheduledPaint) {
+    clearImmediate(scheduledPaint);
+    scheduledPaint = undefined;
+  }
+}
+
 /** Drive a complete screen on an existing runApp view. */
 export async function runView(ui, render, options = {}) {
   const {tickMs} = options;
@@ -478,7 +502,7 @@ export async function runView(ui, render, options = {}) {
   const now = options.now ?? (output?.viewClock && (() => timers.now()));
   const animation = createAnimationClock({quietMs: options.quietMs ?? 0, now});
   let done = false, result, wake;
-  let dirty = true, tree, animationTimer;
+  let dirty = true, tree, animationTimer, queuedPaint;
   const invalidate = () => { dirty = true; wake?.(); };
   const built = buildView({
     onInspect:options.onInspect,
@@ -645,16 +669,19 @@ export async function runView(ui, render, options = {}) {
         const delay = view.nextUpdateIn();
         if (!dirty && delay !== undefined) {
           delayedWake = update.resolve;
-          animationTimer = timers.setTimeout(() => {
+          const present = () => {
             // A blocked display has already accepted a frame. Let drain wake
             // this view once, unless input or an app refresh gets here first.
             if (!output?.blocked()) update.resolve();
             else if (output.afterDrain!==invalidate) output.afterDrain = update.resolve;
-          }, delay);
+          };
+          animationTimer = timers.setTimeout(timers === globalThis && output && !now
+            ? () => enqueuePaint(queuedPaint = present) : present, delay);
         }
         // A draw that always invalidates would otherwise starve timers and I/O.
         if (dirty) await new Promise(resolve => setImmediate(resolve));
         else await update.promise;
+        if (queuedPaint) { withdrawPaint(queuedPaint); queuedPaint = undefined; }
         if (animationTimer !== undefined) timers.clearTimeout(animationTimer);
         if (output && output.afterDrain === delayedWake) output.afterDrain = undefined;
         animationTimer = delayedWake = undefined;
@@ -691,6 +718,7 @@ export async function runView(ui, render, options = {}) {
     if (failure) throw failure.error;
     return result;
   } finally {
+    if (queuedPaint) withdrawPaint(queuedPaint);
     stopLoop();
     actions?.controls.clear();
     phases?.open();

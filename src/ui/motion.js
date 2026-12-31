@@ -106,7 +106,32 @@ export function viewMotion({mode = 'full', fps = 20, profile = false, maxTracks 
     }
   }
 
+  function validateTargets(entry, ids) {
+    for (const target of entry.targets) {
+      if (!ids.has(target)) throw RangeError('Missing timeline target in subtree: '+target);
+    }
+  }
+
+  function bind(entry, props) {
+    entry.onMarker = props.onMarker;
+    entry.onCue = props.onCue;
+    entry.sound?.bind(props.audio);
+  }
+
   function reconcile(declarations, mounted) {
+    // A single unchanged JSX owner has no new channels to arbitrate or
+    // old players to retire. Validate the new subtree before rebinding.
+    if (entries.size === 1 && declarations.length === 1) {
+      const {props, ids} = declarations[0];
+      const entry = entries.get(props.spec.id);
+      if (entry?.declared && entry.revision === props.revision) {
+        checkHooks(props);
+        if (props.spec.tracks.length > maxTracks) throw RangeError('Motion track budget exceeded');
+        validateTargets(entry, ids);
+        bind(entry, props);
+        return;
+      }
+    }
     const next = new Map();
     for (const [id,entry] of entries) {
       if (!entry.declared && entry.player.status !== 'cancelled' &&
@@ -122,19 +147,12 @@ export function viewMotion({mode = 'full', fps = 20, profile = false, maxTracks 
       const previous = entries.get(spec.id);
       const entry = previous?.declared && previous.revision === revision
         ? previous : make(spec,props,true);
-      for (const target of entry.targets) {
-        if (!ids.has(target)) throw RangeError('Missing timeline target in subtree: '+target);
-      }
+      validateTargets(entry, ids);
       next.set(spec.id,entry);
     }
     commit(next);
     // Update live callbacks only after the entire new tree was accepted.
-    for (const {props} of declarations) {
-      const entry = entries.get(props.spec.id);
-      entry.onMarker = props.onMarker;
-      entry.onCue = props.onCue;
-      entry.sound?.bind(props.audio);
-    }
+    for (const {props} of declarations) bind(entries.get(props.spec.id), props);
   }
 
   function sample(frame, declarations, mounted, focused) {

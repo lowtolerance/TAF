@@ -218,6 +218,7 @@
     "soundcheck": "npm run audio:setup && node src/dev/cli.js start packages/audio/examples/soundcheck/app.js",
     "soundcheck:web": "npm run audio:setup && node src/dev/cli.js dev packages/audio/examples/soundcheck/app.jsx --audio --reader",
     "pretest": "npm run kit:setup && npm run audio:setup",
+    "check:r1": "node --test --test-concurrency=3 \"test/r1-*.test.js\" \"test/term/*.test.js\" \"test/ui/*.test.js\" test/testing/progressive.test.js test/dev/web-build.test.js test/web-pixels.test.js test/graphics-regions.test.js test/progressive.test.js test/bitmap.test.js test/bitmap-component.test.js test/frame-pace.test.js test/view-loop.test.js test/workspace.test.js test/adaptive-client.test.js test/adaptive-transport.test.js test/game-sample.test.js test/game-ashwing.test.js test/game-echo-vault.test.js test/game-night-watch.test.js test/game-roofline.test.js test/game-tidepost.test.js test/game-studio.test.js test/game-studio-desk.test.js test/physics-lab.test.js test/lantern-run.test.js test/levels.test.js",
     "test": "node examples/run.js --check && node --test",
     "create": "node src/dev/cli.js create",
     "dev": "node src/dev/cli.js dev --examples",

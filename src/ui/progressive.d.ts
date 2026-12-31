@@ -11,6 +11,9 @@ export interface PresentationCapabilities {
 }
 /** Select artwork. Only pass a graphics mode already authorized by the host. */
 export function presentationTier(caps?: PresentationCapabilities, mode?: PresentationMode): PresentationTier;
+/** Ordered choices starting with ANSI 16. A negotiated graphics mode adds
+ * pixels independently of the available text colors. Recheck on redraw. */
+export function presentationTiers(caps?: PresentationCapabilities, mode?: PresentationMode): readonly PresentationTier[];
 /** Compile immutable role patches. Plain readers always receive the mono theme. */
 export function createProgressiveTheme(layers: {
   ansi16: Theme;

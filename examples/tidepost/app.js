@@ -1,4 +1,4 @@
-import {createElement as h,createSurface,Layer,Surface,Bitmap,Text,presentationTier,runView} from '@lowtolerance/taf';
+import {createElement as h,createSurface,Layer,Surface,Bitmap,Text,presentationTier,presentationTiers,runView} from '@lowtolerance/taf';
 import {createRenderer2D} from '@lowtolerance/taf/2d';
 import {createMemoryGameStore} from '@lowtolerance/taf/game/persistent';
 import {restoreCompetition} from '@lowtolerance/taf/game/competition';
@@ -61,9 +61,12 @@ function local(settings) {
 
 export default async function app(ui) {
   const play=local(ui.services.data);
-  const maxTier=()=>tiers.indexOf(presentationTier(ui.capabilities,
-    ui.capabilities.graphicsMode==='web'?'web':'text'));
-  let selected=ui.capabilities.graphicsMode==='web'?0:maxTier(),auto=false,tick=0,delay=0,renderer;
+  let selected=ui.capabilities.graphicsMode==='web'?'ansi16':presentationTier(ui.capabilities),auto=false,tick=0,delay=0,renderer;
+  function tierAt(step=0) {
+    const caps=ui.capabilities, choices=presentationTiers(caps,caps.graphicsMode==='web'?'web':'text');
+    const tier=choices.includes(selected)?selected:presentationTier(caps);
+    return choices[(choices.indexOf(tier)+step)%choices.length];
+  }
   function act(key) {
     play.act(key);
     if (!ui.reducedMotion) tick++;
@@ -76,7 +79,7 @@ export default async function app(ui) {
       if (auto) simulation.resume(); else simulation.pause();
       if (cols<40 || rows<14) return h(Text,{},'Need 40x14. Q quits.');
       const view=play.read(),{scene,state,who,next}=view,done=state.phase==='done';
-      const slot=Math.min(selected,maxTier()),tier=tiers[slot],graphic=slot===3;
+      const tier=tierAt(),slot=tiers.indexOf(tier),graphic=slot===3;
       const w=Math.min(152,cols),height=graphic?rows-5:Math.min(58,rows-5),pad=(rows-height-5)>>1;
       const banner=createSurface(cols,1);
       banner.fill(0,0,cols,1,' ',{fg:7,bg:0});
@@ -114,7 +117,7 @@ export default async function app(ui) {
       onKey({key},ctx) {
         const ch=key.ch?.toLowerCase();
         if (key.name==='escape' || ch==='q') ctx.exit();
-        if (ch==='t') selected=(selected+1)%(maxTier()+1);
+        if (ch==='t') selected=tierAt(1);
         if (ch==='r') { auto=false;play.reset(); }
         if (ch==='v') {
           if (!play.read().next) play.reset();

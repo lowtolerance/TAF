@@ -6,6 +6,13 @@ export const tools=['Scene','Tiles','Sprite','Body','Routes','Brain','FX','Mix',
 export const shortcuts='1234567890a';
 export const tiers=['ansi16','indexed256','truecolor','graphics'];
 export const labels=['ANSI 16','ANSI 256','RGB','PIXEL'];
+// A numeric cap still selects a prefix for offline previews. A live client
+// can offer pixels with indexed text and no RGB slot.
+export const offered=cap=>Array.isArray(cap)?cap:tiers.slice(0,cap+1);
+export function activeTier(slot,choices) {
+  if (choices.includes(tiers[slot])) return tiers[slot];
+  return choices.includes('truecolor')?'truecolor':choices.includes('indexed256')?'indexed256':'ansi16';
+}
 export const brushes=['#','*','.','O'];
 export const names=['Island','Shard','Erase','Gate'];
 export const clips=['ship','kite','wisp'];
@@ -242,12 +249,15 @@ export function createDesk({project,audition=()=>false,save}={}) {
       case 'l':return load(checkpoint);
       case 'u':case 'y':return apply(()=>k==='u'?editor.undo():editor.redo(),k==='u'?'Undo':'Redo');
       case 'v':
-        if (cap<3) {d.notice='Four views need pixel support';return;}
+        if (offered(cap).length<4) {d.notice='Four views need RGB and pixels';return;}
         if ([2,10].includes(d.tool)) select(0);
         d.compare=!d.compare;return;
-      case 't':
-        d.compare=false;d.slot=(Math.min(d.slot,cap)+1)%(cap+1);
-        if (!cap) d.notice='ANSI 16 client';return;
+      case 't': {
+        const choices=offered(cap),current=activeTier(d.slot,choices);
+        d.compare=false;
+        d.slot=tiers.indexOf(choices[(choices.indexOf(current)+1)%choices.length]);
+        if (choices.length===1) d.notice='ANSI 16 client';return;
+      }
     }
     const dir=directions[k],delta=['left','up','-','['].includes(k)?-1:1;
     if (dir) {

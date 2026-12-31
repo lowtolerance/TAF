@@ -133,7 +133,10 @@ export function mount(app,{root,id = 'app',services = {},touchKeys,touchPad,mult
       if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; painted = undefined; }
       paintCells(context,frame,{before:paintedDpr === dpr ? painted : undefined,blink,blinkChanged:blink !== paintedBlink,dpr});
       if (frame.images || buffers?.length) buffers = paintImages(context,frame,buffers,(w,h) => Object.assign(document.createElement('canvas'),{width:w,height:h}));
-      if (boot && !boot.hidden) boot.hidden = true;
+      if (boot && !boot.hidden) {
+        boot.hidden = true;
+        root.removeAttribute?.('data-taf-pending');
+      }
       painted = frame; paintedDpr = dpr; paintedBlink = blink;
     }
     drained();
@@ -321,6 +324,7 @@ export function start(app,{root,createAudio,...options}) {
     const ended = text => {
       const boot = root.querySelector('[data-taf=boot]');
       if (boot) boot.hidden = true;
+      root.removeAttribute?.('data-taf-pending');
       message.textContent = text;
       notice.hidden = false;
       again.focus();

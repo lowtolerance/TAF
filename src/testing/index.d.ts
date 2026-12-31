@@ -93,3 +93,4 @@ export function captureApp<R>(app: Application<R>, options?: CaptureOptions): Pr
 export function captureApp<R, S extends object>(
   app: Application<R, S>, options: CaptureOptions & {services: S}
 ): Promise<AppCapture<R>>;
+export * from './progressive.js';

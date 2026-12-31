@@ -37,11 +37,11 @@ export function connectPage(desk,dispatch,invalidate) {
       link.click();
       setTimeout(()=>URL.revokeObjectURL(link.href),5000);
     },
-    render() {
+    render(compare) {
       picker.value=shortcuts[desk.tool];
       const play=bar.querySelector('[data-key="p"]');
       play.textContent=desk.play?'Pause':'Play';
-      bar.querySelector('[data-key="v"]').setAttribute('aria-pressed',String(desk.compare));
+      bar.querySelector('[data-key="v"]').setAttribute('aria-pressed',String(compare));
       bar.querySelector('[data-key="u"]').disabled=!desk.editor.canUndo;
       bar.querySelector('[data-key="y"]').disabled=!desk.editor.canRedo;
     },

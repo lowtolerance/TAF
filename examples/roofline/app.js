@@ -1,4 +1,4 @@
-import {createElement as h,createSurface,Bitmap,Layer,Surface,Text,presentationTier,runView} from '@lowtolerance/taf';
+import {createElement as h,createSurface,Bitmap,Layer,Surface,Text,presentationTier,presentationTiers,runView} from '@lowtolerance/taf';
 import {createRenderer2D} from '@lowtolerance/taf/2d';
 import {createCourse,goal,roofs} from './course.js';
 import {cells,bitmap} from './art.js';
@@ -25,12 +25,15 @@ function route(width,x) {
 
 export default function roofline(ui) {
   let course=createCourse(),demo=false,screen,taps={};
-  const maxTier=()=>tiers.indexOf(presentationTier(ui.capabilities,
-    ui.capabilities.graphicsMode==='web' ? 'web' : 'text'));
-  let selected=ui.capabilities.graphicsMode==='web' ? 0 : maxTier();
+  let selected=ui.capabilities.graphicsMode==='web'?'ansi16':presentationTier(ui.capabilities);
+  function tierAt(step=0) {
+    const caps=ui.capabilities, choices=presentationTiers(caps,caps.graphicsMode==='web'?'web':'text');
+    const tier=choices.includes(selected)?selected:presentationTier(caps);
+    return choices[(choices.indexOf(tier)+step)%choices.length];
+  }
   return runView(ui,({cols,rows})=>{
     if (cols<40 || rows<14) return h(Text,{},'Need 40x14. Q quits.');
-    const slot=Math.min(selected,maxTier()),tier=tiers[slot],pixels=tier==='graphics';
+    const tier=tierAt(),slot=tiers.indexOf(tier),pixels=tier==='graphics';
     const frame=course.frame(),{s,steps}=frame,end=course.result();
     const w=pixels?cols:Math.min(120,cols),height=pixels?rows:Math.min(42,rows);
     const pad=(rows-height)>>1,left=(cols-w)>>1,bottom=pad+height-1;
@@ -70,7 +73,7 @@ export default function roofline(ui) {
     onKey({key},ctx) {
       const ch=key.ch?.toLowerCase()??key.name;
       if (ch==='q' || ch==='escape') ctx.exit();
-      if (ch==='t') selected=(selected+1)%(maxTier()+1);
+      if (ch==='t') selected=tierAt(1);
       if (ch==='r' || ch==='v') { course=createCourse(); taps={}; demo=ch==='v'; }
     },
     simulation:{tickRate:40,maxFPS:ui.reducedMotion?10:20,maxSteps:6,update(dt,tick,queue,ctx) {

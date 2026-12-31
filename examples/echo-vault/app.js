@@ -1,4 +1,4 @@
-import {createSurface,createElement as h,Layer,Surface,Bitmap,Text,presentationTier,runView} from '@lowtolerance/taf';
+import {createSurface,createElement as h,Layer,Surface,Bitmap,Text,presentationTier,presentationTiers,runView} from '@lowtolerance/taf';
 import {createRenderer2D} from '@lowtolerance/taf/2d';
 import {expedition,rate} from './vault.js';
 import {palette,helmets,cells,bitmap,pixels} from './art.js';
@@ -73,9 +73,12 @@ function consoleFrame({cols,rows,tier,slot,seed,state,auto,scan,status,graphic})
 
 export default async function echoVault(ui) {
   let seed=17,game=expedition(seed),auto=false,scan=false,screen,audio,pendingPing=0;
-  const maxTier=()=>tiers.indexOf(presentationTier(ui.capabilities,
-    ui.capabilities.graphicsMode==='web'?'web':'text'));
-  let selected=ui.capabilities.graphicsMode==='web'?0:maxTier();
+  let selected=ui.capabilities.graphicsMode==='web'?'ansi16':presentationTier(ui.capabilities);
+  function tierAt(step=0) {
+    const caps=ui.capabilities, choices=presentationTiers(caps,caps.graphicsMode==='web'?'web':'text');
+    const tier=choices.includes(selected)?selected:presentationTier(caps);
+    return choices[(choices.indexOf(tier)+step)%choices.length];
+  }
   function sound(retries=0) {
     pendingPing=0;
     if (!ui.services.audio?.stream || ui.services.audio.muted || ui.services.audio.blocked) return;
@@ -109,12 +112,13 @@ export default async function echoVault(ui) {
       if (auto || (me.safe && safe<4) || pendingPing) simulation.resume();
       else simulation.pause();
       if (cols<40 || rows<14) return h(Text,{},'Need 40x14. Q quits.');
-      const slot=Math.min(selected,maxTier()),tier=tiers[slot],graphic=tier==='graphics';
+      const tier=tierAt(),slot=tiers.indexOf(tier),graphic=tier==='graphics';
       const width=graphic?cols:Math.min(cols,116);
       const height=graphic?rows:Math.min(rows,width<59?24:34);
       const x=(cols-width)>>1,y=(rows-height)>>1;
       const status=safe===4?'VAULT CLEAR    4/4 SAFE':me.safe?'At exit   Waiting for crew':
         (me.charged?'Reach':'Recover')+'   '+level.cue(me).caption;
+      const textTier=graphic?presentationTier(ui.capabilities):tier;
       const instruments=()=>'ECHO VAULT. '+labels[slot]+'. Seed '+seed+', turn '+state.tick+
         '. '+status+'. '+safe+' of 4 safe. '+(auto?'Auto on. ':'')+
         'WASD move, X sonar, V auto, N new, T tier, R reset, Q quit.';
@@ -123,7 +127,7 @@ export default async function echoVault(ui) {
           .map(a=>a.id+(a.safe?' safe':' at '+a.x+','+a.y)).join(', ')+'.';
       return h(Layer,{w:cols,h:rows},
         h(Surface,{x,y,w:width,h:height,describe:instruments,
-          frame:consoleFrame({cols:width,rows:height,tier,slot,seed,state,auto,scan,status,graphic})}),
+          frame:consoleFrame({cols:width,rows:height,tier:textTier,slot,seed,state,auto,scan,status,graphic})}),
         graphic?h(Bitmap,{x,y:y+1,w:width,h:height-4,describe,
           frame:bitmap(level,state,1,scan,screen??=createRenderer2D({...pixels,tier}))}):
           h(Surface,{x:x+1,y:y+1,w:width-2,h:height-4,describe,
@@ -134,7 +138,7 @@ export default async function echoVault(ui) {
       onKey({key},ctx) {
         const ch=key.ch?.toLowerCase();
         if (ch==='q' || key.name==='escape') ctx.exit();
-        if (ch==='t') selected=(selected+1)%(maxTier()+1);
+        if (ch==='t') selected=tierAt(1);
         if (ch==='x') { scan=!scan; pendingPing=0; if (scan) sound(3); }
         if (ch==='v') { if (game.state.meta.safe===4) reset(); auto=!auto; }
         if (ch==='n') { seed=seed%999+1; reset(); }

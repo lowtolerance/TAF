@@ -133,6 +133,7 @@ export class TerminalSession {
     this.screen = new Screen(cols, rows);
     let forceReduced = false;
     const output = {
+      frameBytes:0,
       get encoding() { return transport.caps?.encoding==='cp437' ? 'cp437' : 'utf8'; },
       plain, cells:!!transport.cells,
       get color() { return plain ? 0 : transport.caps?.color ?? 'truecolor'; },
@@ -157,6 +158,7 @@ export class TerminalSession {
       blocked:() => this.#blocked !== undefined,
       // Full snapshots are charged by area. Classic byte clients start slow.
       quality:() => this.#blocked !== undefined ? 'blocked' : link.quality,
+      motionFPS:() => link.fps(output.encoding === 'cp437' ? 20 : 30),
       fps:() => link.fps(transport.cells ? Math.max(1,Math.floor(40000/(this.cols*this.rows)))
         : transport.caps.encoding === 'cp437' ? 5 : 60),
     };
@@ -176,11 +178,17 @@ export class TerminalSession {
       this.#bitmap = bitmapOutput(this,bitmap,output);
       output.showsBitmap = true;
     }
-    // A cell host in the same page can draw an image itself. It crosses no
-    // wire, so there is no encoder, budget or terminal grant to consult.
-    if (transport.cells && transport.pixels) {
-      output.showsPixels = true;
-      output.cellPixels = () => transport.pixels;
+    // A local canvas can gain or lose its grant independently of a resize.
+    // Read it again at delivery, including after a blocked output drains.
+    if (transport.cells) {
+      output.cellPixels = () => {
+        const {caps,pixels} = transport;
+        if (caps?.graphicsDisabled || output.encoding === 'cp437' ||
+            (output.color !== 256 && output.color !== 'truecolor')) return;
+        if (Number.isFinite(pixels?.width) && pixels.width > 0 &&
+            Number.isFinite(pixels.height) && pixels.height > 0) return pixels;
+      };
+      Object.defineProperty(output,'showsPixels',{get:()=>!!output.cellPixels()});
     }
     this.#output = output;
     presentation.set(this,output);
@@ -621,7 +629,8 @@ export class TerminalSession {
       if (token) output.actionRevision=token;
       if (revision) output.pointerRevision = revision;
       if (revision && this.#mouse.drag) output.pointerDrag = true;
-      if (this.#images?.length) output.images = pixelRegions(this.#images,s,this.#output.cellPixels());
+      const pixels = this.#images?.length && this.#output.cellPixels();
+      if (pixels) output.images = pixelRegions(this.#images,s,pixels);
     } else {
       const text = s.render(t.caps);
       if (!text) return;
@@ -654,6 +663,7 @@ export class TerminalSession {
       const blocked = this.#transport.write(output) === false;
       if (this.#link.adaptive) this.#link.record(before, backlog(this.#transport));
       if (frame) {
+        this.#output.frameBytes += output.byteLength ?? 0;
         this.#link.frame(output.byteLength,!blocked);
         if (this.#traffic) {
           this.#traffic.frames++;

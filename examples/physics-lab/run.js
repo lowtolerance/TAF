@@ -28,10 +28,15 @@ if(resume!==undefined) {
 const terminal=stdioTransport();
 let room;
 try {
-  const bitmap=graphics && bitmapSurface({...terminal.caps,kittyGraphics:graphics==='kitty',
-    sixel:graphics==='sixel',cellWidth:Number(size?.[1]),cellHeight:Number(size?.[2])},graphics);
+  // The view and encoder must see the same explicit local grant. Keep the
+  // terminal's encoding, palette and graphics-disabled policy authoritative.
+  if(graphics==='kitty') terminal.caps.kittyGraphics=true;
+  if(graphics==='sixel') Object.assign(terminal.caps,{
+    sixel:true,cellWidth:Number(size[1]),cellHeight:Number(size[2]),
+  });
+  const bitmap=graphics && graphics!=='text'?live=>bitmapSurface(live,graphics):undefined;
   const session=await openLocalSession(terminal,{detect,bitmap});
-  const mode=detect?graphicsMode(terminal.caps,'auto'):bitmap?.mode;
+  const mode=detect?graphicsMode(terminal.caps,'auto'):graphics;
   room=await createLab({undertow});
   await runApp(session,ui=>playLab(ui,room,{graphics:mode}));
   if(save!==undefined) {

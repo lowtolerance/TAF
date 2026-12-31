@@ -1,5 +1,5 @@
 import {Bitmap, Layer, Surface, Text, createElement as h, createSurface,
-  presentationTier, runView} from '@lowtolerance/taf';
+  presentationTier,presentationTiers, runView} from '@lowtolerance/taf';
 import {createRenderer2D} from '@lowtolerance/taf/2d';
 import {createGame,createNavGrid} from '@lowtolerance/taf/game';
 import {assets} from './charts.js';
@@ -85,9 +85,12 @@ export function nextMove(trip) {
 const tiers=['ansi16','indexed256','truecolor','graphics'];
 const labels=['ANSI 16','ANSI 256','RGB','PIXEL'];
 export default function starFerry(ui) {
-  const maxTier=()=>tiers.indexOf(presentationTier(ui.capabilities,
-    ui.capabilities.graphicsMode==='web'?'web':'text'));
-  let trip=voyage(),screen,auto=false,tick=0,selected=ui.capabilities.graphicsMode==='web'?0:maxTier();
+  let trip=voyage(),screen,auto=false,tick=0,selected=ui.capabilities.graphicsMode==='web'?'ansi16':presentationTier(ui.capabilities);
+  function tierAt(step=0) {
+    const caps=ui.capabilities, choices=presentationTiers(caps,caps.graphicsMode==='web'?'web':'text');
+    const tier=choices.includes(selected)?selected:presentationTier(caps);
+    return choices[(choices.indexOf(tier)+step)%choices.length];
+  }
   const sail=name=>{
     trip.move(name);
     if (!ui.reducedMotion) tick++;
@@ -97,7 +100,7 @@ export default function starFerry(ui) {
     if (auto) simulation.resume(); else simulation.pause();
     if (cols<30 || rows<12) return h(Text,{},'Need 30x12. Q quits.');
     const {game,boat,describe}=trip,{world,scene}=game;
-    const slot=Math.min(maxTier(),selected),tier=tiers[slot];
+    const tier=tierAt(),slot=tiers.indexOf(tier);
     const row=(y,fg,text,bg=0)=>h(Text,{w:cols,h:1,y,fg,bg,align:'center'},text);
     const title=['STAR FERRY',labels[slot],scene==='inlet'?'Inlet':'Sound',world.get(boat,'cargo')+'/4'].join(cols<36?' ':'  ');
     const header=createSurface(cols,1),accent=scene==='inlet'?4:5;
@@ -131,7 +134,7 @@ export default function starFerry(ui) {
         if (trip.arrived()) trip=voyage();
         auto=!auto;
       }
-      if (ch==='t') selected=(selected+1)%(maxTier()+1);
+      if (ch==='t') selected=tierAt(1);
       if (ch==='q' || key.name==='escape') ctx.exit();
     },
     simulation:{tickRate:5,maxFPS:5,update() {

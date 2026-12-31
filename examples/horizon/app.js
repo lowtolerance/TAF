@@ -1,5 +1,6 @@
 // A cell is two square pixels. The upper half-block supplies the top color
 // and the background supplies the lower one, on the web and in a real TTY.
+import { createElement as h, runView } from '@lowtolerance/taf';
 import { hex, lerpColor } from '@lowtolerance/taf/term/screen';
 
 const scenes = [
@@ -8,6 +9,13 @@ const scenes = [
   ['Rose Summit','06:15','654475 b36491 f58994 ffc28d fff9d9 ba647c 8b4768 55345b 332244 15132d'],
   ['Midnight','23:06','0c1030 24245f 5556aa a991d5 ffe7fa 524485 373572 25234e 191938 090c20'],
 ].map(([title,time,colors]) => ({title,time,palette:colors.split(' ').map(hex)}));
+
+const descriptions = [
+  'A golden sunset reflects on a lake between dark pines.',
+  'A pale sun rises above blue ridges and turquoise water.',
+  'Pink light spills over the peaks onto a quiet lake.',
+  'The moon shines over violet mountains and a starry lake.',
+];
 
 function noise(n) {
   const value = Math.sin(n*17.719+3.81)*9517;
@@ -91,6 +99,23 @@ function landscape(w,h,index,tick) {
 
 export default async function horizon(ui) {
   let index = 0, tick = 0, paused = false, fullscreen = false;
+  function handle(key) {
+    const ch = key.ch?.toLowerCase();
+    if (key.name === 'escape' || ch === 'q') return true;
+    if (key.name === 'left') index = (index+3)%4;
+    if (key.name === 'right') index = (index+1)%4;
+    if (ch === ' ') paused = !paused;
+    if (ch === 'h') fullscreen = !fullscreen;
+  }
+  // Present real text to the reader without scheduling any animation.
+  if (ui.capabilities.plain) return runView(ui,()=>{
+    const {title,time} = scenes[index];
+    return h('column',{},
+      h('text',{},fullscreen ? 'Labels hidden' : 'Horizon - '+title+' '+time),
+      h('text',{},descriptions[index]),
+      h('text',{},'Left/Right change scene. Space '+(paused ? 'resume (paused).' : 'pause.')),
+      h('text',{},'H '+(fullscreen ? 'show' : 'hide')+' labels. Q or Esc quit.'));
+  },{onKey({key},ctx) { if (handle(key)) ctx.exit(index); }});
   for (;;) {
     const {screen:s,cols:w,rows} = ui;
     const {title,time,palette} = scenes[index];
@@ -117,11 +142,6 @@ export default async function horizon(ui) {
     ui.flush();
     const key = await ui.key(paused ? undefined : 160);
     if (!key) { tick++; continue; }
-    const ch = key.ch?.toLowerCase();
-    if (key.name === 'escape' || ch === 'q') return index;
-    if (key.name === 'left') index = (index+3)%4;
-    if (key.name === 'right') index = (index+1)%4;
-    if (ch === ' ') paused = !paused;
-    if (ch === 'h') fullscreen = !fullscreen;
+    if (handle(key)) return index;
   }
 }

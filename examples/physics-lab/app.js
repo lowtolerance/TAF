@@ -1,6 +1,6 @@
 import {describeInspector,drawInspector} from './inspector.js';
 import {replayView} from './replay.js';
-import {Bitmap,createElement as h,createSurface,presentationTier,runView} from '@lowtolerance/taf';
+import {Bitmap,createElement as h,createSurface,presentationTiers,runView} from '@lowtolerance/taf';
 import {createLab} from './lab.js';
 import {createStage} from './stage.js';
 import {createPanel} from './panel.js';
@@ -14,7 +14,6 @@ export const touchKeys=[
 
 const tiers=['ansi16','indexed256','truecolor','graphics'];
 const names=['ANSI 16','256 COLOR','TRUECOLOR','PIXELS'];
-const breaks={rgb:{client:{color:'truecolor'}},indexed:{client:{color:256}},plain:{client:{plain:true}}};
 const common=[
   'U Undertow  A Rally  M Breach Y Foundry',
   'X Skyline   D 2D/3D   R reset',
@@ -201,37 +200,38 @@ export function createDisplay() {
 // transport access is needed here. The default app owns a private room.
 export async function playLab(ui,room,{graphics='text'}={}) {
   const player=room.join(), display=createDisplay();
-  let choice=0, allowed=[0], help=false;
-  function view({cols,rows,active},encoding) {
+  let choice='ansi16', help=false;
+  function tierAt(caps,step=0) {
+    // The host opts in once. Only a current grant can keep pixels active.
+    const modes=presentationTiers(caps,graphics==='text'?'text':caps.graphicsMode);
+    const current=Math.max(0,modes.indexOf(choice));
+    return modes[(current+step)%modes.length];
+  }
+  function view({cols,rows}) {
     if(cols<40||rows<14) return h('text',{},'Resize to 40x14. Q quits.');
-    const plain=active.includes('plain');
-    const caps={encoding,plain,color:active.includes('rgb')?'truecolor':active.includes('indexed')?256:16};
-    const max=tiers.indexOf(presentationTier(caps));
-    allowed=Array.from({length:max+1},(_,i)=>i);
-    if(presentationTier(caps,graphics)==='graphics') allowed.push(3);
-    const index=allowed.includes(choice)?choice:0;
+    const caps=ui.capabilities,tier=tierAt(caps);
     const view=player.replay?replayView(player):{room,player};
     const {bay,replayLabel}=view.room;
     const detail=[replayLabel,summary(view.room,view.player),describeInspector(bay,view.player)].filter(Boolean).join(' ');
     if(help) return h('text',{fg:14},[(replayLabel?' REPLAY':bay.skyline?' SKYLINE':bay.undertow?' UNDERTOW':bay.yard?' FOUNDRY':bay.ride?' RALLY':bay.course?' BREACH':' PHYSICS LAB')+'   /   CONTROLS',
       '',...(replayLabel?replayKeys:bay.skyline?skyKeys:bay.undertow?tideKeys:bay.yard?yardKeys:bay.ride?rallyKeys:bay.course?courseKeys:controls)].join('\n'));
-    if(plain) return h('text',{},'Physics Lab\n'+detail+'\n'+
+    if(caps.plain) return h('text',{},'Physics Lab\n'+detail+'\n'+
       (replayLabel?'Arrows scrub. V returns live.':bay.skyline?'Arrows change speed and lane. G skips district. X returns.':bay.undertow?'Space fires. B buoy. C crate. K save. L load.':bay.yard?'Arrows move and choose material. B ball. C crate.':bay.ride?'S brake.':bay.course?'Arrows walk and aim. Space jump. F fire.':
         'B ball, C crate, Space blast. M Breach. A Rally. Y Foundry. U Undertow. X Skyline.')+' I inspect. V replay. H help. Q quit.');
-    const frame=display(view.room,view.player,tiers[index],cols,rows);
+    const frame=display(view.room,view.player,tier,cols,rows);
     const props={id:'bay',frame,describe:()=>detail+' Press H for controls.'};
-    if(index===3) return h(Bitmap,{...props,w:cols,h:rows});
+    if(tier==='graphics') return h(Bitmap,{...props,w:cols,h:rows});
     return h('surface',{...props,w:frame.cols,h:frame.rows});
   }
   try {
-    return await runView(ui,ctx=>h('container',{breakpoints:breaks},size=>view(size,ctx.encoding)),{
+    return await runView(ui,view,{
       simulation:{tickRate:60,maxFPS:ui.reducedMotion?5:24,maxSteps:8,update:()=>player.update()},
       onKey({key},ctx) {
         const k=key.ch?.toLowerCase() || key.name;
         if(k==='q'||k==='escape') return ctx.exit();
         if(k==='h') help=!help;
         else if(help) return;
-        else if(k==='t') choice=allowed[(allowed.indexOf(choice)+1)%allowed.length];
+        else if(k==='t') choice=tierAt(ui.capabilities,1);
         else player.input(k==='space'?' ':k);
       },
     });

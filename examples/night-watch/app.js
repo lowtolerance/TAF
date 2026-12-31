@@ -1,4 +1,4 @@
-import {Bitmap,Layer,Surface,Text,createElement as h,createSurface,presentationTier,runView} from '@lowtolerance/taf';
+import {Bitmap,Layer,Surface,Text,createElement as h,createSurface,presentationTier,presentationTiers,runView} from '@lowtolerance/taf';
 import {createRenderer2D} from '@lowtolerance/taf/2d';
 import {createWatch,directions,height,width,wall} from './simulation.js';
 import {bitmap,cells,facingName,pixels} from './art.js';
@@ -28,15 +28,18 @@ function report(watch,inspect) {
 }
 
 export default function nightWatch(ui) {
-  let watch=createWatch(), inspect=0, screen, selected=ui.capabilities.graphicsMode==='web' ? 0 : 3;
+  let watch=createWatch(), inspect=0, screen, selected=ui.capabilities.graphicsMode==='web'?'ansi16':presentationTier(ui.capabilities);
+  function tierAt(step=0) {
+    const caps=ui.capabilities, choices=presentationTiers(caps,caps.graphicsMode==='web'?'web':'text');
+    const tier=choices.includes(selected)?selected:presentationTier(caps);
+    return choices[(choices.indexOf(tier)+step)%choices.length];
+  }
   const tiers=['ansi16','indexed256','truecolor','graphics'];
   const labels=['ANSI 16','ANSI 256','RGB','PIXEL'];
-  const maxTier=()=>tiers.indexOf(presentationTier(ui.capabilities,
-    ui.capabilities.graphicsMode==='web' ? 'web' : 'text'));
   return runView(ui,({cols,rows})=>{
     if (cols<width*2 || rows<height+4) return h(Text,{},'Need 38x14. Q quits.');
     const {game:{world},guards,player}=watch;
-    const slot=Math.min(selected,maxTier()), tier=tiers[slot];
+    const tier=tierAt(),slot=tiers.indexOf(tier);
     const graphics=tier==='graphics';
     const describe=()=>report(watch,inspect);
     const frame=graphics ? bitmap(watch,inspect,screen??=createRenderer2D({...pixels,tier})) :
@@ -91,7 +94,7 @@ export default function nightWatch(ui) {
     onKey({key},ctx) {
       const ch=key.ch?.toLowerCase();
       if (ch==='r') { watch=createWatch(); inspect=0; }
-      if (ch==='t') selected=(selected+1)%(maxTier()+1);
+      if (ch==='t') selected=tierAt(1);
       if (ch==='i') inspect=(inspect+1)%3;
       if (ch==='x') watch.move('whistle');
       if (ch===' ' || key.name==='space') watch.move('wait');
