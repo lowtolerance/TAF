@@ -79,6 +79,8 @@ function interactive(ctx, signal) {
 
 export function sshTransport(socket, {Server, hostKeys, authenticate, authorizePublicKey, setupMs = 15000}, onConnect) {
   deadline(setupMs,60000);
+  // Small SSH channel messages must not wait on the peer's delayed ACK.
+  socket.setNoDelay?.(true);
   const methods = typeof authorizePublicKey === 'function'
     ? (authenticate ? ['publickey',...legacy] : ['publickey']) : legacy;
   const server = new Server({hostKeys, keepaliveInterval:30000, keepaliveCountMax:2});
