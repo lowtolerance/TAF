@@ -6,6 +6,9 @@ import {randomUUID} from 'node:crypto';
 // Only objects created and frozen here may skip decoding. A parsed keyframe
 // (even one frozen by the caller) gets its own validated copy.
 const frames = new WeakSet(), poses = new WeakSet();
+const topologies = new WeakMap();
+const kinds = new Set(['mesh','rope','cloth','flag','curtain','net','jelly','rubber','flesh','metal']);
+const empty = Object.freeze([]);
 function check(valid, field) {
   if (!valid) throw TypeError('Invalid physics ' + field);
 }
@@ -72,6 +75,69 @@ function joint(link, d, endpoints) {
   return Object.freeze(result);
 }
 
+// Topology changes independently of poses. Only validated, immutable graphs
+// can be reused, and only for their original simplex dimension.
+function topology(value, d) {
+  if (topologies.get(value) === d) return value;
+  const {id:key,kind} = value;
+  check(id(key) && kinds.has(kind), 'deformable');
+  check(Array.isArray(value.nodes) && value.nodes.length > 0 && value.nodes.length <= 1024 &&
+    Array.isArray(value.links) && value.links.length <= 16384 &&
+    Array.isArray(value.cells) && value.cells.length <= 8192, 'deformable size');
+  const members = new Set(), edges = new Set(), simplices = new Set();
+  const nodes = list(value.nodes, n => {
+    check(id(n) && !members.has(n), 'deformable node');
+    members.add(n);
+    return n;
+  });
+  const pair = (a,b) => a < b ? a+':'+b : b+':'+a;
+  const links = list(value.links, link => {
+    check(Array.isArray(link) && link.length === 3, 'deformable link');
+    const [a,b,length] = link;
+    check(a !== b && members.has(a) && members.has(b) && positive(length) &&
+      !edges.has(pair(a,b)), 'deformable edge');
+    edges.add(pair(a,b));
+    return Object.freeze([a,b,length]);
+  });
+  const cells = list(value.cells, cell => {
+    check(Array.isArray(cell) && cell.length === d+1, 'deformable cell');
+    const vertices = list(cell, n => {
+      check(members.has(n), 'deformable vertex');
+      return n;
+    });
+    // A cut edge must also retire each incident simplex. Self-edges are
+    // illegal, so this rejects repeated vertices as well.
+    for (let i=0; i<vertices.length; i++) for (let j=0; j<i; j++)
+      check(edges.has(pair(vertices[i],vertices[j])), 'deformable cell edge');
+    const key = [...vertices].sort((a,b) => a-b).join(':');
+    check(!simplices.has(key), 'duplicate deformable cell');
+    simplices.add(key);
+    return vertices;
+  });
+  const result = Object.freeze({id:key,kind,nodes,links,cells});
+  topologies.set(result,d);
+  return result;
+}
+
+function meshes(values, d, bodies) {
+  check(Array.isArray(values) && values.length <= bodies.size, 'deformables');
+  const used = new Set();
+  let last = 0;
+  return list(values, value => {
+    const mesh = topology(value,d);
+    check(mesh.id > last, 'deformable order');
+    last = mesh.id;
+    // Recheck ownership even when a delta only removes or replaces a body.
+    for (const n of mesh.nodes) {
+      const node = bodies.get(n);
+      check(!used.has(n) && node?.shape === 'ball' && node.type !== 'kinematic' &&
+        !node.sensor, 'deformable body');
+      used.add(n);
+    }
+    return mesh;
+  });
+}
+
 export function readPhysicsSnapshot(value) {
   if (frames.has(value)) return value;
   const {worldId,revision,dimensions:d,tickRate,tick} = value;
@@ -87,7 +153,9 @@ export function readPhysicsSnapshot(value) {
     return body;
   });
   const endpoints = (a,b) => a !== b && ids.has(a) && ids.has(b);
+  const deformables = value.deformables === undefined ? empty : meshes(value.deformables,d,ids);
   const result = Object.freeze({worldId,revision,dimensions:d,tickRate,tick,gravity:vector(value.gravity,d),bodies,
+    ...(deformables.length ? {deformables} : {}),
     joints:list(value.joints,j => joint(j,d,endpoints)),
     contacts:list(value.contacts, ({type,a,b}) => {
       check(endpoints(a,b) && !ids.get(a).sensor && !ids.get(b).sensor &&
@@ -120,6 +188,16 @@ export function createSnapshotReader() {
   // Fixed colliders cannot move or change shape. Retain one validated pose
   // per live handle, without pinning retired terrain or recycled solver ids.
   const templates = new WeakMap();
+  const graphs = new WeakMap();
+  function captureMeshes(world) {
+    const active = world.deformables;
+    if (!active?.length) return;
+    return active.map(mesh => {
+      const source = mesh.snapshot();
+      if (!graphs.has(source)) graphs.set(source,topology(source,world.dimensions));
+      return graphs.get(source);
+    });
+  }
   function capture(body,d) {
     const template = templates.get(body);
     if (!template) {
@@ -142,6 +220,7 @@ export function createSnapshotReader() {
     worldId:worldId ??= randomUUID(), revision:++revision,
     dimensions:world.dimensions, tickRate:world.tickRate, tick:world.tick, gravity:world.gravity,
     bodies:world.bodies.map(body => capture(body,world.dimensions)),
+    deformables:captureMeshes(world),
     joints:world.joints.map(link), contacts:world.contacts.map(link),
     triggers:world.triggers.map(({type,sensor,other}) => ({type,sensor:sensor.id,other:other.id})),
     breaks:world.breaks.map(({joint:{type,a,b},speed}) => ({type,a:a.id,b:b.id,speed})),
@@ -176,6 +255,10 @@ export function diffPhysicsSnapshots(base, next) {
   const delta = {worldId:next.worldId,baseRevision:base.revision,revision:next.revision,tick:next.tick,
     bodies:Object.freeze(bodies),removed:Object.freeze(removed)};
   for (const key of extras) if (!same(base[key],next[key])) delta[key] = next[key];
+  // Pose-only ticks omit the graph. An explicit [] clears the final mesh.
+  const a = base.deformables ?? empty, b = next.deformables ?? empty;
+  if (a.length !== b.length || (a !== b && b.some((mesh,i) => !same(a[i],mesh))))
+    delta.deformables = b;
   return Object.freeze(delta);
 }
 
@@ -196,5 +279,9 @@ export function applyPhysicsDelta(base, delta) {
   }
   const next = {...base,revision,tick,bodies:[...byId.values()]};
   for (const key of extras) if (Object.hasOwn(delta,key)) next[key] = delta[key];
+  if (Object.hasOwn(delta,'deformables')) {
+    check(Array.isArray(delta.deformables), 'deformables');
+    next.deformables = delta.deformables;
+  }
   return readPhysicsSnapshot(next);
 }

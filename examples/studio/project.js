@@ -78,7 +78,7 @@ export function referenceProject(index=0) {
   };
   const physics = folder==='physics-lab';
   const sources = folder==='game-studio' ? ['app.js','art.js','desk.js','panel.js','page.js'] : physics ?
-    ['app.js','lab.js','inspector.js','replay.js','breach.js','ride.js','track.js','yard.js','foundry.js','undertow.js','harbor.js','skyline.js','prediction.js','city.js','stage.js','panel.js'] :
+    ['app.js','lab.js','inspector.js','replay.js','breach.js','ride.js','track.js','yard.js','foundry.js','undertow.js','harbor.js','skyline.js','prediction.js','city.js','silkworks.js','loom.js','stage.js','panel.js'] :
     [['bitmap','scene3d','lantern-run'].includes(folder) ? 'app.js' : 'app.jsx'];
   const files = sources.map(source=>folder+'/'+source);
   return {

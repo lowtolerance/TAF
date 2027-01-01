@@ -13,6 +13,18 @@ type SerializedJoint<J> = J extends unknown
 export type PhysicsSnapshotBody<D extends Dimensions = Dimensions> = SerializedBody<PhysicsBody<D>>;
 export type PhysicsSnapshotJoint<D extends Dimensions = Dimensions> = SerializedJoint<PhysicsJoint<D>>;
 
+export type DeformableKind = 'mesh' | 'rope' | 'cloth' | 'flag' | 'curtain' | 'net' |
+  'jelly' | 'rubber' | 'flesh' | 'metal';
+/** All node references are world body IDs, including those in links and cells. */
+export interface DeformableSnapshot<D extends Dimensions = Dimensions> {
+  readonly id: number;
+  readonly kind: DeformableKind;
+  readonly nodes: readonly number[];
+  readonly links: readonly (readonly [a: number, b: number, restLength: number])[];
+  readonly cells: readonly (D extends 2
+    ? readonly [number,number,number] : readonly [number,number,number,number])[];
+}
+
 /** JSON-safe render state. Contact endpoints are live ids. Impact ids may already be retired. */
 export interface PhysicsSnapshot<D extends Dimensions = Dimensions> {
   readonly worldId: string;
@@ -23,6 +35,8 @@ export interface PhysicsSnapshot<D extends Dimensions = Dimensions> {
   readonly tick: number;
   readonly gravity: PhysicsVector<D>;
   readonly bodies: readonly PhysicsSnapshotBody<D>[];
+  /** Absent for worlds without deformables. */
+  readonly deformables?: readonly DeformableSnapshot<D>[];
   readonly joints: readonly PhysicsSnapshotJoint<D>[];
   readonly contacts: readonly Readonly<{type: 'start' | 'end'; a: number; b: number}>[];
   readonly triggers: readonly Readonly<{type: 'enter' | 'exit'; sensor: number; other: number}>[];
@@ -38,6 +52,8 @@ export interface PhysicsDelta<D extends Dimensions = Dimensions> {
   /** New or changed bodies in ascending id order. */
   readonly bodies: PhysicsSnapshot<D>['bodies'];
   readonly removed: readonly number[];
+  /** Replacement topology, omitted when unchanged. An empty list clears all meshes. */
+  readonly deformables?: readonly DeformableSnapshot<D>[];
   readonly gravity?: PhysicsVector<D>;
   readonly joints?: PhysicsSnapshot<D>['joints'];
   readonly contacts?: PhysicsSnapshot<D>['contacts'];

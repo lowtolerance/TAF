@@ -1,3 +1,4 @@
+import {createSilkworks} from './silkworks.js';
 import {createSkyline} from './skyline.js';
 import {createUndertow} from './undertow.js';
 import {createYard} from './yard.js';
@@ -130,7 +131,8 @@ export async function createLab({undertow}={}) {
   function switchBay(index) {
     current=index;
     const create=current>=6?createYard:current>=4?createRally:createCourse;
-    bays[current]??=current>=10?createSkyline(factories[current&1](),members):current>=8?createUndertow(factories[current&1],2+(current&1)):
+    bays[current]??=current>=12?createSilkworks(factories[current&1]()):
+      current>=10?createSkyline(factories[current&1](),members):current>=8?createUndertow(factories[current&1],2+(current&1)):
       create(worlds[current],members);
     const bay=bays[current];
     if(bay.skyline) bay.act(null);
@@ -153,7 +155,8 @@ export async function createLab({undertow}={}) {
       // packet-supplied id. Reject gaps so a retransmission cannot double fire.
       submit(sequence,key) {
         if(!members.has(player) || !Number.isSafeInteger(sequence) || sequence!==ack+1) return false;
-        const allowed=bays[current].skyline?['left','right','up','down','s','enter',' ']:
+        const allowed=bays[current].silkworks?['left','right','c','s','enter',' ']:
+          bays[current].skyline?['left','right','up','down','s','enter',' ']:
           bays[current].undertow?['left','right','up','down','s','enter',' ','f','b','c','g','w']:
           bays[current].yard?['left','right','up','down','s','enter',' ','b','c','g']:
           ['left','right','up','down','w','s','f','enter',' ','k','b','c'];
@@ -193,17 +196,18 @@ export async function createLab({undertow}={}) {
         dirty=true;
         if(key==='d') switchBay(current^1);
         else if(key==='m') switchBay((current&1)+(bays[current].course?0:2));
+        else if(key==='z') switchBay((current&1)+(bays[current].silkworks?0:12));
         else if(key==='x') switchBay((current&1)+(bays[current].skyline?0:10));
         else if(key==='u') switchBay((current&1)+(bays[current].undertow?0:8));
         else if(key==='y') switchBay((current&1)+(bays[current].yard?0:6));
         else if(key==='a') switchBay((current&1)+(bays[current].ride?0:4));
         else if(key==='p' && !bays[current].ended) paused=!paused;
         else if(key==='n' && paused) step();
-        else if(bays[current].skyline || bays[current].undertow || bays[current].yard || bays[current].course || bays[current].ride) player.notice=bays[current].act(key,player);
+        else if(bays[current].silkworks || bays[current].skyline || bays[current].undertow || bays[current].yard || bays[current].course || bays[current].ride) player.notice=bays[current].act(key,player);
         else if(key==='left'||key==='right') player.x=limit(player.x+(key==='left'?-1:1),-11,11);
         else if(key==='w'||key==='s') player.z=limit(player.z+(key==='s'?-1:1),-2,2);
         else player.notice=bays[current].act(key,player);
-        if(['a','u','x','y','m','d','r','l','k'].includes(key) || (bays[current].skyline && key==='g')) capture();
+        if(['a','z','u','x','y','m','d','r','l','k'].includes(key) || (bays[current].skyline && key==='g')) capture();
       },
       leave(){
         if(!members.delete(player)) return;

@@ -1,3 +1,4 @@
+import {paintLoom} from './loom.js';
 import {paintCity} from './city.js';
 import {paintHarbor} from './harbor.js';
 import {paintFoundry} from './foundry.js';
@@ -405,10 +406,10 @@ export function createStage(tier,cols,rows) {
   let fixed,course,paintCourse;
   const models=new WeakMap();
   return function render(bay,player) {
-    if(bay.skyline || bay.ride || bay.yard || bay.undertow){
+    if(bay.silkworks || bay.skyline || bay.ride || bay.yard || bay.undertow){
       scene.children.length=0;
       fixed=undefined;
-      const paint=bay.skyline?paintCity:bay.undertow?paintHarbor:bay.yard?paintFoundry:paintTrack;
+      const paint=bay.silkworks?paintLoom:bay.skyline?paintCity:bay.undertow?paintHarbor:bay.yard?paintFoundry:paintTrack;
       const camera=paint(scene,bay,player,detail,{link,pose,orb,aspect,cols});
       return instrument(view,scene,camera,bay,player,cols,rows,detail);
     }

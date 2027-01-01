@@ -90,12 +90,20 @@ try {
     const vector = n === 2 ? '[1, 0]' : '[1, 0, 0]';
     writeFileSync(join(dir, n+'.ts'), `
       import {createPhysicsWorld,createPhysicsRegions,createVoxelTerrain,createPhysicsStream,createPhysicsReplica,
-        createRagdoll,createStructure,createSoftBody,createPhysicsFactory,createPhysicsTimeline,
+        createRagdoll,createStructure,createSoftBody,createDeformable,createPhysicsFactory,createPhysicsTimeline,
         type PhysicsCommand,type PhysicsVector} from '@lowtolerance/taf/physics';
       import {createWorld} from '@lowtolerance/taf/voxel/world';
       import * as single from '@lowtolerance/taf/physics/${n}d';
       const make = await single.createPhysicsFactory();
       const fixed: single.PhysicsWorld<${n}> = make();
+      const gel = single.createDeformable(fixed,{kind:'jelly',
+        position:${n===2?'[0,0]':'[0,0,0]'},size:${n===2?'[3,1]':'[3,1,1]'},
+        resolution:${n===2?'[4,2]':'[4,2,2]'}});
+      if (!gel.cut(0,0) || gel.groups().length!==2) throw Error('Missing mesh split');
+      fixed.step();
+      if (fixed.snapshot().deformables?.[0].id!==gel.id) throw Error('Lost deformable');
+      gel.free();
+      if (fixed.deformables.length || fixed.bodies.length) throw Error('Leaked fragments');
       fixed.free();
       if (false) {
         // @ts-expect-error This entry only accepts its own dimension.
@@ -141,6 +149,9 @@ try {
         map.update([v(24000)]);
         if(map.stats.evicted!==1||map.regions[0].x!==1500) throw Error('Failed to stream terrain');
         map.free();
+        const flag=createDeformable(lab,{kind:'flag',position:v(),size:v(4,2),resolution:v(5,3,1)});
+        if (flag.snapshot().nodes.length!==15) throw Error('Invalid flag');
+        flag.free();
         const gate = lab.ball({type:'fixed',radius:1,sensor:true,layer:2,mask:4});
         const target = lab.capsule({radius:.3,halfHeight:.4,layer:4,mask:2,
           material:'rubber',frictionCombine:'min',restitutionCombine:'max'});

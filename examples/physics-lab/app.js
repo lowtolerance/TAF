@@ -16,7 +16,7 @@ const tiers=['ansi16','indexed256','truecolor','graphics'];
 const names=['ANSI 16','256 COLOR','TRUECOLOR','PIXELS'];
 const common=[
   'U Undertow  A Rally  M Breach Y Foundry',
-  'X Skyline   D 2D/3D   R reset',
+  'Z Silkworks  X Skyline  D 2/3D  R reset',
   'P pause/run   N single step   T tier',
   'I inspect   [ ] select   J push',
   'V replay/live   H close help   Q quit',
@@ -57,6 +57,15 @@ const yardKeys=[
   'G              Reverse rotors',
   ...common,
 ];
+const silkKeys=[
+  '1 Flag    2 Jelly    3 Metal',
+  'Up / Down      Change sample',
+  'Space or S     Gust or launch',
+  'Left / Right   Move the cutting guide',
+  'C              Cut at the guide',
+  'Z returns to the sandbox.',
+  ...common,
+];
 const skyKeys=[
   'Fly through the yellow rings.',
   'Space / S  Climb  L/R  Slow / fast',
@@ -86,6 +95,12 @@ const replayKeys=[
   'V              Return to live room',
   'H / Q          Close help / quit',
 ];
+function silkStatus(bay,wide) {
+  const {kind,guide,groups,gust,flash}=bay.fabric;
+  const cut=flash?' CUT':gust?' GUST':'';
+  return ' '+kind.toUpperCase()+'  PIECES '+groups+'  GUIDE X'+guide+cut+
+    (wide?'    NODES '+bay.pieces.size+'    LINKS CUT '+bay.hits:'');
+}
 function skyStatus(bay,player,wide) {
   const p=bay.pilots.get(player), stats=bay.regions.stats;
   const info=p?(p.done?' FINISH':p.flash?' HIT':' FLY')+' '+Math.floor(p.body.position[0])+'M  RINGS '+p.score:
@@ -123,6 +138,14 @@ function courseStatus(bay,player) {
 }
 function summary(room,player) {
   const {bay,paused}=room;
+  if(bay.silkworks) {
+    const {kind,groups,guide,gust}=bay.fabric;
+    const heights=Array.from(bay.pieces.keys(),node=>node.position[1]);
+    const span=Math.min(...heights).toFixed(1)+' to '+Math.max(...heights).toFixed(1);
+    return 'Silkworks '+bay.dimensions+'D '+(paused?'paused':'live')+'. '+kind+
+      (gust?' in a gust':'')+'. '+groups+(groups===1?' piece':' pieces')+' spanning '+span+
+      ' metres above the floor. Guide X '+guide+'. '+bay.hits+' links cut. '+player.notice;
+  }
   if(bay.skyline) return 'Skyline '+bay.dimensions+'D '+(paused?'paused':'live')+'.'+skyStatus(bay,player,true)+
     '. Fly through the yellow rings. Space climbs. '+player.notice;
   if(bay.undertow) return 'Undertow '+bay.dimensions+'D '+(paused?'paused':'live')+'.'+tideStatus(bay,true)+
@@ -165,18 +188,20 @@ export function createDisplay() {
     const wide=w>=72;
     const label=wide?'  /  '+dims+'   '+state+'    '+room.players+' ONLINE':' '+dims+' '+state;
     frame.fill(0,0,w,1,' ',{bg:4});
-    const name=room.replayLabel||(bay.skyline?'   SKYLINE':bay.undertow?'   UNDERTOW':bay.yard?'   FOUNDRY':bay.ride?'    RALLY':bay.course?'   BREACH':' PHYSICS LAB');
+    const name=room.replayLabel||(bay.silkworks?'  SILKWORKS':bay.skyline?'   SKYLINE':bay.undertow?'   UNDERTOW':bay.yard?'   FOUNDRY':bay.ride?'    RALLY':bay.course?'   BREACH':' PHYSICS LAB');
     frame.put(0,0,name.padEnd(14),{fg:0,bg:6});
     frame.put(room.replayLabel?14:13,0,label,{fg:15,bg:4});
     frame.put(w-title.length-2,0,' '+title+' ',{fg:11,bg:4});
     const stats=wide?' GRAVITY '+bay.gravity+'   PARTS '+bay.pieces.size+'   HITS '+bay.hits+'   CHUTE X'+player.x+depth
       :' G'+bay.gravity+'  N'+bay.pieces.size+'  HIT '+bay.hits+'  X'+player.x+depth;
     frame.fill(0,hgt+1,w,1,' ',{bg:4});
-    const info=bay.skyline?skyStatus(bay,player,wide):bay.undertow?tideStatus(bay,wide):bay.yard?yardStatus(bay,wide):bay.ride?' '+rallyStatus(bay.cars.get(player))+(wide?'     SUSPENSION / DISTANCE':''):bay.course?' '+courseStatus(bay,player)+(wide?'     REACH THE GREEN EXIT':''):stats;
+    const info=bay.silkworks?silkStatus(bay,wide):bay.skyline?skyStatus(bay,player,wide):bay.undertow?tideStatus(bay,wide):bay.yard?yardStatus(bay,wide):bay.ride?' '+rallyStatus(bay.cars.get(player))+(wide?'     SUSPENSION / DISTANCE':''):bay.course?' '+courseStatus(bay,player)+(wide?'     REACH THE GREEN EXIT':''):stats;
     frame.put(0,hgt+1,player.notice?' '+player.notice:info,{fg:player.notice?11:15,bg:4});
     frame.fill(0,hgt+2,w,2,' ',{bg:0});
     const hints=room.replayLabel?
-      [' Arrows scrub  P play/pause  N next',' V live   I inspect   T tier   H help']:bay.skyline?
+      [' Arrows scrub  P play/pause  N next',' V live   I inspect   T tier   H help']:bay.silkworks?
+      [' Space '+(bay.fabric.kind==='flag'?'gust':'toss')+'  L/R guide  C cut'+(wide?'    1 Flag   2 Jelly   3 Metal':'  1-3 pick'),
+       wide?' Up/Down sample  R reset  D 2/3D  Z lab  I inspect  V replay  T tier  H':' R reset  D 2/3D  Z lab  V replay H help']:bay.skyline?
       [wide?' Space climb   L/R slow/fast   Up/Down lane in 3D   G next district':' Space climb   L/R speed   G district',
        wide?' Fly through yellow rings   X sandbox  D 2/3D  V replay  T tier  H help':' X lab  D 2/3D  V replay  T tier  H help']:bay.undertow?
       [wide?' Space fire  Up/Down aim  L/R chute  B buoy  C crate  G current  W gust':' Space fire  L/R chute  B buoy  C crate',
@@ -188,7 +213,7 @@ export function createDisplay() {
       [wide?' Left/Right walk   Up/Down aim   W/S depth   Space jump   F fire':' Arrows move/aim  Space jump  F fire',
        wide?' M sandbox  A rally  D 2/3D  I inspect  V replay  T tier  H help  Q quit':' M lab  D 2/3D  R reset  T tier  H help']:
       [wide?' Arrows aim   B ball   C crate   Space blast   K kick   G gravity':' Arrows aim  B ball  C crate  SPC blast',
-       wide?' X Skyline  U Undertow  Y Foundry  M Breach  A Rally  D 2/3D  V replay  H':' X Skyline  U Undertow  A Rally  H more'];
+       wide?' Z Silkworks  X Skyline  U Undertow  Y Foundry  A Rally  V replay  H help':' Z Silkworks  X Skyline  U Undertow  H'];
     frame.put(0,hgt+2,hints[0],{fg:11,bg:0});
     frame.put(0,hgt+3,hints[1],{fg:14,bg:0});
     drawInspector(frame,room,player);
@@ -213,11 +238,13 @@ export async function playLab(ui,room,{graphics='text'}={}) {
     const view=player.replay?replayView(player):{room,player};
     const {bay,replayLabel}=view.room;
     const detail=[replayLabel,summary(view.room,view.player),describeInspector(bay,view.player)].filter(Boolean).join(' ');
-    if(help) return h('text',{fg:14},[(replayLabel?' REPLAY':bay.skyline?' SKYLINE':bay.undertow?' UNDERTOW':bay.yard?' FOUNDRY':bay.ride?' RALLY':bay.course?' BREACH':' PHYSICS LAB')+'   /   CONTROLS',
-      '',...(replayLabel?replayKeys:bay.skyline?skyKeys:bay.undertow?tideKeys:bay.yard?yardKeys:bay.ride?rallyKeys:bay.course?courseKeys:controls)].join('\n'));
+    if(help) return h('text',{fg:14},[(replayLabel?' REPLAY':bay.silkworks?' SILKWORKS':bay.skyline?' SKYLINE':bay.undertow?' UNDERTOW':bay.yard?' FOUNDRY':bay.ride?' RALLY':bay.course?' BREACH':' PHYSICS LAB')+'   /   CONTROLS',
+      '',...(replayLabel?replayKeys:bay.silkworks?silkKeys:bay.skyline?skyKeys:bay.undertow?tideKeys:bay.yard?yardKeys:bay.ride?rallyKeys:bay.course?courseKeys:controls)].join('\n'));
     if(caps.plain) return h('text',{},'Physics Lab\n'+detail+'\n'+
-      (replayLabel?'Arrows scrub. V returns live.':bay.skyline?'Arrows change speed and lane. G skips district. X returns.':bay.undertow?'Space fires. B buoy. C crate. K save. L load.':bay.yard?'Arrows move and choose material. B ball. C crate.':bay.ride?'S brake.':bay.course?'Arrows walk and aim. Space jump. F fire.':
-        'B ball, C crate, Space blast. M Breach. A Rally. Y Foundry. U Undertow. X Skyline.')+' I inspect. V replay. H help. Q quit.');
+      (replayLabel?'Arrows scrub. V returns live.':bay.silkworks?
+        'Left or right moves the guide. C cuts. Space blows or tosses. 1 flag, 2 jelly, 3 metal. R resets. Z returns.':
+        bay.skyline?'Arrows change speed and lane. G skips district. X returns.':bay.undertow?'Space fires. B buoy. C crate. K save. L load.':bay.yard?'Arrows move and choose material. B ball. C crate.':bay.ride?'S brake.':bay.course?'Arrows walk and aim. Space jump. F fire.':
+        'B ball, C crate, Space blast. M Breach. A Rally. Y Foundry. U Undertow. X Skyline. Z Silkworks.')+' I inspect. V replay. H help. Q quit.');
     const frame=display(view.room,view.player,tier,cols,rows);
     const props={id:'bay',frame,describe:()=>detail+' Press H for controls.'};
     if(tier==='graphics') return h(Bitmap,{...props,w:cols,h:rows});

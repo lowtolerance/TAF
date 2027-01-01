@@ -3,6 +3,7 @@
 export function labState(bay,members,paused) {
   const state={paused,hits:bay.hits,pieces:Array.from(bay.pieces,([body,kind])=>[body.id,kind]),
     players:Array.from(members,p=>({id:p.id,x:p.x,z:p.z,ack:p.ack}))};
+  if(bay.silkworks) Object.assign(state,{silkworks:true,fabric:bay.fabric});
   if(bay.skyline) Object.assign(state,{skyline:true,start:bay.start,regions:bay.regions.stats,
     pilots:Array.from(bay.pilots,([p,{body,score,boost,flash,lane,speed,last,done}])=>
       ({id:p.id,body:body.id,score,boost,flash,lane,speed,last,done}))});
@@ -35,6 +36,7 @@ export function labView({snapshot,meta},viewer) {
   const player=seats.get(viewer.id)??{x:0,z:0};
   Object.assign(player,{notice:'',inspect:viewer.inspect,inspectId:viewer.inspectId,
     inspectScope:viewer.inspectScope,replay:viewer.replay});
+  if(meta.silkworks) Object.assign(bay,{silkworks:true,fabric:meta.fabric});
   if(meta.skyline) Object.assign(bay,{skyline:true,start:meta.start,regions:{stats:meta.regions},
     pilots:new Map(meta.pilots.map(p=>[seats.get(p.id),{...p,body:ids.get(p.body)}]))});
   if(meta.undertow) Object.assign(bay,{undertow:true,tide:meta.tide});

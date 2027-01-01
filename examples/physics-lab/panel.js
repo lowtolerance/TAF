@@ -34,7 +34,7 @@ export function createPanel(width,height) {
     pixels.fill(blue,width*(height+24));
     for(let i=0,k=0;i<width*height;i++,k+=4) pixels[i+width*24]=pack(rgba[k],rgba[k+1],rgba[k+2]);
     const replay=room.replayLabel;
-    const title=player.inspect?'INSPECT':bay.skyline?'SKYLINE':bay.undertow?'UNDERTOW':bay.yard?'FOUNDRY':bay.ride?'RALLY':bay.course?'BREACH':'PHYSICS LAB';
+    const title=player.inspect?'INSPECT':bay.silkworks?'SILKWORKS':bay.skyline?'SKYLINE':bay.undertow?'UNDERTOW':bay.yard?'FOUNDRY':bay.ride?'RALLY':bay.course?'BREACH':'PHYSICS LAB';
     text(8,6,replay||title,cyan);
     text(replay?148:140,6,bay.dimensions+'D  '+(room.paused?'HOLD':room.replayLabel?'PLAY':'LIVE'),gold);
     text(width-68,6,'PIXELS',cyan);
@@ -46,6 +46,13 @@ export function createPanel(width,height) {
       text(8,28,title.slice(0,12),gold);
       text(138,28,values,cyan);
       text(8,height+30,player.notice||controls,gold);
+      return frame;
+    }
+    if(bay.silkworks) {
+      const {kind,groups,guide}=bay.fabric;
+      text(236,6,kind+' X'+guide+' PCS '+groups,white);
+      const action=kind==='flag'?'GUST':'TOSS';
+      text(8,height+30,player.notice||(replay?hint:'SPACE '+action+'  L/R GUIDE  C CUT  1-3 PICK  H HELP'),gold);
       return frame;
     }
     if(bay.skyline) {
@@ -80,7 +87,7 @@ export function createPanel(width,height) {
     const actor=bay.runners?.get(player);
     const label=actor?.done?'GATE CLEAR':actor?'AIM '+actor.aim+'  DUG '+bay.dug:'WAITING';
     text(248,6,bay.course?label:'G '+bay.gravity+'  HITS '+bay.hits,white);
-    const keys=bay.course?'ARROWS MOVE/AIM   SPACE JUMP   F FIRE   H HELP':'X SKYLINE U UNDERTOW Y FOUNDRY A RALLY M RUN';
+    const keys=bay.course?'ARROWS MOVE/AIM   SPACE JUMP   F FIRE   H HELP':'Z SILKWORKS  X SKYLINE  U UNDERTOW  H HELP';
     text(8,height+30,player.notice||(replay?hint:keys),gold);
     return frame;
   };

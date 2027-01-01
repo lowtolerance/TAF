@@ -4,7 +4,7 @@ This experimental 1.7 module pairs TAF's [fixed-step loop](fixed-step.md) with R
 
 ## Try the Lab
 
-From a checkout of `experimental/1.7-taf-physics` with Node 24 or 26, run `npm ci --ignore-scripts` and `npm run physics`. For a local web cell preview use `npm run physics:web`. Every session starts in ANSI 16. Press **M** for the [Breach course](#breach-course), **A** to drive Rally, **Y** for the [Foundry](#foundry), **U** for [Undertow](#undertow) or **X** for [Skyline](#skyline). Try dropping a crate on the right end of the beam, then pausing just before impact and stepping through it. Kick the hanging weight into the tower or aim underneath the stack and blast it apart.
+From a checkout of `experimental/1.7-physics-p17-p22` with Node 24 or 26, run `npm ci --ignore-scripts` and `npm run physics`. For a local web cell preview use `npm run physics:web`. Every session starts in ANSI 16. Press **Z** for [Silkworks](#silkworks), **M** for the [Breach course](#breach-course), **A** to drive Rally, **Y** for the [Foundry](#foundry), **U** for [Undertow](#undertow) or **X** for [Skyline](#skyline). Try dropping a crate on the right end of the beam, then pausing just before impact and stepping through it. Kick the hanging weight into the tower or aim underneath the stack and blast it apart.
 
 | Key | Action |
 | --- | --- |
@@ -19,6 +19,7 @@ From a checkout of `experimental/1.7-taf-physics` with Node 24 or 26, run `npm c
 | Y | Switch between the sandbox and the Foundry |
 | U | Switch between the sandbox and Undertow |
 | X | Switch between the sandbox and Skyline |
+| Z | Switch between the sandbox and Silkworks |
 | V | Replay this bay or return live |
 | I, [ and ], J | Inspect, select and push a body |
 | D | Switch bays. The inactive world keeps its state and stops ticking |
@@ -28,6 +29,17 @@ From a checkout of `experimental/1.7-taf-physics` with Node 24 or 26, run `npm c
 | H, Q | Toggle help or exit |
 
 For a local terminal with graphics support, run `npm run physics -- --detect` to negotiate. With known support you can grant `--graphics kitty` or `--graphics sixel --cell 8x16` explicitly, substituting the real cell dimensions. Use T to reach pixels. The normal web preview offers the three cell tiers. ANSI 16, indexed 256 and truecolor use native TAF-3D cell materials and a text HUD. Only the granted graphics path creates an RGB565 frame. H restores text controls. Plain mode reports a text summary. The minimum interactive grid is 40×14.
+
+## Silkworks
+
+Press **Z** and send a gust through the flag with **Space**. Move the guide with **Left** or **Right** and press **C**. The loose section falls while the other stays attached. Switch to jelly or metal and launch each with **Space** to compare elastic recovery and permanent dents. **V** lets you scrub back across the cut without rewinding anyone else's live view.
+
+| Key | Action |
+| --- | --- |
+| 1, 2, 3 or Up, Down | Choose flag, jelly or metal |
+| Space, S or Enter | Send a gust or launch a solid |
+| Left, Right and C | Position the guide and cut |
+| D, R | Switch between 2D and 3D, or reset this specimen |
 
 ## Skyline
 
@@ -514,6 +526,72 @@ The source receives integer `(x,z)` coordinates with `z=0` in 2D. Return an arra
 The default budget is 256 regions. One update accepts up to 4,096 focus vectors and a combined limit of 4,096 regions and 16,384 boxes. Coordinates including padding must fit within ±2²² chunks. Rejected input and generator failures preserve the previous window. The solver uses single precision, so choose units and world bounds appropriate for the desired contact accuracy. Streaming alone does not change the coordinate origin.
 
 For viewers with the same last accepted sequence, `stream.packet(sequence)` reuses a frozen packet. Each successful push invalidates the cached keyframe and up to 16 delta baselines. A host may serialize each distinct packet once per capture and relay the bytes to matching recipients. Maintain each viewer's acknowledgement independently. Only acknowledge a packet after its replica accepts it.
+
+### P17 · Deformable meshes
+
+Use `createDeformable` from the mixed physics entry or the 2D or 3D entry. The original four- and eight-node `createSoftBody` API still works. A deformable belongs to a single world. A host calls `world.step()` once per fixed tick regardless of how many people are watching.
+
+```js
+import {createPhysicsWorld,createDeformable} from '@lowtolerance/taf/physics/3d';
+
+const world = await createPhysicsWorld();
+try {
+  world.box({type:'fixed',position:[0,-.5,0],size:[16,1,8]});
+  const banner = createDeformable(world,{
+    kind:'flag',position:[0,5,0],size:[8,3,0],resolution:[12,5,1],mass:2
+  });
+  banner.applyImpulse([0,0,3]);
+  for (let i=0;i<20;i++) world.step();
+  const cut = banner.cut(0,0);
+  console.log(cut, banner.groups().map(part=>part.length));
+  const frame = world.snapshot();
+  console.log(frame.deformables[0].links.length);
+  banner.free();
+} finally { world.free(); }
+```
+
+`resolution` sets one integer node count per world axis. Any rectangular grid of 2 through 1,024 nodes is supported. For a single layer use count 1 and span 0 on its unused axis. `position` is the centre and `size` measures the distance between the outermost node centres. The collision radius defaults to 24% of the shortest spacing, with a maximum of 50%. At large world coordinates, choose enough spacing for distinct single-precision positions.
+
+The lattice connects immediate neighbours and shear diagonals. Its link count grows linearly with node count. Rapier handles collisions, queries, sensors, water, wind and impacts at the spherical nodes. Small objects can pass through openings between nodes. Rendered faces have no separate collision surface. Increase resolution to reduce the openings. The current builder accepts regular grids, with no imported triangle meshes.
+
+`mass` is the total mass of free nodes. `mesh.applyImpulse(vector)` distributes a single impulse among them. Use `mesh.nodes[i].applyForce(vector)` for a local load. At each fixed tick the solver predicts motion, projects compliant constraints and applies the resulting velocity change before contact resolution. Gravity and applied forces enter this calculation once. Axial stiffness uses N/m, damping uses an exponential rate per second and `iterations` sets 1–24 passes (default 6). Tune these values for the scale and tick rate of the game.
+
+### P18 · Fabric, nets and ropes
+
+`pinned` overrides the fixed node list. Indices start at zero with X changing fastest, then Y and Z. Pass `[]` to release every pin at construction. At least one node must be mobile. Choose a larger grid or override the corner pins for a two-by-two net.
+
+| Kind | Active axes | Default pins and behavior |
+| --- | --- | --- |
+| `mesh` | Any | Free lattice |
+| `rope` | One | First node fixed |
+| `cloth` | Two | Free sheet with bending resistance |
+| `flag` | Two | Low edge of the first active axis fixed |
+| `curtain` | Two | High edge of the second active axis fixed |
+| `net` | Two | Four fixed corners and soft diagonal links |
+
+For example, use `size:[6,0,4]` and `resolution:[13,1,9]` for a horizontal net. `bend` sets the stiffness of second-neighbour links relative to the axial stiffness. A tear removes any bending constraint supported by the broken link.
+
+### P19 · Area and volume
+
+`jelly`, `rubber` and `flesh` are gameplay presets. Each requires a full grid spanning every world axis. A rectangle splits into two triangles, a cuboid into six tetrahedra. Signed area or volume constraints resist local compression and inversion. Raise the bulk modulus with `bulk` for stronger preservation, or set it to zero to switch that constraint off. Preservation is approximate and depends on the step size, iterations, contacts and applied load. The presets have different stiffness, damping and bulk values. Rubber also uses a high-restitution contact material.
+
+### P20 · Permanent dents
+
+`kind:'metal'` uses steel contacts and plastic links. Elastic links return toward their rest length. Above `yieldStrain` in compression or tension, plastic links change their rest length toward the deformed length at the `creep` rate per second. Metal defaults to 0.035 yield and 24 per second. `plasticLimit` bounds the total change as a fraction of the original length (default 0.65). Any preset can opt into plasticity by supplying a positive yield threshold.
+
+### P21 · Tearing, cuts and fragments
+
+Give a mesh `tearStrain:0.25` to break links at 25% extension relative to their current rest lengths. Tearing is off by default. Strain is measured after contacts and tearing takes priority over plastic flow. For a deliberate split, `mesh.cut(0,x)` cuts across the current world X coordinate. Use axis 1 for Y or 2 for Z in 3D. Nodes exactly on the plane stay on the positive side. The return value counts severed links.
+
+Cuts remove crossing links and their dependent cells immediately, even while paused. They use existing vertices and leave a gap at grid resolution. `mesh.groups()` returns the current connected components. Each group moves independently and retains its original node IDs, velocities and pins. Removing a node retires its incident constraints. `mesh.nodes` retains the original handles. Read `groups()` for live membership. `mesh.free()` removes all surviving fragments.
+
+### P22 · Multiplayer and replay
+
+A single host simulates the lattice. Read `world.deformables` for active meshes. In a snapshot, `deformables` contains mesh IDs, kinds, live node IDs, links as `[a,b,restLength]` and simplex cells. All references are world body IDs. Get positions from `snapshot.bodies`. An empty world omits the field. Pose-only deltas reuse the previous topology. A cut or permanent dent sends the updated topology, and an explicit empty list in a delta clears the last mesh.
+
+Use the [P7 stream](#p7--multiplayer-state-and-replay) to replay immutable frames. Keep each viewer's last accepted sequence and recover from dropped messages with a delta from that sequence or a full frame. For rollback or a saved game, include mesh creation in the [P15 recipe](#p15--prediction-rollback-and-persistent-rounds) and apply inputs in deterministic order before each step. Record cuts, loads and material changes as commands. Restoring a display snapshot alone cannot restart the solver. Retain host-side packet limits and input authorization.
+
+Run `npm run check:deformables` for the focused checks. Tests compare local and replica output in all four tiers, exercise dropped edits over loopback, reject malformed topology and replay corrected inputs. Use the lab to review visual quality separately.
 
 ## Share one Lab in a host
 

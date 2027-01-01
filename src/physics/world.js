@@ -1,3 +1,5 @@
+import {deformationSystem} from './deformable-world.js';
+export {createDeformable} from './deformable.js';
 import {environmentSystem} from './environment.js';
 export {createPhysicsTimeline} from './timeline.js';
 import {structureSystem} from './structures.js';
@@ -268,6 +270,7 @@ function makeWorld(R, dimensions, tickRate, initialGravity) {
 
   const api = Object.freeze({
     environment(options) { return environments.environment(options); },
+    get deformables() { return deformation.meshes; },
     get triggers() { return triggers.slice(); },
     get breaks() { return machines.breaks; },
     raycast(options) { return spatial.raycast(options); },
@@ -363,6 +366,7 @@ function makeWorld(R, dimensions, tickRate, initialGravity) {
   const characters = characterSystem({...context,spatial});
   const projectiles = projectileSystem(context);
   const vehicles = vehicleSystem({...context,spatial});
-  const systems = [spatial, environments, characters, vehicles, machines, structures, projectiles];
+  const deformation = deformationSystem({...context,forced});
+  const systems = [spatial, environments, characters, vehicles, machines, structures, projectiles, deformation];
   return api;
 }

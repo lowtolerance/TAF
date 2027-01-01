@@ -1,3 +1,5 @@
+import type {Deformable} from './deformable.js';
+export * from './deformable.js';
 import type {EnvironmentOptions, PhysicsEnvironment} from './environment.js';
 export * from './environment.js';
 export * from './structures.js';
@@ -125,6 +127,7 @@ export interface PhysicsTrigger<D extends Dimensions = Dimensions> {
 }
 export interface PhysicsWorld<D extends Dimensions = Dimensions> extends PhysicsQueries<D> {
   environment(options: EnvironmentOptions<D>): PhysicsEnvironment<D>;
+  readonly deformables: readonly Deformable<D>[];
   readonly triggers: readonly PhysicsTrigger<D>[];
   readonly breaks: readonly PhysicsBreak<D>[];
   capsule(options: BodyOptions<D> & CapsuleGeometry): CapsuleBody<D>;
