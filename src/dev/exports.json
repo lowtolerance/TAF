@@ -286,7 +286,7 @@
     "CellStyle":{"category":"type","kind":"typealias","spans":[[550,600,25,"src/term/screen.d.ts"]]},
     "DEFAULT":{"category":"value","kind":"variable","spans":[[13,24,1,"src/term/screen.d.ts"]]},
     "DIM":{"category":"value","kind":"variable","spans":[[48,54,2,"src/term/screen.d.ts"]]},
-    "Disconnected":{"category":"value","kind":"class","spans":[[3097,3172,81,"src/session/index.d.ts"]]},
+    "Disconnected":{"category":"value","kind":"class","spans":[[3290,3365,84,"src/session/index.d.ts"]]},
     "ITALIC":{"category":"value","kind":"variable","spans":[[56,65,2,"src/term/screen.d.ts"]]},
     "MemoryTransport":{"category":"value","kind":"class","spans":[[425,1357,15,"src/transport/memory.d.ts"]]},
     "Profile":{"category":"type","kind":"interface","spans":[[144,310,5,"src/term/caps.d.ts"]]},
@@ -294,7 +294,7 @@
     "REVERSE":{"category":"value","kind":"variable","spans":[[92,103,2,"src/term/screen.d.ts"]]},
     "Screen":{"category":"value","kind":"class","spans":[[1321,2686,51,"src/term/screen.d.ts"]]},
     "ScreenSnapshot":{"category":"type","kind":"interface","spans":[[328,465,9,"src/term/screen.d.ts"]]},
-    "TerminalSession":{"category":"value","kind":"class","spans":[[3174,4450,85,"src/session/index.d.ts"]]},
+    "TerminalSession":{"category":"value","kind":"class","spans":[[3367,4643,88,"src/session/index.d.ts"]]},
     "TextStyle":{"category":"type","kind":"interface","spans":[[672,753,27,"src/term/screen.d.ts"]]},
     "UNDERLINE":{"category":"value","kind":"variable","spans":[[67,79,2,"src/term/screen.d.ts"]]},
     "capsForTerm":{"category":"value","kind":"function","spans":[[895,994,24,"src/term/caps.d.ts"]]},
@@ -751,25 +751,25 @@
     "sgr":{"category":"value","kind":"function","spans":[[1414,1496,31]]}
   }},
   "@lowtolerance/taf/term/client":{"declaration":"src/term/client.d.ts","exports":{
-    "AudioState":{"category":"type","kind":"interface","spans":[[2644,2842,60]]},
+    "AudioState":{"category":"type","kind":"interface","spans":[[2674,2872,60]]},
     "ClientCaps":{"category":"type","kind":"typealias","spans":[[1871,1980,48]]},
     "ClientChoices":{"category":"type","kind":"typealias","spans":[[1776,1870,47]]},
     "ClientDefinition":{"category":"type","kind":"interface","spans":[[250,454,6]]},
-    "ClientDiagnostics":{"category":"type","kind":"interface","spans":[[3786,4874,90]]},
+    "ClientDiagnostics":{"category":"type","kind":"interface","spans":[[3816,4904,90]]},
     "ClientFeatures":{"category":"type","kind":"interface","spans":[[811,1614,20]]},
     "ClientIdentity":{"category":"type","kind":"interface","spans":[[455,654,12]]},
     "ClientReport":{"category":"type","kind":"interface","spans":[[1615,1775,42]]},
-    "DetectionOptions":{"category":"type","kind":"interface","spans":[[1981,2304,49]]},
-    "ViewCapabilities":{"category":"type","kind":"interface","spans":[[2843,3613,68]]},
-    "capabilitiesFor":{"category":"value","kind":"function","spans":[[3614,3784,88]]},
-    "clientCaps":{"category":"value","kind":"function","spans":[[2305,2387,56]]},
-    "clientDiagnostics":{"category":"value","kind":"function","spans":[[4875,5077,111]]},
+    "DetectionOptions":{"category":"type","kind":"interface","spans":[[1981,2334,49]]},
+    "ViewCapabilities":{"category":"type","kind":"interface","spans":[[2873,3643,68]]},
+    "capabilitiesFor":{"category":"value","kind":"function","spans":[[3644,3814,88]]},
+    "clientCaps":{"category":"value","kind":"function","spans":[[2335,2417,56]]},
+    "clientDiagnostics":{"category":"value","kind":"function","spans":[[4905,5107,111]]},
     "clients":{"category":"value","kind":"variable","spans":[[668,704,16]]},
-    "detectClient":{"category":"value","kind":"function","spans":[[2455,2643,59]]},
+    "detectClient":{"category":"value","kind":"function","spans":[[2485,2673,59]]},
     "identifyClient":{"category":"value","kind":"function","spans":[[706,809,17]]},
-    "inspectClient":{"category":"value","kind":"function","spans":[[2388,2454,57]]},
-    "openLocalSession":{"category":"value","kind":"function","spans":[[5079,5376,114]]},
-    "openRemoteSession":{"category":"value","kind":"function","spans":[[5378,5651,118]]}
+    "inspectClient":{"category":"value","kind":"function","spans":[[2418,2484,57]]},
+    "openLocalSession":{"category":"value","kind":"function","spans":[[5109,5495,115]]},
+    "openRemoteSession":{"category":"value","kind":"function","spans":[[5497,5859,120]]}
   }},
   "@lowtolerance/taf/term/cp437":{"declaration":"src/term/cp437.d.ts","exports":{
     "decodeCP437":{"category":"value","kind":"function","spans":[[94,148,3]]},
@@ -780,6 +780,12 @@
     "DecoderOptions":{"category":"type","kind":"interface","spans":[[168,272,8]]},
     "KeyDecoder":{"category":"type","kind":"interface","spans":[[274,365,14]]},
     "createKeyDecoder":{"category":"value","kind":"function","spans":[[367,469,19]]}
+  }},
+  "@lowtolerance/taf/term/drawing":{"declaration":"src/term/drawing.d.ts","exports":{
+    "DrawingOperation":{"category":"type","kind":"typealias","spans":[[43,250,2]]},
+    "attachDrawing":{"category":"value","kind":"function","spans":[[251,482,6]]},
+    "carryDrawings":{"category":"value","kind":"function","spans":[[483,651,8]]},
+    "visibleDrawings":{"category":"value","kind":"function","spans":[[652,720,9]]}
   }},
   "@lowtolerance/taf/term/effects":{"declaration":"src/term/effects.d.ts","exports":{
     "EffectCell":{"category":"type","kind":"interface","spans":[[221,278,14]]},
@@ -846,6 +852,16 @@
     "PainterOptions":{"category":"type","kind":"interface","spans":[[551,729,20]]},
     "VGA":{"category":"value","kind":"variable","spans":[[68,81,3]]}
   }},
+  "@lowtolerance/taf/term/rbi-font":{"declaration":"src/term/rbi-font.d.ts","exports":{
+    "RbiFont":{"category":"type","kind":"interface","spans":[[0,110,1]]},
+    "rbiFont":{"category":"value","kind":"function","spans":[[111,200,2]]},
+    "styled":{"category":"value","kind":"function","spans":[[201,386,3]]}
+  }},
+  "@lowtolerance/taf/term/rbi":{"declaration":"src/term/rbi.d.ts","exports":{
+    "SceneHooks":{"category":"type","kind":"interface","spans":[[86,302,3]]},
+    "SceneSurface":{"category":"type","kind":"interface","spans":[[303,919,9]]},
+    "rbiSurface":{"category":"value","kind":"function","spans":[[920,1011,20]]}
+  }},
   "@lowtolerance/taf/term/screen":{"declaration":"src/term/screen.d.ts","exports":{
     "BLINK":{"category":"value","kind":"variable","spans":[[81,90,2]]},
     "BOLD":{"category":"value","kind":"variable","spans":[[39,46,2]]},
@@ -889,12 +905,12 @@
     "ByteTransport":{"category":"type","kind":"interface","spans":[[964,1250,27]]},
     "CellFrame":{"category":"type","kind":"interface","spans":[[338,747,8]]},
     "CellTransport":{"category":"type","kind":"interface","spans":[[1252,1363,36]]},
-    "Disconnected":{"category":"value","kind":"class","spans":[[3097,3172,81]]},
-    "RawHandle":{"category":"type","kind":"interface","spans":[[2989,3095,77]]},
-    "RawOptions":{"category":"type","kind":"interface","spans":[[2680,2775,65]]},
-    "SessionOptions":{"category":"type","kind":"interface","spans":[[1420,2678,42]]},
-    "TerminalSession":{"category":"value","kind":"class","spans":[[3174,4450,85]]},
-    "Transfer":{"category":"type","kind":"interface","spans":[[2820,2988,71]]},
+    "Disconnected":{"category":"value","kind":"class","spans":[[3290,3365,84]]},
+    "RawHandle":{"category":"type","kind":"interface","spans":[[3182,3288,80]]},
+    "RawOptions":{"category":"type","kind":"interface","spans":[[2873,2968,68]]},
+    "SessionOptions":{"category":"type","kind":"interface","spans":[[1420,2871,42]]},
+    "TerminalSession":{"category":"value","kind":"class","spans":[[3367,4643,88]]},
+    "Transfer":{"category":"type","kind":"interface","spans":[[3013,3181,74]]},
     "Transport":{"category":"type","kind":"typealias","spans":[[1365,1419,41]]}
   }},
   "@lowtolerance/taf/runtime":{"declaration":"src/runtime/index.d.ts","exports":{

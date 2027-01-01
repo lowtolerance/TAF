@@ -5,6 +5,7 @@ import { BOLD as B, ITALIC as I } from '@lowtolerance/taf/term/screen';
 import { BOLD, CODE, ITALIC, STRIKE, linkOf, lists, numbers, textOf, verbatim } from './markdown.js';
 import { bigHeight, bigWidth, drawable, putBig } from './bigtext.js';
 import { drawChart, parseChart } from './charts.js';
+import { carryDrawings } from '@lowtolerance/taf/term/drawing';
 
 /** Break at spaces. Spaces that do not fit hang past the edge. */
 export function breakLines(chars, width, size = charWidth) {
@@ -206,6 +207,7 @@ export function paintFlow(screen, lines, {colors, scroll = 0, x:dx = 0, y:dy = 0
         const c = line.frame.get(x,line.row);
         if (c.ch !== '') put(line.x+x,y,c.ch,{fg:c.fg,bg:c.bg,at:c.at});
       }
+      carryDrawings(line.frame,screen,line.x+dx,y-line.row+dy);
       continue;
     }
     if (line.rule) {

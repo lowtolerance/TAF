@@ -2,6 +2,8 @@
 
 ## 1.7 experimental (unreleased)
 
+- [RBI sessions](docs/rbi.md) let a client such as Relay draw a whole application from instructions. Hosts opt in with `rbi:true`. TAF Office uses it under `--detect`, and line charts draw as real lines.
+
 - [R5 integration](docs/integration-r5.md) adds offline terminal starters, standalone builds and four runtime profiles. Combine the supplied app presets in one package and check its exact contents before use. Run `npm run check:r5` for the packed app matrix, rollback rehearsal and bundle limits.
 
 - [R4 integration](docs/integration-r4.md) adds synchronized tier comparisons to Scene Workshop, Star Ferry and Night Watch. Optional voxel rendering and Craft bring terrain reuse, live overlays and checked inventory saves. Run `npm run check:r4` and `npm run bench:r4`.

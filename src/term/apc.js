@@ -12,7 +12,7 @@ export const syncterm = body => apc('SyncTERM:' + body);
 const LIMIT = 4096;
 // Replies we can name after an introducer. Anything else that starts like Alt+_
 // or Alt+P has a short deadline to distinguish typing from a reply.
-const KNOWN = ['\x1b_G', '\x1b_SyncTERM:', '\x1bP>|', '\x1bP1$r', '\x1bP0$r'];
+const KNOWN = ['\x1b_G', '\x1b_RBI1;', '\x1b_SyncTERM:', '\x1bP>|', '\x1bP1$r', '\x1bP0$r'];
 const STRING = /^\x1b(?:[_P][^\x1b]*\x1b\\|\][^\x07\x1b]*(?:\x07|\x1b\\))/;
 const CSI = /^\x1b\[[0-?]*[ -/]*[@-~]/;
 // SyncTERM state reports share no form with a key, even when they arrive late.

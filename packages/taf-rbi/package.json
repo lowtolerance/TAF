@@ -1,0 +1,10 @@
+{
+  "name": "taf-rbi",
+  "version": "0.1.0-experimental.1",
+  "description": "RBI encoder, reference decoder and terminal framing, pinned from lowtolerance/RBI",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "engines": {"node": ">=22.5"},
+  "exports": {".": "./index.mjs"}
+}

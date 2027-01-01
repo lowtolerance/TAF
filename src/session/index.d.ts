@@ -49,6 +49,9 @@ export interface SessionOptions {
   /** Host-only grant from bitmapSurface(). Lets a full-screen Bitmap reach this
    * caller as pixels. Omit for text. Never derive it from a terminal name. */
   bitmap?: import('../term/bitmap.js').BitmapSurface | ((caps: import('../term/bitmap.js').BitmapCapabilities) => import('../term/bitmap.js').BitmapSurface);
+  /** Host-only grant from rbiSurface(). Lets a client that answered with RBI1 draw
+   * the whole session from instructions. Omit for text. */
+  scene?: import('../term/rbi.js').SceneSurface;
   clock?: Clock;
   /** Soft scheduled rendering budget on byte transports. */
   linkBytesPerSecond?: number;

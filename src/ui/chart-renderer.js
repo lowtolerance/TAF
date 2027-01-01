@@ -1,6 +1,7 @@
 // Text-mode charts. Columns and bars use eighth blocks, lines use braille dots.
 import { strWidth } from '@lowtolerance/taf/term/width';
 import { BOLD, Screen } from '@lowtolerance/taf/term/screen';
+import { attachDrawing } from '@lowtolerance/taf/term/drawing';
 
 export const chartTypes = Object.freeze(['column','bar','line']);
 export const maxSeries = 8;
@@ -157,14 +158,30 @@ export function drawChart(spec, cols, rows, colors, encoding='utf8') {
         last = {x,y};
       });
     });
+    // The same chart without its dots, for a client that can draw the lines.
+    const base = classic ? undefined : new Screen(cols,rows);
+    base?.restore(screen.snapshot());
     for (const [key,{bits:pattern,k}] of dots) {
       const [x,y] = key.split(',').map(Number);
       if (top+y < rows-1) put(axis+x,top+y,classic ? ((pattern&27) && (pattern&228) ? '█' : pattern&27 ? '▀' : '▄') : String.fromCharCode(0x2800+pattern),colors.series[k]);
     }
-    if (n <= width/6) series.forEach((s,k) => s.values.forEach((v,i) => {
+    const marked = n <= width/6;
+    if (marked) series.forEach((s,k) => s.values.forEach((v,i) => {
       if (v !== undefined) put(axis+(px(i)>>1),top+(py(v)>>2),'●',colors.series[k]);
     }));
     axisLabels(i => axis+(px(i)>>1),Math.max(3,Math.floor(width/n)-1));
+    if (base) {
+      for (let x = 0; x < cols; x++) { const c = screen.get(x,rows-1); base.set(x,rows-1,c.ch || ' ',c.fg,c.bg,c.at); }
+      const lines = [], points = [];
+      const X = i => axis+((n === 1 ? w/2 : i/(n-1)*w)+.5)/2, Y = v => top+((max-v)/(max-min)*h+2)/4;
+      series.forEach((s,k) => s.values.forEach((v,i) => {
+        if (v === undefined) return;
+        const last = i ? s.values[i-1] : undefined, color = colors.series[k];
+        if (last !== undefined) lines.push(['line',X(i-1),Y(last),X(i),Y(v),color,2]);
+        if (marked || (last === undefined && s.values[i+1] === undefined)) points.push(['disc',X(i),Y(v),3,color]);
+      }));
+      if (lines.length+points.length <= 4096) attachDrawing(screen,{base,ops:[...lines,...points]});
+    }
   }
   return screen;
 

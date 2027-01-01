@@ -1,5 +1,7 @@
 # Bitmaps
 
+For a client that draws the whole session from instructions, see [RBI sessions](rbi.md).
+
 TAF draws RGB565 images in any view with `Bitmap`. Every caller gets half-block text. A caller whose host granted graphics gets the original pixels through Kitty or Sixel while the image has the screen to itself. The application is the same in both cases.
 
 ```jsx

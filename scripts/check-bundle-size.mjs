@@ -44,10 +44,10 @@ export function checkBudget(name, measured) {
 // Check both installed files and actual bytes retained by the bundler. The
 // IDX1 codec lives outside src/. Type-only bitmap contracts are permitted.
 function optional(file,legacy) {
-  if (file.includes('/packages/taf-indexed/')) return true;
+  if (/\/packages\/taf-(?:indexed|rbi)\//.test(file)) return true;
   const module = file.split('/src/').at(-1);
   if (/^(?:2d|3d|ai|graphics|levels|physics|platformer|voxel|sqlite|testing|packages|security|registry)\//.test(module)) return true;
-  if (/^(?:term\/(?:bitmap|indexed)|transport\/syncterm-audio)\.js$/.test(module)) return true;
+  if (/^(?:term\/(?:bitmap|indexed|rbi|rbi-font|rbi-font-data)|transport\/syncterm-audio)\.js$/.test(module)) return true;
   if (!legacy && /^(?:ui\/(?:bitmap|view)|term\/(?:palette-fit|raster-cells))\.js$/.test(module)) return true;
   // The legacy root preserves the fixed-step view loop.
   if (module.startsWith('game/'))
