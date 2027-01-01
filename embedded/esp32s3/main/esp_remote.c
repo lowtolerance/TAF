@@ -20,6 +20,9 @@
 #endif
 #include "services/gap/ble_svc_gap.h"
 #include "services/gatt/ble_svc_gatt.h"
+#ifdef CONFIG_TAF_RBI
+#include "esp_rbi.h"
+#endif
 #include <stdio.h>
 #include <string.h>
 
@@ -69,6 +72,10 @@ static bool start_ap(char *label,size_t cap,taf_shell *shell) {
         esp_wifi_stop();
         return false;
     }
+#ifdef CONFIG_TAF_RBI
+    // The scene is optional. Losing it must not take the other controls down.
+    taf_rbi_start(addr.sin_addr.s_addr,htonl(0xffffff00));
+#endif
     if (online) taf_internet(shell);
     snprintf(label,cap,"TAF-Panel  %.16s",(char *)ap.ap.password);
     return true;

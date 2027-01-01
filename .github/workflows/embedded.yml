@@ -153,7 +153,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        profile: [services, a2-radio]
+        profile: [services, a2-radio, services-rbi, a2-radio-rbi]
     if: github.event.repository.private == false
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -168,9 +168,14 @@ jobs:
             bash -ec '
               defaults="sdkconfig.defaults;sdkconfig.services"
               extra=TAF_SD
-              if [ "${{ matrix.profile }}" = a2-radio ]; then
+              profile="${{ matrix.profile }}"
+              if [ "${profile%-rbi}" = a2-radio ]; then
                 defaults="sdkconfig.defaults;sdkconfig.a2;sdkconfig.radio"
                 extra="TAF_A2 TAF_I2S ESPTOOLPY_OCT_FLASH ESPTOOLPY_FLASHSIZE_32MB"
+              fi
+              if [ "${profile%-rbi}" != "$profile" ]; then
+                defaults="$defaults;sdkconfig.rbi"
+                extra="$extra TAF_RBI"
               fi
               idf.py -B build-services -DIDF_TARGET=esp32s3 -DSDKCONFIG=sdkconfig.services.local -DSDKCONFIG_DEFAULTS="$defaults" build
               for opt in TAF_STANDALONE TAF_REMOTE BT_NIMBLE_ENABLED $extra; do
@@ -184,7 +189,11 @@ jobs:
               grep -q "^#define CONFIG_MBEDTLS_HAVE_TIME_DATE 1" build-services/config/sdkconfig.h
               python wifi.py --check
               grep -qw ble_sm_inject_io build-services/symbols.txt
-              if [ "${{ matrix.profile }}" = a2-radio ]; then
+              # No profile opens the RBI port unless it asks to.
+              if [ "${profile%-rbi}" != "$profile" ]; then
+                grep -qw taf_rbi_start build-services/symbols.txt
+              elif grep -qw taf_rbi_start build-services/symbols.txt; then exit 1; fi
+              if [ "${profile%-rbi}" = a2-radio ]; then
                 grep -qw taf_i2s_start build-services/symbols.txt
                 if grep -qw taf_mount_sd build-services/symbols.txt; then exit 1; fi
               else

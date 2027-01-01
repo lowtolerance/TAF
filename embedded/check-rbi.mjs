@@ -72,7 +72,7 @@ const dir=mkdtempSync(join(tmpdir(),'taf-rbi-'));
 const win=process.platform==='win32', cc=process.env.CC || (win?'gcc':'cc');
 function compile(name,sources) {
   const binary=join(dir,name+(win?'.exe':''));
-  execFileSync(cc,['-std=c11','-O2','-Wall','-Wextra','-Werror','-Imain',...sources,'native/'+name+'.c','-o',binary,
+  execFileSync(cc,['-std=gnu11','-O2','-Wall','-Wextra','-Werror','-Imain',...sources,'native/'+name+'.c','-o',binary,
     ...(win?['-lws2_32']:[])],{cwd,stdio:'inherit'});
   return binary;
 }
@@ -236,7 +236,7 @@ try {
   console.log(`${FRAMES} random frames match the reference encoder and engine${client?" and Relay's client":''}.`);
 
   // 3. The TCP pedalboard, first as an RBI client and then as a plain terminal.
-  const binary=compile('rbi_demo',['main/taf_rbi.c','main/taf_ansi.c','main/taf_native.c','main/pedalboard.c','main/pedal_scene.c']);
+  const binary=compile('rbi_demo',['main/taf_rbi.c','main/taf_ansi.c','main/rbi_serve.c','main/taf_native.c','main/pedalboard.c','main/pedal_scene.c']);
   demo=spawn(binary,['0'],{stdio:['ignore','pipe','inherit']});
   const port=await new Promise((ok,no)=>{
     demo.once('error',no);

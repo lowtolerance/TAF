@@ -76,11 +76,12 @@ static void artwork(taf_rbi *r) {
 }
 
 // Words and box colors only travel when a control moves.
-static void words(taf_rbi *r, const pedalboard *p) {
+static void words(taf_rbi *r, const pedalboard *p, bool controls) {
     char line[41];
     snprintf(line, sizeof line, "%-40s", p->paused ? "           PEDALBOARD  PAUSED" : "          TAF   /   PEDALBOARD");
     print(r, 0, 1, line);
-    snprintf(line, sizeof line, "%-40s", p->paused ? " Enter resumes      Esc resets pedals" : " Up/Down pedal  L/R level  Enter on/off");
+    snprintf(line, sizeof line, "%-40s", !controls ? "      Controls are with the pedal" :
+             p->paused ? " Enter resumes      Esc resets pedals" : " Up/Down pedal  L/R level  Enter on/off");
     print(r, 0, 27, line);
     for (unsigned i = 0; i < PEDAL_COUNT; ++i) {
         const bool on = p->enabled[i] && !p->paused, focused = i == p->focus && !p->paused;
@@ -105,7 +106,7 @@ static int sine(int a) {
     return a < 32 ? v : -v;
 }
 
-bool pedal_scene_frame(pedal_scene *s, taf_rbi *r, const pedalboard *p, uint32_t elapsed) {
+bool pedal_scene_frame(pedal_scene *s, taf_rbi *r, const pedalboard *p, bool controls, uint32_t elapsed) {
     if (!taf_rbi_begin(r, elapsed)) return false;
     const bool fresh = taf_rbi_fresh(r);
     if (fresh) {
@@ -113,7 +114,8 @@ bool pedal_scene_frame(pedal_scene *s, taf_rbi *r, const pedalboard *p, uint32_t
         for (unsigned i = 0; i < PEDAL_COUNT; ++i) s->knob[i] = p->level[i] * 200;
     }
     const bool changed = memcmp(&s->shown, p, sizeof *p) != 0;
-    if (fresh || changed) words(r, p);
+    if (fresh || changed || controls != s->controls) words(r, p, controls);
+    s->controls = controls;
     if (changed && !fresh) {
         s->blip = 60;
         taf_rbi_tone(r, 0, p->enabled[p->focus] ? 0 : 1, 330u + 110u * p->level[p->focus], 5);
