@@ -39,7 +39,7 @@ function colorTable(screen) {
 }
 const INK = 0xaaaaaa, PAPER = 0;
 
-/** Join equal neighbors into rectangles. cells holds [x, y, color] in reading order. */
+/** Join equal neighbors into rectangles. cells holds [x, y, color, width] in reading order. */
 function rectangles(cells) {
   const open = new Map(), out = [];
   let last;
@@ -48,10 +48,10 @@ function rectangles(cells) {
     if (above && above.y+above.h === run.y) above.h++;
     else { open.set(key,run); out.push(run); }
   };
-  for (const [x,y,c] of cells) {
-    if (last && last.y === y && last.c === c && last.x+last.w === x) { last.w++; continue; }
+  for (const [x,y,c,w = 1] of cells) {
+    if (last && last.y === y && last.c === c && last.x+last.w === x) { last.w += w; continue; }
     if (last) close(last);
-    last = {x,y,w:1,h:1,c};
+    last = {x,y,w,h:1,c};
   }
   if (last) close(last);
   return out;
@@ -67,7 +67,7 @@ export function rbiSurface({timeoutMs = 4000, view = false, limit = view ? LARGE
   // Maps per layer, for rows with more than sixteen letter colors. And when a rest began.
   let PASSES = 1, rested = 0, holds = 0;
   // What the client holds: the screen it shows, its maps, letters and color groups.
-  let front, maps, slots, groups, shapes = new Map(), TABLE, color, halfway;
+  let seen, front, zone, places, recipes, maps, slots, groups, shapes = new Map(), TABLE, color, halfway;
   const counters = {setups:0,frames:0,packets:0,bytes:0,resets:0};
 
   const count = text => {
@@ -83,7 +83,7 @@ export function rbiSurface({timeoutMs = 4000, view = false, limit = view ? LARGE
   function drop(next = 'idle') {
     hooks?.clock.clearTimeout(timer);
     state = next;
-    encoder = front = maps = slots = groups = undefined;
+    encoder = seen = front = zone = places = recipes = maps = slots = groups = undefined;
   }
 
   /** Reduce a screen to letters, colors and the drawings that still show. */
@@ -91,6 +91,21 @@ export function rbiSurface({timeoutMs = 4000, view = false, limit = view ? LARGE
     const {cols,rows,ch,fg,bg,at,cursor} = screen, n = cols*rows;
     const now = {ch:new Array(n),fg:new Uint16Array(n),bg:new Uint16Array(n),at:new Uint8Array(n),late:new Uint8Array(n),art:new Map()};
     const caret = cursor.visible ? cursor.y*cols+cursor.x : -1;
+    // A row whose cells are what they were last time keeps its old reading.
+    const still = now.still = new Uint8Array(rows);
+    if (front && seen && !drawings.length && !front.art.size) for (let y = 0; y < rows; y++) {
+      const from = y*cols, to = from+cols;
+      if (caret !== seen.caret && ((caret >= from && caret < to) || (seen.caret >= from && seen.caret < to))) continue;
+      let i = from;
+      while (i < to && ch[i] === seen.ch[i] && fg[i] === seen.fg[i] && bg[i] === seen.bg[i] && at[i] === seen.at[i]) i++;
+      if (i < to) continue;
+      still[y] = 1;
+      for (i = from; i < to; i++) now.ch[i] = front.ch[i];
+      for (const k of ['fg','bg','at','late']) now[k].set(front[k].subarray(from,to),from);
+    }
+    seen ??= {ch:new Array(n),fg:new Int32Array(n),bg:new Int32Array(n),at:new Uint8Array(n)};
+    for (let y = 0; y < rows; y++) if (!still[y]) for (let i = y*cols; i < (y+1)*cols; i++) seen.ch[i] = ch[i];
+    seen.fg.set(fg); seen.bg.set(bg); seen.at.set(at); seen.caret = caret;
     const put = (i,glyph,f,b,a) => {
       const line = a & UNDERLINE;
       if (glyph === '█') { glyph = ' '; b = f; }
@@ -100,6 +115,7 @@ export function rbiSurface({timeoutMs = 4000, view = false, limit = view ? LARGE
       now.at[i] = glyph === ' ' ? line : a & (STYLE|UNDERLINE);
     };
     for (let i = 0; i < n; i++) {
+      if (still[(i/cols)|0]) { i += cols-1; continue; }
       let f = color(fg[i],INK), b = color(bg[i],PAPER), c = ch[i] || ' ';
       // A wide character fills two cells, each with half of its picture.
       if (i%cols && ch[i] === '' && ch[i-1]) c = 'R'+RIGHT+ch[i-1];
@@ -145,9 +161,11 @@ export function rbiSurface({timeoutMs = 4000, view = false, limit = view ? LARGE
     return slot;
   }
   // Sixteen letter colors share a group. Prefer one that already has them all.
-  function groupOf(colors, busy, edits) {
+  function groupOf(colors, busy, edits, last) {
     const missing = g => colors.filter(c => !g.has(c)).length;
     let pick;
+    // A row that moved keeps its colors' numbers if they are all still there.
+    if (last !== undefined && !missing(groups[last])) { busy.add(last); return last; }
     for (const [i,g] of groups.entries()) {
       const m = missing(g);
       if (!m) { pick = i; break; }
@@ -157,6 +175,7 @@ export function rbiSurface({timeoutMs = 4000, view = false, limit = view ? LARGE
       pick = groups.length < GROUPS ? groups.push(new Map())-1 : groups.findIndex((_,i) => !busy.has(i));
       if (pick < 0) return;
       groups[pick].clear();
+      groups[pick].turn = (groups[pick].turn ?? 0)+1;
     }
     busy.add(pick);
     for (const c of colors) if (!groups[pick].has(c)) {
@@ -191,6 +210,73 @@ export function rbiSurface({timeoutMs = 4000, view = false, limit = view ? LARGE
   const drawable = ({ch,cols}) => ch.every((c,i) => !c || c === ' ' ||
     font.glyph(i%cols < cols-1 && ch[i+1] === '' ? 'L'+RIGHT+c : c));
 
+  /**
+   * Text that moved up or down inside a rectangle, with everything beside it
+   * standing still. Returns the distance, the columns and the rows, or undefined.
+   */
+  function scrolled(now, cols, rows) {
+    const was = front, first = new Int16Array(rows).fill(-1), last = new Int16Array(rows), changed = [];
+    const same = (i,j) => now.ch[i] === was.ch[j] && now.fg[i] === was.fg[j] && now.bg[i] === was.bg[j] && now.at[i] === was.at[j];
+    for (let y = 0; y < rows; y++) {
+      if (now.still[y]) continue;
+      const from = y*cols;
+      let a = 0, b = cols;
+      while (a < cols && same(from+a,from+a)) a++;
+      if (a === cols) continue;
+      while (same(from+b-1,from+b-1)) b--;
+      first[y] = a; last[y] = b;
+      changed.push(y);
+    }
+    if (changed.length < 3) return;
+    const fits = (y,d,a,b) => {
+      if (y+d < 0 || y+d >= rows) return false;
+      for (let x = a; x < b; x++) if (!same(y*cols+x,(y+d)*cols+x)) return false;
+      return true;
+    };
+    // Three rows are enough to name the likely distances.
+    const votes = new Map();
+    for (const k of [1,2,3]) {
+      const y = changed[(changed.length*k/4)|0];
+      for (let d = -y; d < rows-y; d++) if (d && fits(y,d,first[y],last[y])) votes.set(d,(votes.get(d) ?? 0)+1);
+    }
+    let best, most = 2;
+    for (const [d] of [...votes].sort((a,b) => b[1]-a[1] || Math.abs(a[0])-Math.abs(b[0])).slice(0,3)) {
+      const moved = changed.filter(y => fits(y,d,first[y],last[y]));
+      if (moved.length > most) { most = moved.length; best = {d,moved}; }
+    }
+    if (!best || best.moved.length*2 < changed.length) return;
+    // Every moved row leaves some choice of edges. Keep the edges in use if they still do.
+    const {d,moved} = best;
+    let left = 0, right = cols, inner = cols, outer = 0;
+    for (const y of moved) {
+      let a = first[y], b = last[y];
+      inner = Math.min(inner,a); outer = Math.max(outer,b);
+      while (a > left && same(y*cols+a-1,(y+d)*cols+a-1)) a--;
+      while (b < right && same(y*cols+b,(y+d)*cols+b)) b++;
+      left = Math.max(left,a); right = Math.min(right,b);
+    }
+    if (left > inner || right < outer) return;
+    if (zone && zone.a >= left && zone.a <= inner && zone.b <= right && zone.b >= outer) ({a:left,b:right} = zone);
+    const shift = new Uint8Array(rows);
+    for (let y = 0; y < rows; y++) if (fits(y,d,left,right)) shift[y] = 1;
+    return {d,a:left,b:right,shift};
+  }
+  /** Row y now shows what row y+d showed, so it takes over that row of the map. */
+  function follow({d,shift}, rows) {
+    for (let page = 0; page < PASSES; page++) if (maps[page]) {
+      const old = places[page], next = new Uint16Array(rows), taken = new Uint8Array(rows), free = [];
+      for (let y = 0; y < rows; y++) if (shift[y]) taken[next[y] = old[y+d]] = 1;
+      for (let y = 0; y < rows; y++) if (!shift[y] && !taken[old[y]]) { taken[next[y] = old[y]] = 1; shift[y] = 2; }
+      for (let r = 0; r < rows; r++) if (!taken[r]) free.push(r);
+      for (let y = 0; y < rows; y++) if (!shift[y]) next[y] = free.pop();
+      for (let y = 0; y < rows; y++) if (shift[y] === 2) shift[y] = 0;
+      places[page] = next;
+    }
+    const old = recipes[0];
+    // Rows that did not move lose their recipe, since their map row may have gone.
+    recipes[0] = Array.from({length:rows},(_,y) => shift[y] ? old[y+d] : undefined);
+  }
+
   /** Packet contents for what changed. Empty when nothing did, undefined when it cannot be shown. */
   function changes(screen, drawings) {
     const {cols,rows} = screen, {w,h} = font, n = cols*rows;
@@ -203,13 +289,24 @@ export function rbiSurface({timeoutMs = 4000, view = false, limit = view ? LARGE
       const p = TABLE[a], q = TABLE[b];
       return Math.abs((p>>16)-(q>>16)) <= tolerance && Math.abs((p>>8&255)-(q>>8&255)) <= tolerance && Math.abs((p&255)-(q&255)) <= tolerance;
     };
-    if (tolerance) for (let i = 0; i < n; i++)
-      if (now.ch[i] === front.ch[i] && now.at[i] === front.at[i] && close(now.fg[i],front.fg[i]) && close(now.bg[i],front.bg[i])) {
-        now.fg[i] = front.fg[i];
-        now.bg[i] = front.bg[i];
+    const scroll = front && !now.art.size && !front.art.size ? scrolled(now,cols,rows) : undefined;
+    if (scroll) { zone = {a:scroll.a,b:scroll.b}; follow(scroll,rows); }
+    else if (now.art.size) zone = undefined;
+    if (tolerance) for (let y = 0; y < rows; y++) {
+      if (now.still[y]) continue;
+      for (let x = 0; x < cols; x++) {
+        if (scroll?.shift[y] && x === scroll.a) x = scroll.b;
+        if (x >= cols) break;
+        const i = y*cols+x;
+        if (now.ch[i] === front.ch[i] && now.at[i] === front.at[i] && close(now.fg[i],front.fg[i]) && close(now.bg[i],front.bg[i])) {
+          now.fg[i] = front.fg[i];
+          now.bg[i] = front.bg[i];
+        }
       }
+    }
     const mark = i => { if (!dirty[i]) { dirty[i] = 1; lines[(i/cols)|0] = 1; any = true; } };
-    for (let i = 0; i < n; i++) if (!front || now.ch[i] !== front.ch[i] || now.fg[i] !== front.fg[i] ||
+    for (let i = 0; i < n; i++) if (now.still[(i/cols)|0]) i += cols-1;
+      else if (!front || now.ch[i] !== front.ch[i] || now.fg[i] !== front.fg[i] ||
         now.bg[i] !== front.bg[i] || now.at[i] !== front.at[i] || now.late[i] !== front.late[i]) mark(i);
     const cover = ({left,top,right,bottom}) => {
       for (let y = top; y < bottom; y++) for (let x = left; x < right; x++) mark(y*cols+x);
@@ -235,6 +332,12 @@ export function rbiSurface({timeoutMs = 4000, view = false, limit = view ? LARGE
     if (!front) part.edits.push({k:'bank',at:0,slot:0,n:SLOTS*2});
     for (const layer of redraw.size ? [0,1] : [0]) {
       let back = [], solid = [], text = [], rules = [], counted = 0;
+      // One map row holds both halves of each letter, in two banks of tiles.
+      const stamp = (page,group,y) => {
+        for (const half of [0,1]) if (!half || h > 8)
+          text.push(['plane',half*SLOTS,group*LOOKS*2,2,y*h+half*8,half ? (y+1)*h : y*h+Math.min(8,h),0,places[page][y]*8,page,1,1,0,1,0,0,0,0]);
+        weight += cols*w*h;
+      };
       const finish = () => {
         for (const r of rectangles(back)) part.ops.push(['rect',r.x*w,r.y*h,r.w*w,r.h*h,TABLE[r.c]]);
         part.ops.push(...solid,...text);
@@ -243,62 +346,86 @@ export function rbiSurface({timeoutMs = 4000, view = false, limit = view ? LARGE
       };
       for (let y = 0; y < rows; y++) {
         if (!lines[y]) continue;
-        const from = y*cols, used = [], looks = new Map(), most = PASSES*LOOKS;
-        let drawn = false;
-        // Art can color every cell. Past one set of letter colors, fill its blocks directly.
-        const busyRow = new Set();
-        for (let x = 0; x < cols && busyRow.size <= LOOKS; x++) if (now.late[from+x] === layer && now.ch[from+x] !== ' ') busyRow.add(now.fg[from+x]);
-        const block = busyRow.size > LOOKS ? i => chips(now.ch[i]) : () => undefined;
-        for (let x = 0; x < cols; x++) {
-          const i = from+x;
-          if (now.late[i] !== layer) continue;
-          if (dirty[i]) { back.push([x,y,now.bg[i]]); drawn = true; }
-          if (dirty[i] && now.at[i] & UNDERLINE) rules.push([x,y,now.fg[i]]);
-          const filled = now.fg[i] !== now.bg[i] && block(i);
-          if (filled) {
-            if (dirty[i]) for (const r of filled) solid.push(['rect',x*w+r.x,y*h+r.y,r.w,r.h,TABLE[now.fg[i]]]);
+        const from = y*cols, most = PASSES*LOOKS;
+        // What scrolls and what stands beside it live on different pages of the map.
+        for (const side of !layer && zone ? [0,1] : [layer]) {
+          const inside = zone && !layer ? (side ? x => x < zone.a || x >= zone.b : x => x >= zone.a && x < zone.b) : () => true;
+          let drawn = false;
+          for (let x = 0; !drawn && x < cols; x++) drawn = !!dirty[from+x] && inside(x);
+          if (!drawn && zone && !layer) continue;
+          const recipe = recipes[side][y];
+          if (scroll && !side && scroll.shift[y] && recipe?.a === zone.a && recipe.b === zone.b && recipe.passes.every(p => groups[p.group].turn === p.turn)) {
+            for (const [x,end,c] of recipe.back) back.push([x,y,c,end-x]);
+            for (const {page,group} of recipe.passes) { busy.add(group); stamp(page,group,y); }
             continue;
           }
-          if (now.ch[i] !== ' ' && now.fg[i] !== now.bg[i] && !looks.has(now.fg[i])) {
-            // A rainbow wider than the maps shares its nearest colors.
-            if (used.length >= most) now.fg[i] = nearest(now.fg[i],used);
-            else { looks.set(now.fg[i],used.length); used.push(now.fg[i]); }
-          }
-        }
-        for (let pass = 0; pass < PASSES; pass++) {
-          const page = layer*PASSES+pass, map = maps[page], some = used.slice(pass*LOOKS,(pass+1)*LOOKS);
-          if (!some.length && !map) continue;
-          let group = some.length ? groupOf(some,busy,part.edits) : 0;
-          if (group === undefined) {
-            // Every color group is in use. Draw what is ready, then they are free again.
-            finish();
-            begin();
-            busy.clear();
-            group = groupOf(some,busy,part.edits);
-          }
-          const fresh = [], first = slots.size+1;
-          const store = map ?? (maps[page] = {cells:new Uint16Array(n),attrs:new Uint8Array(n)});
-          const cells = new Uint16Array(cols), attrs = store.attrs.slice(from,from+cols);
-          for (let x = 0; some.length && x < cols; x++) {
+          drawn = false;
+          const used = [], looks = new Map(), passes = [];
+          let plain = true;
+          // Art can color every cell. Past one set of letter colors, fill its blocks directly.
+          const busyRow = new Set();
+          for (let x = 0; x < cols && busyRow.size <= LOOKS; x++) if (now.late[from+x] === layer && now.ch[from+x] !== ' ' && inside(x)) busyRow.add(now.fg[from+x]);
+          const block = busyRow.size > LOOKS ? i => now.at[i] & STYLE ? undefined : chips(now.ch[i]) : () => undefined;
+          for (let x = 0; x < cols; x++) {
             const i = from+x;
-            if (now.late[i] !== layer || now.ch[i] === ' ' || now.fg[i] === now.bg[i] || block(i) || ((looks.get(now.fg[i])/LOOKS)|0) !== pass) continue;
-            const slot = slotOf(now.ch[i],now.at[i],fresh);
-            if (slot === undefined) return;
-            cells[x] = slot;
-            attrs[x] = groups[group].get(now.fg[i]);
-          }
-          if (fresh.length) for (const half of [0,1]) part.edits.push({k:'tiles',at:half*SLOTS+first,
-            data:fresh.map(rows => Uint8Array.from({length:64},(_,p) => (rows[half*8+(p >> 3)] ?? 0) >> (7-(p & 7)) & 1))});
-          for (const [k,next] of [['cells',cells],['attrs',attrs]])
-            for (const [x,end] of spans(store[k],next,from)) {
-              part.edits.push({k,page,x,y,w:end-x,h:1,data:[...next.subarray(x,end)]});
-              store[k].set(next.subarray(x,end),from+x);
+            if (now.late[i] !== layer || !inside(x)) continue;
+            if (dirty[i]) { back.push([x,y,now.bg[i]]); drawn = true; }
+            if (now.at[i] & UNDERLINE) { plain = false; if (dirty[i]) rules.push([x,y,now.fg[i]]); }
+            const filled = now.fg[i] !== now.bg[i] && block(i);
+            if (filled) {
+              plain = false;
+              if (dirty[i]) for (const r of filled) solid.push(['rect',x*w+r.x,y*h+r.y,r.w,r.h,TABLE[now.fg[i]]]);
+              continue;
             }
-          if (!some.length || !drawn) continue;
-          // One map row holds both halves of each letter, in two banks of tiles.
-          for (const half of [0,1]) if (!half || h > 8)
-            text.push(['plane',half*SLOTS,group*LOOKS*2,2,y*h+half*8,half ? (y+1)*h : y*h+Math.min(8,h),0,y*8,page,1,1,0,1,0,0,0,0]);
-          weight += cols*w*h;
+            if (now.ch[i] !== ' ' && now.fg[i] !== now.bg[i] && !looks.has(now.fg[i])) {
+              // A rainbow wider than the maps shares its nearest colors.
+              if (used.length >= most) now.fg[i] = nearest(now.fg[i],used);
+              else { looks.set(now.fg[i],used.length); used.push(now.fg[i]); }
+            }
+          }
+          for (let pass = 0; pass < PASSES; pass++) {
+            const page = side*PASSES+pass, map = maps[page], some = used.slice(pass*LOOKS,(pass+1)*LOOKS);
+            if (!some.length && !map) continue;
+            const last = recipe?.passes.find(p => p.page === page && groups[p.group].turn === p.turn)?.group;
+            let group = some.length ? groupOf(some,busy,part.edits,last) : 0;
+            if (group === undefined) {
+              // Every color group is in use. Draw what is ready, then they are free again.
+              finish();
+              begin();
+              busy.clear();
+              group = groupOf(some,busy,part.edits);
+            }
+            const fresh = [], first = slots.size+1;
+            const store = map ?? (maps[page] = {cells:new Uint16Array(n),attrs:new Uint8Array(n)});
+            const row = (places[page] ??= Uint16Array.from({length:rows},(_,i) => i))[y], to = row*cols;
+            const cells = new Uint16Array(cols), attrs = store.attrs.slice(to,to+cols);
+            for (let x = 0; some.length && x < cols; x++) {
+              const i = from+x;
+              if (now.late[i] !== layer || !inside(x) || now.ch[i] === ' ' || now.fg[i] === now.bg[i] || block(i) || ((looks.get(now.fg[i])/LOOKS)|0) !== pass) continue;
+              const slot = slotOf(now.ch[i],now.at[i],fresh);
+              if (slot === undefined) return;
+              cells[x] = slot;
+              attrs[x] = groups[group].get(now.fg[i]);
+            }
+            if (fresh.length) for (const half of [0,1]) part.edits.push({k:'tiles',at:half*SLOTS+first,
+              data:fresh.map(rows => Uint8Array.from({length:64},(_,p) => (rows[half*8+(p >> 3)] ?? 0) >> (7-(p & 7)) & 1))});
+            for (const [k,next] of [['cells',cells],['attrs',attrs]])
+              for (const [x,end] of spans(store[k],next,to)) {
+                part.edits.push({k,page,x,y:row,w:end-x,h:1,data:[...next.subarray(x,end)]});
+                store[k].set(next.subarray(x,end),to+x);
+              }
+            if (!some.length || !drawn) continue;
+            passes.push({page,group,turn:groups[group].turn});
+            stamp(page,group,y);
+          }
+          if (!side && zone && plain) {
+            const runs = [];
+            for (let x = zone.a; x < zone.b; x++) {
+              const c = now.bg[from+x], r = runs.at(-1);
+              if (r && r[2] === c) r[1] = x+1; else runs.push([x,x+1,c]);
+            }
+            recipes[0][y] = {a:zone.a,b:zone.b,passes,back:runs};
+          } else recipes[side][y] = undefined;
         }
         // A filled rectangle takes the client about as long as forty pixels of letters.
         weight += (back.length+solid.length+rules.length-counted)*40;
@@ -372,6 +499,8 @@ export function rbiSurface({timeoutMs = 4000, view = false, limit = view ? LARGE
         state = 'ready';
         encoder = new Encoder({depth:1});
         maps = [];
+        places = [];
+        recipes = [[],[]];
         slots = new Map();
         groups = [];
         hooks.changed(true);

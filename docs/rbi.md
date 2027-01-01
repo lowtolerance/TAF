@@ -19,6 +19,8 @@ TAF Office uses it with `npm run office -- --detect`. Add `--no-rbi` to stay in 
 2. TAF sends a setup of about 2.2 KB. When the client is ready, the picture replaces the text.
 3. Each flush sends only changed cells, and each letter's artwork the first time it appears. A large change is split into several packets to respect the client's time limit per frame.
 
+When text moves up or down inside a rectangle and its neighbors stand still, TAF reuses the client's map rows: it sends the new lines and asks for the moved rows to be drawn from where they already are. Chat, logs and lists get this without asking. Screens with chart strokes use ordinary updates.
+
 The session returns to text, with the same content, when
 
 - a character on screen has no glyph anywhere in the bundled fonts. RBI returns by itself once it is gone.
