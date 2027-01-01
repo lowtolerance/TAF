@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import {TerminalSession} from '../src/session/index.js';
 import {openLocalSession, openRemoteSession, clientDiagnostics} from '../src/term/client.js';
 import {Screen, BOLD, DIM, ITALIC, REVERSE, UNDERLINE, rgb} from '../src/term/screen.js';
+import {adaptiveDisplay, bitmapSurface} from '../src/term/bitmap.js';
 import {rbiSurface} from '../src/term/rbi.js';
-import {rbiFont} from '../src/term/rbi-font.js';
+import {RIGHT, loadWideFont, rbiFont} from '../src/term/rbi-font.js';
 import {attachDrawing, carryDrawings, visibleDrawings} from '../src/term/drawing.js';
 import {drawChart} from '../src/ui/chart-renderer.js';
 import {runApp} from '../src/runtime/index.js';
@@ -19,8 +20,8 @@ const open = async (options,client = new RbiClient(options)) => {
 // What the same screen looks like when it is drawn once, from nothing.
 // Use the colors the live session started with, since the client's table is fixed then.
 const blank = (cols,rows) => { const s = new Screen(cols,rows); s.clear(); return s; };
-async function fresh(screen,drawings = [],like = blank(screen.cols,screen.rows)) {
-  const client = new RbiClient({cols:screen.cols,rows:screen.rows}), surface = rbiSurface();
+async function fresh(screen,drawings = [],like = blank(screen.cols,screen.rows),view = false) {
+  const client = new RbiClient({cols:screen.cols,rows:screen.rows}), surface = rbiSurface({view});
   surface.open({clock:globalThis,changed() {}});
   client.write(surface.offer(like));
   client.on('data',data => surface.consume(data.toString('latin1')));
@@ -148,18 +149,193 @@ test('RBI gives up after repeated resets and text stays correct', async () => {
   session.close();
 });
 
-test('RBI returns to text for a character the font lacks', async () => {
+test('RBI draws Chinese, Korean, emoji and flags, and repairs cut pairs', async () => {
+  await loadWideFont();
+  const {client,session} = await open({cols:30,rows:5}), s = session.screen;
+  session.flush();
+  await settle();
+  const ink = (x,y) => { let n = 0; for (let j = 0; j < 16; j++) for (let i = 0; i < 8; i++) n += client.picture[(y*16+j)*240+x*8+i] !== 0; return n; };
+  s.put(0,0,'世界 안녕 🚀 ok',{fg:15,bg:0});
+  s.set(0,1,'🇺🇸',15,0);
+  session.flush();
+  assert.equal(client.frames,2);
+  assert.deepEqual([...client.picture],[...await fresh(s)]);
+  for (const x of [0,1,2,3,5,6,7,8,10,11]) assert.ok(ink(x,0) > 4,'column '+x);
+  s.set(1,0,'x',15,0);
+  s.set(5,0,'y',15,0);
+  session.flush();
+  assert.deepEqual([...client.picture],[...await fresh(s)]);
+  assert.equal(ink(0,0),0);
+  for (const h of [14,12,10,8]) {
+    const font = rbiFont(...{14:[120,36],12:[132,40],10:[150,43],8:[160,50]}[h]);
+    for (const half of 'LR') assert.ok(font.glyph(half+RIGHT+'界').some(Boolean) && font.glyph(half+RIGHT+'界').length === h);
+  }
+  session.close();
+});
+
+test('RBI uses text for a character no font has, and returns by itself', async () => {
   const {client,session} = await open({cols:20,rows:5});
   session.flush();
   await settle();
-  assert.ok(client.picture);
   client.text = '';
-  session.screen.put(0,0,'世界 ok');
+  session.screen.put(0,0,'\ue123 private');
+  session.flush();
+  assert.equal(client.picture,undefined);
+  assert.match(client.text,/private/);
+  assert.equal(clientDiagnostics(session).effective.scene.state,'resting');
+  session.screen.put(0,0,'  public ');
+  session.flush();
+  await settle(1100);
+  assert.ok(client.picture,'no new flush or resize was needed');
+  assert.deepEqual([...client.picture],[...await fresh(session.screen)]);
+  session.close();
+});
+
+test('RBI hands over current text when a client selects, and keeps the picture', async () => {
+  const {client,session} = await open({cols:30,rows:5,version:'TAF Relay Native RBI1 VIEW1'});
+  session.screen.put(0,0,'before');
   session.flush();
   await settle();
+  assert.ok(client.view);
+  for (const invalid of [false,true]) {
+    session.screen.put(0,0,invalid ? 'again!' : 'after ');
+    if (invalid) session.screen.invalidate();
+    session.flush();
+    const picture = [...client.picture], frames = client.frames;
+    client.text = '';
+    client.askText();
+    await settle();
+    assert.match(client.text,invalid ? /again!/ : /aft/);
+    assert.doesNotMatch(client.text,/\x1b\[2J/);
+    assert.equal(client.texts,invalid ? 2 : 1);
+    assert.deepEqual([...client.picture],picture);
+    assert.equal(client.frames,frames);
+  }
+  client.accept = false;
+  session.screen.put(0,1,'x');
+  session.flush();
+  client.askText();
+  await settle();
+  assert.equal(client.texts,2);
+  client.accept = true;
+  client.emit('drain');
+  assert.equal(client.texts,3);
+  const {client:b,session:old} = await open({cols:30,rows:5});
+  old.flush();
+  await settle();
+  assert.doesNotMatch(b.log.join(''),/RBI1;V/);
+  session.close(); old.close();
+});
+
+test('RBI draws the largest session for a client that takes large pictures', async () => {
+  const {client,session} = await open({cols:200,rows:60,version:'TAF Relay Native RBI1 VIEW1'});
+  session.screen.put(190,59,'corner');
+  session.flush();
+  await settle(60);
+  assert.deepEqual(client.size,[1600,960]);
+  assert.deepEqual([...client.picture],[...await fresh(session.screen,[],undefined,true)]);
+  session.close();
+  assert.equal(rbiFont(300,120,2359296).h,8);
+  assert.equal(rbiFont(160,50,2359296).h,16);
+  const small = await open({cols:200,rows:60});
+  small.session.flush();
+  await settle();
+  assert.equal(small.client.frames,0);
+  small.session.close();
+});
+
+test('RBI draws art where every cell has its own colors', async () => {
+  const {client,session} = await open({cols:100,rows:36}), s = session.screen;
+  session.flush();
+  await settle();
+  for (const k of [0,9]) {
+    for (let y = 0; y < 36; y++) for (let x = 0; x < 100; x++)
+      s.set(x,y,x%3 ? '▀' : String.fromCharCode(33+(x*7+y*3+k)%94),rgb(x*5+k&255,y*7&255,(x+y)*3&255),rgb(x+k&63,y&63,40));
+    session.flush();
+    assert.equal(clientDiagnostics(session).effective.activeGraphics,'rbi');
+    assert.deepEqual([...client.picture],[...await fresh(s)]);
+  }
+  session.close();
+});
+
+test('RBI skips color drift within the screen tolerance, without letting it build up', async () => {
+  const {client,session} = await open({cols:20,rows:4}), s = session.screen;
+  s.tolerance = 8;
+  s.clear({bg:rgb(40,40,40)});
+  session.flush();
+  await settle();
+  const frames = client.frames;
+  s.clear({bg:rgb(44,44,44)});
+  session.flush();
+  assert.equal(client.frames,frames);
+  for (const v of [48,52,60]) { s.clear({bg:rgb(v,v,v)}); session.flush(); }
+  assert.ok(client.frames > frames);
+  assert.ok(Math.abs((client.picture[0]&255)-60) <= 8+5);
+  session.close();
+});
+
+test('RBI steps aside for another image and comes back', async () => {
+  const {client,session} = await open({cols:20,rows:5});
+  session.screen.put(0,0,'old');
+  session.flush();
+  await settle();
+  session.screen.put(0,0,'new');
+  session.flush();
+  client.text = '';
+  assert.equal(session.tryBitmap(Buffer.from('\x1b_Gimage\x1b\\')),true);
   assert.equal(client.picture,undefined);
-  assert.match(Buffer.from(client.text,'latin1').toString(),/世界\x1b\[Cok/);
-  assert.equal(clientDiagnostics(session).effective.activeGraphics,'text');
+  assert.match(client.text,/new[^]*Gimage/,'text, then the image');
+  session.screen.put(0,1,'caption');
+  session.flush();
+  assert.match(client.text,/caption/);
+  await settle(1100);
+  assert.ok(client.picture);
+  session.close();
+});
+
+test('RBI leaves a quiet image alone until it is released, and honors a hold', async () => {
+  const client = new RbiClient({cols:20,rows:5}), scene = rbiSurface();
+  Object.assign(client.caps,{kittyGraphics:true});
+  const session = new TerminalSession(client,{scene,bitmap:caps => bitmapSurface(caps,'auto')});
+  session.screen.put(0,0,'text');
+  session.flush();
+  await settle();
+  assert.ok(client.picture);
+  const display = adaptiveDisplay(session,{request:'auto'});
+  const frame = {width:8,height:8,pixels:new Uint16Array(64).fill(999)};
+  assert.equal(display.presentRegion(frame,{x:2,y:1,w:4,h:2}),'kitty');
+  const sent = client.log.length;
+  await settle(1200);
+  assert.equal(client.log.length,sent,'nothing disturbs the image');
+  display.release();
+  session.flush();
+  await settle(1100);
+  assert.ok(client.picture);
+
+  const first = scene.hold(), second = scene.hold();
+  assert.equal(client.picture,undefined);
+  session.screen.put(0,2,'door');
+  session.flush();
+  first(); first();
+  await settle(1100);
+  assert.equal(client.picture,undefined);
+  second();
+  await settle(20);
+  assert.ok(client.picture);
+  assert.deepEqual([...client.picture],[...await fresh(session.screen)]);
+  session.close();
+});
+
+test('RBI works with a host decoder, which still sees every other reply', async () => {
+  const client = new RbiClient({cols:20,rows:5}), seen = [], scene = rbiSurface();
+  const session = new TerminalSession(client,{scene,createDecoder:emit => ({write(data) { seen.push(data.toString('latin1')); if (data.includes('k')) emit({name:'char',ch:'k'}); },reset() {}})});
+  session.flush();
+  await settle();
+  assert.equal(client.frames,1);
+  assert.deepEqual(seen,[]);
+  for (const reply of ['\x1b_Gi=1;OK\x1b\\','\x1b_RBI1;A;999999;0\x1b\\','\x1b[5;5R','k']) client.emit('data',Buffer.from(reply));
+  await settle(80);
+  assert.equal(seen.join(''),'\x1b_Gi=1;OK\x1b\\\x1b_RBI1;A;999999;0\x1b\\\x1b[5;5Rk');
   session.close();
 });
 

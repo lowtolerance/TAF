@@ -46,7 +46,7 @@ function resolve(caps, report, allow, preferences) {
   if (Object.hasOwn(allow,'indexedGraphics') && caps.indexedGraphics)
     caps = {...caps,indexedGraphics:false};
   if (Object.hasOwn(allow,'renderInstructions') && caps.renderInstructions)
-    caps = {...caps,renderInstructions:false};
+    caps = {...caps,renderInstructions:false,renderView:false};
   if (report.status !== 'complete') return clientCaps(caps,preferences);
   const next = {...caps};
   if (client.source === 'xtversion' && client.family === 'modern' && caps.encoding === 'utf8')
@@ -65,7 +65,7 @@ function resolve(caps, report, allow, preferences) {
     if (allow.indexedGraphics && f.indexedGraphics && !result.graphicsDisabled)
       result.indexedGraphics = true;
     if (allow.renderInstructions && f.renderInstructions && !result.graphicsDisabled)
-      result.renderInstructions = true;
+      Object.assign(result,{renderInstructions:true,renderView:f.renderView === true});
     if (allow.kittyGraphics && f.kittyGraphics) {
       result.kittyGraphics = true;
       if (f.cellWidth && f.cellHeight) Object.assign(result,{cellWidth:f.cellWidth,cellHeight:f.cellHeight});
@@ -244,9 +244,13 @@ export function clientDiagnostics(session,audio) {
 // yielding to the host. Existing passive adapters still support custom readers.
 // Load the drawing encoder only for a client that said it can use it.
 async function drawn(transport,rbi,options) {
-  if (!rbi || !transport.caps.renderInstructions) return;
+  if (rbi) options.scene = await sceneFor(transport.caps);
+}
+/** For a host with its own session. Undefined unless detection granted RBI. */
+export async function sceneFor(caps) {
+  if (!caps?.renderInstructions) return;
   const {rbiSurface} = await import('./rbi.js');
-  options.scene = rbiSurface();
+  return rbiSurface({view:caps.renderView === true});
 }
 
 // rbi lets a client such as Relay draw the whole session from instructions.

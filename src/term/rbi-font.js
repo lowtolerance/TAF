@@ -1,6 +1,6 @@
 // Glyphs for sessions drawn by instruction. Letters come from a bitmap font.
 // Lines, blocks and dots are drawn by rule, so they always join their neighbors.
-import {inflateSync} from 'node:zlib';
+import {brotliDecompressSync, inflateSync} from 'node:zlib';
 import {fonts} from './rbi-font-data.js';
 
 const unpack = ({w,h,data}) => {
@@ -41,13 +41,33 @@ const shape = {
 };
 Object.assign(shape,{'►':shape['▶'],'◄':shape['◀'],'▴':(x,y) => y < .62 && Math.abs(x-.5) < (y-.3)*1.3,'◂':(x,y) => x < .75 && Math.abs(y-.5)*2 < (x-.15)*.8});
 
+// Everything else on Unicode's common planes, including Chinese, Japanese, Korean
+// and emoji. Loaded once per process, the first time a picture is offered.
+let wide, loading;
+export const wideFontReady = () => !!wide;
+export function loadWideFont() {
+  return loading ??= import('./rbi-font-wide.js').then(({count,data}) => {
+    const raw = brotliDecompressSync(Buffer.from(data,'base64')), map = new Map();
+    let code = 0, at = count*4;
+    for (let i = 0; i < count; i++) {
+      code += raw.readUIntLE(i*3,3);
+      const size = raw[count*3+i] ? 32 : 16;
+      map.set(code,raw.subarray(at,at += size));
+    }
+    wide = map;
+  });
+}
+/** Names the right half of a character that fills two cells. */
+export const RIGHT = '\0';
+
 // Cells are always eight pixels wide, the width of one tile. Shorter cells trim
 // the empty rows around a letter, then switch to a smaller alphabet.
 const sizes = [[16,0],[14,0],[12,1],[10,2],[8,2]];
 
 /** Choose the tallest letters whose picture fits a limit, or undefined. */
 export function rbiFont(cols, rows, limit = 524288) {
-  const found = sizes.find(([h]) => cols*8*rows*h <= limit && cols*8 <= 2048 && rows*h <= 2048);
+  const edge = limit > 524288 ? 4096 : 2048;
+  const found = sizes.find(([h]) => cols*8*rows*h <= limit && cols*8 <= edge && rows*h <= edge);
   return found && load(...found);
 }
 
@@ -129,8 +149,31 @@ function load(h, alphabet) {
       return (code & bits[row][col]) && dx >= 1 && dx < 3 && y-Math.ceil(row*h/4) < tall;
     });
   }
+  // Two flag letters share one wide cell pair. Other clusters show their first character.
+  const flag = code => code >= 0x1f1e6 && code <= 0x1f1ff ? String.fromCharCode(code-0x1f1e6+65) : undefined;
+  const fit = rows => h === 16 ? Uint8Array.from(rows) : h === 14 ? Uint8Array.from(rows.slice(1,15)) : draw((x,y) => {
+    let hit = 0, all = 0;
+    for (let j = Math.floor(y*16/h); j < (y+1)*16/h; j++) { all++; hit += rows[j] >> (7-x) & 1; }
+    return hit/all >= .5;
+  });
+  function far(ch, half) {
+    const code = ch.codePointAt(0), bits = wide?.get(code);
+    if (!bits) return;
+    const rows = Array.from({length:16},(_,y) => bits.length === 32 ? bits[y*2] << 8 | bits[y*2+1] : bits[y] << 8);
+    // half: 0 left, 1 right, or undefined for a character this screen keeps in one cell.
+    if (half === undefined) return fit(rows.map(r => bits.length === 16 ? r >> 8 :
+      Array.from({length:8},(_,x) => (r >> (14-2*x) & 3 ? 128 >> x : 0)).reduce((a,b) => a | b)));
+    return fit(rows.map(r => { const c = bits.length === 32 ? r : r >> 4; return half ? c & 255 : c >> 8; }));
+  }
   function find(ch) {
+    if (ch.length > 1 && ch[1] === RIGHT) {
+      const half = ch[0] === 'R' ? 1 : 0, text = ch.slice(2), code = text.codePointAt(0), second = text.codePointAt(2);
+      if (flag(code)) return half && !flag(second) ? new Uint8Array(h) : find(flag(half ? second : code));
+      const own = text.length > 1 && code < 0x80 ? find(text[0]) : undefined;
+      return own ? (half ? new Uint8Array(h) : own) : far(text,half);
+    }
     const code = ch.codePointAt(0);
+    if (flag(code)) return find(flag(code));
     if (arms[ch]) return box(ch);
     if (code >= 0x2571 && code <= 0x2573) return draw((x,y) => (code !== 0x2572 && Math.round((h-1-y)*(w-1)/(h-1)) === x) ||
       (code !== 0x2571 && Math.round(y*(w-1)/(h-1)) === x));
@@ -140,8 +183,9 @@ function load(h, alphabet) {
     if (shape[ch]) return draw((x,y) => shape[ch]((x+.5)/w,(y+.5)/h,1/w));
     if (letters.has(code)) return fitted(letters.get(code));
     // A small font borrows a symbol from the large one.
-    const shown = large?.glyph(ch);
-    return shown && draw((x,y) => {
+    const shown = large?.near(ch);
+    if (!shown) return far(ch);
+    return draw((x,y) => {
       let hit = 0, all = 0;
       for (let j = Math.floor(y*16/h); j < (y+1)*16/h; j++) for (let i = Math.floor(x*8/w); i < (x+1)*8/w; i++) {
         all++;
@@ -152,11 +196,15 @@ function load(h, alphabet) {
   }
   const font = {
     w,h,
+    near:ch => shape[ch] || letters.has(ch.codePointAt(0)) ? font.glyph(ch) : undefined,
     /** Rows of bits for a character, or undefined when it cannot be shown. */
     glyph(ch) {
       if (!known.has(ch)) {
         if (known.size > 8192) known.clear();
-        known.set(ch,find(ch));
+        const found = find(ch);
+        // A missing one may arrive with the rest of Unicode.
+        if (!found) return;
+        known.set(ch,found);
       }
       return known.get(ch);
     },

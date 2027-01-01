@@ -44,7 +44,7 @@ Press **Ctrl+K** and type what you want. Every command is in that list, with its
 | Ctrl+N, F6 | Start page, next open file |
 | Ctrl+B, Ctrl+T, Ctrl+E, Ctrl+L | Bold, italic, code, link. Terminals send Ctrl+I as Tab |
 
-With `--detect`, a client that supports [RBI](../../docs/rbi.md), such as Relay, draws Office from instructions. Line charts become real lines. Relay cannot select text from that picture, so add `--no-rbi` to stay in text.
+With `--detect`, a client that supports [RBI](../../docs/rbi.md), such as Relay, draws Office from instructions. Line charts become real lines. Add `--no-rbi` to stay in text, for example to copy from a Relay build without `VIEW1`.
 
 Office keeps copied text in the session by default. Use `npm run office -- --clipboard` to allow OSC 52 writes of up to 48,000 UTF-8 bytes while the terminal is writable. The independent `--detect` option negotiates terminal capabilities without granting access to the system clipboard. To paste from another program, use your terminal's paste shortcut.
 

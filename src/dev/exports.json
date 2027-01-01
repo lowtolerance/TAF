@@ -768,8 +768,9 @@
     "detectClient":{"category":"value","kind":"function","spans":[[2485,2673,59]]},
     "identifyClient":{"category":"value","kind":"function","spans":[[706,809,17]]},
     "inspectClient":{"category":"value","kind":"function","spans":[[2418,2484,57]]},
-    "openLocalSession":{"category":"value","kind":"function","spans":[[5109,5495,115]]},
-    "openRemoteSession":{"category":"value","kind":"function","spans":[[5497,5859,120]]}
+    "openLocalSession":{"category":"value","kind":"function","spans":[[5332,5718,118]]},
+    "openRemoteSession":{"category":"value","kind":"function","spans":[[5720,6082,123]]},
+    "sceneFor":{"category":"value","kind":"function","spans":[[5109,5330,114]]}
   }},
   "@lowtolerance/taf/term/cp437":{"declaration":"src/term/cp437.d.ts","exports":{
     "decodeCP437":{"category":"value","kind":"function","spans":[[94,148,3]]},
@@ -852,15 +853,22 @@
     "PainterOptions":{"category":"type","kind":"interface","spans":[[551,729,20]]},
     "VGA":{"category":"value","kind":"variable","spans":[[68,81,3]]}
   }},
+  "@lowtolerance/taf/term/rbi-font-wide":{"declaration":"src/term/rbi-font-wide.d.ts","exports":{
+    "count":{"category":"value","kind":"variable","spans":[[13,26,1]]},
+    "data":{"category":"value","kind":"variable","spans":[[41,53,2]]}
+  }},
   "@lowtolerance/taf/term/rbi-font":{"declaration":"src/term/rbi-font.d.ts","exports":{
+    "RIGHT":{"category":"value","kind":"variable","spans":[[214,227,3]]},
     "RbiFont":{"category":"type","kind":"interface","spans":[[0,110,1]]},
+    "loadWideFont":{"category":"value","kind":"function","spans":[[229,275,4]]},
     "rbiFont":{"category":"value","kind":"function","spans":[[111,200,2]]},
-    "styled":{"category":"value","kind":"function","spans":[[201,386,3]]}
+    "styled":{"category":"value","kind":"function","spans":[[318,503,6]]},
+    "wideFontReady":{"category":"value","kind":"function","spans":[[276,317,5]]}
   }},
   "@lowtolerance/taf/term/rbi":{"declaration":"src/term/rbi.d.ts","exports":{
-    "SceneHooks":{"category":"type","kind":"interface","spans":[[86,302,3]]},
-    "SceneSurface":{"category":"type","kind":"interface","spans":[[303,919,9]]},
-    "rbiSurface":{"category":"value","kind":"function","spans":[[920,1011,20]]}
+    "SceneHooks":{"category":"type","kind":"interface","spans":[[86,510,3]]},
+    "SceneSurface":{"category":"type","kind":"interface","spans":[[511,1337,11]]},
+    "rbiSurface":{"category":"value","kind":"function","spans":[[1338,1445,26]]}
   }},
   "@lowtolerance/taf/term/screen":{"declaration":"src/term/screen.d.ts","exports":{
     "BLINK":{"category":"value","kind":"variable","spans":[[81,90,2]]},

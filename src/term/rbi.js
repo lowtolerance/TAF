@@ -6,14 +6,15 @@ import * as terminal from '../../packages/taf-rbi/transport.mjs';
 import {randomInt} from 'node:crypto';
 import {PALETTE16} from './caps.js';
 import {indexedRGB} from './palette.js';
-import {rbiFont, styled} from './rbi-font.js';
+import {RIGHT, loadWideFont, rbiFont, styled, wideFontReady} from './rbi-font.js';
 import {BOLD, DIM, ITALIC, REVERSE, UNDERLINE} from './screen.js';
 
 // Relay stops a frame that takes too long, so a large change goes out in parts.
 const PIXELS = 200000;
-const SLOTS = 4096, LOOKS = 16, GROUPS = 64;
-// Each layer has eight maps, for rows with more than sixteen letter colors.
-const PASSES = 8;
+const SLOTS = 4096, LOOKS = 16, GROUPS = 512;
+// What Relay accepts on its own, and what a client with VIEW1 accepts.
+const SMALL = 524288, LARGE = 2359296;
+const REST = 1000;
 const STYLE = BOLD|ITALIC;
 
 // The client maps numbers to colors with a table it gets once. Forty steps per
@@ -61,10 +62,12 @@ function rectangles(cells) {
  * frame() answers with bytes, possibly none. Undefined means the picture is not
  * ready, and false means this screen needs text.
  */
-export function rbiSurface({timeoutMs = 4000, limit = 524288} = {}) {
+export function rbiSurface({timeoutMs = 4000, view = false, limit = view ? LARGE : SMALL} = {}) {
   let state = 'idle', id = 0, sequence = 0, encoder, font, size = '', tries = 0, timer, hooks;
+  // Maps per layer, for rows with more than sixteen letter colors. And when a rest began.
+  let PASSES = 1, rested = 0, holds = 0;
   // What the client holds: the screen it shows, its maps, letters and color groups.
-  let front, maps, slots, groups, TABLE, color, halfway;
+  let front, maps, slots, groups, shapes = new Map(), TABLE, color, halfway;
   const counters = {setups:0,frames:0,packets:0,bytes:0,resets:0};
 
   const count = text => {
@@ -97,10 +100,13 @@ export function rbiSurface({timeoutMs = 4000, limit = 524288} = {}) {
       now.at[i] = glyph === ' ' ? line : a & (STYLE|UNDERLINE);
     };
     for (let i = 0; i < n; i++) {
-      let f = color(fg[i],INK), b = color(bg[i],PAPER);
+      let f = color(fg[i],INK), b = color(bg[i],PAPER), c = ch[i] || ' ';
+      // A wide character fills two cells, each with half of its picture.
+      if (i%cols && ch[i] === '' && ch[i-1]) c = 'R'+RIGHT+ch[i-1];
+      else if (c !== ' ' && i%cols < cols-1 && ch[i+1] === '') c = 'L'+RIGHT+c;
       if (at[i] & DIM) f = halfway(f,b);
       if (!(at[i] & REVERSE) !== (i !== caret)) [f,b] = [b,f];
-      put(i,ch[i] || ' ',f,b,at[i]);
+      put(i,c,f,b,at[i]);
     }
     // A drawing stands in for its own cells. Anything painted over it stays on top.
     for (const {x:left,y:top,cells,base,ops} of drawings) {
@@ -161,11 +167,47 @@ export function rbiSurface({timeoutMs = 4000, limit = 524288} = {}) {
     return pick;
   }
 
+  function nearest(c, used) {
+    const a = TABLE[c];
+    let best = used[0], least = Infinity;
+    for (const u of used) {
+      const b = TABLE[u], d = ((a>>16)-(b>>16))**2+((a>>8&255)-(b>>8&255))**2+((a&255)-(b&255))**2;
+      if (d < least) { least = d; best = u; }
+    }
+    return best;
+  }
+  /** A block character as one or two rectangles, or undefined for anything finer. */
+  function chips(glyph) {
+    const code = glyph.length === 1 ? glyph.charCodeAt(0) : 0;
+    if (code < 0x2580 || code > 0x259f) return;
+    if (!shapes.has(glyph)) {
+      const cells = [];
+      font.glyph(glyph).forEach((bits,y) => { for (let x = 0; x < 8; x++) if (bits >> (7-x) & 1) cells.push([x,y,0]); });
+      const list = rectangles(cells);
+      shapes.set(glyph,list.length < 3 ? list : undefined);
+    }
+    return shapes.get(glyph);
+  }
+  const drawable = ({ch,cols}) => ch.every((c,i) => !c || c === ' ' ||
+    font.glyph(i%cols < cols-1 && ch[i+1] === '' ? 'L'+RIGHT+c : c));
+
   /** Packet contents for what changed. Empty when nothing did, undefined when it cannot be shown. */
   function changes(screen, drawings) {
     const {cols,rows} = screen, {w,h} = font, n = cols*rows;
     const now = read(screen,drawings), dirty = new Uint8Array(n), lines = new Uint8Array(rows);
     let any = false;
+    // Like text output, leave a color alone while it drifts less than the screen's tolerance.
+    const tolerance = front && screen.tolerance || 0;
+    const close = (a,b) => {
+      if (a === b) return true;
+      const p = TABLE[a], q = TABLE[b];
+      return Math.abs((p>>16)-(q>>16)) <= tolerance && Math.abs((p>>8&255)-(q>>8&255)) <= tolerance && Math.abs((p&255)-(q&255)) <= tolerance;
+    };
+    if (tolerance) for (let i = 0; i < n; i++)
+      if (now.ch[i] === front.ch[i] && now.at[i] === front.at[i] && close(now.fg[i],front.fg[i]) && close(now.bg[i],front.bg[i])) {
+        now.fg[i] = front.fg[i];
+        now.bg[i] = front.bg[i];
+      }
     const mark = i => { if (!dirty[i]) { dirty[i] = 1; lines[(i/cols)|0] = 1; any = true; } };
     for (let i = 0; i < n; i++) if (!front || now.ch[i] !== front.ch[i] || now.fg[i] !== front.fg[i] ||
         now.bg[i] !== front.bg[i] || now.at[i] !== front.at[i] || now.late[i] !== front.late[i]) mark(i);
@@ -192,40 +234,61 @@ export function rbiSurface({timeoutMs = 4000, limit = 524288} = {}) {
     begin();
     if (!front) part.edits.push({k:'bank',at:0,slot:0,n:SLOTS*2});
     for (const layer of redraw.size ? [0,1] : [0]) {
-      let back = [], text = [], rules = [];
+      let back = [], solid = [], text = [], rules = [], counted = 0;
       const finish = () => {
         for (const r of rectangles(back)) part.ops.push(['rect',r.x*w,r.y*h,r.w*w,r.h*h,TABLE[r.c]]);
-        part.ops.push(...text);
+        part.ops.push(...solid,...text);
         for (const r of rectangles(rules)) for (let k = 1; k <= r.h; k++) part.ops.push(['rect',r.x*w,(r.y+k)*h-2,r.w*w,1,TABLE[r.c]]);
-        back = []; text = []; rules = [];
+        back = []; solid = []; text = []; rules = []; counted = 0;
       };
       for (let y = 0; y < rows; y++) {
         if (!lines[y]) continue;
-        const from = y*cols, used = [], looks = new Map();
+        const from = y*cols, used = [], looks = new Map(), most = PASSES*LOOKS;
         let drawn = false;
+        // Art can color every cell. Past one set of letter colors, fill its blocks directly.
+        const busyRow = new Set();
+        for (let x = 0; x < cols && busyRow.size <= LOOKS; x++) if (now.late[from+x] === layer && now.ch[from+x] !== ' ') busyRow.add(now.fg[from+x]);
+        const block = busyRow.size > LOOKS ? i => chips(now.ch[i]) : () => undefined;
         for (let x = 0; x < cols; x++) {
           const i = from+x;
           if (now.late[i] !== layer) continue;
           if (dirty[i]) { back.push([x,y,now.bg[i]]); drawn = true; }
           if (dirty[i] && now.at[i] & UNDERLINE) rules.push([x,y,now.fg[i]]);
-          if (now.ch[i] !== ' ' && now.fg[i] !== now.bg[i] && !looks.has(now.fg[i])) { looks.set(now.fg[i],used.length); used.push(now.fg[i]); }
+          const filled = now.fg[i] !== now.bg[i] && block(i);
+          if (filled) {
+            if (dirty[i]) for (const r of filled) solid.push(['rect',x*w+r.x,y*h+r.y,r.w,r.h,TABLE[now.fg[i]]]);
+            continue;
+          }
+          if (now.ch[i] !== ' ' && now.fg[i] !== now.bg[i] && !looks.has(now.fg[i])) {
+            // A rainbow wider than the maps shares its nearest colors.
+            if (used.length >= most) now.fg[i] = nearest(now.fg[i],used);
+            else { looks.set(now.fg[i],used.length); used.push(now.fg[i]); }
+          }
         }
-        const fresh = [], first = slots.size+1;
         for (let pass = 0; pass < PASSES; pass++) {
           const page = layer*PASSES+pass, map = maps[page], some = used.slice(pass*LOOKS,(pass+1)*LOOKS);
           if (!some.length && !map) continue;
-          const group = some.length ? groupOf(some,busy,part.edits) : 0;
-          if (group === undefined) return;
+          let group = some.length ? groupOf(some,busy,part.edits) : 0;
+          if (group === undefined) {
+            // Every color group is in use. Draw what is ready, then they are free again.
+            finish();
+            begin();
+            busy.clear();
+            group = groupOf(some,busy,part.edits);
+          }
+          const fresh = [], first = slots.size+1;
           const store = map ?? (maps[page] = {cells:new Uint16Array(n),attrs:new Uint8Array(n)});
           const cells = new Uint16Array(cols), attrs = store.attrs.slice(from,from+cols);
           for (let x = 0; some.length && x < cols; x++) {
             const i = from+x;
-            if (now.late[i] !== layer || now.ch[i] === ' ' || now.fg[i] === now.bg[i] || ((looks.get(now.fg[i])/LOOKS)|0) !== pass) continue;
+            if (now.late[i] !== layer || now.ch[i] === ' ' || now.fg[i] === now.bg[i] || block(i) || ((looks.get(now.fg[i])/LOOKS)|0) !== pass) continue;
             const slot = slotOf(now.ch[i],now.at[i],fresh);
             if (slot === undefined) return;
             cells[x] = slot;
             attrs[x] = groups[group].get(now.fg[i]);
           }
+          if (fresh.length) for (const half of [0,1]) part.edits.push({k:'tiles',at:half*SLOTS+first,
+            data:fresh.map(rows => Uint8Array.from({length:64},(_,p) => (rows[half*8+(p >> 3)] ?? 0) >> (7-(p & 7)) & 1))});
           for (const [k,next] of [['cells',cells],['attrs',attrs]])
             for (const [x,end] of spans(store[k],next,from)) {
               part.edits.push({k,page,x,y,w:end-x,h:1,data:[...next.subarray(x,end)]});
@@ -237,10 +300,9 @@ export function rbiSurface({timeoutMs = 4000, limit = 524288} = {}) {
             text.push(['plane',half*SLOTS,group*LOOKS*2,2,y*h+half*8,half ? (y+1)*h : y*h+Math.min(8,h),0,y*8,page,1,1,0,1,0,0,0,0]);
           weight += cols*w*h;
         }
-        // Letters past the last map would be lost. Such a row belongs to text.
-        if (used.length > PASSES*LOOKS) return;
-        if (fresh.length) for (const half of [0,1]) part.edits.push({k:'tiles',at:half*SLOTS+first,
-          data:fresh.map(rows => Uint8Array.from({length:64},(_,p) => (rows[half*8+(p >> 3)] ?? 0) >> (7-(p & 7)) & 1))});
+        // A filled rectangle takes the client about as long as forty pixels of letters.
+        weight += (back.length+solid.length+rules.length-counted)*40;
+        counted = back.length+solid.length+rules.length;
         if (weight >= PIXELS) { finish(); begin(); }
       }
       finish();
@@ -257,23 +319,36 @@ export function rbiSurface({timeoutMs = 4000, limit = 524288} = {}) {
   return {
     get mode() { return state === 'ready' ? 'rbi' : 'text'; },
     get state() { return state; },
+    get held() { return holds > 0; },
     counters,
     open(given) { hooks = given; },
 
     /** Offer the picture after text has been shown. Returns bytes, or undefined. */
     offer(screen) {
       const {cols,rows} = screen;
+      if (holds) return;
+      if (state === 'resting') {
+        // Come back once the screen can be drawn and nothing else has the display.
+        const left = rested+REST-performance.now();
+        if (left > 0) { wait(left+5,() => { if (state === 'resting') hooks.changed(); }); return; }
+        if (!font || !drawable(screen)) return;
+        state = 'idle';
+      }
       if (state !== 'idle') return;
       font = rbiFont(cols,rows,limit);
+      shapes.clear();
       if (!font) { state = 'off'; return; }
       size = cols+'x'+rows;
+      PASSES = Math.max(1,Math.min(Math.ceil(cols/LOOKS),Math.floor(1048576/(cols*rows*2))));
       ({table:TABLE,color,halfway} = colorTable(screen));
-      id = randomInt(1,0xffffffff);
+      id = id ? id+1 : randomInt(1,1000);
       sequence = 0;
       state = 'waiting';
       counters.setups++;
       const wire = count(terminal.setup({size:[cols*font.w,rows*font.h],page:[cols,rows],pages:PASSES*2,block:1,depth:1,
-        banks:SLOTS*2,palette:GROUPS*LOOKS*2,sprites:0,colors:TABLE},[],id));
+        banks:SLOTS*2,palette:GROUPS*LOOKS*2,sprites:0,colors:TABLE},[],id)+(view ? '\x1b_RBI1;V;'+id+'\x1b\\' : ''));
+      // Rare characters load while the client gets ready.
+      if (!wideFontReady()) loadWideFont().then(() => { if (state === 'resting') { rested = -Infinity; hooks.changed(); } },() => {});
       // A client that never answers keeps the text it already has.
       wait(timeoutMs,() => { if (state === 'waiting') drop('off'); });
       return wire;
@@ -282,8 +357,16 @@ export function rbiSurface({timeoutMs = 4000, limit = 524288} = {}) {
     /** Claim replies. True when the sequence belonged to this protocol. */
     consume(seq) {
       if (!seq.startsWith('\x1b_RBI1;')) return false;
+      // Someone started selecting. Their client wants the text behind the picture.
+      if (seq === '\x1b_RBI1;T;'+id+'\x1b\\') {
+        // Clearing the display would end the picture, so clear each row instead.
+        if (state === 'ready') hooks.text((screen,caps) => Buffer.concat([caps.encode(screen.render(caps).replace('\x1b[2J',() =>
+          Array.from({length:screen.rows},(_,y) => '\x1b['+(y+1)+';1H\x1b[K').join(''))),Buffer.from(seq,'latin1')]));
+        return true;
+      }
       const answer = terminal.reply(seq);
-      if (!answer || answer.session !== id) return true;
+      // A door can run a picture of its own. Leave its replies alone.
+      if (!answer || answer.session !== id) return false;
       if (answer.type === 'ready' && state === 'waiting') {
         hooks.clock.clearTimeout(timer);
         state = 'ready';
@@ -320,10 +403,24 @@ export function rbiSurface({timeoutMs = 4000, limit = 524288} = {}) {
 
     /** Forget the picture. Returns the bytes that remove it, if it was shown. */
     close(next) {
+      if (next === 'resting') rested = performance.now();
       const shown = state === 'ready' || state === 'waiting';
       // Giving up and waiting out a resize both outlast a text redraw.
       if (next || shown) drop(next ?? 'idle');
       return shown ? count(terminal.end(id)) : undefined;
+    },
+    /** Keep text or another picture on screen until the returned function is called. */
+    hold() {
+      holds++;
+      const end = this.close(state === 'off' ? 'off' : 'resting');
+      if (end) hooks.changed(false,end);
+      let held = true;
+      return () => {
+        if (!held) return;
+        held = false;
+        holds--;
+        if (!holds && state === 'resting') { rested = -Infinity; hooks.changed(); }
+      };
     },
     /** A new grid is a new picture, and another chance. Wait for a drag to settle. */
     resized() {

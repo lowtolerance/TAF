@@ -26,6 +26,8 @@ export class RbiClient extends EventEmitter {
       const [kind,id,seq,index,more,data] = part.slice(7,-2).split(';');
       this.bytes[kind === 'S' ? 'setup' : 'frame'] += part.length;
       if (kind === 'E') { if (+id === this.session) this.clear(); continue; }
+      if (kind === 'V') { this.view = +id === this.session; continue; }
+      if (kind === 'T') { this.texts = (this.texts ?? 0)+1; continue; }
       if (+index === 0) this.body = '';
       this.body += data;
       if (+more) continue;
@@ -48,6 +50,7 @@ export class RbiClient extends EventEmitter {
     }
     return this.accept;
   }
+  askText() { this.reply(`\x1b_RBI1;T;${this.session}\x1b\\`); }
   clear() { this.session = this.engine = this.picture = undefined; }
   close() { if (!this.closed) { this.closed = true; this.emit('close'); } }
 }

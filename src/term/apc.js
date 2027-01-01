@@ -26,7 +26,7 @@ const OPEN = '\x1b[200~', CLOSE = '\x1b[201~';
 //
 // Latin-1 is a reversible byte mapping. 8-bit C1 introducers are ignored on
 // purpose: those bytes are letters in CP437 and continuation bytes in UTF-8.
-export function controlStrings({consume, output, waiting = () => false, clock = globalThis}) {
+export function controlStrings({consume, output, waiting = () => false, clock = globalThis, keep = false}) {
   let pending = '', paste = false, discard = false, timer, binary = true;
 
   function cancel() {
@@ -49,7 +49,7 @@ export function controlStrings({consume, output, waiting = () => false, clock = 
     pending = '';
     discard = false;
     // Never type the start of a reply we recognized.
-    if (!KNOWN.some(prefix => text.startsWith(prefix))) emit(text,true);
+    if (keep ? !text.startsWith('\x1b_RBI1;') : !KNOWN.some(prefix => text.startsWith(prefix))) emit(text,true);
   }
   function hold(text, ms) {
     pending = text;
@@ -91,7 +91,8 @@ export function controlStrings({consume, output, waiting = () => false, clock = 
       const string = STRING.exec(rest)?.[0];
       const seq = string ?? CSI.exec(rest)?.[0];
       if (seq) {
-        if (consume(seq) || string || REPORT.test(seq)) {
+        // keep leaves everything unclaimed for a decoder with protocols of its own.
+        if (consume(seq) || (!keep && (string || REPORT.test(seq)))) {
           out += text.slice(from, at);
           from = at + seq.length;
         }

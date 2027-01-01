@@ -110,6 +110,9 @@ export interface ClientDiagnostics {
 /** Host only. Pass the applicable audio service to include its capabilities. */
 export function clientDiagnostics(session:TerminalSession,audio?:import('../services/audio.js').Audio):ClientDiagnostics;
 
+/** RBI output for a host that creates its own session, after detection with allow.renderInstructions. */
+export function sceneFor(caps:import('./caps.js').Capabilities):Promise<import('./rbi.js').SceneSurface|undefined>;
+
 /** Local stdio only. Detection opts into keyboard, pointer and image negotiation.
  * rbi also lets a client such as Relay draw the session from instructions. */
 export function openLocalSession(terminal:ReturnType<typeof import('../transport/stdio.js').stdioTransport>,
