@@ -37,6 +37,7 @@ const keys = hosted => [
         'Esc or Ctrl+G cancels a queued or running job. Saving requires a new qualification.',
     ] : [],
     '1  Browse sources. Enter opens the file. F2 saves a writable draft. Esc returns.',
+    'F4  Copilot reviews the selected file or unsaved editor buffer offline. Esc returns without applying changes.',
     '2  Preview the saved app. Enter activates the focused control. J sends Tab. Click a cell to send a click.',
     '3  Inspect the component tree, selected values, focus and layout.',
     '4  Follow input through routing, effects and frames.',
@@ -114,11 +115,60 @@ function Deck({ ctx, state, w, h, act, pointer, colors }) {
                         _jsx(Text, { w: w - side, center: true, align: "center", children: project.capture ? 'Press R to capture' : 'Reopen with --trust-project to run' }), wide && report && h >= frame.rows + 4 &&
                         _jsx(Text, { w: w - side, y: h - 1, fg: soft, align: "center", children: report.inspector?.summary ?? 'Captured frame' })] })] });
 }
+// Take only a snapshot of the visible source and its current diagnostic.
+// The analyzer gets no project, execution grant, model or writer.
+function copilot(ui, project, source, diagnostic = '') {
+    return ui.push(async (child) => {
+        let notes = [];
+        try {
+            const { analyzeProject } = await import('@lowtolerance/taf/ai/copilot');
+            const binding = project.sdk;
+            const sdk = typeof binding === 'function' ? await binding() : binding;
+            if (binding !== undefined && sdk === undefined)
+                throw Error('Missing SDK binding');
+            const suggestions = analyzeProject({ source, diagnostic, sdk });
+            for (const { title, detail, line, fix } of suggestions) {
+                notes.push('> ' + (line ? 'Line ' + line + '  ' : '') + safe(title), safe(detail));
+                if (fix)
+                    notes.push('- ' + safe(fix.before), '+ ' + safe(fix.after));
+            }
+            if (!notes.length)
+                notes.push('No suggestions for this source.');
+        }
+        catch {
+            notes = ['Offline analysis unavailable.'];
+        }
+        let offset = 0, range = 0, page = 1;
+        function scroll(delta) {
+            offset = Math.max(0, Math.min(range, offset + delta));
+            return true;
+        }
+        return studioView(child, (ctx, colors) => {
+            const { cols: w, rows: h } = ctx;
+            if (w < 40 || h < 10)
+                return _jsx(Text, { children: "Resize to 40x10 or Esc" });
+            const lines = notes.flatMap(text => [...wrap(text, w - 2, ctx.encoding)]);
+            page = h - 3;
+            range = Math.max(0, lines.length - page);
+            offset = Math.min(offset, range);
+            return _jsxs(Layer, { w: w, h: h, children: [_jsx(Text, { w: w, fg: colors.paper, bg: colors.rail, children: " TAF COPILOT  /  Offline" }), _jsx(Layer, { id: "copilot", y: 1, x: 1, w: w - 2, h: h - 2, autoFocus: true, focusable: true, accessibleLabel: "Copilot suggestions", focusStyle: { fg: colors.paper, bg: colors.ink }, children: _jsx(Lines, { w: w - 2, h: h - 2, heading: "Review only", lines, offset, scroll, colors }) }), _jsxs(Row, { y: h - 1, gap: 1, children: [_jsx(Button, { onActivate: () => ctx.exit(), children: "Esc Back" }), _jsx(Button, { disabled: !offset, onActivate: () => scroll(-page), children: "PgUp" }), _jsx(Button, { disabled: offset === range, onActivate: () => scroll(page), children: "PgDn" })] })] });
+        }, { pointer: true, onKey({ key }, ctx) {
+                if (key.name === 'escape')
+                    return ctx.exit();
+                const delta = { up: -1, down: 1, pageup: -page, pagedown: page, home: -range, end: range };
+                if (Object.hasOwn(delta, key.name))
+                    scroll(delta[key.name]);
+            } });
+    });
+}
 // Use the regular editor and nested view lifetime. Navigation and Studio
 // shortcuts cannot consume text destined for the editor.
 function edit(ui, project, name, source, location, changed) {
     let text = source.text;
     let notice = location.code ? safe(location.code + '  ' + location.line + ':' + location.column + '  ' + location.message) : '';
+    // A compiler jump often has a TS code nested under TAF_COMPILE.
+    let diagnostic = [location.causeCode, location.code].filter(Boolean).join(' ');
+    const review = () => copilot(ui, project, text, diagnostic);
     const dirty = () => text !== source.text;
     // Widget length limits normally accept a prefix of a paste. A source
     // editor must either take the whole edit or leave the draft intact.
@@ -157,11 +207,13 @@ function edit(ui, project, name, source, location, changed) {
         const { cols: w, rows: h } = ctx;
         if (w < 40 || h < 10)
             return _jsx(Text, { children: "Resize to 40x10 or Esc" });
-        return _jsxs(Layer, { w: w, h: h, children: [_jsx(Header, { colors: colors, ctx: ctx, project: project, title: (dirty() ? '* ' : '') + name }), _jsx(Editor, { id: "source", accessibleLabel: name, autoFocus: true, w: w, h: h - 3, y: 1, value: text, initialCursor: location, focusStyle: { fg: paper, bg: ink }, readOnly: !project.save, onKeyCapture: guard, textProfile: { width: 'grapheme', encoding: ctx.encoding }, maxLength: 65536, onChange: ({ value }) => { text = value; notice = ''; } }), _jsx(Status, { y: h - 2, w: w, overflow: "ellipsis", children: notice || (project.save ?
-                        'Ctrl+Z undo  Ctrl+Y redo  Tab controls' : 'Read only  /  Arrows and PgUp PgDn') }), _jsxs(Row, { y: h - 1, gap: 1, children: [project.save && _jsx(Button, { id: "save", disabled: !dirty(), onActivate: save, children: "F2 Save" }), _jsx(Button, { id: "back", onActivate: () => back(ctx), children: "Esc Back" })] })] });
+        return _jsxs(Layer, { w: w, h: h, children: [_jsx(Header, { colors: colors, ctx: ctx, project: project, title: (dirty() ? '* ' : '') + name }), _jsx(Editor, { id: "source", accessibleLabel: name, autoFocus: true, w: w, h: h - 3, y: 1, value: text, initialCursor: location, focusStyle: { fg: paper, bg: ink }, readOnly: !project.save, onKeyCapture: guard, textProfile: { width: 'grapheme', encoding: ctx.encoding }, maxLength: 65536, onChange: ({ value }) => { text = value; notice = diagnostic = ''; } }), _jsx(Status, { y: h - 2, w: w, overflow: "ellipsis", children: notice || (project.save ?
+                        'Ctrl+Z undo  Ctrl+Y redo  Tab controls' : 'Read only  /  Arrows and PgUp PgDn') }), _jsxs(Row, { y: h - 1, gap: 1, children: [project.save && _jsx(Button, { id: "save", disabled: !dirty(), onActivate: save, children: "F2 Save" }), _jsx(Button, { id: "review", onActivate: review, children: "F4 Copilot" }), _jsx(Button, { id: "back", onActivate: () => back(ctx), children: "Esc Back" })] })] });
     }, { pointer: true, onKey({ key }, ctx) {
             if (key.name === 'escape')
                 return back(ctx);
+            if (key.name === 'f4')
+                return review();
             if (key.name === 'f2' || (key.ctrl && key.name === 's'))
                 save();
         } });
@@ -468,6 +520,8 @@ async function studio(ui, project) {
             }
             if (key === 'e')
                 return await open();
+            if (key === 'f4' && tab === 0 && state.source)
+                return await copilot(ui, project, state.source.text);
             const task = Object.keys(jobs).find(job => jobs[job][1] === key);
             if (task) {
                 const [label, , ask] = jobs[task];
@@ -590,7 +644,7 @@ async function studio(ui, project) {
                 state.qualified = false;
             state.expanded = false;
             const jump = error.diagnostics?.find(d => project.files.includes(d.file) && d.line && d.column);
-            sheet(safe(error.code ?? 'Action failed'), problem(error), jump);
+            sheet(safe(error.code ?? 'Action failed'), problem(error), jump && { ...jump, causeCode: error.code });
         }
     }
     let path;
@@ -642,8 +696,8 @@ async function studio(ui, project) {
         const { cols, rows: sy, profile } = settings(state);
         const tools = Object.keys(jobs).filter(job => project[job]);
         const toolNames = [...tools.map(job => jobs[job][0]), 'A  Component reference', 'Y  Test audio', '?  Keyboard guide'];
-        const hints = mini ? ['Enter open file', 'I keys  L live  . step', 'Arrows scroll', 'Arrows scroll', 'Arrows scroll', 'Enter run'] :
-            ['Enter open  E editor  2 preview', 'I keys  L live  . +' + state.interval + 'ms  [] step  C profile  N plain  Z size  F full',
+        const hints = mini ? ['Enter open  F4 Copilot', 'I keys  L live  . step', 'Arrows scroll', 'Arrows scroll', 'Arrows scroll', 'Enter run'] :
+            ['Enter open  E editor  F4 Copilot  2 preview', 'I keys  L live  . +' + state.interval + 'ms  [] step  C profile  N plain  Z size  F full',
                 'Arrows scroll  2 preview', 'Arrows scroll  End latest', 'Arrows scroll  2 preview', 'Enter run  1 files'];
         let body, status = state.notice, hint = hints[tab];
         if (page || (tab >= 2 && tab <= 4)) {

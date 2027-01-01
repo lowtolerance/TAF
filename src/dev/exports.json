@@ -304,6 +304,187 @@
     "runApp":{"category":"value","kind":"function","spans":[[806,900,17,"src/runtime/index.d.ts"],[901,1033,18,"src/runtime/index.d.ts"]]},
     "stdioTransport":{"category":"value","kind":"function","spans":[[639,769,16,"src/transport/stdio.d.ts"]]}
   }},
+  "@lowtolerance/taf/ai":{"declaration":"src/ai/index.d.ts","exports":{
+    "AI":{"category":"type","kind":"interface","spans":[[221,467,4]]},
+    "Message":{"category":"type","kind":"interface","spans":[[43,120,2]]},
+    "Provider":{"category":"type","kind":"typealias","spans":[[121,220,3]]},
+    "createAI":{"category":"value","kind":"function","spans":[[468,582,10]]}
+  }},
+  "@lowtolerance/taf/ai/board":{"declaration":"src/ai/board.d.ts","exports":{
+    "BoardItem":{"category":"type","kind":"interface","spans":[[227,387,6]]},
+    "BoardKind":{"category":"type","kind":"typealias","spans":[[167,226,5]]},
+    "BoardOptions":{"category":"type","kind":"interface","spans":[[388,615,13]]},
+    "BoardSession":{"category":"type","kind":"interface","spans":[[616,972,22]]},
+    "createBoard":{"category":"value","kind":"function","spans":[[973,1036,32]]}
+  }},
+  "@lowtolerance/taf/ai/guide":{"declaration":"src/ai/guide.d.ts","exports":{
+    "GuideResult":{"category":"type","kind":"interface","spans":[[205,348,7]]},
+    "GuideReview":{"category":"type","kind":"interface","spans":[[70,204,3]]},
+    "GuideSession":{"category":"type","kind":"interface","spans":[[349,731,12]]},
+    "createGuide":{"category":"value","kind":"function","spans":[[732,795,22]]}
+  }},
+  "@lowtolerance/taf/ai/ask":{"declaration":"src/ai/ask.d.ts","exports":{
+    "AskResult":{"category":"type","kind":"typealias","spans":[[206,240,7]]},
+    "AskReview":{"category":"type","kind":"interface","spans":[[127,205,4]]},
+    "AskSession":{"category":"type","kind":"interface","spans":[[241,616,8]]},
+    "createAsk":{"category":"value","kind":"function","spans":[[617,676,18]]}
+  }},
+  "@lowtolerance/taf/ai/board-ui":{"declaration":"src/ai/board-ui.d.ts","exports":{
+    "runBoard":{"category":"value","kind":"function","spans":[[97,325,4]]}
+  }},
+  "@lowtolerance/taf/ai/orchestration":{"declaration":"src/ai/orchestration.d.ts","exports":{
+    "BackgroundJob":{"category":"type","kind":"interface","spans":[[1221,1358,47]]},
+    "JobSnapshot":{"category":"type","kind":"interface","spans":[[1047,1220,40]]},
+    "JobStatus":{"category":"type","kind":"typealias","spans":[[734,834,32]]},
+    "Orchestrator":{"category":"type","kind":"interface","spans":[[1729,1850,69]]},
+    "OrchestratorOptions":{"category":"type","kind":"interface","spans":[[1490,1728,59]]},
+    "StepSnapshot":{"category":"type","kind":"interface","spans":[[835,1046,33]]},
+    "WorkContext":{"category":"type","kind":"interface","spans":[[91,331,4]]},
+    "WorkEvent":{"category":"type","kind":"interface","spans":[[1359,1489,53]]},
+    "WorkPlan":{"category":"type","kind":"interface","spans":[[561,733,24]]},
+    "WorkStep":{"category":"type","kind":"interface","spans":[[473,560,19]]},
+    "WorkerBinding":{"category":"type","kind":"interface","spans":[[332,472,13]]},
+    "createOrchestrator":{"category":"value","kind":"function","spans":[[1851,1928,74]]}
+  }},
+  "@lowtolerance/taf/ai/agent":{"declaration":"src/ai/agent.d.ts","exports":{
+    "Agent":{"category":"type","kind":"interface","spans":[[1401,1470,42]]},
+    "AgentEvent":{"category":"type","kind":"interface","spans":[[884,1092,24]]},
+    "AgentOptions":{"category":"type","kind":"interface","spans":[[1093,1400,30]]},
+    "AgentTool":{"category":"type","kind":"interface","spans":[[512,788,18]]},
+    "ApproveTool":{"category":"type","kind":"typealias","spans":[[789,883,23]]},
+    "ToolArguments":{"category":"type","kind":"typealias","spans":[[141,216,5]]},
+    "ToolContext":{"category":"type","kind":"interface","spans":[[370,511,12]]},
+    "ToolRequest":{"category":"type","kind":"interface","spans":[[217,369,6]]},
+    "createAgent":{"category":"value","kind":"function","spans":[[1471,1545,45]]}
+  }},
+  "@lowtolerance/taf/ai/approval":{"declaration":"src/ai/approval.d.ts","exports":{
+    "AgentAssistant":{"category":"value","kind":"function","spans":[[370,451,11]]},
+    "ApprovalChannel":{"category":"type","kind":"interface","spans":[[171,312,6]]},
+    "createApprovalChannel":{"category":"value","kind":"function","spans":[[313,369,10]]}
+  }},
+  "@lowtolerance/taf/ai/local":{"declaration":"src/ai/local.d.ts","exports":{
+    "llamaCpp":{"category":"value","kind":"function","spans":[[112,183,3]]},
+    "ollama":{"category":"value","kind":"function","spans":[[42,111,2]]}
+  }},
+  "@lowtolerance/taf/ai/memory":{"declaration":"src/ai/memory.d.ts","exports":{
+    "AIMemory":{"category":"type","kind":"interface","spans":[[475,720,13]]},
+    "MemoryIdentity":{"category":"type","kind":"typealias","spans":[[155,230,5]]},
+    "MemoryScope":{"category":"type","kind":"interface","spans":[[231,474,6]]},
+    "MemoryStore":{"category":"type","kind":"interface","spans":[[721,954,20]]},
+    "createMemoryStore":{"category":"value","kind":"function","spans":[[955,1052,25]]}
+  }},
+  "@lowtolerance/taf/ai/world":{"declaration":"src/ai/world.d.ts","exports":{
+    "CharacterProfile":{"category":"type","kind":"interface","spans":[[214,335,6]]},
+    "EventTemplate":{"category":"type","kind":"interface","spans":[[476,593,21]]},
+    "QuestTemplate":{"category":"type","kind":"interface","spans":[[336,475,13]]},
+    "StoryCharacter":{"category":"type","kind":"interface","spans":[[680,873,32]]},
+    "StoryDirector":{"category":"type","kind":"interface","spans":[[1737,1949,72]]},
+    "StoryEvent":{"category":"type","kind":"interface","spans":[[594,679,28]]},
+    "StoryMode":{"category":"type","kind":"typealias","spans":[[156,213,5]]},
+    "StoryOptions":{"category":"type","kind":"interface","spans":[[2113,2377,81]]},
+    "StoryQuest":{"category":"type","kind":"interface","spans":[[874,1096,39]]},
+    "StorySession":{"category":"type","kind":"interface","spans":[[1320,1736,62]]},
+    "StorySnapshot":{"category":"type","kind":"interface","spans":[[1097,1319,51]]},
+    "StoryWorld":{"category":"type","kind":"interface","spans":[[1950,2112,77]]},
+    "createStoryWorld":{"category":"value","kind":"function","spans":[[2378,2444,92]]}
+  }},
+  "@lowtolerance/taf/ai/search":{"declaration":"src/ai/search.d.ts","exports":{
+    "EmbeddingProvider":{"category":"type","kind":"interface","spans":[[142,281,5]]},
+    "SearchHit":{"category":"type","kind":"interface","spans":[[672,800,24]]},
+    "SearchIndex":{"category":"type","kind":"interface","spans":[[1293,1570,43]]},
+    "SearchKind":{"category":"type","kind":"typealias","spans":[[282,341,9]]},
+    "SearchMode":{"category":"type","kind":"typealias","spans":[[382,437,11]]},
+    "SearchRecord":{"category":"type","kind":"interface","spans":[[438,534,12]]},
+    "SearchResult":{"category":"type","kind":"interface","spans":[[801,873,29]]},
+    "SearchScope":{"category":"type","kind":"typealias","spans":[[342,381,10]]},
+    "SearchSession":{"category":"type","kind":"interface","spans":[[874,1091,33]]},
+    "SearchSource":{"category":"type","kind":"interface","spans":[[535,671,18]]},
+    "SearchWriter":{"category":"type","kind":"interface","spans":[[1092,1292,38]]},
+    "createSearchIndex":{"category":"value","kind":"function","spans":[[1571,1754,51]]},
+    "searchTool":{"category":"value","kind":"function","spans":[[1755,1815,58]]}
+  }},
+  "@lowtolerance/taf/ai/search-ui":{"declaration":"src/ai/search-ui.d.ts","exports":{
+    "SearchBox":{"category":"value","kind":"function","spans":[[112,217,4]]}
+  }},
+  "@lowtolerance/taf/ai/embeddings":{"declaration":"src/ai/embeddings.d.ts","exports":{
+    "corpusEmbeddings":{"category":"value","kind":"function","spans":[[232,331,4]]},
+    "llamaCppEmbeddings":{"category":"value","kind":"function","spans":[[141,231,3]]},
+    "ollamaEmbeddings":{"category":"value","kind":"function","spans":[[52,140,2]]}
+  }},
+  "@lowtolerance/taf/ai/voice":{"declaration":"src/ai/voice.d.ts","exports":{
+    "Voice":{"category":"type","kind":"interface","spans":[[380,652,10]]},
+    "VoiceBindings":{"category":"type","kind":"interface","spans":[[51,215,2]]},
+    "VoiceOptions":{"category":"type","kind":"typealias","spans":[[216,379,6]]},
+    "createVoice":{"category":"value","kind":"function","spans":[[653,710,18]]}
+  }},
+  "@lowtolerance/taf/ai/voice-ui":{"declaration":"src/ai/voice-ui.d.ts","exports":{
+    "TextReply":{"category":"type","kind":"typealias","spans":[[135,233,4]]},
+    "VoiceAssistant":{"category":"value","kind":"function","spans":[[234,350,5]]}
+  }},
+  "@lowtolerance/taf/ai/voice-browser":{"declaration":"src/ai/voice-browser.d.ts","exports":{
+    "BrowserVoiceOptions":{"category":"type","kind":"interface","spans":[[48,284,3]]},
+    "browserVoice":{"category":"value","kind":"function","spans":[[285,440,10]]}
+  }},
+  "@lowtolerance/taf/ai/voice-local":{"declaration":"src/ai/voice-local.d.ts","exports":{
+    "LocalSpeechOptions":{"category":"type","kind":"interface","spans":[[290,569,8]]},
+    "WhisperOptions":{"category":"type","kind":"interface","spans":[[41,289,2]]},
+    "localSpeech":{"category":"value","kind":"function","spans":[[656,759,17]]},
+    "whisper":{"category":"value","kind":"function","spans":[[570,655,16]]}
+  }},
+  "@lowtolerance/taf/ai/voice-windows":{"declaration":"src/ai/voice-windows.d.ts","exports":{
+    "WindowsVoice":{"category":"type","kind":"interface","spans":[[438,617,9]]},
+    "WindowsVoiceOptions":{"category":"type","kind":"interface","spans":[[0,437,1]]},
+    "windowsVoice":{"category":"value","kind":"function","spans":[[618,775,14]]}
+  }},
+  "@lowtolerance/taf/ai/voice-linux":{"declaration":"src/ai/voice-linux.d.ts","exports":{
+    "LinuxVoiceOptions":{"category":"type","kind":"interface","spans":[[47,389,2]]},
+    "linuxVoice":{"category":"value","kind":"function","spans":[[390,479,10]]}
+  }},
+  "@lowtolerance/taf/ai/copilot":{"declaration":"src/ai/copilot.d.ts","exports":{
+    "CopilotFinding":{"category":"type","kind":"interface","spans":[[841,962,21]]},
+    "CopilotInput":{"category":"type","kind":"interface","spans":[[642,840,13]]},
+    "CopilotSDK":{"category":"type","kind":"typealias","spans":[[74,372,3]]},
+    "CopilotSession":{"category":"type","kind":"interface","spans":[[963,1164,27]]},
+    "analyzeProject":{"category":"value","kind":"function","spans":[[1165,1234,33]]},
+    "createCopilot":{"category":"value","kind":"function","spans":[[1324,1413,35]]},
+    "previewFix":{"category":"value","kind":"function","spans":[[1235,1323,34]]},
+    "resolveCopilotSDK":{"category":"value","kind":"function","spans":[[373,497,10]]},
+    "resolveProjectSDK":{"category":"value","kind":"function","spans":[[498,641,12]]}
+  }},
+  "@lowtolerance/taf/ai/vision":{"declaration":"src/ai/vision.d.ts","exports":{
+    "Region":{"category":"type","kind":"interface","spans":[[214,284,6]]},
+    "ScreenSource":{"category":"type","kind":"typealias","spans":[[285,479,7]]},
+    "VisionResult":{"category":"type","kind":"interface","spans":[[963,1071,23]]},
+    "VisionReview":{"category":"type","kind":"interface","spans":[[603,962,16]]},
+    "VisionSession":{"category":"type","kind":"interface","spans":[[1072,1475,28]]},
+    "VisionSource":{"category":"type","kind":"typealias","spans":[[480,602,14]]},
+    "createVision":{"category":"value","kind":"function","spans":[[1476,1644,40]]}
+  }},
+  "@lowtolerance/taf/ai/vision-ui":{"declaration":"src/ai/vision-ui.d.ts","exports":{
+    "VisionItem":{"category":"type","kind":"interface","spans":[[113,271,3]]},
+    "VisionPanel":{"category":"value","kind":"function","spans":[[272,368,8]]}
+  }},
+  "@lowtolerance/taf/ai/vision-image":{"declaration":"src/ai/vision-image.d.ts","exports":{
+    "ImageInspection":{"category":"type","kind":"interface","spans":[[164,482,3]]},
+    "ImageSource":{"category":"type","kind":"typealias","spans":[[0,163,2]]},
+    "inspectImage":{"category":"value","kind":"function","spans":[[483,632,13]]}
+  }},
+  "@lowtolerance/taf/ai/vision-extract":{"declaration":"src/ai/vision-extract.d.ts","exports":{
+    "ExtractionOptions":{"category":"type","kind":"interface","spans":[[53,200,3]]},
+    "PDFOptions":{"category":"type","kind":"interface","spans":[[201,330,8]]},
+    "extractPDF":{"category":"value","kind":"function","spans":[[331,502,13]]},
+    "readImageText":{"category":"value","kind":"function","spans":[[503,671,15]]}
+  }},
+  "@lowtolerance/taf/ai/vision-local":{"declaration":"src/ai/vision-local.d.ts","exports":{
+    "VisionProvider":{"category":"type","kind":"typealias","spans":[[42,251,4]]},
+    "llamaCppVision":{"category":"value","kind":"function","spans":[[335,418,10]]},
+    "ollamaVision":{"category":"value","kind":"function","spans":[[253,334,9]]}
+  }},
+  "@lowtolerance/taf/ai/ui":{"declaration":"src/ai/ui.d.ts","exports":{
+    "Assistant":{"category":"value","kind":"function","spans":[[96,147,3]]},
+    "Conversation":{"category":"value","kind":"function","spans":[[148,214,4]]},
+    "Prompt":{"category":"value","kind":"function","spans":[[215,317,5]]}
+  }},
   "@lowtolerance/taf/ui":{"declaration":"src/ui/index.d.ts","exports":{
     "Activate":{"category":"type","kind":"typealias","spans":[[1237,1299,51,"src/ui/view.d.ts"]]},
     "BlendMode":{"category":"type","kind":"typealias","spans":[[3490,3555,110,"src/ui/node.d.ts"]]},
@@ -1629,16 +1810,16 @@
     "ProjectSources":{"category":"type","kind":"interface","spans":[[212,633,8,"src/dev/sources.d.ts"]]},
     "QualificationReport":{"category":"type","kind":"interface","spans":[[3036,3408,55]]},
     "QualificationStage":{"category":"type","kind":"typealias","spans":[[2933,3035,54]]},
-    "RuntimeApp":{"category":"type","kind":"typealias","spans":[[0,77,1,"src/dev/runtime-package.d.ts"]]},
-    "RuntimePackageOptions":{"category":"type","kind":"interface","spans":[[140,575,4,"src/dev/runtime-package.d.ts"]]},
-    "RuntimePackageReport":{"category":"type","kind":"interface","spans":[[576,942,13,"src/dev/runtime-package.d.ts"]]},
-    "RuntimeProfile":{"category":"type","kind":"typealias","spans":[[78,138,2,"src/dev/runtime-package.d.ts"]]},
+    "RuntimeApp":{"category":"type","kind":"typealias","spans":[[0,194,1,"src/dev/runtime-package.d.ts"]]},
+    "RuntimePackageOptions":{"category":"type","kind":"interface","spans":[[257,718,5,"src/dev/runtime-package.d.ts"]]},
+    "RuntimePackageReport":{"category":"type","kind":"interface","spans":[[719,1174,14,"src/dev/runtime-package.d.ts"]]},
+    "RuntimeProfile":{"category":"type","kind":"typealias","spans":[[195,255,3,"src/dev/runtime-package.d.ts"]]},
     "Target":{"category":"type","kind":"typealias","spans":[[287,336,8]]},
     "apiIndex":{"category":"value","kind":"function","spans":[[1204,1240,33,"src/dev/api.d.ts"]]},
     "apiSpec":{"category":"value","kind":"function","spans":[[1241,1389,35,"src/dev/api.d.ts"]]},
     "buildPage":{"category":"value","kind":"function","spans":[[1110,1541,21]]},
     "buildProject":{"category":"value","kind":"function","spans":[[1043,1109,19]]},
-    "buildRuntimePackage":{"category":"value","kind":"function","spans":[[943,1116,26,"src/dev/runtime-package.d.ts"]]},
+    "buildRuntimePackage":{"category":"value","kind":"function","spans":[[1175,1348,28,"src/dev/runtime-package.d.ts"]]},
     "buildTerminal":{"category":"value","kind":"function","spans":[[3752,3934,73]]},
     "captureProject":{"category":"value","kind":"function","spans":[[2672,2931,52]]},
     "debugSession":{"category":"value","kind":"function","spans":[[2131,2369,39,"src/dev/debug.d.ts"]]},
@@ -1651,7 +1832,7 @@
     "scaffold":{"category":"value","kind":"function","spans":[[800,939,17]]},
     "testProject":{"category":"value","kind":"function","spans":[[1542,1646,28]]},
     "validateProject":{"category":"value","kind":"function","spans":[[940,1042,18]]},
-    "verifyRuntimePackage":{"category":"value","kind":"function","spans":[[1117,1298,28,"src/dev/runtime-package.d.ts"]]}
+    "verifyRuntimePackage":{"category":"value","kind":"function","spans":[[1349,1530,30,"src/dev/runtime-package.d.ts"]]}
   }},
   "@lowtolerance/taf/testing":{"declaration":"src/testing/index.d.ts","exports":{
     "AccessibilityExpectations":{"category":"type","kind":"interface","spans":[[1786,2132,39,"src/testing/compare.d.ts"]]},

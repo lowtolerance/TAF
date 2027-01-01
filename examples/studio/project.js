@@ -128,6 +128,12 @@ export function localProject({directory,trust=false,writable=false,previewOnly=f
     name:basename(directory),previewOnly,mode:previewOnly?'Web preview':(trust===true?'Trusted':'Browse')+(writable?' + Write':''),
     files:names.sort((a,b)=>rank(a)-rank(b)), read:files.read,
     save:writable ? files.save : undefined,
+    // Resolve against this project's installed runtime on each F4 review.
+    // Browsing and editing never need to load the optional analyzer.
+    async sdk() {
+      const {resolveProjectSDK}=await import('@lowtolerance/taf/ai/copilot');
+      return resolveProjectSDK(directory);
+    },
     validate() {
       // Check link policy again, then use the same raw bytes and size
       // checks as the CLI. Editor newline normalization must not affect it.

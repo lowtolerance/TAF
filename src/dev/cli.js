@@ -16,6 +16,8 @@ import { Disconnected } from '../session/index.js';
 import { stdioTransport } from '../transport/stdio.js';
 
 const usage = `TAF ${manifest.version}
+  taf copilot [file] [--runtime DIR] [--ask QUESTION] [--diagnostic CODE] [--capture FILE] [--json | --interactive]
+              [--lines FIRST-LAST] [--ollama MODEL | --llama MODEL] [--demo]
   taf studio [directory [--trust-project] [--write]] [--profile ansi|modern] [--detect] [--mouse sgr|legacy|none] [--plain] [--syncterm-audio] [--syncterm-cache] [--client-report]
   taf studio --web [--port 3000] [--size COLSxROWS]   (bundled samples only)
   taf studio DIRECTORY --web --trust-project [--port 3000] [--size COLSxROWS]
@@ -52,6 +54,10 @@ loopback for browsing, validation and previews. Saves, builds, tests and archive
 --audio enables app sounds via @lowtolerance/taf-audio. With start, this uses local speakers.`;
 
 async function main() {
+  if (process.argv[2]==='copilot') {
+    const {copilotCommand}=await import('./copilot.js');
+    return copilotCommand(process.argv.slice(3));
+  }
   if (['api','check','validate','runtime','build','test','package','capture','qualify'].includes(process.argv[2]) &&
       !process.argv.slice(3).some(arg=>arg==='--help' || arg==='-h')) {
     const { projectCommand } = await import('./commands.js');

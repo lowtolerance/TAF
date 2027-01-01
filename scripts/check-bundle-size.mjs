@@ -46,7 +46,7 @@ export function checkBudget(name, measured) {
 function optional(file,legacy) {
   if (file.includes('/packages/taf-indexed/')) return true;
   const module = file.split('/src/').at(-1);
-  if (/^(?:2d|3d|graphics|levels|physics|platformer|voxel|sqlite|testing|packages|security|registry)\//.test(module)) return true;
+  if (/^(?:2d|3d|ai|graphics|levels|physics|platformer|voxel|sqlite|testing|packages|security|registry)\//.test(module)) return true;
   if (/^(?:term\/(?:bitmap|indexed)|transport\/syncterm-audio)\.js$/.test(module)) return true;
   if (!legacy && /^(?:ui\/(?:bitmap|view)|term\/(?:palette-fit|raster-cells))\.js$/.test(module)) return true;
   // The legacy root preserves the fixed-step view loop.

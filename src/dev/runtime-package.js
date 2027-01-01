@@ -17,14 +17,23 @@ const appsByName = new Map([
   ['game-studio',['2d','game/blocks','game/studio']],
   ['ashwing',['2d','game/blocks','game/combat','game/abilities','game/status','game/inventory',
     'game/economy','game/progression','game/quests','game/dialogue','game/factions','game/crafting']],
+  ['ai-agent',['host','settings','ai/agent','ai/approval']],
+  ['ai-board',['host','ai/board-ui','ai/vision-local']],
+  ['ai-orchestration',['host','ai/orchestration','ai/agent','ai/local']],
+  ['ai-search',['host','ai/search','ai/embeddings','ai/search-ui']],
+  // Lookout also displays a snapshot supplied by the Last Light example.
+  ['ai-vision',['host','ai/vision','ai/vision-ui','ai/vision-local','ai/vision-extract','ai/world']],
+  ['ai-voice',['host','ai','ai/local','ai/voice','ai/voice-ui','ai/voice-windows','ai/voice-linux']],
+  ['ai-world',['host','ai/world']],
 ]);
+const aiApps = [...appsByName.keys()].filter(name=>name.startsWith('ai-'));
 
 // Materialize wildcard exports as exact names. Never turn a user-provided
 // feature into a path or copy everything under an exported directory.
 function catalog(manifest) {
   const entries = new Map();
   for (const [key,target] of Object.entries(manifest.exports)) {
-    if (key === './dev' || key === './testing') continue;
+    if (key === './dev' || key === './testing' || key === './ai/copilot') continue;
     const file = target.slice(2);
     if (!key.endsWith('/*')) entries.set(key,file);
     else for (const name of readdirSync(join(root,posix.dirname(file)))) {
@@ -116,11 +125,12 @@ function plan({directory,apps=[],profile=apps?.length?'ui':'core',features=[]}={
   if (!['core','ui','web','full'].includes(profile)) invalid('Choose core, ui, web or full.');
   if (!Array.isArray(features) || [...features].some(f=>typeof f !== 'string' || !f))
     invalid('Expected an array of runtime features.');
-  if (!Array.isArray(apps) || [...apps].some(app=>!appsByName.has(app)))
-    invalid('Choose a runtime app from '+[...appsByName.keys()].join(', ')+'.');
-  apps = [...new Set(apps)].sort();
+  if (!Array.isArray(apps) || [...apps].some(app=>app!=='ai-shared' && !appsByName.has(app)))
+    invalid('Choose a runtime app from '+[...appsByName.keys(),'ai-shared'].join(', ')+'.');
+  // Build one canonical plan for an alias, an explicit list or a combination.
+  apps = [...new Set(apps.flatMap(app=>app==='ai-shared' ? aiApps : [app]))].sort();
   const requested = new Set(features);
-  if (apps.length) requested.add('ui/interactive');
+  if (apps.length) requested.add(apps.every(name=>aiApps.includes(name)) ? 'ui' : 'ui/interactive');
   for (const app of apps) for (const feature of appsByName.get(app)) requested.add(feature);
   features = [...requested].sort();
   directory = resolve(directory);

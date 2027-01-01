@@ -30,7 +30,7 @@ Run `node src/dev/cli.js runtime ../my-runtime --profile core --json` from the S
 | web | UI with the browser host, cell painter and web MIDI | UI plus `@lowtolerance/taf/web` |
 | full | Existing applications that rely on the complete public runtime | Original root and all runtime entries |
 
-Core is the default. App presets default to UI and add the interactive root. Explicit subpaths are the most portable choice across profiles. The complete SDK keeps its existing root exports. The plain UI entry excludes fixed-step simulation. Use `@lowtolerance/taf/ui/interactive` for simulated time, Bitmap nodes and a drawing surface. Host protocol encoders are separate. The `graphics` feature also exposes terminal bitmap encoding.
+Core is the default. App presets default to UI. Selecting a game preset adds the interactive root. Explicit subpaths are the most portable choice across profiles. The complete SDK keeps its existing root exports. The plain UI entry excludes fixed-step simulation. Use `@lowtolerance/taf/ui/interactive` for simulated time, Bitmap nodes and a drawing surface. Host protocol encoders are separate. The `graphics` feature also exposes terminal bitmap encoding.
 
 Pass `--feature NAME` once for each extra public subpath you need. For example, `--feature physics/2d` selects only that solver interface. Install its pinned optional peer separately in the consumer. `--feature term/client` supplies negotiation. `--feature term/indexed` adds native IDX1 presentation. The original `--feature voxel` still means world only. `--feature voxel/full` includes both the renderer and the world entry. Select game modules individually, for example `--feature game/blocks`. The general game entry does not imply every extension.
 
@@ -58,6 +58,32 @@ You can also import `buildRuntimePackage` and `verifyRuntimePackage` from `@lowt
 2. Verify the installed package directory with the same SDK, profile, apps and features. Use the returned digest to distinguish variants that share the same development version. Check the selected solver versions separately.
 3. Exercise the staged apps in a fresh process. Keep the previous directory available. Let the host route new sessions to the tested installation, with existing sessions finishing on their original runtime.
 4. For rollback, point new launches at the complete previous installation. Mixing individual files between versions can leave a running process with incompatible module instances. The CLI only creates and checks files. The host owns activation and rollback.
+
+## Optional AI presets in 1.8
+
+Core, UI and web include no AI modules by default. Add a single subpath such as `--feature ai/search` for a custom app. The full profile includes runtime AI modules. Copilot requires the developer SDK and is excluded from every generated runtime. Installing a preset never starts a model or grants microphone access.
+
+| Preset | Example and optional launch paths |
+| --- | --- |
+| ai-agent | Local agent, settings and approval dialog |
+| ai-board | Daybreak board panel and local explanation adapter |
+| ai-orchestration | Background jobs, agents and local text adapter |
+| ai-search | Search panel, local index and corpus embeddings |
+| ai-vision | Lookout, optional document extraction, local vision adapter and Last Light snapshot |
+| ai-voice | Keyboard conversation, local text adapter and Windows and Linux speech bindings |
+| ai-world | Last Light story world and JSX |
+| ai-shared | Union of the seven demo presets above |
+
+Keep the selected app sources under their original sibling directory names. For `ai-vision`, supply both `ai-vision/app.js` and `ai-world/app.js`. A package built with `--app ai-shared` records all seven concrete names in sorted order. Repeating the seven individual options produces the same digest. You can also select just two or three apps.
+
+```sh
+node src/dev/cli.js runtime ../ai-pair --app ai-board --app ai-search --json
+node src/dev/cli.js runtime ../ai-pair --app ai-search --app ai-board --verify --json
+node src/dev/cli.js runtime ../ai-demos --app ai-shared --json
+node src/dev/cli.js runtime ../ai-demos --app ai-shared --verify --json
+```
+
+These presets use the plain UI root when selected alone. Adding a game preset keeps the interactive root available. Models, speech engines and document extraction utilities are separate host choices. See [the 1.8 integration guide](integration-1.8-r3.md) for verification and [the AI guide](ai-1.8.md) for permissions and provider setup.
 
 ## Reproduce
 

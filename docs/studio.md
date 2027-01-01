@@ -12,6 +12,21 @@ After `npm ci --ignore-scripts` in the checkout, run `npm run studio` in a termi
 4. Use **1** then **Enter** to read the JSX. Press **Esc** to return. **G** advances one sample at a time, starting with Workbench and Night Harbor after Light Table. **T** runs checks on the selected sample.
 5. **A** opens the installed component reference. Select a component with the arrows and Enter. **?** shows the keyboard guide. **Q** quits from the main view.
 
+### Review a file with Copilot
+
+Press **F4** in Files or the editor to review the selected file or current
+draft. Copilot works offline. It can suggest import corrections and explain
+a compiler diagnostic after a jump. Use the arrows or PgUp and PgDn to
+read suggestions. Esc returns with the draft, focus and undo history intact.
+The review uses Studio's current palette and leaves the preview settings alone.
+
+Local projects check their installed TAF package on each review. If Studio
+cannot match the runtime to a trusted SDK, it withholds import fixes.
+Bundled samples use Studio's own SDK. A hosted project can supply an
+`sdk` handle or a function that returns one to select its runtime.
+For capture analysis, API questions and optional local models, see
+[TAF Copilot](ai-1.8.md#a10--taf-copilot).
+
 ### Edit Skyglass
 
 Press **D** from the bundled gallery to open [Game Studio](game-studio.md).

@@ -36,8 +36,13 @@ function runtime(t,profile,features) {
       [...(codec ? ['index.mjs'] : []),'negotiation.mjs']);
   }
   for (const field of ['dependencies','devDependencies','bin','scripts']) assert.ok(!(field in pkg));
-  for (const key of ['./dev','./testing','./ui/*']) assert.ok(!(key in pkg.exports));
-  for (const path of ['src/dev/cli.js','src/testing','node_modules']) assert.ok(!has(path));
+  for (const key of ['./dev','./testing','./ui/*','./ai/copilot']) assert.ok(!(key in pkg.exports));
+  for (const path of ['src/dev/cli.js','src/testing','node_modules','src/ai/copilot.js','src/dev/exports.json'])
+    assert.ok(!has(path));
+  if (profile!=='full' && !features) {
+    assert.ok(!has('src/ai'));
+    assert.ok(!report.exports.some(key=>key==='./ai' || key.startsWith('./ai/')));
+  }
   // Check the shipped code and type graph with an independent parser. The
   // package builder itself must also work with no compiler installed.
   const files = readdirSync(directory,{recursive:true}).filter(path=>statSync(join(directory,path)).isFile());
@@ -118,6 +123,8 @@ test('web and full include their page dependencies, only full includes the legac
   assert.equal(full.pkg.exports['.'],'./src/index.js');
   assert.ok(full.has('src/sqlite/runner.js') && full.has('src/sqlite/database.js'));
   assert.ok(full.has('src/transport/syncterm-audio.js'));
+  assert.ok(full.has('src/ai/local-stream.js') && full.has('src/ai/transcript.js'));
+  assert.ok(full.pkg.exports['./ai'] && full.pkg.exports['./ai/board-ui']);
   assert.equal(Object.keys(full.pkg.peerDependencies).length,2);
 });
 
@@ -168,7 +175,7 @@ test('terminal detection needs only the version probe while IDX1 installs the ac
 
 test('runtime creation refuses existing destinations, unknown profiles, tools and path inputs',t=>{
   const cwd = temporary(t), directory = join(cwd,'runtime');
-  for (const options of [{profile:'other'},{features:'game'},{apps:'craft'},{apps:['../craft']},{apps:['unknown']},...['dev','testing','../dev','ui/*','__proto__',''].map(f=>({features:[f]}))])
+  for (const options of [{profile:'other'},{features:'game'},{apps:'craft'},{apps:['../craft']},{apps:['unknown']},...['dev','testing','ai/copilot','../dev','ui/*','__proto__',''].map(f=>({features:[f]}))])
     assert.throws(()=>buildRuntimePackage({directory,...options}),{code:'TAF_RUNTIME'});
   assert.ok(!existsSync(directory));
   mkdirSync(directory);

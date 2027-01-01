@@ -29,7 +29,7 @@ test('even one emitted byte from an optional engine fails the gate',()=>{
     '../TAF/src/ui/view-base.js':{bytesInOutput:150},
     [file]:{bytesInOutput},
   }}}});
-  for (const file of ['../TAF/src/game/navigation.js','../TAF/src/3d/index.js','../TAF/src/physics/index.js',
+  for (const file of ['src/ai/index.js','../TAF/src/game/navigation.js','../TAF/src/3d/index.js','../TAF/src/physics/index.js',
     'C:\\Program Files\\TAF\\src\\voxel\\world.js','node_modules/@dimforge/rapier2d-compat/rapier.js',
     'C:\\src\\TAF\\packages\\taf-indexed\\index.mjs','src/term/indexed.js','src/term/bitmap.js',
     'node_modules/@lowtolerance/taf/src/ui/bitmap.js','src/term/raster-cells.js',
@@ -38,6 +38,7 @@ test('even one emitted byte from an optional engine fails the gate',()=>{
     assert.throws(()=>checkDependencies('counter',graph(file)),/counter includes/);
     assert.throws(()=>checkDependencies('web',graph(file)),/web includes/);
   }
+  assert.throws(()=>checkDependencies('legacyCounter',graph('src/ai/ui.js')),/legacyCounter includes/);
   checkDependencies('legacyCounter',graph('src/game/view-loop.js'));
   checkDependencies('legacyCounter',graph('src/ui/bitmap.js'));
   assert.throws(()=>checkDependencies('legacyCounter',graph('packages/taf-indexed/index.mjs')),/legacyCounter includes/);

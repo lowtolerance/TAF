@@ -19,6 +19,21 @@ try {
   const [pkg] = JSON.parse(npm(root, 'pack', '--json', '--pack-destination', dir));
   const files = new Set(pkg.files.map(entry => entry.path));
   for (const name of ['examples/lantern-run/app.js',
+      'docs/ai-1.8.md','src/ai/index.js','src/ai/index.d.ts','src/ai/memory.js','src/ai/memory.d.ts',
+      'src/ai/local.js','src/ai/local.d.ts','src/ai/ui.js','src/ai/ui.d.ts',
+      'src/ai/local-stream.js','src/ai/transcript.js','src/ai/citations.js','src/ai/board-values.js',
+      'src/ai/board.js','src/ai/board.d.ts','src/ai/board-ui.js','src/ai/board-ui.d.ts','docs/ai-board.md','examples/ai-board/app.js',
+      'src/ai/guide.js','src/ai/guide.d.ts',
+      'src/ai/ask.js','src/ai/ask.d.ts','src/ai/reviewed.js',
+      'src/ai/orchestration.js','src/ai/orchestration.d.ts','examples/ai-orchestration/app.js',
+      'src/ai/agent.js','src/ai/agent.d.ts','src/ai/approval.js','src/ai/approval.d.ts','examples/ai-agent/app.js',
+      'src/ai/search-store.js','src/ai/evidence.js','examples/ai-search/app.js',
+      'src/ai/world.js','src/ai/world.d.ts','src/ai/world-state.js','examples/ai-world/app.js',
+      'src/dev/copilot.js','src/dev/copilot-analysis.js','src/ai/copilot.js','src/ai/copilot.d.ts',
+      'examples/ai-voice/app.js','examples/ai-vision/app.js',
+      ...['vision','vision-ui','vision-image','vision-extract','vision-local'].flatMap(name=>['src/ai/'+name+'.js','src/ai/'+name+'.d.ts']),
+      ...['search','embeddings','search-ui','voice','voice-ui','voice-local','voice-browser','voice-windows','voice-linux'].flatMap(name=>['src/ai/'+name+'.js','src/ai/'+name+'.d.ts']),
+      'src/dev/copilot-sdk.js','docs/integration-r5.md','docs/integration-1.8-r3.md',
       'src/core/index.js','src/core/index.d.ts','src/ui/index.js','src/ui/index.d.ts',
       'src/ui/interactive.js','src/ui/interactive.d.ts','src/graphics/index.js','src/graphics/index.d.ts',
       'src/dev/runtime-package.js','src/dev/runtime-package.d.ts','src/dev/terminal-build.js','src/dev/build-service.js',
@@ -79,7 +94,7 @@ try {
       'src/dev/web/index.html','src/dev/web/client.js','src/dev/web/style.css','src/dev/web/mark.svg'])
     assert.ok(files.has(name), name);
   for (const path of files)
-    assert.match(path, /^(src\/|examples\/|packages\/taf-indexed\/(index|negotiation)\.(mjs|d\.mts)$|docs\/(game|game-persistent|game-sqlite-store|game-async-play|game-competition|game-blocks|game-combat|game-inventory|game-abilities|game-status|game-quests|game-dialogue|game-economy|game-progression|game-factions|game-studio|game-studio-project|game-studio-sim|game-crafting|game-generation|game-spatial|game-multiplayer|game-replication|game-controller|game-animator|game-rig|game-ai|game-behavior|game-navigation|game-perception|game-world|game-assets|2d|platformer|levels|physics|voxel|scene3d|scene3d-obj|scene3d-sequence|web|editing|touch|midi|declarative|terminal-fonts|client-negotiation|w10-ecosystem|sprites|tick-audio|exchanges|fixed-step|input-1\.6|sdk|agents|studio|graphics|bitmap|intents|security|registry|roadmap-1\.5|roadmap-1\.6|deep-links|views|responsive|animation|audio|localization|semantics|translation-tools|packages|package-cli|catalog|ssh|components|focus|workbench|widgets|data-entry|development|sqlite|release|live|foundations|panels)\.md$|LICENSE$|CHANGELOG\.md$|README\.md$|package\.json$)/);
+    assert.match(path, /^(src\/|examples\/|packages\/taf-indexed\/(index|negotiation)\.(mjs|d\.mts)$|docs\/(ai-1\.8|ai-board|integration-r5|integration-1\.8-r3|game|game-persistent|game-sqlite-store|game-async-play|game-competition|game-blocks|game-combat|game-inventory|game-abilities|game-status|game-quests|game-dialogue|game-economy|game-progression|game-factions|game-studio|game-studio-project|game-studio-sim|game-crafting|game-generation|game-spatial|game-multiplayer|game-replication|game-controller|game-animator|game-rig|game-ai|game-behavior|game-navigation|game-perception|game-world|game-assets|2d|platformer|levels|physics|voxel|scene3d|scene3d-obj|scene3d-sequence|web|editing|touch|midi|declarative|terminal-fonts|client-negotiation|w10-ecosystem|sprites|tick-audio|exchanges|fixed-step|input-1\.6|sdk|agents|studio|graphics|bitmap|intents|security|registry|roadmap-1\.5|roadmap-1\.6|deep-links|views|responsive|animation|audio|localization|semantics|translation-tools|packages|package-cli|catalog|ssh|components|focus|workbench|widgets|data-entry|development|sqlite|release|live|foundations|panels)\.md$|LICENSE$|CHANGELOG\.md$|README\.md$|package\.json$)/);
 
   writeFileSync(join(dir,'package.json'), '{"private":true,"type":"module"}');
   npm(dir, 'install', '--no-save', join(dir,pkg.filename));
@@ -289,6 +304,15 @@ try {
   });
   assert.equal(cli('--version').trim(),manifest.version);
   assert.match(cli('--help'),/taf sqlite/);
+  const aiRuntime=['runtime','ai-demos','--app','ai-shared','--json'];
+  const demos=JSON.parse(cli(...aiRuntime)).runtime;
+  assert.equal(demos.apps.length,7);
+  assert.ok(demos.exports.includes('./ai/board-ui') && !demos.exports.includes('./ai/copilot'));
+  assert.deepEqual(JSON.parse(cli(...aiRuntime,'--verify')).runtime,demos);
+  const review=JSON.parse(cli('copilot','--demo','--runtime','ai-demos','--json'));
+  assert.equal(review.sdk.status,'verified');
+  assert.equal(review.sdk.runtimeSha256,demos.sha256);
+  assert.ok(review.findings.some(f=>f.fix?.after.includes('Button')));
   const appRuntime=['runtime','installed-runtime','--app','craft','--app','game-studio','--json'];
   const builtRuntime=JSON.parse(cli(...appRuntime)).runtime;
   assert.ok(builtRuntime.exports.includes('./voxel') && builtRuntime.exports.includes('./game/studio'));
