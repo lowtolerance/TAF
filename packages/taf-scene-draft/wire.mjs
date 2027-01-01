@@ -27,6 +27,7 @@ export const defs = [
   'blend:iiiiiii',
   'fade:iiiiii',
   'columns:iiiiiiiiiiiiiiii',
+  'stack:',
 ].map(s => s.split(':'));
 export const lookup = new Map(defs.map(([n], i) => [n, i]));
 export const units = Q => ({ i: 1, I: 1, J: 1, q: Q, X: Q, Y: Q, c: 1, a: 8192, s: 4096, f: 64 });

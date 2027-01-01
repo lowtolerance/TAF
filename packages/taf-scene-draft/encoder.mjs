@@ -2,6 +2,7 @@
 import { deflateRawSync } from 'node:zlib';
 import { writePaint } from './paint.mjs';
 import { writeHall } from './player.mjs';
+import { writeArt } from './stretch.mjs';
 import { Out, defs, lookup, units } from './wire.mjs';
 
 const defaults = { px: [1], rect: [1], disc: [1], glow: [], line: [1, 1] };
@@ -193,6 +194,16 @@ export class Encoder {
         o.b.push(15);
         o.u(e.at);
         for (const v of e.bytes) o.b.push(v);
+      } else if (e.k === 'stack') {
+        // Already coded, like shapes.
+        o.b.push(20);
+        for (const v of e.bytes) o.b.push(v);
+      } else if (e.k === 'art') {
+        o.b.push(21);
+        writeArt(o, e);
+      } else if (e.k === 'rows') {
+        o.b.push(22);
+        for (const v of [e.at, e.rows, e.odd, e.bytes]) o.u(v);
       } else if (e.k === 'clip') {
         o.b.push(17);
         for (const v of [e.at, e.from, e.size, e.skip, e.data.length]) o.u(v);

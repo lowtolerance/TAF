@@ -48,6 +48,7 @@ Binary packets, picture and sound for the consoles, picture only for Highball. T
 
 - Every pixel matches the emulator in 136,028 frames: nine Game Boy, seven Game Boy Advance, two NES and two Genesis games, six DOS programs, and 39 SNES test programs. Since then five complete SNES games and nine Super FX programs have matched too.
 - PlayStation adds 27,460 frames from two homebrew games and 43 demos and test programs, also without a wrong pixel.
+- Saturn adds 26,696 frames from 75 free samples, picture only, also without a wrong pixel. It needed `stack.mjs` (layers that cross at any pixel, and floors whose scale comes from a list) and `stretch.mjs` (pictures stretched between four corners). Its translator is in TAF-Retro under `experiments/saturn-stream`.
 - Sound has the same loudness and pitch, but is not sample exact. Typical differences are 0.1 to 1.9 dB by console, and 2.6 to 5 dB for compressed streams.
 - About 50 of Highball's 85,654 pixels differ per frame, 10 of them by more than one shade. Its artwork is sent once, about 475 KB as base64 including the street.
 

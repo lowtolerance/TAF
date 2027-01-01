@@ -6,6 +6,8 @@ import { blend, columns, fade, light, mix, objects, plane, sheet, shut, turn, wi
 import { paint, readPaint } from './paint.mjs';
 import { ShapeCoder, Shapes } from './shapes.mjs';
 import { Player, readHall } from './player.mjs';
+import { Stack } from './stack.mjs';
+import { readArt } from './stretch.mjs';
 import { In, defs, units } from './wire.mjs';
 
 const TILES = 8192;
@@ -42,6 +44,8 @@ export class Engine {
     ); // x, y, tile, look, size, turn
     this.matrices = Array.from({ length: s.matrices ?? 0 }, () => [256, 0, 0, 256]);
     this.surfaces = (s.surfaces ?? []).map(([w, h]) => ({ w, h, b: new Uint16Array(w * h) }));
+    this.art = []; // Pictures that shapes can stretch
+    this.stack = s.stack ? new Stack({ size: s.size, ...s.stack }, this.surfaces) : null;
     this.tables = Array.from({ length: s.tables ?? 0 }, () => new Int32Array(this.h));
     this.tags = new Uint8Array(this.w * this.h); // Which layer each pixel came from
     if (s.second) {
@@ -128,7 +132,8 @@ export class Engine {
   /** What is needed to draw shapes into a surface: the painter, and the memory of earlier shapes. */
   shapes(at) {
     if (!this.surfaces[at]) throw Error('Bad shapes');
-    return ((this.drawn ??= [])[at] ??= { painter: new Shapes(this.surfaces[at]), coder: new ShapeCoder() });
+    return ((this.drawn ??= [])[at] ??= { painter: new Shapes(this.surfaces[at], this.art), // Surfaces shown in turn hold almost the same shapes, so they can share one memory.
+      coder: this.setup.together ? (this.coder ??= new ShapeCoder(this.setup.camera)) : new ShapeCoder(this.setup.camera) });
   }
   edit(e) {
     const { setup: s } = this;
@@ -167,6 +172,8 @@ export class Engine {
       if (!this.raw) this.#fit(this.stream.decode(e.data));
     } else if (e.k === 'matrix') for (const [i, d] of e.data) this.matrices[i] = this.matrices[i].map((v, j) => v + d[j]);
     else if (e.k === 'paint') paint(this.surfaces, e);
+    else if (e.k === 'art') this.art[e.at] = e;
+    else if (e.k === 'rows') Object.assign(this.shapes(e.at).painter.stretcher, { rows: e.rows, odd: e.odd, bytes: e.bytes });
     else if (e.k === 'shapes') this.shapes(e.at).painter.draw(e.list);
     else if (e.k === 'hall') {
       if (!this.raw) this.player.setHall(e);
@@ -227,6 +234,7 @@ export class Engine {
       else if (name === 'blend') blend(this, ...a);
       else if (name === 'fade') fade(this, ...a);
       else if (name === 'sheet') sheet(this, target ? this.under : b, target ? this.underTags : this.tags, ...a);
+      else if (name === 'stack') this.stack.draw(b);
       else if (name === 'light') lights.push(a);
       else if (name === 'tiles') this.#tiles(...a);
       else if (name === 'sprites') this.#sprites(...a);
@@ -414,7 +422,12 @@ function readEdits(r, plain, fields, surfaces, E) {
           return one;
         }),
       });
-    } else if (k === 2) out.push({ k: 'bank', at: n(), slot: n(), n: n() });
+    } else if (k === 20) {
+      if (!E.stack) throw Error('No stack');
+      E.stack.read(r);
+    } else if (k === 21) out.push({ k: 'art', ...readArt(r) });
+    else if (k === 22) out.push({ k: 'rows', at: n(), rows: n(), odd: n(), bytes: n() });
+    else if (k === 2) out.push({ k: 'bank', at: n(), slot: n(), n: n() });
     else if (k === 3 || k === 4) {
       const e = { k: k === 3 ? 'cells' : 'attrs', page: n(), x: n(), y: n(), w: n(), h: n() };
       e.data = run(e.w * e.h, n);

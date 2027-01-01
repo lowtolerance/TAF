@@ -1,3 +1,4 @@
+import { Stretcher } from './stretch.mjs';
 import { Out } from './wire.mjs';
 
 // Shapes drawn into a painted surface: triangles, boxes and lines, flat, shaded or textured, solid or see-through.
@@ -9,6 +10,8 @@ export const KIND = { fill: 0, box: 1, line: 2, tri: 3, quad: 4, copy: 5, place:
 //   kind, glass (0 solid, 1 half and half, 2 add, 3 take away, 4 add a quarter), dither, deep (texture bits: 0, 4, 8 or 16), raw (texture is
 //   not tinted), tx ty (texture corner), px py (its colors), four texture wrap numbers (and, or for each direction), smooth (one color per corner).
 // A place is a look too: kind, left, top, right, bottom, x and y added to every corner, mark (set the spare bit), keep (leave marked pixels alone).
+// Kinds 7 to 11 are stretched pictures and their relatives, see stretch.mjs. Their look: kind, how it lands, flags, has a picture, stop mark, flips, and
+// again one shade per corner at the end. Their numbers start with the picture and its color bank, or with a plain color.
 export const LOOK = 14;
 /** How many numbers a look needs: [colors and texture positions, corners]. */
 export function sizes(l) {
@@ -16,6 +19,7 @@ export function sizes(l) {
     n = k === 3 || k === 4 ? k : k === 2 ? 2 : 1,
     c = l[13] ? n * 3 : 3,
     t = l[3] ? n * 2 : 0;
+  if (k > 6) return k === 11 ? [0, 0] : [(l[3] ? 2 : 3) + (l[13] ? 12 : 0), k === 8 || k === 10 ? 4 : 8];
   return k === 6 ? [0, 0] : k === 0 ? [1, 4] : k === 5 ? [0, 6] : k === 1 ? [c + t, 4] : [c + t, n * 2];
 }
 const DITHER = [-4, 0, -3, 1, 2, -2, 3, -1, -3, 1, -4, 0, 3, -1, 2, -2];
@@ -25,14 +29,15 @@ const { min, max, ceil, floor, trunc, abs } = Math,
 
 /** Client side: draws a list of { l, rest, xy } into a surface { w, h, b }. Sizes must be powers of two. */
 export class Shapes {
-  constructor(surface) {
+  constructor(surface, art = []) {
+    this.stretcher = new Stretcher(surface, art);
     if (surface.w & (surface.w - 1) || surface.h & (surface.h - 1))
       throw Error('Shapes need a surface with sizes that are powers of two');
     this.s = surface;
     this.place = [6, 0, 0, surface.w - 1, surface.h - 1, 0, 0, 0, 0];
   }
   draw(list) {
-    for (const { l, rest, xy } of list) this.#one(l, rest, xy);
+    for (const s of list) if (s.l[0] > 6) this.stretcher.one(s); else this.#one(s.l, s.rest, s.xy);
   }
   #one(l, c, p) {
     const [k] = l,
@@ -278,14 +283,34 @@ export function light(v, facing, base) {
     ),
   );
 }
+/**
+ * The same for a plain camera: a turn as the first three parts of a quaternion in 1/4194304, a move in 1/16 of a point's own step, the screen
+ * center and the zoom. Positions are rounded down.
+ */
+export function see(v, [x, y, z]) {
+  const R = (v.turn ??= turned(v)),
+    d = R[6] * x + R[7] * y + R[8] * z + v[5] / 16,
+    at = i => floor(((R[i * 3] * x + R[i * 3 + 1] * y + R[i * 3 + 2] * z + v[3 + i] / 16) * v[8]) / (d > 0.001 ? d : 0.001)) + v[6 + i];
+  return [max(-4096, min(4095, at(0))), max(-4096, min(4095, at(1)))];
+}
+function turned(v) {
+  const [x, y, z] = [v[0] / 4194304, v[1] / 4194304, v[2] / 4194304],
+    w = Math.sqrt(max(0, 1 - x * x - y * y - z * z));
+  return [
+    1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w),
+    2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w),
+    2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y),
+  ];
+}
 const VIEW = 15,
   LAMP = 21,
   STREAMS = 14,
   KEPT = 4000;
-const same = l => l[0] === 1 || l[0] === 0 || l[0] === 5; // later pairs are sizes, not corners
+const same = l => l[0] === 1 || l[0] === 0 || l[0] === 5 || l[0] === 8; // later pairs are sizes, not corners
 const NONE = [],
   plain = k => k < 3 || k === 9,
-  corners = l => (l[0] === 1 ? 1 : l[0]),
+  corners = l => (l[0] === 1 || l[0] === 8 ? 1 : l[0] === 10 ? 2 : l[0] > 6 ? 4 : l[0]),
+  solid3d = l => (l[0] && l[0] < 5) || l[0] === 7,
   guess = (v, f, on) => (v ? v.v[f] + (on ? v.step[f] : 0) : 0);
 // Which view of this frame continues each view of the last one.
 const follow = list => {
@@ -326,7 +351,9 @@ class Followed {
  * Shapes that vanish are remembered for a while, because in 3D they often come back.
  */
 export class ShapeCoder {
-  constructor() {
+  /** camera: 'plain' for views as in see, otherwise as in project. */
+  constructor(camera) {
+    this.view = camera === 'plain' ? { size: 9, at: see } : { size: VIEW, at: project };
     this.#clear();
   }
   #clear() {
@@ -406,7 +433,7 @@ export class ShapeCoder {
           was = old && old.pts[c] >= 0;
         let g,
           k = 6;
-        if (views.length && l[0] < 5 && l[0] && (!i || l[0] > 1)) {
+        if (views.length && solid3d(l) && (!i || l[0] > 1)) {
           const code = io(2, p?.codes[c].k);
           let v = -1,
             q = -1;
@@ -425,7 +452,7 @@ export class ShapeCoder {
             vws[c] = v;
             const o = (views[v].seen ??= new Map());
             g = o.get(q);
-            if (!g) o.set(q, (g = project(views[v].v, this.points[q])));
+            if (!g) o.set(q, (g = this.view.at(views[v].v, this.points[q])));
           }
         }
         let to = null,
@@ -574,7 +601,7 @@ export class ShapeCoder {
           .find(v => near.every((a, c) => !a.length || a.some(([w], i) => w === v && known[c][i] === old.pts[c])));
       const pick = near.map((a, c) => {
         if (!a.length) return null;
-        const [v, p] = (stay && a.find(([w], i) => w === stay && known[c][i] === old.pts[c])) || a[0],
+        const [v, p] = (stay && a.find(([w], i) => w === stay && known[c][i] === old.pts[c])) || (old && a.find((_, i) => known[c][i] === old.pts[c])) || a[0],
           q = id(p);
         return { v: views.id(v, old && old.pts[c] === q ? old.vws[c] : -1), q };
       });
@@ -589,10 +616,17 @@ export class ShapeCoder {
     });
     const map = views.settle(),
       glow = lamps.settle();
-    for (const p of plan) {
+    for (const [n, p] of plan.entries()) {
       const old = past[p.from];
       p.codes = p.pick.map((k, c) => {
         const q = old ? old.pts[c] : -1;
+        // A corner that nothing explains this time, but whose old point still lands close by, keeps that point.
+        if (!k && q >= 0 && views.list.length) {
+          const v = map.get(old.vws[c]) ?? 0,
+            g = this.view.at(views.list[v].v, this.points[q]),
+            s = shapes[n].xy;
+          if (abs(g[0] - s[c * 2]) < 3 && abs(g[1] - s[c * 2 + 1]) < 3) return { k: 0 };
+        }
         return !k ? { k: q >= 0 ? 1 : 0 } : q === k.q ? { k: (map.get(old.vws[c]) ?? 0) === k.v ? 0 : 2, ...k } : { k: 3, ...k };
       });
     }
@@ -621,7 +655,7 @@ export class ShapeCoder {
       v => o.v(v),
       v => o.u(v),
     );
-    this.#moves(o, views.list, this.views, VIEW);
+    this.#moves(o, views.list, this.views, this.view.size);
     this.#moves(o, lamps.list, this.lamps, LAMP);
     const S = Array.from({ length: STREAMS }, () => []),
       list = this.#run((k, v) => (S[k].push(v), v), shapes, plan, views.list, lamps.list);
@@ -682,11 +716,11 @@ export class ShapeCoder {
     };
     if (r.b[r.i++]) this.#clear();
     for (const l of table(LOOK)) {
-      if (l[0] < 0 || l[0] > 6) throw Error('Bad shapes');
+      if (l[0] < 0 || l[0] > 11) throw Error('Bad shapes');
       this.looks.push(l);
     }
     for (const p of table(3)) this.points.push(p);
-    const views = this.#readMoves(r, this.views, VIEW, count()),
+    const views = this.#readMoves(r, this.views, this.view.size, count()),
       lamps = this.#readMoves(r, this.lamps, LAMP, count());
     const many = Array.from({ length: STREAMS }, () => count(500000)),
       S = many.map((n, k) => {
