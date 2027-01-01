@@ -56,7 +56,7 @@ The console translators are in TAF-Retro on `experimental/nes-stream`, under `ex
 ## Files
 
 - `engine.mjs`, `layers.mjs`, `player.mjs`: the client. `encoder.mjs`: the server's packet writer. `wire.mjs`: number coding and the operation list.
-- `paint.mjs`: painted surfaces, both halves. `repaint` finds the cheapest way from one picture to the next.
+- `paint.mjs`: painted surfaces, both halves. `repaint` finds the cheapest way from one picture to the next. `follow` does the same for separate things moving on a plain background.
 - `shapes.mjs`: triangles, boxes and lines drawn into a painted surface, and their coding, both halves. Given 3D points and lamps, it sends the camera and the lamps instead of every corner and color.
 - `canvas.mjs`: drawing operations, taken from Highball's painter.
 - `engine.test.mjs`, `layers.test.mjs`, `paint.test.mjs`, `shapes.test.mjs`: run with `node --test`. No game files needed.

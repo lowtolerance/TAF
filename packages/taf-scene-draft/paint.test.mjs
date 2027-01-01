@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Encoder, quantize } from './encoder.mjs';
 import { Engine } from './engine.mjs';
-import { paint, repaint } from './paint.mjs';
+import { follow, paint, repaint } from './paint.mjs';
 
 const W = 64,
   H = 48,
@@ -49,6 +49,30 @@ test('a painted surface arrives exactly, and scrolling it costs far less than se
   assert.deepEqual([...next.picture], [...two]);
   assert.ok(next.bytes < first.bytes / 4, `${next.bytes} of ${first.bytes}`);
   assert.equal(repaint(send.engine.surfaces, 0, two), null);
+});
+
+test('separate things on a plain background are followed as they move', () => {
+  const send = start(),
+    art = noise(3),
+    scene = (...at) => {
+      const p = new Uint16Array(W * H).fill(255);
+      at.forEach(([x, y], k) => {
+        for (let j = 0; j < 9; j++)
+          for (let i = 0; i < 11; i++) if (x + i >= 0) p[(y + j) * W + x + i] = art[k * 500 + j * 11 + i] % 200;
+      });
+      return p;
+    },
+    one = scene([3, 5], [30, 20]),
+    two = scene([6, 4], [27, 23]);
+  send([sheet()], [repaint(send.engine.surfaces, 0, one)]);
+  const e = follow(send.engine.surfaces, 0, two, 255);
+  assert.equal(e.copies.length, 2);
+  assert.ok(e.colors.every(c => c === 255));
+  assert.deepEqual([...send([sheet()], [e]).picture], [...two]);
+  // One slides off the edge. Squares may finish what following started.
+  const three = scene([-2, 4], [29, 23]),
+    f = follow(send.engine.surfaces, 0, three, 255);
+  assert.deepEqual([...send([sheet()], [repaint(send.engine.surfaces, 0, three, 0, H, f.copies)]).picture], [...three]);
 });
 
 test('copies read the surface as it was before the edit', () => {

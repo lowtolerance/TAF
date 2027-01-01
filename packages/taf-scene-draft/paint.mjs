@@ -90,16 +90,18 @@ export function readPaint(r, surfaces) {
   return { k: 'paint', at, copies, boxes, spans, colors };
 }
 
-const B = 8; // Movement is looked for in squares this big
-/** Server side. The edit that turns surface `at` into `want`, or null when it already matches. Lines y0 to y1 only. */
-export function repaint(surfaces, at, want, y0 = 0, y1 = surfaces[at].h) {
+const B = 8, // Movement is looked for in squares this big
+  NEAR = 6; // How far a thing is expected to move in one picture
+/** Server side. The edit that turns surface `at` into `want`, or null when it already matches. Lines y0 to y1 only. first: copies already decided on. */
+export function repaint(surfaces, at, want, y0 = 0, y1 = surfaces[at].h, first = []) {
   // Prefer a movement the neighbor used, so that squares join into larger copies.
   const s = surfaces[at],
     { w } = s,
     now = s.b.slice();
+  copyAll(now, s, first);
   let changed = 0;
   for (let o = y0 * w; o < y1 * w; o++) if (now[o] !== want[o]) changed++;
-  if (!changed) return null;
+  if (!changed && !first.length) return null;
   const copies = [],
     boxes = [];
   if (changed > 200) {
@@ -174,6 +176,10 @@ export function repaint(surfaces, at, want, y0 = 0, y1 = surfaces[at].h) {
       for (const [x, y, W, H, c] of boxes) for (let j = 0; j < H; j++) now.fill(c, (y + j) * w + x, (y + j) * w + x + W);
     }
   }
+  return rest(at, now, want, w, y0, y1, [...first, ...copies], boxes);
+}
+// Whatever the copies and boxes did not get right is painted.
+function rest(at, now, want, w, y0, y1, copies, boxes) {
   const spans = [];
   for (let o = y0 * w; o < y1 * w; o++) {
     if (now[o] === want[o]) continue;
@@ -188,6 +194,93 @@ export function repaint(surfaces, at, want, y0 = 0, y1 = surfaces[at].h) {
     i += n;
   }
   return { k: 'paint', at, copies, boxes, spans, colors };
+}
+/**
+ * Server side, for pictures of separate things on a plain background. Finds each thing, looks for it among the things of the last
+ * picture and copies it from there. key is the background. Returns the same kind of edit as repaint.
+ */
+export function follow(surfaces, at, want, key) {
+  const { w, h, b } = surfaces[at],
+    now = b.slice(),
+    old = things(b, w, h, key),
+    copies = [];
+  let steps = 12;
+  for (const t of things(want, w, h, key)) {
+    let least = 0;
+    for (let y = t.y; y < t.y + t.h; y++) for (let o = y * w + t.x; o < y * w + t.x + t.w; o++) if (b[o] !== want[o]) least++;
+    if (least < 6) continue;
+    least -= 5;
+    let pick = null;
+    // Part of a thing may come from outside the picture. That part is simply painted afterwards.
+    const look = (dx, dy) => {
+      const l = Math.max(t.x, -dx),
+        r = Math.min(t.x + t.w, w - dx),
+        top = Math.max(t.y, -dy),
+        end = Math.min(t.y + t.h, h - dy);
+      if (l >= r || top >= end) return;
+      let n = t.w * t.h - (r - l) * (end - top);
+      for (let y = top; y < end && n < least; y++)
+        for (let x = l, o = y * w, q = (y + dy) * w + dx; x < r; x++) if (b[q + x] !== want[o + x]) n++;
+      if (n < least) {
+        least = n;
+        pick = [at, l, top, r - l, end - top, l + dx, top + dy];
+      }
+    };
+    const near = old
+      .map(q => [Math.abs(q.x - t.x) + Math.abs(q.y - t.y) + 4 * (Math.abs(q.w - t.w) + Math.abs(q.h - t.h)), q])
+      .sort((a, c) => a[0] - c[0])
+      .slice(0, 6);
+    // Things change shape as they move, so line up either edge.
+    for (const [, q] of near)
+      for (const dx of new Set([q.x - t.x, q.x + q.w - t.x - t.w]))
+        for (const dy of new Set([q.y - t.y, q.y + q.h - t.y - t.h])) look(dx, dy);
+    // Nothing lines up when things touch or reach the edge of the picture. Then try every short step.
+    if (least > 8 && steps-- > 0) for (let dy = -NEAR; dy <= NEAR; dy++) for (let dx = -NEAR; dx <= NEAR; dx++) look(dx, dy);
+    if (pick) copies.push(pick);
+  }
+  copyAll(now, surfaces[at], copies);
+  return rest(at, now, want, w, 0, h, copies, []);
+}
+function copyAll(now, { w, b }, copies) {
+  for (const [, x, y, W, H, sx, sy] of copies)
+    for (let j = 0; j < H; j++) now.set(b.subarray((sy + j) * w + sx, (sy + j) * w + sx + W), (y + j) * w + x);
+}
+// Runs of pixels that are not background, joined when they touch the line above, as boxes.
+function things(b, w, h, key) {
+  const up = [],
+    find = i => {
+      while (up[i].into !== undefined) i = up[i].into;
+      return i;
+    };
+  let above = [];
+  for (let y = 0; y < h; y++) {
+    const line = [];
+    for (let x = 0; x < w; x++) {
+      if (b[y * w + x] === key) continue;
+      const from = x;
+      while (x < w && b[y * w + x] !== key) x++;
+      let me = -1;
+      for (const [l, r, i] of above) {
+        if (r < from || l > x) continue;
+        const other = find(i);
+        if (me < 0) me = other;
+        else if (me !== other) {
+          const p = up[me],
+            q = up[other];
+          Object.assign(p, { l: Math.min(p.l, q.l), r: Math.max(p.r, q.r), t: Math.min(p.t, q.t), b: Math.max(p.b, q.b) });
+          q.into = me;
+        }
+      }
+      if (me < 0) me = up.push({ l: from, r: x, t: y, b: y + 1 }) - 1;
+      const p = up[me];
+      p.l = Math.min(p.l, from);
+      p.r = Math.max(p.r, x);
+      p.b = y + 1;
+      line.push([from, x, me]);
+    }
+    above = line;
+  }
+  return up.filter(p => p.into === undefined).map(p => ({ x: p.l, y: p.t, w: p.r - p.l, h: p.b - p.t }));
 }
 // Where on any surface does each square already exist? Uses a rolling hash of every position.
 // Returns how popular each movement is, and gives every square a few places of its own.
