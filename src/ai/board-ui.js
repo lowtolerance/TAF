@@ -70,12 +70,15 @@ function pages(mode,item,review,result,width) {
     add(item.kind.toUpperCase()+' / '+clean(item.title),colors[item.kind]);
     rows.push(['']);
     add(clean(item.summary),15);
+  } else if (mode==='answer') {
+    const excerpt=({ref,text})=>add(ref+'  '+quote(text),15);
+    add('Original excerpts',11);
+    for (const row of review.evidence) if (result.refs.includes(row.ref)) excerpt(row);
+    add('Model / '+result.refs.join(', '),14);
+    add(clean(result.answer),15);
+    for (const row of review.evidence) if (!result.refs.includes(row.ref)) excerpt(row);
   } else {
-    if (mode==='answer') {
-      add('Model / '+result.refs.join(', '),14);
-      add(clean(result.answer),15);
-      rows.push(['']);
-    } else if (mode==='review') add(review.question ?
+    if (mode==='review') add(review.question ?
       'Send this question and these entries to the local model?' :
       'Send only these excerpts to the local model?',14);
     else add('Sent for explanation',14);
@@ -257,16 +260,24 @@ export async function runBoard(ui,options) {
           add('Q   '+comparison.question,11);
           content.push(['']);
         }
+        // Keep each source's original number, including on a page where
+        // the cited entries appear first. Number keys still open the same ID.
+        const original=i=>{
+          const entry=sources[i];
+          const display=result ? quote : clean;
+          add('S'+(i+1)+'  '+entry.kind.toUpperCase()+' / '+display(entry.title),colors[entry.kind]);
+          add(display(entry.summary),15);
+          content.push(['']);
+        };
+        const cited=i=>result?.refs.includes('S'+(i+1));
         if (result) {
+          for (const i of sources.keys()) if (cited(i)) original(i);
           add((comparison.question?'AI answer / ':'AI comparison / ')+result.refs.join(', '),14);
           add(result.answer,15);
           content.push(['']);
         }
-        for (const [i,entry] of sources.entries()) {
-          add('S'+(i+1)+'  '+entry.kind.toUpperCase()+' / '+entry.title,colors[entry.kind]);
-          add(entry.summary,15);
-          if (i<sources.length-1) content.push(['']);
-        }
+        for (const i of sources.keys()) if (!cited(i)) original(i);
+        content.pop();
       } else content.push(...pages(mode,item,review,result,width));
       const count=height-4;
       last=Math.max(0,Math.ceil(content.length/count)-1);

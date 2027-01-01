@@ -46,6 +46,16 @@ and require a complete stream. Use a trusted local server and local model.
 The server controls its own logging and upstream routing. TAF does not
 download weights or retry through another provider.
 
+R2 shares one stream reader across the local text and vision adapters.
+Ollama must send `done:true` and llama.cpp must send `[DONE]`. An explicit
+`length` finish reason makes even a complete-looking answer or tool request
+partial. The text adapter reports `AI_TRUNCATED` for this case,
+`AI_INCOMPLETE` for an empty or unterminated reply and `AI_STOPPED` for
+other unsupported stop reasons. Vision errors stay generic. Both readers
+require valid UTF-8, at most 1 MiB including framing and at most 65,536
+UTF-16 units per record. Treat streamed fragments as provisional until
+iteration finishes successfully. Use `complete` before acting on a reply.
+
 For a custom trusted provider, supply an async generator accepting
 `(messages, {signal})` that yields text and stops work on abort.
 Use `await ai.complete([{role:'user',content:'Hello'}])` or iterate
@@ -55,7 +65,10 @@ to 8192 UTF-16 units. Handle errors and treat raw replies as untrusted text.
 
 Assistant sends on Enter and cancels on Escape. It sends up to seven
 previous completed exchanges plus the current question. Cancelled and failed
-turns are discarded. Conversation displays the tail using printable ASCII,
+turns are discarded. Assistant and VoiceAssistant wrap words to the terminal
+width. Page Up and Page Down move through long exchanges without changing
+the draft. Assistant removes interrupted text from the transcript and
+reports the interruption. Conversation displays the tail using printable ASCII,
 with unsupported characters replaced by question marks. Prompt and Conversation
 can also be composed separately. Without a memory handle, chat history lives
 only in the mounted Assistant. Plain `createAI` never executes tools.
@@ -600,6 +613,7 @@ required. An ordinary SSH client still uses keyboard and captions.
 | Home, End, arrows or Backspace | Inspect or change the draft |
 | Enter | Send the edited text |
 | F3 | Read the last completed reply aloud once |
+| F4 when offered | Ask the host's local reply handler once using the unchanged draft |
 | Page Up, Page Down | Read earlier or later captions without changing the draft |
 | Esc | Cancel the current operation, or clear an idle draft |
 | F10 | Leave the demo |
@@ -652,6 +666,13 @@ Use a conversational provider with no privileged actions. Raw audio and
 drafts are never placed in A4 by this component. Confirmed text and replies
 can be retained by a configured provider, memory store, host, or session
 recording. Obtain consent before enabling any of those paths.
+
+When both `ai` and a trusted local `reply` handler are available, a provider
+failure such as a truncated stream can offer F4. Enter still retries the
+model. Editing or cancelling dismisses the offer. F4 sends only that draft
+to the handler. The exchange stays in the captions and out of A4 memory
+and subsequent model requests. Agent sessions, cancellation, failed memory
+commits and unsupported stop reasons do not offer this recovery path.
 
 ### Providers
 
@@ -845,7 +866,9 @@ evidence. Only image turns receive the additional normalized PNG bytes.
 The expected reply is a single JSON object, for example
 `{"answer":"The relief ferry leaves at 21:40.","refs":["L2"]}`.
 References must exist in the reviewed evidence or use `IMG` for the
-image. Reference checks establish that a source exists. Verify the model's
+image. Lookout, Copilot and Daybreak reject duplicate references, mismatched
+inline labels, control characters and recognizable links. Reference checks
+establish that a source exists. Verify the model's
 interpretation against that source. Invalid replies, missing references,
 network errors and timeouts return local analysis with mode `fallback`.
 Explicit cancellation rejects the request. Default model deadline is

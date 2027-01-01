@@ -1,4 +1,4 @@
-import {turnCheck} from './evidence.js';
+import {turnCheck,providerFailed} from './evidence.js';
 
 // Providers are trusted host bindings. No discovery or automatic network access.
 export function createAI(options = {}) {
@@ -14,7 +14,7 @@ export function createAI(options = {}) {
   if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 2147483647)
     throw new RangeError('Invalid timeout');
 
-  async function* stream(messages, {signal} = {}) {
+  async function* stream(messages, {signal,[providerFailed]:onProviderFailure} = {}) {
     if (!Array.isArray(messages) || !messages.length || messages.length > 32)
       throw new RangeError('Expected 1-32 messages');
     let input = messages.map(({role, content}) => {
@@ -41,14 +41,16 @@ export function createAI(options = {}) {
     let wake;
     const stopped = new Promise(resolve => { wake = resolve; });
     active.addEventListener('abort', () => wake({done:true}), {once:true});
-    let iterator, drained=false;
+    let iterator, drained=false, generating=true;
     try {
       iterator = provider(input, {signal:active})[Symbol.asyncIterator]();
       let total = 0, reply = '';
       while (true) {
+        generating=true;
         active.throwIfAborted();
         const step = await Promise.race([iterator.next(), stopped]);
         active.throwIfAborted();
+        generating=false;
         // A provider may have yielded before an observer withdrew a grant.
         // Check here, after the await, and again when the stream drains.
         turnCheck(active)?.();
@@ -60,6 +62,10 @@ export function createAI(options = {}) {
       }
       // Only a drained, successful stream commits. Early return skips this.
       if (turn && reply.trim()) turn.commit(reply,turnCheck(active));
+    } catch (error) {
+      if (generating && !signal?.aborted && error?.name!=='AbortError' && !turnCheck(active))
+        onProviderFailure?.();
+      throw error;
     } finally {
       clearTimeout(timer);
       signal?.removeEventListener('abort', cancel);

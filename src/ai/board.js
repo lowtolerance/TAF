@@ -1,5 +1,6 @@
 import {createOrchestrator} from './orchestration.js';
 import {createVision} from './vision.js';
+import {supportedValues} from './board-values.js';
 
 const kinds=['post','app','file','event','help'];
 const printable=(text,max)=>typeof text==='string' && text.length<=max &&
@@ -129,6 +130,8 @@ export function createBoard(options) {
     pending=undefined;
     const result=await assistant.explain(review,{confirm,signal:cancel});
     if (!read(id)) fail('BOARD_DENIED');
+    if (result.mode==='generated' && !supportedValues(result.answer,result.refs,review.evidence))
+      return {mode:'fallback',answer:review.summary,refs:review.evidence.map(row=>row.ref)};
     return result;
   }
 

@@ -1,21 +1,11 @@
 import {createElement as h, useEffect, useMemo, useRef, useState} from '@lowtolerance/taf/ui';
+import {Transcript,usePager,incomplete} from './transcript.js';
 
 // Keep model output in printable cells, even on a legacy terminal.
 const printable = value => value.replace(/[^ -~\n]/gu, '?');
 
 export function Conversation({messages}) {
-  return h('container', {grow:1}, ({cols,rows}) => {
-    const lines = [];
-    for (const {role,content} of messages) {
-      const user = role === 'user';
-      const text = (user ? 'You> ' : 'AI> ') + printable(content);
-      for (const line of text.split('\n')) {
-        for (let i=0; i<=Math.max(0,line.length-1); i+=Math.max(1,cols))
-          lines.push(h('text',{fg:user ? 11 : 7,h:1},line.slice(i,i+cols)));
-      }
-    }
-    return h('column',{},...lines.slice(-Math.max(1,rows)));
-  });
+  return h(Transcript,{messages});
 }
 
 export function Prompt({onSend, busy, onCancel}) {
@@ -60,6 +50,7 @@ function Review({notes,page}) {
 
 function Chat({ai}) {
   const {memory} = ai;
+  const pager = usePager();
   const lifetime = ai.signal ?? memory?.signal;
   const ready = memory ? 'Memory on | /memory to review' : 'Enter to send';
   const [messages,show] = useState(() => {
@@ -128,6 +119,7 @@ function Chat({ai}) {
 
   async function send(content) {
     if (request.current || lifetime?.aborted) return;
+    pager.reset();
     let prior = messages;
     if (memory) {
       const confirmation = pending.current;
@@ -154,12 +146,12 @@ function Chat({ai}) {
     try {
       // The memory service adds its own context and commits completed turns.
       for await (const part of ai.stream(memory ? [question] : input,{signal:job.signal})) {
-        if (job.signal.aborted) return;
+        job.signal.throwIfAborted();
         reply += part;
         show([...input,{role:'assistant',content:reply}]);
       }
       if (request.current !== job) return;
-      if (!reply || job.signal.aborted) throw new Error('Incomplete response');
+      if (!reply.trim() || job.signal.aborted) throw new Error('Incomplete response');
       if (memory) show(memory.read().messages);
       setStatus(ready);
     } catch (error) {
@@ -169,15 +161,17 @@ function Chat({ai}) {
         if (error?.code === 'AGENT_DENIED') setStatus('Tool denied.');
         else if (error?.code === 'AGENT_BUSY') setStatus('Agent busy.');
         else if (ai.signal) setStatus('Stopped. Check actions before retrying.');
-        else setStatus(job.signal.aborted ? 'Cancelled' : 'AI unavailable. Try again.');
+        else if (job.signal.aborted) setStatus('Cancelled');
+        else if (reply || incomplete(error)) setStatus('Incomplete reply discarded.');
+        else setStatus('AI unavailable. Try again.');
       }
     } finally {
       if (request.current === job) request.current = null;
     }
   }
   if (lifetime?.aborted) return h('text',{},'Session ended.');
-  return h('column',{},
-    review ? h(Review,review) : h(Conversation,{messages:messages ?? []}),
+  return h('column',{onKeyCapture:review ? undefined : pager.key},
+    review ? h(Review,review) : h(Transcript,{messages:messages ?? [],pager}),
     h('text',{h:1,fg:14},messages ? status : 'Memory error. Try /memory again.'),
     h(Prompt,{busy:!!request.current,onCancel:()=>request.current?.abort(),onSend:send}));
 }

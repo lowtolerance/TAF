@@ -24,6 +24,21 @@ prints the ID and exits. All the harbor material is fictional.
 | N | Discard the review |
 | Esc | Cancel editing, review or generation, go back one screen, or leave the list |
 
+### Checking an answer
+
+R2 shows the cited excerpts or original records before the model's text.
+Quoted originals use the same printable escapes as the review. In a
+comparison or question, an entry labelled S2 still opens with 2 even when
+it appears first. Only Enter from a detail screen returns a host ID.
+
+Daybreak checks common time forms (including noon and midnight), numeric
+dates, currency amounts, percentages and point totals against the cited
+excerpts. For example, a reference to a ferry that departs at nine cannot
+support a generated departure at noon. A missing value, mismatched label
+or malformed response leaves the local originals available. This is a
+limited text check. It can reject equivalent formats, miss paraphrases or
+accept a value attached to the wrong fact. Use the original for decisions.
+
 The panel uses ANSI 16 colors, text labels and a selection marker. It fits
 40×14. At 22 rows and above it adds a decorative harbor skyline. Plain
 output skips the artwork. Below 40×14 callers can resize or exit. Resizing
