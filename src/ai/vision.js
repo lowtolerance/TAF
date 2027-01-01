@@ -171,7 +171,7 @@ export function createVision(options) {
     pending=next;
     return next.review;
   }
-  async function explain(review,{confirm,signal:cancel}={}) {
+  async function explain(review,{confirm,signal:cancel,read}={}) {
     signal.throwIfAborted();
     cancel?.throwIfAborted();
     if (!pending || review!==pending.review) fail('VISION_STALE');
@@ -183,16 +183,33 @@ export function createVision(options) {
     if (!image && !review.evidence.length) return offline;
     const job=active=new AbortController();
     const lifetime=AbortSignal.any(cancel ? [job.signal,signal,cancel] : [job.signal,signal]);
+    function verify() {
+      lifetime.throwIfAborted();
+      if (read===undefined) return;
+      // Compare the actual model input, including the entire normalized
+      // image. Different pixels can produce the very same ANSI thumbnail.
+      let next;
+      try { next=prepare(read(),review.question); }
+      catch { fail('VISION_STALE'); }
+      lifetime.throwIfAborted();
+      if (next.prompt!==prompt || next.image?.length!==image?.length ||
+          (image && !image.every((byte,i)=>byte===next.image[i])))
+        fail('VISION_STALE');
+    }
     try {
+      verify();
       const ai=createAI({enabled:true,timeoutMs,provider:(messages,opts)=>
-        provider(messages,image ? {...opts,image} : opts)});
-      const text=await ai.complete([{role:'system',content:instructions},{role:'user',content:prompt}],
-        {signal:lifetime});
-      lifetime.throwIfAborted();
-      return answer(text,review);
-    } catch {
-      lifetime.throwIfAborted();
-      return {...offline,mode:'fallback'};
+        provider(messages,image ? {...opts,image:Uint8Array.from(image)} : opts)});
+      let result;
+      try {
+        const text=await ai.complete([{role:'system',content:instructions},{role:'user',content:prompt}],
+          {signal:lifetime});
+        result=answer(text,review);
+      } catch {
+        result={...offline,mode:'fallback'};
+      }
+      verify();
+      return result;
     } finally {
       if (active===job) active=undefined;
     }

@@ -59,16 +59,22 @@ function pages(review,result,cols,rows) {
   return {lines,size,count:Math.max(1,Math.ceil(lines.length/size))};
 }
 
-function Viewer({session,items}) {
+function Viewer({session,items,cols,rows}) {
   const [index,select]=useState(0);
   const [draft,edit]=useState('');
-  const [review,show]=useState(null);
+  const [selection,show]=useState(null);
+  const review=selection?.review;
   const [result,answer]=useState(null);
   const [status,notify]=useState('');
   const [page,go]=useState(0);
-  const [confirm,arm]=useState(false);
+  // A layout change invalidates the approval even if the old size returns.
+  // The draft and selection can survive without reusing a clipped review.
+  const layout=useMemo(()=>({}),[cols,rows]);
+  const [approval,arm]=useState(null);
+  const confirm=approval===layout;
+  const usable=cols>=40 && rows>=13;
   const job=useRef(null);
-  const nav=useRef({page:0,last:0});
+  const ready=useRef(false);
 
   function clear() {
     const pending=job.current;
@@ -79,10 +85,16 @@ function Viewer({session,items}) {
   function inspect(i,text) {
     clear();
     go(0);
-    arm(false);
+    arm(null);
     answer(null);
     try {
-      show(session.inspect(items[i].read(),text));
+      const item=items[i],{label,read}=item;
+      function current() {
+        if (items[i]!==item || item.label!==label || item.read!==read)
+          throw Error('Source changed');
+        return item.read();
+      }
+      show({review:session.inspect(current(),text),read:current});
       notify(session.available ? 'Local review' : 'Offline');
     } catch {
       show(null);
@@ -95,29 +107,38 @@ function Viewer({session,items}) {
       edit('');
       show(null);
       answer(null);
-      arm(false);
+      arm(null);
     }
     session.signal.addEventListener('abort',end,{once:true});
-    if (!session.signal.aborted) inspect(0,'');
+    if (usable && !session.signal.aborted) inspect(index,draft.trim());
+    else {
+      arm(null);
+      show(null);
+      answer(null);
+    }
     return ()=>{
       session.signal.removeEventListener('abort',end);
       clear();
     };
-  },[session]);
+  },[session,usable]);
 
   async function send() {
     const request=job.current=new AbortController();
-    arm(false);
+    arm(null);
     answer({mode:'pending'});
     notify('Waiting / Esc cancels');
     try {
-      const response=await session.explain(review,{confirm:true,signal:request.signal});
+      const response=await session.explain(review,{confirm:true,signal:request.signal,read:selection.read});
       if (job.current!==request || session.signal.aborted) return;
       answer(response);
       go(0);
       notify(response.mode==='generated' ? 'Model' : 'Local fallback');
     } catch {
-      if (job.current===request) notify('Refresh with Enter');
+      if (job.current===request) {
+        show(null);
+        answer(null);
+        notify('Refresh with Enter');
+      }
     } finally {
       if (job.current===request) job.current=null;
     }
@@ -130,23 +151,29 @@ function Viewer({session,items}) {
       if (name!=='escape') return;
       clear();
       notify('Cancelled / Enter refreshes');
+    } else if (confirm && (repeat || phase==='repeat' || phase==='release')) {
+      // A held key must not advance through unseen pages or confirm a send.
     } else if (name==='pageup' || name==='pagedown') {
-      const {page,last}=nav.current;
-      go(Math.max(0,Math.min(last,page+(name==='pageup' ? -1 : 1))));
-    } else if (confirm) {
-      // A paste, Enter, repeated F3 or ordinary text cannot approve a send.
-      if (name==='escape' || (name==='char' && /^[nN]$/.test(ch))) arm(false);
-      else if (name==='char' && /^[yY]$/.test(ch) && (!text || text===ch) &&
-          !ctrl && !alt && !meta && !superKey && !hyper && !repeat &&
-          phase!=='repeat' && phase!=='release') void send();
+      ready.current=false;
+      go(Math.max(0,Math.min(count-1,selected+(name==='pageup' ? -1 : 1))));
     } else if (name==='f2') {
+      ready.current=false;
       const next=(index+1)%items.length;
       select(next);
       edit('');
       inspect(next,'');
+    } else if (confirm) {
+      if (name==='escape' || (name==='char' && /^[nN]$/.test(ch))) {
+        ready.current=false;
+        arm(null);
+      } else if (ready.current && name==='char' && /^[yY]$/.test(ch) &&
+          (!text || text===ch) && !ctrl && !alt && !meta && !superKey && !hyper) {
+        ready.current=false;
+        void send();
+      }
     } else if (name==='f3' && session.available) {
       if (!review || result || draft.trim()!==review.question) notify('Press Enter to review');
-      else { go(0); arm(true); }
+      else { go(0); arm(layout); }
     } else if (name==='escape' && draft) {
       edit('');
       inspect(index,'');
@@ -155,19 +182,19 @@ function Viewer({session,items}) {
     event.stopPropagation();
   }
   if (session.signal.aborted) return line('Inspection ended.');
+  if (!usable) return line('Resize to 40x14 to review',14);
   const busy=!!job.current;
-  const help=busy ? 'Esc Cancel' : confirm ? 'Y Send   N Cancel   PgUp/Dn Review' :
+  const {lines,size,count}=pages(review,result,cols,rows-4);
+  const selected=Math.min(count-1,page);
+  ready.current=confirm && selected===count-1;
+  const info=confirm ? (review.preview?'Send full image + text?':'Send reviewed text?') : status;
+  const help=busy ? 'Esc Cancel' : confirm ?
+    (ready.current?'Y Send   N Cancel   PgUp Review':'PgDn Next   PgUp Back   N Cancel') :
     'F2 Next  Enter Find  '+(session.available?'F3 Ask  ':'')+'PgUp/Dn';
   return h('column',{grow:1},
     line(' '+(index+1)+'/'+items.length+'  '+ascii(items[index].label),15,4),
-    h('container',{grow:1},({cols,rows})=>{
-      const {lines,size,count}=pages(review,result,cols,rows-1);
-      const selected=Math.min(count-1,page);
-      nav.current={page:selected,last:count-1};
-      const info=confirm ? (review.preview?'Send full image + text?':'Send reviewed text?') : status;
-      return h('column',{},line(' '+info+'   '+(selected+1)+'/'+count,confirm ? 15 : 14,confirm ? 1 : 0),
-        ...lines.slice(selected*size,(selected+1)*size));
-    }),
+    line(' '+info+'   '+(selected+1)+'/'+count,confirm ? 15 : 14,confirm ? 1 : 0),
+    h('column',{grow:1},...lines.slice(selected*size,(selected+1)*size)),
     h('input',{h:1,value:draft,maxLength:512,readOnly:confirm || busy,
       placeholder:'Ask about this source...',accessibleLabel:'Question',
       onKeyCapture:key,onChange:event=>edit(ascii(event.value)),
@@ -180,8 +207,8 @@ function Viewer({session,items}) {
 export function VisionPanel({session,items}) {
   if (!Array.isArray(items) || items.length<1 || items.length>32) throw TypeError('Expected 1-32 sources');
   // Both the caller and its authorized list have a distinct lifetime.
-  const Bound=useMemo(()=>function Bound() {return h(Viewer,{session,items});},[session,items]);
-  // Do not leave an approval control active behind a clipped preview.
-  return h('container',{grow:1},({cols,rows})=>cols<40 || rows<13
-    ? line('Resize to 40x14 to review',14) : h(Bound,{}));
+  const Bound=useMemo(()=>function Bound({cols,rows}) {
+    return h(Viewer,{session,items,cols,rows});
+  },[session,items,...items]);
+  return h('container',{grow:1},({cols,rows})=>h(Bound,{cols,rows}));
 }

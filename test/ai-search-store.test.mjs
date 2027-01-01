@@ -3,6 +3,8 @@ import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test from 'node:test';
+import {createSearchIndex} from '@lowtolerance/taf/ai/search';
+import {createInvocation} from '@lowtolerance/taf/host';
 import {createSettings,sqliteSettings} from '@lowtolerance/taf/settings';
 import {createSearchStore} from '../src/ai/search-store.js';
 
@@ -55,6 +57,76 @@ for (const disk of [false,true]) test((disk?'SQLite':'memory')+' index separates
   assert.throws(()=>store.put(pending,reserved,data),conflict);
   assert.equal(store.clear(key.tenant,key.app,key.owner),0);
   for (const scope of [alice,otherApp,otherTenant,shared]) assert.deepEqual(store.get(scope),{...scope,...keyword,revision:1});
+});
+
+test('SQLite refuses to start embedding without a durable reservation',async t=>{
+  if (!DatabaseSync) return t.skip('Requires node:sqlite');
+  const database = new DatabaseSync(':memory:');
+  t.after(()=>database.close());
+  const host = createInvocation({tenant:key.tenant,app:key.app,user:key.owner,generation:1});
+  t.after(host.dispose);
+  let calls = 0;
+  const index = createSearchIndex({database,enabled:true,provider:{id:'test',embed(){calls++;return [1,0];}}});
+  const writer = index.writer(host.identity);
+  database.exec('CREATE TRIGGER skip_insert BEFORE INSERT ON taf_ai_search BEGIN SELECT RAISE(IGNORE); END');
+  await assert.rejects(writer.put({id:key.id,kind:'document',title:'Guide',text:'Open at noon'}),conflict);
+  assert.equal(calls,0);
+  assert.equal(writer.clear(),0);
+});
+
+for (const state of ['live','reserved','removed']) test('SQLite clear rolls back an ignored '+state+' row before retry',async t=>{
+  if (!DatabaseSync) return t.skip('Requires node:sqlite');
+  const database = new DatabaseSync(':memory:');
+  t.after(()=>database.close());
+  const host = createInvocation({tenant:key.tenant,app:key.app,user:key.owner,generation:1});
+  t.after(host.dispose);
+  const pending = Promise.withResolvers();
+  const index = createSearchIndex({database,enabled:true,provider:{id:'slow',embed:()=>pending.promise}});
+  const writer = index.writer(host.identity);
+  const search = index.open(host.identity,{semantic:false});
+  const doc = {id:key.id,kind:'document',title:'Guide',text:'Open at noon'};
+  const second = {...doc,id:'item:2'};
+  await writer.put(doc,{semantic:false});
+  if (state==='live') await writer.put(second,{semantic:false});
+  if (state==='removed') writer.remove(second.id);
+  const {hits} = await search.query('noon');
+  database.exec(`CREATE TRIGGER skip_row BEFORE UPDATE ON taf_ai_search
+    WHEN OLD.id='item:2' AND NEW.payload IS NULL BEGIN SELECT RAISE(IGNORE); END;`);
+  const delayed = writer.put(second).catch(error=>error.code);
+  database.exec('BEGIN');
+  assert.throws(()=>writer.clear(),conflict);
+  for (const hit of hits) assert.equal(search.resolve(hit),hit);
+  assert.deepEqual((await search.query('noon')).hits,hits);
+  database.exec('DROP TRIGGER skip_row');
+  assert.equal(writer.clear(),state==='live' ? 2 : 1);
+  database.exec('COMMIT');
+  pending.resolve([1,0]);
+  assert.equal(await delayed,conflict.code);
+  assert.deepEqual((await search.query('noon')).hits,[]);
+  assert.equal(writer.clear(),0);
+});
+
+for (const disk of [false,true]) test((disk?'SQLite':'memory')+' hit stays stale after same-ID replacement or reinsertion',async t=>{
+  if (disk && !DatabaseSync) return t.skip('Requires node:sqlite');
+  const database = disk ? new DatabaseSync(':memory:') : undefined;
+  if (database) t.after(()=>database.close());
+  const host = createInvocation({tenant:key.tenant,app:key.app,user:key.owner,generation:1});
+  t.after(host.dispose);
+  const index = createSearchIndex({database});
+  const writer = index.writer(host.identity), search = index.open(host.identity);
+  const doc = {id:key.id,kind:'document',title:'Guide',text:'Open at noon'};
+  await writer.put(doc);
+  for (const change of ['replace','remove','clear']) {
+    const [hit] = (await search.query('noon')).hits;
+    assert.equal(search.resolve(hit),hit);
+    if (change==='remove') writer.remove(doc.id);
+    if (change==='clear') writer.clear();
+    await writer.put(doc);
+    const [fresh] = (await search.query('noon')).hits;
+    assert.deepEqual(fresh,hit);
+    assert.equal(search.resolve(hit),undefined);
+    assert.equal(search.resolve(fresh),fresh);
+  }
 });
 
 test('SQLite peers, restart, host transactions and settings coexist',t=>{

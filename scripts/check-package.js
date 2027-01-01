@@ -26,7 +26,7 @@ try {
       'src/ai/ask.js','src/ai/ask.d.ts','src/ai/reviewed.js',
       'src/ai/orchestration.js','src/ai/orchestration.d.ts','examples/ai-orchestration/app.js',
       'src/ai/agent.js','src/ai/agent.d.ts','src/ai/approval.js','src/ai/approval.d.ts','examples/ai-agent/app.js',
-      'src/ai/search-store.js','examples/ai-search/app.js',
+      'src/ai/search-store.js','src/ai/evidence.js','examples/ai-search/app.js',
       'src/ai/world.js','src/ai/world.d.ts','src/ai/world-state.js','examples/ai-world/app.js',
       'src/dev/copilot.js','src/dev/copilot-analysis.js','src/ai/copilot.js','src/ai/copilot.d.ts',
       'examples/ai-voice/app.js','examples/ai-vision/app.js',

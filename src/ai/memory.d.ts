@@ -13,7 +13,8 @@ export interface MemoryScope {
 export interface AIMemory extends MemoryScope {
   begin(input:Message[]): {
     messages:Message[];
-    commit(reply:string):void;
+    /** Recheck live agent grants after any host reads, immediately before writing. */
+    commit(reply:string,beforeSave?:()=>void):void;
   };
 }
 export interface MemoryStore {

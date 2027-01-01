@@ -1,3 +1,4 @@
+import {retainSource} from './evidence.js';
 import {createSearchStore} from './search-store.js';
 
 const sessions = new WeakMap();
@@ -53,10 +54,16 @@ async function embedAll(embed,parts,signal,timeoutMs,live) {
   }
 }
 
+// Offsets and limits are UTF-16 units. Trim only incomplete pairs at
+// the edges so neither embeddings nor tool results contain half a scalar.
+function excerpt(text,start,end) {
+  return text.slice(start,end).replace(/^[\udc00-\udfff]|[\ud800-\udbff]$/g,'');
+}
+
 function chunks(title,text) {
   const parts = [];
   for (let start=0;;start+=stride) {
-    parts.push(title+'\n'+text.slice(start,start+2048));
+    parts.push(title+'\n'+excerpt(text,start,start+2048));
     if (start+2048>=text.length) return parts;
   }
 }
@@ -65,8 +72,8 @@ function preview(text,tokens,offset) {
   // Dense matches identify a passage, not a character position. Include
   // both edges of that passage when no query word anchors the excerpt.
   if (offset !== null) {
-    const part = clean(text.slice(offset,offset+2048));
-    return (offset ? '... ' : '') + (part.length<=200 ? part : part.slice(0,95)+' ... '+part.slice(-100)) +
+    const part = clean(excerpt(text,offset,offset+2048));
+    return (offset ? '... ' : '') + (part.length<=200 ? part : excerpt(part,0,95)+' ... '+excerpt(part,-100)) +
       (text.length>offset+2048 ? ' ...' : '');
   }
 
@@ -75,7 +82,7 @@ function preview(text,tokens,offset) {
     if (tokens.has(terms(match[0])[0])) { start = Math.max(0,match.index-48); break; }
   }
   const pos = start;
-  return (pos ? '... ' : '')+clean(text.slice(pos,pos+200))+(pos+200<text.length ? ' ...' : '');
+  return (pos ? '... ' : '')+clean(excerpt(text,pos,pos+200))+(pos+200<text.length ? ' ...' : '');
 }
 
 // Compute document frequencies only within this caller's visible records.
@@ -136,11 +143,13 @@ function source({id,app,owner,kind}) {
   return Object.freeze({id,app,kind,scope:owner ? 'user' : 'app'});
 }
 
-export function createSearchIndex({database,enabled=false,provider,timeoutMs=5000,minSimilarity=0.35}={}) {
+export function createSearchIndex(options={}) {
+  const {database,enabled,timeoutMs=5000,minSimilarity=0.35}=options;
   if (!Number.isInteger(timeoutMs) || timeoutMs<1 || timeoutMs>2147483647 ||
       !Number.isFinite(minSimilarity) || minSimilarity<0 || minSimilarity>1)
     throw new RangeError('Invalid search limits');
   const semantic = enabled===true;
+  const provider = semantic ? options.provider : undefined;
   if (semantic && (!validText(provider?.id,256) || /[^ -~]/.test(provider.id) || typeof provider.embed!=='function'))
     throw new TypeError('Expected an embedding provider');
   const model = semantic ? provider.id : null;
@@ -257,7 +266,10 @@ export function searchTool(session) {
         if (!session.resolve(hit)) continue;
         const {app,id,kind,title,snippet} = hit;
         const item = {app,id,kind,title,snippet};
-        if (JSON.stringify([...results,item]).length<=2048) results.push(item);
+        if (JSON.stringify([...results,item]).length<=2048) {
+          results.push(item);
+          retainSource(signal,()=>session.resolve(hit)===hit);
+        }
       }
       return JSON.stringify(results);
     }

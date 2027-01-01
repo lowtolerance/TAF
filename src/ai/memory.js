@@ -100,10 +100,12 @@ export function createMemoryStore({adapter=memorySettings(),ttlMs=30*86400000}={
         save(raw,{schema:1,revision:row.revision,notes:[],turns:[]});
       }
     });
-    function append(revision,question,reply) {
+    function append(revision,question,reply,beforeSave) {
       if (!validText(question,8192) || !validText(reply,8192)) throw new TypeError('Invalid AI turn');
       const {raw,row} = load();
       if (revision !== row.revision) conflict();
+      // A host adapter can change grants during the reads above.
+      beforeSave?.();
       row.turns = [...row.turns.slice(1-maxTurns),{question,reply,expires:Date.now()+ttlMs}];
       save(raw,row);
     }
@@ -150,11 +152,11 @@ export function createMemoryStore({adapter=memorySettings(),ttlMs=30*86400000}={
           const recent = messages.slice(Math.max(0,messages.length-count));
           return {
             messages:[...system,...recent,{role:'user',content}],
-            commit(reply) {
+            commit(reply,beforeSave) {
               for (const grant of grants) {
                 if (grant.source.read().revision !== grant.revision) conflict();
               }
-              append(revision,question,reply);
+              append(revision,question,reply,beforeSave);
             }
           };
         }

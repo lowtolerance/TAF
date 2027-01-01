@@ -67,9 +67,9 @@ function localLine(npc,event,quest) {
 
 export function createStoryWorld(options) {
   const spec = definition(options);
-  const {adapter=memorySettings(),enabled,provider,timeoutMs=5000} = options;
+  const {adapter=memorySettings(),enabled,timeoutMs=5000} = options;
   if (typeof adapter?.load!=='function' || typeof adapter.save!=='function') fail('WORLD_CONFIG');
-  const model = enabled===true ? createAI({enabled:true,provider,timeoutMs}) : null;
+  const model = enabled===true ? createAI({enabled:true,provider:options.provider,timeoutMs}) : null;
   const {characters,quests,events,seed} = spec;
   const pick = (choices,offset)=>choices[((seed%choices.length+offset%choices.length)+choices.length)%choices.length];
   function bind(identity,{ai=true}={}) {

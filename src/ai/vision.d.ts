@@ -29,7 +29,12 @@ export interface VisionSession {
   readonly signal:AbortSignal;
   readonly available:boolean;
   inspect(source:VisionSource,question?:string):VisionReview;
-  explain(review:VisionReview,options?:{confirm?:boolean;signal?:AbortSignal}):Promise<VisionResult>;
+  explain(review:VisionReview,options?:{
+    confirm?:boolean;
+    signal?:AbortSignal;
+    /** Recheck the exact outbound evidence before sending and after completion. */
+    read?:()=>VisionSource;
+  }):Promise<VisionResult>;
   discard():void;
 }
 export function createVision(options:{

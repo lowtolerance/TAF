@@ -148,3 +148,43 @@ test('200 simultaneous inspection handles cannot mix attachments or lose indepen
     else assert.equal(item.value.answer,'private ticket '+i);
   });
 });
+
+test('revalidation checks full normalized image bytes even with identical thumbnail and summary',async t=>{
+  const {identity}=host(t);
+  const image=red=>({kind:'image',image:{width:1,height:1,rgba:Buffer.from([red,0,0,255])}});
+  let calls=0;
+  const vision=createVision({identity,enabled:true,provider:async function*(_,opts) {
+    calls++;
+    opts.image.fill(0);
+    yield '{"answer":"Dark.","refs":["IMG"]}';
+  }});
+  const original=image(1),changed=image(2);
+  const thumbnail=vision.inspect(changed);
+  const review=vision.inspect(original);
+  assert.deepEqual(review,thumbnail);
+  await assert.rejects(vision.explain(review,{...yes,read:()=>changed}),{code:'VISION_STALE'});
+  await assert.rejects(vision.explain(review,yes),{code:'VISION_STALE'});
+  assert.equal(calls,0);
+  const accepted=await vision.explain(vision.inspect(original),{...yes,read:()=>original});
+  assert.equal(accepted.mode,'generated');
+  assert.equal(calls,1);
+});
+
+test('failed provider cannot fall back to stale evidence, and a discarded read cannot start a provider',async t=>{
+  const {identity}=host(t);
+  let calls=0;
+  const vision=createVision({identity,enabled:true,provider:async function*() {
+    calls++;
+    throw Error('provider unavailable');
+  }});
+  await assert.rejects(vision.explain(vision.inspect(notice),{...yes,read() {
+    vision.discard();
+    return notice;
+  }}),{name:'AbortError'});
+  assert.equal(calls,0);
+  await assert.rejects(vision.explain(vision.inspect(notice),{...yes,read() {
+    if (calls) throw Error('private reason');
+    return notice;
+  }}),{code:'VISION_STALE'});
+  assert.equal(calls,1);
+});

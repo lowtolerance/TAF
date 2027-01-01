@@ -14,6 +14,12 @@ optional model explanations and keyboard navigation back to the originals.
 A14 adds [Ask Daybreak](ai-board.md#ask-daybreak). Questions find local
 matches first. Sending a reviewed question to a model requires separate
 host and caller approval in the panel.
+R1 carries that review behavior into Lookout and rechecks search hits during
+agent tasks. Passing a disabled service a lazy provider getter leaves the
+getter untouched. To defer construction, pass the getter itself or create
+the provider only when enabled. An expression evaluated by the host before
+the call still runs.
+
 Nothing is installed or started by importing TAF.
 Use one Assistant per caller. Unmount it on logout or when changing grants
 or providers. Keep the application usable when the service is unavailable.
@@ -409,7 +415,32 @@ returns up to three titles and excerpts with source identifiers. Allow it
 only when those results may be sent to the chat provider. This is separate
 from permission to use an embedding provider. Treat source text as untrusted.
 
+R1 retains a private, per-turn check on each excerpt included in a tool
+result. The agent rechecks the tool grant and each original hit before the
+next model call, before dispatching another tool (including after approval),
+before releasing an answer and before saving the completed turn. If an
+item was deleted, replaced or denied, the task fails with `AGENT_DENIED`.
+Editing or reinserting the same ID also invalidates the old hit. Start a
+fresh lookup. Never automatically retry a write.
+
+Use the search tool and agent from the same installed runtime. Authorization
+callbacks must be synchronous and safe to call repeatedly. Use committed
+records and keep the search index current with the authoritative source.
+A host tool should check its own permissions at the point of an asynchronous
+effect. No service can recall text already displayed or sent, undo an earlier
+effect, or remove previously committed history on a later grant change.
+A4 remains optional. Clear retained history separately when required.
+A custom memory adapter doing additional reads should invoke the optional
+`beforeSave` check immediately before writing the completed turn.
+
+SQLite `clear()` verifies the update count across live records, reserved
+slots and deletion markers. It reports the number of live records removed.
+A partial clear rolls back with `SEARCH_CONFLICT`. An ignored first
+reservation also fails before an embedding request starts.
+
 Run `npm run check:ai` for search, storage, permission, HTTP and ANSI tests.
+For the R1 caller, storage and review cases alone, use
+`node --test "test/ai-r1-*.test.mjs" "test/ai-search-store.test.mjs" "test/ai-vision*.test.mjs"`.
 
 ## A7 — generative worlds
 
@@ -679,10 +710,15 @@ off. The terminal uses ANSI 16 colors and plain keyboard input.
 | F2 | Choose the next source |
 | Type a question, then press Enter | Refresh the local review. Try `relief ferry` in the evening log |
 | Page Up, Page Down | Inspect more evidence or read a longer reply |
-| F3 | Review a proposed model request when a provider is enabled |
-| Y or N | Send once or cancel the proposed request |
+| F3 | Begin a fresh confirmation from the first page when a provider is enabled |
+| Y or N | Send once from the last review page, or cancel from any page |
 | Esc | Cancel pending work or clear an idle question |
 | F10 | Quit Lookout |
+
+Use Page Down until the final page offers **Y Send**. Pasted text,
+modified keys and repeated keys cannot confirm a request. Resizing
+disarms confirmation while keeping the draft. Review again with F3.
+After editing the question or a failed read, refresh with Enter first.
 
 The default tour reads no user files. Optional command-line arguments
 let a local operator supply up to eight attachments. Use trusted inputs.
@@ -728,13 +764,14 @@ function openInspector(identity,model) {
 }
 
 const {session,withdraw} = openInspector(identity,model);
-const review = session.inspect({
+const read = () => ({
   kind:'document',text:'# Night service\nThe relief ferry leaves at 21:40.'
-},'When does the ferry leave?');
+});
+const review = session.inspect(read(),'When does the ferry leave?');
 
 // Show the review first. Consent must come from the caller for this exact review.
 if (session.available && await askCaller(review)) {
-  const result = await session.explain(review,{confirm:true});
+  const result = await session.explain(review,{confirm:true,read});
   showAnswer(result);
 }
 session.discard();
@@ -743,8 +780,13 @@ session.discard();
 For a keyboard UI, import `VisionPanel` from `@lowtolerance/taf/ai/vision-ui`.
 Mount `<VisionPanel session={session} items={items} />` with a stable list of
 1–32 entries such as `{label:'Bulletin',read:()=>({kind:'document',text})}`.
-The synchronous read function runs on source selection and refresh. Replace
-the list or session when changing callers or sources. Dispose the invocation
+The synchronous read function must be repeatable. Recheck access on
+each read. The panel reads on selection and refresh, just before sending
+and again before displaying a result. It checks the exact prompt and any
+normalized image bytes. A changed or unavailable source requires a fresh
+review. Custom views can supply `read` to `explain` for the same behavior.
+Without it, the service has only the original snapshot and the host grant.
+Replace the list or session when changing callers or sources. Dispose the invocation
 on logout. An explicit grant withdrawal ends inspection and clears the panel.
 
 `inspect` takes a detached snapshot. It never calls a model. Only the most

@@ -1,3 +1,4 @@
+import {bindTurn} from './evidence.js';
 import {createAI} from './index.js';
 import {parseUniqueJSON} from '../services/json.js';
 
@@ -81,9 +82,9 @@ function prompt(messages,rules,maxSteps) {
   return [...prefix,{role:'system',content:rules},...chat.slice(-(1+2*Math.floor((room-1)/2)))];
 }
 
-export function createAgent({enabled=false,identity,provider,memory,tools=[],authorize,approve,
-  onEvent,maxSteps=4,timeoutMs=60000}={}) {
-  if (enabled !== true) return createAI();
+export function createAgent(options={}) {
+  if (options.enabled !== true) return createAI();
+  const {identity,provider,memory,tools=[],authorize,approve,onEvent,maxSteps=4,timeoutMs=60000}=options;
   if (!(identity?.signal instanceof AbortSignal) ||
       ![identity.tenant,identity.user,identity.app].every(s=>typeof s === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/.test(s)) ||
       !Number.isSafeInteger(identity.generation) || identity.generation < 1)
@@ -103,12 +104,21 @@ export function createAgent({enabled=false,identity,provider,memory,tools=[],aut
     const task = ++serial;
     let step = 0, tool;
     const writes = new Set();
-    const released = [];
+    const released = [], sources = [];
     function check(request) {
       signal.throwIfAborted();
-      if (!allowed(authorize,request,principal)) throw failure('AGENT_DENIED');
+      for (const prior of released) {
+        if (!allowed(authorize,prior,principal)) throw failure('AGENT_DENIED');
+      }
+      if (request && !allowed(authorize,request,principal)) throw failure('AGENT_DENIED');
+      // Tool approval does not grant continued access to its results. Run
+      // these last, including after the host's current authorization callback.
+      for (const resolve of sources) {
+        if (!allowed(resolve)) throw failure('AGENT_DENIED');
+      }
       signal.throwIfAborted();
     }
+    bindTurn(signal,check,sources);
     // Diagnostics contain no arguments, prompts, caller IDs or tool results.
     function emit(event) {
       try {
@@ -122,11 +132,9 @@ export function createAgent({enabled=false,identity,provider,memory,tools=[],aut
       const history = prompt(messages,rules,maxSteps);
       while (true) {
         tool = undefined;
-        signal.throwIfAborted();
-        for (const request of released) check(request);
+        check();
         const response = await planner.complete(history,{signal});
-        signal.throwIfAborted();
-        for (const request of released) check(request);
+        check();
         const next = decision(response);
         if (next.answer !== undefined) {
           emit('answered');
@@ -185,11 +193,11 @@ export function createAgent({enabled=false,identity,provider,memory,tools=[],aut
   // A1 owns a single deadline across planning, approval and execution.
   // A4 sees only the original question and the final answer.
   const session = createAI({enabled:true,provider:plan,memory,timeoutMs});
-  function options({signal}={}) {
+  function runOptions({signal}={}) {
     return {signal:signal ? AbortSignal.any([principal.signal,signal]) : principal.signal};
   }
   return Object.freeze({...session,signal:principal.signal,
-    stream:(messages,opts)=>session.stream(messages,options(opts)),
-    complete:(messages,opts)=>session.complete(messages,options(opts))
+    stream:(messages,opts)=>session.stream(messages,runOptions(opts)),
+    complete:(messages,opts)=>session.complete(messages,runOptions(opts))
   });
 }

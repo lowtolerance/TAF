@@ -103,7 +103,7 @@ export function createSearchStore(database) {
   const list = db.prepare("SELECT * FROM taf_ai_search WHERE tenant=? AND app=? AND owner IN ('',?) AND payload IS NOT NULL");
   const reserve = db.prepare('INSERT INTO taf_ai_search VALUES (?,?,?,?,0,NULL) ON CONFLICT DO NOTHING');
   const update = db.prepare('UPDATE taf_ai_search SET revision=?, payload=? WHERE '+where+' AND revision=?');
-  const count = db.prepare('SELECT count(*) AS n FROM taf_ai_search WHERE '+scope+' AND payload IS NOT NULL');
+  const count = db.prepare('SELECT count(*) AS slots,count(payload) AS live FROM taf_ai_search WHERE '+scope);
   const clear = db.prepare('UPDATE taf_ai_search SET revision=revision+1,payload=NULL WHERE '+scope);
   const revision = key=>inspect.get(...keys(key))?.revision ?? 0;
   function write(key,expected,payload) {
@@ -116,7 +116,10 @@ export function createSearchStore(database) {
     revision,
     reserve(key) {
       reserve.run(...keys(key));
-      return revision(key);
+      // A missing slot cannot be invalidated by clear while embedding is pending.
+      const row = inspect.get(...keys(key));
+      if (!row) conflict();
+      return row.revision;
     },
     get(key) {
       const row = read.get(...keys(key));
@@ -134,13 +137,14 @@ export function createSearchStore(database) {
       return !!before?.live;
     },
     clear(...args) {
-      // Also advance reserved slots. A savepoint works inside a host transaction.
+      // A skipped reservation or tombstone could let a delayed put restore content.
+      // Verify all slots inside the savepoint, but report only live documents.
       db.exec('SAVEPOINT taf_ai_clear');
       try {
-        const removed = Number(count.get(...args).n);
-        clear.run(...args);
+        const {slots,live} = count.get(...args);
+        if (Number(clear.run(...args).changes) !== Number(slots)) conflict();
         db.exec('RELEASE taf_ai_clear');
-        return removed;
+        return Number(live);
       } catch (error) {
         db.exec('ROLLBACK TO taf_ai_clear; RELEASE taf_ai_clear');
         throw error;

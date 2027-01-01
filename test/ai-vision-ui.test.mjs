@@ -74,14 +74,23 @@ for (const [cols,rows] of [[40,14],[80,25]]) {
       await press({name:'char',ch:'y',...extra});
     await press('escape');
     assert.equal(requests.length,0);
-    await press('f3');
+    const proposed=await press('f3');
+    if (cols===40) {
+      assert.match(proposed,/Send full image \+ text.*1\/2.*PgDn Next/);
+      assert.doesNotMatch(proposed,/Y Send/);
+      await press('y');
+      assert.equal(requests.length,0);
+      assert.match(await press('pagedown'),/Send full image \+ text.*2\/2.*Y Send/);
+    } else assert.match(proposed,/Y Send/);
     assert.match(await press('y'),/Model \/ IMG.*A lighthouse/);
     assert.equal(requests.length,1);
     assert.ok(requests[0].image instanceof Uint8Array);
     assert.equal(JSON.parse(requests[0].messages[1].content).question,'Describe');
     assert.match(await press('f3'),/Enter to review/);
     await press('f2');
-    assert.match(await press('f3'),/Send reviewed text/);
+    const text=await press('f3');
+    assert.match(text,/Send reviewed text/);
+    if (cols===40) assert.match(await press('pagedown'),/Y Send/);
     assert.match(await press('y'),/Model \/ L1/);
     assert.equal(requests.length,2);
     assert.equal(requests[1].image,undefined);
@@ -133,4 +142,110 @@ test('shrinking the screen releases an armed review before the confirmation can 
   assert.doesNotMatch(draw(),/Send full image/);
   await press('y');
   assert.equal(sent,false);
+});
+
+test('an eight-row Lookout request needs a complete review and a single final Y',async t=>{
+  const host=createInvocation({tenant:'test',user:'keeper',app:'desk',generation:1});
+  t.after(host.dispose);
+  const sent=[];
+  const session=createVision({identity:host.identity,enabled:true,provider:async function*(messages) {
+    sent.push(JSON.parse(messages[1].content));
+    yield '{"answer":"Row eight.","refs":["L8"]}';
+  }});
+  const text=Array.from({length:8},(_,i)=>'Row '+(i+1)+' '+'data '.repeat(50)).join('\n');
+  const items=[{label:'Log',read:()=>({kind:'document',text})}];
+  const {press}=panel(t,()=>h(VisionPanel,{session,items}));
+  const first=await press('f3');
+  assert.match(first,/1\/6.*PgDn Next/);
+  assert.doesNotMatch(first,/Row 8|Y Send/);
+  await press('y');
+  assert.match(await press({name:'pagedown',repeat:true}),/1\/6/);
+  for (let i=2;i<=6;i++) {
+    const page=await press('pagedown');
+    assert.ok(page.includes(i+'/6'));
+    if (i===6) {
+      assert.match(page,/Y Send/);
+    } else {
+      assert.doesNotMatch(page,/Y Send/);
+      await press('y');
+    }
+  }
+  await press('pageup');
+  await press('y');
+  await press('pagedown');
+  await press({name:'paste',text:'Y'});
+  for (const extra of [{text:'yes'},{phase:'release'},{phase:'repeat'},{repeat:true},{ctrl:true},{super:true},{hyper:true}])
+    await press({name:'char',ch:'Y',...extra});
+  assert.equal(sent.length,0);
+  await press('Y');
+  await press('Y');
+  assert.equal(sent.length,1);
+  assert.equal(sent[0].evidence.length,8);
+});
+
+test('a resize invalidates consent even on returning to the original size, without losing the draft',async t=>{
+  const host=createInvocation({tenant:'test',user:'keeper',app:'desk',generation:1});
+  t.after(host.dispose);
+  const sent=[];
+  const session=createVision({identity:host.identity,enabled:true,provider:async function*(messages) {
+    sent.push(JSON.parse(messages[1].content).question);
+    yield '{"answer":"Nine.","refs":["L1"]}';
+  }});
+  const items=[{label:'Log',read:()=>({kind:'document',text:'The ferry leaves at nine.'})}];
+  const {press,draw,screen}=panel(t,()=>h(VisionPanel,{session,items}));
+  await press({name:'paste',text:'ferry'});
+  await press('enter');
+  for (const [w,h] of [[41,14],[40,15],[32,10]]) {
+    assert.match(await press('f3'),/Q> ferry.*Y Send/);
+    screen.resize(w,h);
+    assert.doesNotMatch(draw(),/Y Send/);
+    screen.resize(40,14);
+    draw();
+    const first=draw();
+    assert.match(first,/Q> ferry.*ferry.*F3 Ask/);
+    assert.doesNotMatch(first,/Y Send/);
+  }
+  screen.resize(41,14);
+  draw();
+  await press('f3');
+  screen.resize(40,14);
+  draw();
+  await press('y');
+  assert.deepEqual(sent,[]);
+  await press('backspace');
+  await press('enter');
+  await press('f3');
+  await press('y');
+  assert.deepEqual(sent,['ferry']);
+});
+
+test('Lookout rejects replaced, unavailable or changed evidence before sending and before display',async t=>{
+  const host=createInvocation({tenant:'test',user:'keeper',app:'desk',generation:1});
+  t.after(host.dispose);
+  let calls=0,text='Old text';
+  const items=[{label:'Log',read:()=>{
+    if (!text) throw Error('private details');
+    return {kind:'document',text};
+  }}];
+  const session=createVision({identity:host.identity,enabled:true,provider:async function*() {
+    calls++;
+    text='Changed during reply';
+    yield '{"answer":"Stale response","refs":["L1"]}';
+  }});
+  const {press}=panel(t,()=>h(VisionPanel,{session,items}));
+  for (const next of ['Replacement',null]) {
+    await press('f3');
+    text=next;
+    const result=await press('y');
+    assert.match(result,/Refresh with Enter/);
+    assert.doesNotMatch(result,/Old text|private details|Replacement/);
+    text='Old text';
+    await press('enter');
+  }
+  assert.equal(calls,0);
+  await press('f3');
+  const result=await press('y');
+  assert.equal(calls,1);
+  assert.match(result,/Refresh with Enter/);
+  assert.doesNotMatch(result,/Old text|Stale response|Changed during reply/);
 });

@@ -363,11 +363,11 @@
     "ollama":{"category":"value","kind":"function","spans":[[42,111,2]]}
   }},
   "@lowtolerance/taf/ai/memory":{"declaration":"src/ai/memory.d.ts","exports":{
-    "AIMemory":{"category":"type","kind":"interface","spans":[[475,612,13]]},
+    "AIMemory":{"category":"type","kind":"interface","spans":[[475,720,13]]},
     "MemoryIdentity":{"category":"type","kind":"typealias","spans":[[155,230,5]]},
     "MemoryScope":{"category":"type","kind":"interface","spans":[[231,474,6]]},
-    "MemoryStore":{"category":"type","kind":"interface","spans":[[613,846,19]]},
-    "createMemoryStore":{"category":"value","kind":"function","spans":[[847,944,24]]}
+    "MemoryStore":{"category":"type","kind":"interface","spans":[[721,954,20]]},
+    "createMemoryStore":{"category":"value","kind":"function","spans":[[955,1052,25]]}
   }},
   "@lowtolerance/taf/ai/world":{"declaration":"src/ai/world.d.ts","exports":{
     "CharacterProfile":{"category":"type","kind":"interface","spans":[[214,335,6]]},
@@ -449,13 +449,13 @@
     "ScreenSource":{"category":"type","kind":"typealias","spans":[[285,479,7]]},
     "VisionResult":{"category":"type","kind":"interface","spans":[[963,1071,23]]},
     "VisionReview":{"category":"type","kind":"interface","spans":[[603,962,16]]},
-    "VisionSession":{"category":"type","kind":"interface","spans":[[1072,1349,28]]},
+    "VisionSession":{"category":"type","kind":"interface","spans":[[1072,1475,28]]},
     "VisionSource":{"category":"type","kind":"typealias","spans":[[480,602,14]]},
-    "createVision":{"category":"value","kind":"function","spans":[[1350,1518,35]]}
+    "createVision":{"category":"value","kind":"function","spans":[[1476,1644,40]]}
   }},
   "@lowtolerance/taf/ai/vision-ui":{"declaration":"src/ai/vision-ui.d.ts","exports":{
-    "VisionItem":{"category":"type","kind":"interface","spans":[[113,183,3]]},
-    "VisionPanel":{"category":"value","kind":"function","spans":[[184,280,7]]}
+    "VisionItem":{"category":"type","kind":"interface","spans":[[113,271,3]]},
+    "VisionPanel":{"category":"value","kind":"function","spans":[[272,368,8]]}
   }},
   "@lowtolerance/taf/ai/vision-image":{"declaration":"src/ai/vision-image.d.ts","exports":{
     "ImageInspection":{"category":"type","kind":"interface","spans":[[164,482,3]]},
