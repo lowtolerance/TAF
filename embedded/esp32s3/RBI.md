@@ -24,7 +24,7 @@ For A2, use `"sdkconfig.defaults;sdkconfig.a2;sdkconfig.radio;sdkconfig.rbi"` an
 
 One caller draws at a time. A caller that vanishes or stops reading loses its place after its network buffers fill. The service accepts only the access point's own network, never a home network the board has joined.
 
-The service adds 18 KB of flash, 9 KB of static RAM and a 5 KB task stack.
+The service adds 18 KB of flash, 9 KB of static RAM and a 5 KB task stack. **Memory is tight on A2.** With audio, both radios and RBI linked in, about 63 KB of internal RAM is left for the heap, and Wi-Fi and Bluetooth take their buffers from it at startup. The services panel has about 158 KB. Try that one first, and check free heap before trusting the A2 build.
 
 ## Check a board
 
