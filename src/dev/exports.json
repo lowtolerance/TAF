@@ -921,6 +921,26 @@
     "Transfer":{"category":"type","kind":"interface","spans":[[3013,3181,74]]},
     "Transport":{"category":"type","kind":"typealias","spans":[[1365,1419,41]]}
   }},
+  "@lowtolerance/taf/store":{"declaration":"src/store/index.d.ts","exports":{
+    "StoreChange":{"category":"type","kind":"interface","spans":[[436,715,11]]},
+    "StoreColor":{"category":"type","kind":"typealias","spans":[[2864,2936,66]]},
+    "StoreHost":{"category":"type","kind":"interface","spans":[[1544,2120,40]]},
+    "StoreLink":{"category":"type","kind":"interface","spans":[[1217,1543,30]]},
+    "StoreReader":{"category":"type","kind":"interface","spans":[[195,435,4]]},
+    "StoreReplica":{"category":"type","kind":"interface","spans":[[2232,2627,52]]},
+    "StoreRow":{"category":"type","kind":"typealias","spans":[[137,194,3]]},
+    "StoreSchema":{"category":"type","kind":"typealias","spans":[[49,136,2]]},
+    "StoreScope":{"category":"type","kind":"interface","spans":[[716,1216,19]]},
+    "StoreSpan":{"category":"type","kind":"interface","spans":[[2937,3051,67]]},
+    "StoreView":{"category":"type","kind":"typealias","spans":[[3139,3498,69]]},
+    "checkView":{"category":"value","kind":"function","spans":[[3499,3559,75]]},
+    "createStoreHost":{"category":"value","kind":"function","spans":[[2121,2230,50]]},
+    "createStoreReplica":{"category":"value","kind":"function","spans":[[2628,2862,62]]},
+    "drawStoreView":{"category":"value","kind":"function","spans":[[3611,3830,78]]},
+    "frameStore":{"category":"value","kind":"function","spans":[[3831,3965,80]]},
+    "storeFrames":{"category":"value","kind":"function","spans":[[3966,4058,81]]},
+    "viewHash":{"category":"value","kind":"function","spans":[[3560,3610,76]]}
+  }},
   "@lowtolerance/taf/runtime":{"declaration":"src/runtime/index.d.ts","exports":{
     "AppHandle":{"category":"type","kind":"interface","spans":[[2886,3086,69]]},
     "AppRegistry":{"category":"type","kind":"interface","spans":[[3368,4000,84]]},
