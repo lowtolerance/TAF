@@ -6,6 +6,7 @@ Write, Grid, Deck and Base share a window and a session clipboard. The 1.6 examp
 npm run office                        # start page with your files and four samples
 npm run office -- notes.md sales.csv  # open files, or start new ones by name
 npm run office -- --profile ansi --mouse none  # 16 colors, CP437, keyboard only
+npm run office -- --detect            # graphics and RBI, if your terminal has them
 node src/dev/cli.js dev examples/office/app.jsx --size 120x36  # browser preview
 ```
 
@@ -42,6 +43,8 @@ Press **Ctrl+K** and type what you want. Every command is in that list, with its
 | Shift with arrows, or Shift-click | Select. If your terminal keeps Shift for itself, press F8 and use the arrows |
 | Ctrl+N, F6 | Start page, next open file |
 | Ctrl+B, Ctrl+T, Ctrl+E, Ctrl+L | Bold, italic, code, link. Terminals send Ctrl+I as Tab |
+
+With `--detect`, a client that supports [RBI](../../docs/rbi.md), such as Relay, draws Office from instructions. Line charts become real lines. Add `--no-rbi` to stay in text, for example to copy from a Relay build without `VIEW1`.
 
 Office keeps copied text in the session by default. Use `npm run office -- --clipboard` to allow OSC 52 writes of up to 48,000 UTF-8 bytes while the terminal is writable. The independent `--detect` option negotiates terminal capabilities without granting access to the system clipboard. To paste from another program, use your terminal's paste shortcut.
 

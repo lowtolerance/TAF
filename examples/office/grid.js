@@ -6,6 +6,7 @@ import {
   Workbook, chartFrom, defaultWidth, fitWidths, fromCsv, imported, keyOf, literal, loadBook, parseDelimited, saveBook, show, sniff, toCsv,
 } from './workbook.js';
 import { chartTypes, drawChart } from './charts.js';
+import { carryDrawings } from '@lowtolerance/taf/term/drawing';
 import { cut } from './flow.js';
 import { Inspector, summarize } from './inspect.js';
 
@@ -258,6 +259,7 @@ export class Grid {
     for (let r = y; r < y+h; r++) screen.set(x,r,this.app.encoding === 'cp437' ? '│' : '▏',colors.rule,colors.paper);
     const picture = drawChart(chartFrom(this.book,spec),w-4,Math.min(h-3,22),colors,this.app.encoding);
     for (let r = 0; r < picture.rows; r++) for (let c = 0; c < picture.cols; c++) { const p = picture.get(c,r); if (p.ch) screen.set(x+2+c,y+1+r,p.ch,p.fg,p.bg,p.at); }
+    carryDrawings(picture,screen,x+2,y+1);
     const {c0,r0,c1,r1} = spec.range;
     screen.put(x+2,y+h-1,cut(`${charts.length > 1 ? `Chart ${this.chart+1} of ${charts.length}   ` : ''}${cellName(c0,r0)}:${cellName(c1,r1)}   click for options `,w-3),{fg:colors.dim,bg:colors.paper});
     this.chartArea = {x,y,w,h};

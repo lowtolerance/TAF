@@ -81,9 +81,12 @@ export class TerminalSession {
   #bitmap;
   #image;
   #images;
+  #scene;
+  #drawings;
+  #wanted;
 
   constructor(transport, {clock = globalThis, maxKeys = 1024, linkBytesPerSecond, adaptiveTransport = true, diagnostics = false, beforeClose,
-    onSemantics, plain = false, bitmap, keyPhases:phases = false, createDecoder = createKeyDecoder,
+    onSemantics, plain = false, bitmap, scene, keyPhases:phases = false, createDecoder = createKeyDecoder,
     mouse = transport.cells || createDecoder !== createKeyDecoder ? false : transport.caps?.mouse ?? false} = {}) {
     const handoff = inputHandoffs.get(transport);
     if (handoff && !handoff.ready) throw Error('Await terminal negotiation before opening a session');
@@ -182,6 +185,13 @@ export class TerminalSession {
       this.#bitmap = bitmapOutput(this,bitmap,output);
       output.showsBitmap = true;
     }
+    // The host supplies the encoder for a client that draws by instruction.
+    if (scene && !scene.frame) throw TypeError('Expected a scene');
+    if (scene && !plain && !transport.cells && transport.caps.encoding !== 'cp437') {
+      this.#scene = scene;
+      output.showsDrawings = true;
+      output.scene = scene;
+    }
     // A local canvas can gain or lose its grant independently of a resize.
     // Read it again at delivery, including after a blocked output drains.
     if (transport.cells) {
@@ -254,8 +264,8 @@ export class TerminalSession {
         else if (event.kind === 'pointer') this.#mouse.receive(event);
       }, () => ({cols:this.cols, rows:this.rows, revision:this.#mouse?.revision ?? 0}),
       {...options,pixels,pointer:mouse || 'none',drag:mouse === 'sgr'}) : createDecoder(key => this.#push(key), options);
-      if (!plain && createDecoder===createKeyDecoder) this.#strings=controlStrings({
-        clock,
+      if (!plain && (createDecoder===createKeyDecoder || this.#scene)) this.#strings=controlStrings({
+        clock,keep:createDecoder!==createKeyDecoder,
         consume:seq=>{
           for (const protocol of this.#protocols) if (protocol.consume(seq)) return true;
           return false;
@@ -263,10 +273,21 @@ export class TerminalSession {
         output:(data,expired)=>{
           if (this.closed) return;
           this.#decoder.write(data);
-          if (expired) this.#decoder.expireEscape();
+          if (expired) this.#decoder.expireEscape?.();
         },
         waiting:()=>[...this.#protocols].some(p=>p.waiting),
       });
+      if (this.#scene) {
+        scene.open({clock,changed:(ready,end) => {
+          // A quiet image keeps the display. Its owner releases it.
+          if (this.closed || this.transferring || (ready === undefined && output.bitmap)) return;
+          if (end) this.control(end);
+          // A lost picture leaves text underneath that is out of date.
+          if (ready === false) this.screen.invalidate();
+          this.#present();
+        },text:done => { this.#wanted = done; this.#sendText(); }});
+        this.#protocols.add({kind:'rbi',consume:seq => scene.consume(seq)});
+      }
       this.#listen('data', data => {
         if ((typeof data !== 'string' && !(data instanceof Uint8Array)) || data.length > 65536) return this.close();
         if (this.#mode) return this.#mode.input(data);
@@ -285,6 +306,10 @@ export class TerminalSession {
       this.#dirty = false;
       this.#image = this.#output.image = undefined;
       this.#images = this.#output.images = undefined;
+      this.#drawings = this.#output.drawings = undefined;
+      const end = this.#scene?.resized();
+      if (end) this.control(end);
+      if (this.closed) return;
       this.screen.resize(cols, rows);
       this.#push({name:'resize'});
     });
@@ -311,6 +336,7 @@ export class TerminalSession {
       }
       if (this.#mode) this.#mode.resume();
       else if (this.#dirty) this.#present();
+      if (this.#wanted) this.#sendText();
       if (!this.closed && !output.blocked()) {
         const wake = output.afterDrain;
         output.afterDrain = undefined;
@@ -496,6 +522,7 @@ export class TerminalSession {
     for (const protocol of this.#protocols) protocol.suspend?.();
     // Queue the reset ahead of all raw/binary output, including a blocked writer.
     this.#output.bitmap?.release(this);
+    this.#endScene();
     this.#output.keyPhases?.open();
     this.#image = undefined;
     this.#mouse?.pause();
@@ -573,7 +600,26 @@ export class TerminalSession {
     this.#output.image = undefined;
     this.#images = this.#output.images;
     this.#output.images = undefined;
+    this.#drawings = this.#output.drawings;
+    this.#output.drawings = undefined;
     this.#present();
+  }
+
+  // Answer a request for the text behind a picture.
+  #sendText() {
+    if (this.closed || this.transferring) this.#wanted = undefined;
+    if (!this.#wanted || this.#blocked !== undefined) return;
+    const done = this.#wanted;
+    this.#wanted = undefined;
+    this.#send(done(this.screen,this.#transport.caps));
+  }
+
+  // Remove the picture before text, a transfer or a goodbye.
+  #endScene(next) {
+    const end = this.#scene?.close(next);
+    if (!end) return;
+    this.screen.invalidate();
+    this.control(end);
   }
 
   #present() {
@@ -642,10 +688,28 @@ export class TerminalSession {
       const pixels = this.#images?.length && this.#output.cellPixels();
       if (pixels) output.images = pixelRegions(this.#images,s,pixels);
     } else {
+      const drawn = this.#scene?.frame(s,this.#drawings);
+      if (drawn) {
+        this.#cursorHidden = true;
+        if (drawn.length) this.#send(drawn,true);
+        return;
+      }
+      if (drawn === false) this.#endScene('resting');
+      // A full text redraw clears the display, and any picture still on its way.
+      else if (this.#scene && s.needsClear) this.#endScene();
+      if (this.closed) return;
+      if (this.#blocked !== undefined) { this.#dirty = true; return; }
       const text = s.render(t.caps);
-      if (!text) return;
-      output = t.caps.encode(text);
-      this.#cursorHidden = !s.cursor.visible;
+      if (text) {
+        output = t.caps.encode(text);
+        this.#cursorHidden = !s.cursor.visible;
+        this.#send(output,true);
+      }
+      if (this.#scene && !this.closed && this.#blocked === undefined && !this.#output.bitmap) {
+        const offer = this.#scene.offer(s);
+        if (offer) this.#send(offer);
+      }
+      return;
     }
     this.#send(output,true);
   }
@@ -662,6 +726,13 @@ export class TerminalSession {
     // Keep the 1 MiB payload allowance plus the original cursor/control envelope.
     if (!(bytes instanceof Uint8Array) || !bytes.length || bytes.length > 1024*1024 + 128 ||
         bytes.length > this.#link.bitmapBytes || !this.bitmapReady) return false;
+    // An image owns the display for now. Put the text it expects underneath first.
+    if (this.#scene) {
+      const {needsClear} = this.screen;
+      this.#endScene('resting');
+      if (!this.closed && !needsClear && this.screen.needsClear) this.#present();
+      if (this.closed || this.#blocked !== undefined) return false;
+    }
     this.#send(bytes,'bitmap');
     return !this.closed;
   }
@@ -701,6 +772,8 @@ export class TerminalSession {
     if (this.#output.bitmap) this.#output.bitmap = undefined;
     this.#image = this.#output.image = undefined;
     this.#images = this.#output.images = undefined;
+    this.#drawings = this.#output.drawings = undefined;
+    this.#scene?.close('off');
     this.#output.debug?.shutdown();
     for (const [name,fn] of this.#listeners) this.#transport.off(name,fn);
     this.#listeners.length = 0;
@@ -731,6 +804,7 @@ export class TerminalSession {
     if (this.closed) return;
     if (!this.#transport.closed && !this.transferring && this.#blocked === undefined) {
       this.#output.bitmap?.release(this);
+      this.#endScene();
       if (this.closed) return;
       this.#output.keyPhases?.open();
       this.#mouse?.pause();

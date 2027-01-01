@@ -10,6 +10,9 @@ const modes = {1006:'sgrMouse',2004:'bracketedPaste',2026:'synchronizedOutput'};
 // Multi-query batches end in DA1. A single IDX1 query takes only XTVERSION.
 export function probe(initial, graphics, send, finish, {indexed=false,onlyVersion=false}={}) {
   const features = {};
+  // The name is followed by protocol tokens. The first word is never one.
+  const scene = seq => seq.slice(4,-2).trim().split(' ').includes('RBI1',1);
+  const view = seq => seq.slice(4,-2).trim().split(' ').includes('VIEW1',1);
   let client = initial, stage, id, live = true;
   function ask(next,query) {
     stage = undefined;
@@ -21,6 +24,7 @@ export function probe(initial, graphics, send, finish, {indexed=false,onlyVersio
       if (!/^\x1bP>\|[ -~]{1,96}\x1b\\$/.test(seq)) return false;
       if (live) {
         features.indexedGraphics = advertised(seq);
+        if (scene(seq)) { features.renderInstructions = true; features.renderView = view(seq); }
         finish();
       }
       return true;
@@ -67,6 +71,7 @@ export function probe(initial, graphics, send, finish, {indexed=false,onlyVersio
       if (live) {
         client = versionIdentity(m[1]) ?? client;
         if (indexed) features.indexedGraphics = advertised(seq);
+        if (scene(seq)) { features.renderInstructions = true; features.renderView = view(seq); }
       }
     } else if ((m = /^\x1b\[6;(\d{1,5});(\d{1,5})t$/.exec(seq))) {
       const height = Number(m[1]), width = Number(m[2]);

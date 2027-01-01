@@ -51,7 +51,7 @@ export interface DetectionOptions {
   plain?: boolean;
   choices?: ClientChoices;
   /** Explicit host permissions. Kitty also permits sending the APC query. */
-  allow?: {indexedGraphics?: boolean; keyboard?: boolean; pixelMouse?: boolean; mouse?: boolean; sixel?: boolean; kittyGraphics?: boolean};
+  allow?: {indexedGraphics?: boolean; renderInstructions?: boolean; keyboard?: boolean; pixelMouse?: boolean; mouse?: boolean; sixel?: boolean; kittyGraphics?: boolean};
 }
 export function clientCaps(base: ClientCaps, choices?: ClientChoices): ClientCaps;
 export function inspectClient(transport: Transport): ClientReport;
@@ -110,10 +110,15 @@ export interface ClientDiagnostics {
 /** Host only. Pass the applicable audio service to include its capabilities. */
 export function clientDiagnostics(session:TerminalSession,audio?:import('../services/audio.js').Audio):ClientDiagnostics;
 
-/** Local stdio only. Detection opts into keyboard, pointer and image negotiation. */
-export function openLocalSession(terminal:ReturnType<typeof import('../transport/stdio.js').stdioTransport>,
-  options?:import('../session/index.js').SessionOptions & {detect?:boolean}):Promise<TerminalSession>;
+/** RBI output for a host that creates its own session, after detection with allow.renderInstructions. */
+export function sceneFor(caps:import('./caps.js').Capabilities):Promise<import('./rbi.js').SceneSurface|undefined>;
 
-/** SSH or Telnet bytes. Eligible sessions negotiate bitmap grants unless detect is false. */
+/** Local stdio only. Detection opts into keyboard, pointer and image negotiation.
+ * rbi also lets a client such as Relay draw the session from instructions. */
+export function openLocalSession(terminal:ReturnType<typeof import('../transport/stdio.js').stdioTransport>,
+  options?:import('../session/index.js').SessionOptions & {detect?:boolean;rbi?:boolean}):Promise<TerminalSession>;
+
+/** SSH or Telnet bytes. Eligible sessions negotiate bitmap grants unless detect is false.
+ * rbi also lets a client such as Relay draw the session from instructions. */
 export function openRemoteSession(transport:ByteTransport,
-  options?:import('../session/index.js').SessionOptions & {detect?:boolean;timeoutMs?:number}):Promise<TerminalSession>;
+  options?:import('../session/index.js').SessionOptions & {detect?:boolean;timeoutMs?:number;rbi?:boolean}):Promise<TerminalSession>;

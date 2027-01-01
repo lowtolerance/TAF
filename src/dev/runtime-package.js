@@ -77,8 +77,8 @@ function runtimeFiles(manifest,profile,features,apps) {
   // worker URLs, never application code. Declaration edges stay type-only.
   function visit(file) {
     if (files.has(file)) return;
-    const indexed = /^packages\/taf-indexed\/(?:index|negotiation)\.mjs$/.test(file);
-    if (!indexed && !/^src\/(?!testing\/|dev\/(?!web\/))[\w/-]+\.(?:js|d\.ts)$/.test(file))
+    const encoder = /^packages\/taf-indexed\/(?:index|negotiation)\.mjs$|^packages\/taf-rbi\/(?:encoder|paint|player|transport|wire)\.mjs$/.test(file);
+    if (!encoder && !/^src\/(?!testing\/|dev\/(?!web\/))[\w/-]+\.(?:js|d\.ts)$/.test(file))
       invalid('Unexpected runtime dependency: '+file);
     const source = read(file);
     files.set(file,source);

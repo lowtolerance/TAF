@@ -31,7 +31,11 @@ function runtime(t,profile,features) {
   const negotiation = codec || features?.includes('term/client');
   assert.deepEqual(readdirSync(directory).sort(),['LICENSE','package.json',...(negotiation?['packages']:[]),'src']);
   if (negotiation) {
-    assert.deepEqual(readdirSync(join(directory,'packages')),['taf-indexed']);
+    // Negotiation can lead to an RBI session. The sender ships, the decoder does not.
+    const sender = profile==='full' || features?.includes('term/client');
+    assert.deepEqual(readdirSync(join(directory,'packages')).sort(),['taf-indexed',...(sender ? ['taf-rbi'] : [])]);
+    if (sender) assert.deepEqual(readdirSync(join(directory,'packages/taf-rbi')).sort(),
+      ['encoder.mjs','paint.mjs','player.mjs','transport.mjs','wire.mjs']);
     assert.deepEqual(readdirSync(join(directory,'packages/taf-indexed')).sort(),
       [...(codec ? ['index.mjs'] : []),'negotiation.mjs']);
   }
@@ -158,6 +162,8 @@ test('world-only compatibility and full voxel rendering remain independent of ph
 test('terminal detection needs only the version probe while IDX1 installs the actual codec',t=>{
   const probe=runtime(t,'core',['term/client']);
   assert.ok(!probe.has('packages/taf-indexed/index.mjs'));
+  // A client can answer with RBI1 at run time, so its encoder travels along. The decoder never does.
+  assert.ok(probe.has('packages/taf-rbi/encoder.mjs') && !probe.has('packages/taf-rbi/engine.mjs'));
   const indexed=runtime(t,'core',['term/indexed']);
   consumer(indexed.cwd,`
     import {TerminalSession,MemoryTransport,makeCaps} from '@lowtolerance/taf/core';

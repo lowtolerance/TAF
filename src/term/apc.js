@@ -12,7 +12,7 @@ export const syncterm = body => apc('SyncTERM:' + body);
 const LIMIT = 4096;
 // Replies we can name after an introducer. Anything else that starts like Alt+_
 // or Alt+P has a short deadline to distinguish typing from a reply.
-const KNOWN = ['\x1b_G', '\x1b_SyncTERM:', '\x1bP>|', '\x1bP1$r', '\x1bP0$r'];
+const KNOWN = ['\x1b_G', '\x1b_RBI1;', '\x1b_SyncTERM:', '\x1bP>|', '\x1bP1$r', '\x1bP0$r'];
 const STRING = /^\x1b(?:[_P][^\x1b]*\x1b\\|\][^\x07\x1b]*(?:\x07|\x1b\\))/;
 const CSI = /^\x1b\[[0-?]*[ -/]*[@-~]/;
 // SyncTERM state reports share no form with a key, even when they arrive late.
@@ -26,7 +26,7 @@ const OPEN = '\x1b[200~', CLOSE = '\x1b[201~';
 //
 // Latin-1 is a reversible byte mapping. 8-bit C1 introducers are ignored on
 // purpose: those bytes are letters in CP437 and continuation bytes in UTF-8.
-export function controlStrings({consume, output, waiting = () => false, clock = globalThis}) {
+export function controlStrings({consume, output, waiting = () => false, clock = globalThis, keep = false}) {
   let pending = '', paste = false, discard = false, timer, binary = true;
 
   function cancel() {
@@ -49,7 +49,7 @@ export function controlStrings({consume, output, waiting = () => false, clock = 
     pending = '';
     discard = false;
     // Never type the start of a reply we recognized.
-    if (!KNOWN.some(prefix => text.startsWith(prefix))) emit(text,true);
+    if (keep ? !text.startsWith('\x1b_RBI1;') : !KNOWN.some(prefix => text.startsWith(prefix))) emit(text,true);
   }
   function hold(text, ms) {
     pending = text;
@@ -91,7 +91,8 @@ export function controlStrings({consume, output, waiting = () => false, clock = 
       const string = STRING.exec(rest)?.[0];
       const seq = string ?? CSI.exec(rest)?.[0];
       if (seq) {
-        if (consume(seq) || string || REPORT.test(seq)) {
+        // keep leaves everything unclaimed for a decoder with protocols of its own.
+        if (consume(seq) || (!keep && (string || REPORT.test(seq)))) {
           out += text.slice(from, at);
           from = at + seq.length;
         }

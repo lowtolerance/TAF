@@ -13,6 +13,12 @@
   },
   "files": [
     "CHANGELOG.md",
+    "packages/taf-rbi/encoder.mjs",
+    "packages/taf-rbi/paint.mjs",
+    "packages/taf-rbi/player.mjs",
+    "packages/taf-rbi/transport.mjs",
+    "packages/taf-rbi/wire.mjs",
+    "packages/taf-rbi/LICENSE",
     "packages/taf-indexed/index.mjs",
     "packages/taf-indexed/index.d.mts",
     "packages/taf-indexed/negotiation.mjs",
@@ -108,6 +114,7 @@
     "docs/declarative.md",
     "docs/web.md",
     "docs/bitmap.md",
+    "docs/rbi.md",
     "docs/roadmap-1.5.md"
   ],
   "exports": {
