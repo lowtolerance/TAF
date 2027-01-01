@@ -24,6 +24,9 @@
 #endif
 #include "esp_services.h"
 #include "esp_timer.h"
+#ifdef CONFIG_TAF_RBI
+#include "esp_rbi.h"
+#endif
 #ifdef CONFIG_TAF_I2S
 #include "taf_i2s.h"
 #endif
@@ -233,6 +236,9 @@ static bool panel_input(void *context, uint32_t wait_ms, uint8_t *key) {
 #ifdef CONFIG_TAF_REMOTE
     if (xQueueReceive(keys,key,0)==pdTRUE) return true;
     if (taf_poll_remote(key)) return true;
+#ifdef CONFIG_TAF_RBI
+    if (taf_rbi_poll(key)) return true;
+#endif
     if (wait_ms>20) wait_ms = 20;
 #endif
     TickType_t ticks = pdMS_TO_TICKS(wait_ms);
@@ -304,6 +310,9 @@ void app_main(void) {
 #endif
     for (;;) {
         taf_shell_step(&shell,1000);
+#ifdef CONFIG_TAF_RBI
+        taf_rbi_share(&shell);
+#endif
 #ifdef CONFIG_TAF_I2S
         TickType_t now = xTaskGetTickCount();
         if (now - last_report >= wait) {

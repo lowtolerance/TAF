@@ -41,6 +41,10 @@ The [runtime API](../embedded/esp32s3/main/taf_native.h) is a C subset for this 
 
 Two fixed grids use 2,400 bytes total. The runtime and demo allocate no heap memory. Driver, filesystem, NVS, radio, FreeRTOS and DMA storage are separate. Render and input callbacks run on a single app task. The span writer must finish consuming its cells before returning.
 
+## Draw on a remote screen
+
+A native app can also [send RBI](../embedded/esp32s3/RBI.md), so Relay draws a full-motion view from a few bytes per frame. Run `npm run rbi` for the desktop demo.
+
 ## Try it without hardware
 
 In a checkout of `experimental/taf-embedded`, use Node 24 and run the following.

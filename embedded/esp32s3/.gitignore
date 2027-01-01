@@ -4,3 +4,8 @@
 
 /build-a2/
 /sdkconfig.a2.local*
+/build-rbi/
+/sdkconfig.rbi.local*
+/emulator/build/
+/emulator/sdkconfig
+/emulator/sdkconfig.old
