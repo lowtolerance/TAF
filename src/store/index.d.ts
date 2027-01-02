@@ -28,7 +28,7 @@ export interface StoreScope extends StoreReader {
   close(): void;
 }
 export interface StoreLink {
-  subscribe(name: string, resume?: { epoch: string; seq: number }): boolean;
+  subscribe(name: string, resume?: { epoch: string; seq: number; number?: number }): boolean;
   unsubscribe(name: string): void;
   show(view: string, bind: Readonly<Record<string, string>>): void;
   recheck(): void;

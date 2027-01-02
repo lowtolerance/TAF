@@ -30,7 +30,7 @@ Everything in a scope can be read by everyone subscribed to it, whatever the vie
 
 ## Recovery
 
-A connection is a position in the log, not a queue. While a transport is full nothing is stored for it, and `drain()` sends one merged change. A replica that sees a gap, a bad change or a failed checksum keeps its last good state, reports `stale`, and asks for a snapshot. After a reconnect keep the replica and send `replica.resume()`. A new host epoch or a gap longer than `log` commits gets a snapshot.
+A connection is a position in the log, not a queue. While a transport is full nothing is stored for it, and `drain()` sends one merged change. A replica that sees a gap, a bad change or a failed checksum keeps its last good state, reports `stale`, and asks for a snapshot. After a reconnect keep the replica and send `replica.resume()`. Resume requests carry `["o", name, epoch, seq, number]`, where `number` identifies this instance of the scope. A different host epoch, a missing or changed scope number, or a gap longer than `log` commits triggers a snapshot. Upgrade hosts first so older clients can reconnect safely. A failed checksum leaves the state and sequence as they were before that frame until the replacement snapshot arrives.
 
 The checksum is for mistakes, not security. Use an authenticated transport. Hosts should limit how often a client may ask for snapshots.
 

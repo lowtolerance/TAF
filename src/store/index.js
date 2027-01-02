@@ -240,7 +240,10 @@ export function createStoreHost({epoch = Date.now().toString(36)+'-'+(++epochs),
       const target = scopes.get(name);
       if (closed || !target || allow(name) !== true) return false;
       // Only this host's own numbers mean anything here.
-      const known = resume?.epoch === epoch && natural(resume.seq) && resume.seq <= target.seq;
+      // Reusing a name after close() starts a new scope even in this epoch.
+      // Older clients omit the number and safely receive a fresh snapshot.
+      const known = resume?.epoch === epoch && resume.number === target.number &&
+        natural(resume.seq) && resume.seq <= target.seq;
       cursors.set(target,known ? resume.seq : -1);
       target.subscribers.add(follower);
       if (known && resume.seq === target.seq) send(JSON.stringify(['u',target.number,target.seq,target.seq,[]]));
@@ -275,7 +278,7 @@ export function createStoreHost({epoch = Date.now().toString(36)+'-'+(++epochs),
           }
           return false;
         }
-        if (m[0] === 'o') return typeof m[1] === 'string' && subscribe(m[1],{epoch:m[2],seq:m[3]});
+        if (m[0] === 'o') return typeof m[1] === 'string' && subscribe(m[1],{epoch:m[2],seq:m[3],number:m[4]});
         if (m[0] === 'V' && granted.has(m[1])) { send(views.get(m[1])); return true; }
         return false;
       },
@@ -329,7 +332,7 @@ export function createStoreReplica({send = () => {},onChange = () => {},views = 
     });
     check(agrees(data,sum));
     const old = names.get(name);
-    if (old) numbers.delete(old.number);
+    if (old && numbers.get(old.number) === old) numbers.delete(old.number);
     const target = {name,number,epoch,seq,fields,data,stale:false,read:reader(fields,data)};
     numbers.set(number,target);
     names.set(name,target);
@@ -341,9 +344,22 @@ export function createStoreReplica({send = () => {},onChange = () => {},views = 
     if (from !== target.seq || !natural(seq) || seq < from) return again(target);
     // A removal in a merged change may name a row this copy never had.
     try { checkOps(target.fields,target.data,ops); } catch { return again(target); }
-    applyOps(target.fields,target.data,ops);
+    if (sum === undefined) applyOps(target.fields,target.data,ops);
+    else {
+      // Stage checked frames only. Rows are immutable, but list and map
+      // containers are mutated in place. Keep the reader's original array.
+      const next = target.data.slice();
+      for (const [f] of ops) {
+        if (next[f] !== target.data[f]) continue;
+        const kind = target.fields[f][1];
+        if (kind === 'map') next[f] = new Map(next[f]);
+        if (kind === 'list') next[f] = next[f].slice();
+      }
+      applyOps(target.fields,next,ops);
+      if (!agrees(next,sum)) return again(target);
+      for (let i = 0; i < next.length; i++) target.data[i] = next[i];
+    }
     target.seq = seq;
-    if (!agrees(target.data,sum)) return again(target);
     if (ops.length) changed(target.name);
   }
   function read(text) {
@@ -388,7 +404,7 @@ export function createStoreReplica({send = () => {},onChange = () => {},views = 
     stale: name => names.get(name)?.stale ?? true,
     seq: name => names.get(name)?.seq,
     /** What to send first on a new connection, one request per scope. */
-    resume: () => [...names.values()].map(t => JSON.stringify(t.stale ? ['o',t.name] : ['o',t.name,t.epoch,t.seq])),
+    resume: () => [...names.values()].map(t => JSON.stringify(t.stale ? ['o',t.name] : ['o',t.name,t.epoch,t.seq,t.number])),
     /** The view to draw and a lookup from its aliases to state, once both are here. */
     get view() {
       const value = shown && views.get(shown.hash);

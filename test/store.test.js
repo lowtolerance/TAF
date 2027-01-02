@@ -203,3 +203,68 @@ test('bad frames change nothing', () => {
     assert.equal(replica.receive(t),false);
   assert.deepEqual(state(replica.get('room')),state(room));
 });
+
+for (const merged of [false,true]) test('failed checksum preserves reader and sequence for '+(merged?'catch-up':'commit'), () => {
+  const host = createStoreHost({verifyEvery:1});
+  const room = host.scope('room',schema,{topic:'old',who:{a:{n:1}},log:Array(20).fill('before')});
+  const sent = [], requests = [], changes = [];
+  const replica = createStoreReplica({send:t => requests.push(t),onChange:n => changes.push(n)});
+  const link = host.connect({allow:all,write:t => { sent.push(t); return !merged; }});
+  link.subscribe('room');
+  replica.receive(sent.shift());
+  const reader = replica.get('room'), before = state(reader), seq = replica.seq('room');
+  room.commit(tx => { tx.set('topic','new'); tx.patch('who','a',{n:2}); tx.append('log','after'); });
+  if (merged) link.drain();
+  const packet = JSON.parse(sent.shift());
+  assert.equal(packet[0],merged?'u':'c');
+  packet[packet.length-1] ^= 1;
+  assert.equal(replica.receive(JSON.stringify(packet)),false);
+  assert.equal(replica.stale('room'),true);
+  assert.deepEqual(state(reader),before);
+  assert.equal(replica.seq('room'),seq);
+  assert.deepEqual(changes,['room']);
+  assert.equal(requests.length,1);
+  link.receive(requests[0]);
+  link.drain();
+  assert.equal(replica.receive(sent.shift()),true);
+  assert.deepEqual(state(replica.get('room')),state(room));
+  assert.equal(replica.stale('room'),false);
+});
+
+for (const ahead of [false,true]) test('recreated scope forces snapshot when '+(ahead?'ahead':'at same sequence'), () => {
+  const host = createStoreHost(), old = host.scope('room',schema,{topic:'old'});
+  const {link,replica} = pair(host);
+  link.subscribe('room');
+  link.close();
+  old.close();
+  const room = host.scope('room',schema,{topic:'new'});
+  if (ahead) room.append('log','new line');
+  const next = pair(host,{replica});
+  assert.ok(next.link.receive(replica.resume()[0]));
+  assert.equal(JSON.parse(next.sent[0])[0],'s');
+  assert.deepEqual(state(replica.get('room')),state(room));
+  room.set('topic','updated');
+  assert.equal(replica.get('room').get('topic'),'updated');
+  assert.equal(replica.stale('room'),false);
+});
+
+test('legacy resume without a scope number falls back to a snapshot', () => {
+  const host = createStoreHost(), room = host.scope('room',schema);
+  const {link,sent} = pair(host);
+  link.receive(JSON.stringify(['o','room',host.epoch,room.seq]));
+  assert.equal(JSON.parse(sent[0])[0],'s');
+});
+
+test('a restarted host may allocate scope numbers in reverse order', () => {
+  const first = createStoreHost({epoch:'first'}), second = createStoreHost({epoch:'second'});
+  const {link,replica} = pair(first);
+  for (const name of ['a','b']) { first.scope(name,schema); link.subscribe(name); }
+  link.close();
+  const b = second.scope('b',schema), a = second.scope('a',schema);
+  const next = pair(second,{replica});
+  for (const request of replica.resume()) next.link.receive(request);
+  a.set('topic','A');
+  b.set('topic','B');
+  assert.equal(replica.get('a').get('topic'),'A');
+  assert.equal(replica.get('b').get('topic'),'B');
+});
