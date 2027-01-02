@@ -79,3 +79,60 @@ export function drawStoreView(screen: Screen, view: StoreView, read: (alias: str
 /** One or more APC strings, safe to write to a client that negotiated the store. */
 export function frameStore(text: string): string;
 export function storeFrames(receive: (text: string) => void): (sequence: string) => boolean;
+
+export interface StoreAction { readonly type: string }
+export interface StoreRequest<S,A extends StoreAction,U> {
+  readonly state: S;
+  readonly action: A;
+  readonly actor: U;
+  readonly revision: number;
+}
+export interface StoreEntry<S,A extends StoreAction> {
+  readonly state: S;
+  readonly action: A;
+  readonly revision: number;
+}
+export interface StoreActions<S,A extends StoreAction,U> {
+  dispatch(actor: U, action: A): S;
+  readonly state: S;
+  readonly revision: number;
+  readonly oldest: number;
+  readonly history: readonly StoreEntry<S,A>[];
+  at(revision: number): S;
+  replay(revision?: number): S;
+}
+/** Synchronous host policy and reducer. Publication happens after commit. */
+export function createStoreActions<S,A extends StoreAction = StoreAction,U = unknown>(options: {
+  initial: S;
+  reduce(state: S, action: A): S;
+  allow?(request: StoreRequest<S,A,U>): boolean;
+  middleware?: readonly ((request: StoreRequest<S,A,U>) => boolean)[];
+  publish?(event: StoreRequest<S,A,U> & { readonly previous: S }): void;
+  limit?: number;
+}): StoreActions<S,A,U>;
+/** Recompute only when an input changes according to Object.is. */
+export function createStoreSelector<S,I extends readonly unknown[],R>(
+  inputs: readonly [...{ [K in keyof I]: (state: S) => I[K] }],
+  project: (...values: I) => R
+): ((state: S) => R) & { readonly recomputations: number };
+export interface PredictedAction<A extends StoreAction> {
+  readonly id: number;
+  readonly action: A;
+}
+export interface StorePrediction<S,A extends StoreAction> {
+  readonly state: S;
+  readonly confirmed: S;
+  readonly revision: number;
+  readonly ack: number;
+  readonly pending: readonly PredictedAction<A>[];
+  predict(action: A): PredictedAction<A>;
+  reconcile(update: { state: S; revision: number; ack: number }): boolean;
+}
+/** Predict a local view, then reapply pending inputs after each authoritative update. */
+export function createStorePrediction<S,A extends StoreAction = StoreAction>(options: {
+  initial: S;
+  reduce(state: S, action: A): S;
+  revision?: number;
+  ack?: number;
+  limit?: number;
+}): StorePrediction<S,A>;

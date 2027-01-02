@@ -416,3 +416,4 @@ export function createStoreReplica({send = () => {},onChange = () => {},views = 
 
 export {checkView, drawStoreView, viewHash} from './view.js';
 export {frameStore, storeFrames} from './wire.js';
+export {createStoreActions, createStoreSelector, createStorePrediction} from './actions.js';
