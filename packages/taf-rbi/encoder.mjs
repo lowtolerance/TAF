@@ -4,6 +4,7 @@ import { writePaint } from './paint.mjs';
 import { writeHall } from './player.mjs';
 import { Out, defs, lookup, units } from './wire.mjs';
 
+const SMALL = 512, NEAR = 4096;
 const defaults = { px: [1], rect: [1], disc: [1], glow: [], line: [1, 1] };
 
 /** Named operations to whole numbers, dropping what cannot touch the screen. */
@@ -108,7 +109,10 @@ export class Encoder {
       }
     }
     const raw = Buffer.from(o.b),
-      z = deflateRawSync(raw, { level: 9, ...(this.#past.length ? { dictionary: this.#past } : {}) });
+      // Loading 32 KB of history takes far longer than packing a keystroke, and a
+      // shorter history is valid for every decoder because it counts from the end.
+      dict = raw.length < SMALL ? this.#past.subarray(-NEAR) : this.#past,
+      z = deflateRawSync(raw, { level: 9, ...(dict.length ? { dictionary: dict } : {}) });
     if (commit) {
       this.#past = Buffer.concat([this.#past, raw]).subarray(-32768);
       this.#list = list;

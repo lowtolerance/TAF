@@ -5,6 +5,7 @@ import {openLocalSession, openRemoteSession, clientDiagnostics} from '../src/ter
 import {Screen, BOLD, DIM, ITALIC, REVERSE, UNDERLINE, rgb} from '../src/term/screen.js';
 import {adaptiveDisplay, bitmapSurface} from '../src/term/bitmap.js';
 import {rbiSurface} from '../src/term/rbi.js';
+import {charWidth} from '../src/term/width.js';
 import {RIGHT, loadWideFont, rbiFont} from '../src/term/rbi-font.js';
 import {attachDrawing, carryDrawings, visibleDrawings} from '../src/term/drawing.js';
 import {drawChart} from '../src/ui/chart-renderer.js';
@@ -443,4 +444,65 @@ test('RBI fonts fit their limit and cover what applications draw', () => {
     for (let c = 0x1fb00; c < 0x1fb3c; c++) assert.ok(has(String.fromCodePoint(c)));
   }
   assert.throws(() => attachDrawing(new Screen(4,2),{base:new Screen(3,2),ops:[]}));
+});
+
+// Chat, logs and lists: a block moves, its neighbors do not.
+async function scrolling(seed, steps, size = {cols:44,rows:14}) {
+  const r = random(seed), n = k => Math.floor(r()*k), pick = list => list[n(list.length)];
+  const {client,session} = await open(size), s = session.screen;
+  const glyphs = [...'  abcXYZ019.:|─│█▄░é'], few = [7,12,rgb(200,210,240),rgb(90,90,120)], many = Array.from({length:40},(_,i) => rgb(40+i*5,250-i*6,i*3));
+  const cell = (x,y,palette = few) => s.set(x,y,pick(glyphs),pick(palette),r() < .1 ? rgb(40,20,60) : -1,r() < .1 ? pick([BOLD,DIM,ITALIC,UNDERLINE,REVERSE]) : 0);
+  await loadWideFont();
+  session.flush();
+  await settle();
+  for (let y = 0; y < s.rows; y++) for (let x = 0; x < s.cols; x++) cell(x,y);
+  session.flush();
+  let box = {a:0,b:s.cols-10,top:2,end:s.rows-2};
+  for (let step = 0; step < steps; step++) {
+    if (r() < .04) { const a = n(s.cols-8), top = n(s.rows-5); box = {a,b:a+6+n(s.cols-a-5),top,end:top+4+n(s.rows-top-3)}; }
+    const {a,b,top,end} = box, d = pick([1,1,1,2,3,-1,-2]), was = s.snapshot(), palette = r() < .15 ? many : few;
+    if (r() < .85) for (let y = top; y < end; y++) for (let x = a; x < b; x++) {
+      const from = y+d, i = from*s.cols+x;
+      if (from >= top && from < end) { s.ch[y*s.cols+x] = was.ch[i]; s.fg[y*s.cols+x] = was.fg[i]; s.bg[y*s.cols+x] = was.bg[i]; s.at[y*s.cols+x] = was.at[i]; }
+      else if (r() < .7) cell(x,y,palette); else s.set(x,y,' ');
+    }
+    // Something else often changes in the same update.
+    for (let k = r() < .5 ? n(6) : 0; k--;) cell(n(s.cols),n(s.rows));
+    if (r() < .1) s.put(n(s.cols),n(s.rows),'日本 語',{fg:12});
+    // Copied cells can split a wide character. Drawing never does.
+    for (let i = 0; i < s.ch.length; i++) {
+      const wide = charWidth(s.ch[i] || ' ') === 2;
+      if (wide && (i%s.cols === s.cols-1 || s.ch[i+1] !== '')) s.ch[i] = ' ';
+      else if (wide) i++;
+      else if (s.ch[i] === '') s.ch[i] = ' ';
+    }
+    r() < .2 ? s.hideCursor() : s.showCursor(n(s.cols),n(s.rows));
+    session.flush();
+    if (step%3 === 0 && !client.picture) throw Error(`no picture, seed ${seed} step ${step} ${JSON.stringify(clientDiagnostics(session).effective.scene)}`);
+    if (step%3 === 0) assert.ok(Buffer.from(client.picture.buffer,client.picture.byteOffset,client.picture.byteLength).equals(Buffer.from((await fresh(s)).buffer)),`seed ${seed} step ${step}`);
+  }
+  assert.equal(client.texts ?? 0,0);
+  session.close();
+}
+
+test('scrolled text always matches a complete redraw', async () => {
+  for (const seed of (process.env.SEEDS ? Array.from({length:+process.env.SEEDS},(_,i) => i+1) : [1,2,3])) await scrolling(seed,240);
+  await scrolling(9,120,{cols:120,rows:36});
+});
+
+test('a new chat line sends that line, not the screen', async () => {
+  const {client,session} = await open({cols:100,rows:30}), s = session.screen;
+  const words = 'night door crawl floor packet pixel line scroll ansi art scene remember when dialing late coffee'.split(' ');
+  const r = random(3), log = [], say = () => log.push(Array.from({length:9},() => words[Math.floor(r()*words.length)]).join(' '));
+  const show = () => { s.clear(); log.slice(-26).forEach((t,y) => s.put(1,y+2,t,{fg:t.length%2 ? 7 : 12})); for (let y = 0; y < 26; y++) s.put(78,y+2,'│ Caller'+y,{fg:10}); session.flush(); };
+  session.flush();
+  await settle();
+  for (let i = 0; i < 40; i++) say();
+  show(); say(); show();
+  const before = client.bytes.frame;
+  for (let i = 0; i < 20; i++) { say(); show(); }
+  const each = (client.bytes.frame-before)/20;
+  assert.ok(each < 450,'bytes per line '+each);
+  assert.deepEqual([...client.picture],[...await fresh(s)]);
+  session.close();
 });
